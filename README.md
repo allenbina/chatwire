@@ -1,4 +1,4 @@
-# imessage-bridge
+# chat-bridge
 
 Relay iMessages from a macOS host to other places — currently a Telegram bot
 and a web UI, with more integrations planned.
@@ -34,22 +34,22 @@ See `docs/OPEN_SOURCE_PLAN.md` for the support matrix.
 Brew tap is on the roadmap (Phase 3). For now, install from a clone:
 
 ```bash
-git clone https://github.com/<owner>/imessage-bridge.git ~/projects/imessage-bridge
-cd ~/projects/imessage-bridge
+git clone https://github.com/<owner>/chat-bridge.git ~/projects/chat-bridge
+cd ~/projects/chat-bridge
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 
 # Render and load the launchd agents:
-.venv/bin/python imessage_bridge_cli.py install-agents
+.venv/bin/python chat_bridge_cli.py install-agents
 
 # (legacy installs only) one-shot migration from ~/.imessage-tg/.env:
-.venv/bin/python imessage_bridge_cli.py migrate
+.venv/bin/python chat_bridge_cli.py migrate
 
 # Sanity check:
-.venv/bin/python imessage_bridge_cli.py doctor
+.venv/bin/python chat_bridge_cli.py doctor
 ```
 
-Configure `~/.imessage-bridge/config.json` (chmod 600). Schema:
+Configure `~/.chat-bridge/config.json` (chmod 600). Schema:
 
 ```json
 {
@@ -73,7 +73,7 @@ that TCC tracks separately. See
 full walkthrough — that section was the reason the bridge worked at all on
 the first install, and it's the same on every Mac.
 
-`scripts/check-permissions.sh` (or `imessage-bridge doctor`) will tell you
+`scripts/check-permissions.sh` (or `chat-bridge doctor`) will tell you
 which prompts you still need to click.
 
 ## Repo layout
@@ -81,10 +81,10 @@ which prompts you still need to click.
 ```
 bridge.py                 telegram bot + outbound (TG -> iMessage)
 chat_db.py                reads chat.db, HEIC -> JPEG via sips
-imessage_send.py          osascript wrappers (send_text, send_file)
+chat_send.py          osascript wrappers (send_text, send_file)
 prefix.py                 message prefix formatter + reply parser
 config.py                 config.json loader (with .env fallback)
-imessage_bridge_cli.py    setup / install-agents / logs / doctor / migrate
+chat_bridge_cli.py    setup / install-agents / logs / doctor / migrate
 contacts.py               Contacts.app -> handle/name lookup
 echo_log.py               cross-process echo dedup
 whitelist.py              runtime-mutable allowlist

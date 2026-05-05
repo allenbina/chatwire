@@ -1,4 +1,4 @@
-"""imessage-bridge: install / uninstall / inspect the local bridge.
+"""chat-bridge: install / uninstall / inspect the local bridge.
 
 A user-facing wrapper around launchd. Renders the plist templates from
 templates/launchd/, drops them into ~/Library/LaunchAgents/, and loads them.
@@ -11,12 +11,12 @@ hand-installed plists. The `setup` subcommand currently just prints the URL
 of the (not-yet-built) web wizard; Phase 2 implements the wizard itself.
 
 Usage:
-    imessage-bridge setup
-    imessage-bridge install-agents
-    imessage-bridge uninstall-agents
-    imessage-bridge logs [--service bridge|web|all] [-f]
-    imessage-bridge doctor
-    imessage-bridge migrate
+    chat-bridge setup
+    chat-bridge install-agents
+    chat-bridge uninstall-agents
+    chat-bridge logs [--service bridge|web|all] [-f]
+    chat-bridge doctor
+    chat-bridge migrate
 """
 from __future__ import annotations
 
@@ -31,8 +31,8 @@ from pathlib import Path
 
 import config
 
-DEFAULT_LABEL_PREFIX = "dev.imessagebridge"
-DEFAULT_LOG_DIR = Path.home() / "Library" / "Logs" / "imessage-bridge"
+DEFAULT_LABEL_PREFIX = "dev.chatbridge"
+DEFAULT_LOG_DIR = Path.home() / "Library" / "Logs" / "chat-bridge"
 LAUNCH_AGENTS_DIR = Path.home() / "Library" / "LaunchAgents"
 TEMPLATE_DIR = Path(__file__).resolve().parent / "templates" / "launchd"
 
@@ -41,7 +41,7 @@ PLIST_NAMES = ("bridge", "web", "keepawake")
 
 def _require_macos() -> None:
     if sys.platform != "darwin":
-        sys.exit("imessage-bridge runs on macOS only (the bridge needs chat.db + AppleScript).")
+        sys.exit("chat-bridge runs on macOS only (the bridge needs chat.db + AppleScript).")
 
 
 def _default_install_dir() -> Path:
@@ -137,8 +137,8 @@ def cmd_setup(args: argparse.Namespace) -> int:
     port = int(cfg.get("WEB_PORT") or os.environ.get("WEB_PORT") or 8723)
     url = f"http://127.0.0.1:{port}/setup"
     print(f"setup wizard (when implemented): {url}")
-    print("for now, run `imessage-bridge install-agents` and configure via")
-    print(f"~/.imessage-bridge/config.json (chmod 600).")
+    print("for now, run `chat-bridge install-agents` and configure via")
+    print(f"~/.chat-bridge/config.json (chmod 600).")
     if args.open:
         webbrowser.open(url)
     return 0
@@ -180,7 +180,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             issues += 1
     elif config.LEGACY_ENV_PATH.exists():
         print(f"… legacy .env present at {config.LEGACY_ENV_PATH}; "
-              f"run `imessage-bridge migrate` to upgrade")
+              f"run `chat-bridge migrate` to upgrade")
     else:
         print(f"✗ no config: neither {config.CONFIG_PATH} nor {config.LEGACY_ENV_PATH} exist")
         issues += 1
@@ -228,7 +228,7 @@ def cmd_migrate(args: argparse.Namespace) -> int:
 # ---------- arg parser ----------
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="imessage-bridge")
+    p = argparse.ArgumentParser(prog="chat-bridge")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     sp = sub.add_parser("install-agents", help="render and load launchd agents")

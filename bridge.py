@@ -34,7 +34,7 @@ from dataclasses import dataclass
 from chat_db import ChatDBReader, InboundMessage
 from contacts import load_lookup as load_contacts
 from echo_log import register as echo_register, seen_recently as echo_seen
-from imessage_send import (
+from chat_send import (
     SendResult, send_file_confirm, send_file_to_chat_confirm,
     send_text_confirm, send_text_to_chat_confirm,
 )

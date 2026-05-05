@@ -2,8 +2,9 @@
 
 Source-of-truth precedence (highest first):
   1. process environment (already-set env vars win)
-  2. ~/.imessage-bridge/config.json   (new home)
-  3. ~/.imessage-tg/.env              (legacy; one-release fallback)
+  2. ~/.chat-bridge/config.json       (current home)
+  3. ~/.imessage-bridge/config.json   (Phase 1 / pre-chat-bridge-rename; one-release fallback)
+  4. ~/.imessage-tg/.env              (pre-Phase-1; one-release fallback)
 
 Both bridge.py and web/main.py call `apply_to_environ()` once at startup.
 This populates `os.environ` (via setdefault) so the rest of the codebase
@@ -23,10 +24,17 @@ import os
 import stat
 from pathlib import Path
 
-log = logging.getLogger("imessage-bridge.config")
+log = logging.getLogger("chat-bridge.config")
 
-CONFIG_DIR = Path.home() / ".imessage-bridge"
+CONFIG_DIR = Path.home() / ".chat-bridge"
 CONFIG_PATH = CONFIG_DIR / "config.json"
+
+# Phase 1 located config under ~/.imessage-bridge/ before the project rename.
+# Read-only fallback so existing installs keep working until first save
+# migrates them to CONFIG_PATH. Drop after one release.
+LEGACY_CONFIG_PATHS: list[Path] = [
+    Path.home() / ".imessage-bridge" / "config.json",
+]
 
 LEGACY_ENV_DIR = Path.home() / ".imessage-tg"
 LEGACY_ENV_PATH = LEGACY_ENV_DIR / ".env"
@@ -49,13 +57,22 @@ def _read_legacy_env() -> dict[str, str]:
 
 
 def _read_config_json() -> dict | None:
-    if not CONFIG_PATH.exists():
-        return None
-    try:
-        return json.loads(CONFIG_PATH.read_text())
-    except json.JSONDecodeError:
-        log.exception("config.json is invalid JSON; falling back to env")
-        return None
+    """Read config.json from the current path, falling back to legacy
+    locations if the current one doesn't exist. Returns the parsed dict
+    on first successful read; None if no config file exists anywhere."""
+    for path in [CONFIG_PATH, *LEGACY_CONFIG_PATHS]:
+        if not path.exists():
+            continue
+        try:
+            data = json.loads(path.read_text())
+        except json.JSONDecodeError:
+            log.exception("%s is invalid JSON; trying next fallback", path)
+            continue
+        if path != CONFIG_PATH:
+            log.info("read config from legacy %s; will migrate to %s on next save",
+                     path, CONFIG_PATH)
+        return data
+    return None
 
 
 def _ensure_secure(path: Path) -> None:
@@ -91,8 +108,12 @@ def apply_to_environ() -> dict:
     pending schema migrations before populating env so callers see the latest
     shape.
     """
-    if CONFIG_PATH.exists():
-        _ensure_secure(CONFIG_PATH)
+    # Validate permissions on whichever config file actually exists,
+    # whether that's the current path or a legacy fallback.
+    for path in [CONFIG_PATH, *LEGACY_CONFIG_PATHS]:
+        if path.exists():
+            _ensure_secure(path)
+            break
     cfg = load_config()
     cfg = _run_migrations(cfg)
     for k, v in cfg.items():
@@ -112,13 +133,14 @@ def _run_migrations(cfg: dict) -> dict:
     except ImportError:
         return cfg
     cfg, ran = migrations.apply_pending(cfg)
-    if ran and CONFIG_PATH.exists():
-        log.info("applied %d migration(s); saving config", len(ran))
+    # Persist if migrations ran AND the data didn't come from thin air.
+    # Includes legacy locations: a config read from ~/.imessage-bridge/
+    # that's been migrated should be written to the new ~/.chat-bridge/
+    # path, completing the dotfile-dir migration on first run.
+    config_existed_somewhere = CONFIG_PATH.exists() or any(p.exists() for p in LEGACY_CONFIG_PATHS)
+    if ran and config_existed_somewhere:
+        log.info("applied %d migration(s); saving config to %s", len(ran), CONFIG_PATH)
         save_config(cfg)
-    elif ran:
-        # Config was synthesized from legacy .env or empty defaults; nothing
-        # on disk yet to update.
-        pass
     return cfg
 
 

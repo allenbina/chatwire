@@ -4,7 +4,7 @@
 > kept as `<placeholders>` so this doc is safe to read without leaking
 > contact info, but the *shape* of the install is unchanged. New users
 > should follow the [README](../README.md) quickstart, which uses the same
-> approach with `imessage-bridge install-agents` instead of the hand-rolled
+> approach with `chat-bridge install-agents` instead of the hand-rolled
 > commands below.
 
 Personal bridge: iMessage (via a macOS relay) ↔ Telegram bot. POC scope.
@@ -28,15 +28,15 @@ Personal bridge: iMessage (via a macOS relay) ↔ Telegram bot. POC scope.
 | Default outgoing iMessage identity | one of the SELF_HANDLES |
 | Python on Mac | `/usr/local/bin/python3` (Intel Homebrew path) |
 | Repo clone target on Mac | `/Users/<user>/projects/imessage-tg-bridge` |
-| State + secrets dir on Mac | `~/.imessage-bridge/` (`config.json` chmod 600). Legacy: `~/.imessage-tg/.env`. |
-| Logs on Mac | `~/Library/Logs/imessage-bridge/` |
+| State + secrets dir on Mac | `~/.chat-bridge/` (`config.json` chmod 600). Legacy: `~/.imessage-tg/.env`. |
+| Logs on Mac | `~/Library/Logs/chat-bridge/` |
 
 ## Layout
 
 ```
 bridge.py              telegram app + outbound (TG -> iMessage)
 chat_db.py             reads ~/Library/Messages/chat.db, HEIC->JPEG via sips
-imessage_send.py       osascript wrappers (send_text, send_file)
+chat_send.py       osascript wrappers (send_text, send_file)
 prefix.py              "From <name> (<handle>): ..." formatter + reply parser
 requirements.txt       python-telegram-bot
 .env.example           template for ~/.imessage-tg/.env
@@ -68,7 +68,7 @@ Because the repo is private and the launchd agent runs non-interactively, use a 
 On the Mac:
 
 ```bash
-ssh-keygen -t ed25519 -N "" -C "&lt;host&gt;-imessage-bridge-deploy" -f ~/.ssh/id_ed25519_imessage-tg
+ssh-keygen -t ed25519 -N "" -C "&lt;host&gt;-chat-bridge-deploy" -f ~/.ssh/id_ed25519_imessage-tg
 cat >> ~/.ssh/config << 'EOF'
 
 Host github.com-imessage-tg
@@ -84,7 +84,7 @@ cat ~/.ssh/id_ed25519_imessage-tg.pub
 From the dev box (or GitHub UI), add that public key as a **deploy key** on the repo (read-only):
 
 ```bash
-gh repo deploy-key add ~/.ssh/id_ed25519_imessage-tg.pub --repo &lt;owner&gt;/imessage-tg-bridge --title "&lt;host&gt;-imessage-bridge"
+gh repo deploy-key add ~/.ssh/id_ed25519_imessage-tg.pub --repo &lt;owner&gt;/imessage-tg-bridge --title "&lt;host&gt;-chat-bridge"
 ```
 
 Clone + venv. This install uses **Python 3.14** (already present at `/usr/local/bin/python3` from the python.org installer). `bridge.py` includes a small shim for the Python 3.14 `asyncio.get_event_loop()` change so `python-telegram-bot 21.x` works — no need for an extra Python install.
@@ -101,7 +101,7 @@ FDA note: Full Disk Access is granted per binary. On this install it's already g
 
 ### 3. Bot creation
 
-1. In Telegram, message `@BotFather`, `/newbot`, name like `<you>-imessage-bridge-bot`. Save token.
+1. In Telegram, message `@BotFather`, `/newbot`, name like `<you>-chat-bridge-bot`. Save token.
 2. Message `@userinfobot` from your own Telegram account; copy the numeric user ID.
 
 ### 4. Secrets

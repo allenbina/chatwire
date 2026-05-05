@@ -2,7 +2,7 @@
 
 Bumped at release time. Used by:
   - web/main.py for /healthz and the update-check banner
-  - imessage_bridge_cli.py for `--version`
+  - chat_bridge_cli.py for `--version`
   - the eventual setup.py / pyproject.toml when those land
 
 Format: PEP 440-flavored semver. Pre-1.0 dev builds carry a `-dev` suffix

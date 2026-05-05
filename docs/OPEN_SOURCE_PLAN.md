@@ -51,9 +51,9 @@ user base; add C only if it earns the operating cost.
 ### A. Homebrew tap (primary path, ship first)
 
 ```
-brew tap <org>/imessage-bridge
-brew install imessage-bridge
-imessage-bridge setup     # opens http://localhost:8723/setup in default browser
+brew tap <org>/chat-bridge
+brew install chat-bridge
+chat-bridge setup     # opens http://localhost:8723/setup in default browser
 ```
 
 Why this first:
@@ -61,12 +61,12 @@ Why this first:
   Homebrew installs scripts and a Python venv, none of which goes through
   Gatekeeper. The $99/yr fee only applies to the signed DMG path (Option B).
 - Familiar to the Mac developer audience that will be the early users.
-- Upgrades are `brew upgrade imessage-bridge` — no custom updater code.
-- The formula installs a Python venv into `$HOMEBREW_PREFIX/opt/imessage-bridge/`,
-  drops a wrapper at `$HOMEBREW_PREFIX/bin/imessage-bridge`, and *does not*
+- Upgrades are `brew upgrade chat-bridge` — no custom updater code.
+- The formula installs a Python venv into `$HOMEBREW_PREFIX/opt/chat-bridge/`,
+  drops a wrapper at `$HOMEBREW_PREFIX/bin/chat-bridge`, and *does not*
   auto-load launchd. That last bit matters: TCC needs a user-initiated launch
   to pop the Automation prompt where the user can see it.
-- The `imessage-bridge` CLI subcommands (`setup`, `install-agents`,
+- The `chat-bridge` CLI subcommands (`setup`, `install-agents`,
   `uninstall-agents`, `logs`, `doctor`) replace the current ad-hoc shell
   scripts.
 
@@ -75,7 +75,7 @@ Cost: a tap repo + a CI job to release a new formula on each git tag.
 ### B. Signed `.app` bundle in a DMG
 
 ```
-download IMessageBridge.dmg
+download ChatBridge.dmg
 drag to Applications
 double-click → menu bar icon appears → web UI opens
 ```
@@ -105,9 +105,9 @@ curl -fsSL https://<host>/install.sh | sh
 Cheap to ship; trades trust for convenience. The script:
 - Detects `arch` and macOS major version, refuses on unsupported.
 - Downloads a pinned tarball from the GitHub release.
-- Drops files into `~/.local/share/imessage-bridge/` and a wrapper into
+- Drops files into `~/.local/share/chat-bridge/` and a wrapper into
   `~/.local/bin/`.
-- Runs `imessage-bridge setup` for the first-run wizard.
+- Runs `chat-bridge setup` for the first-run wizard.
 
 Useful for early adopters who don't have Homebrew. Document it but don't lead
 with it — script-piping has a bad reputation for good reasons, and users that
@@ -124,9 +124,9 @@ Ship **A** at v0.1. Add **C** the same week (small effort, broadens reach). Add
 
 | Mode | Update mechanism | User cost |
 |---|---|---|
-| Homebrew | `brew upgrade imessage-bridge` (manual or via `brew autoupdate`) | one command |
+| Homebrew | `brew upgrade chat-bridge` (manual or via `brew autoupdate`) | one command |
 | DMG / Sparkle | menu bar icon: "Update available — install" | one click |
-| Curl script | re-run `curl ... | sh`, or `imessage-bridge self-update` (downloads latest tarball) | one command |
+| Curl script | re-run `curl ... | sh`, or `chat-bridge self-update` (downloads latest tarball) | one command |
 
 Two pieces of UX glue the modes together:
 
@@ -145,7 +145,7 @@ Auto-updating launchd-managed daemons is a known footgun — TCC grants are tied
 to the binary path *and* its codesign identity, so any update that swaps either
 re-prompts the user. Both Homebrew and Sparkle updates need to keep the
 launched binary stable (e.g., the launchd plist points at a stable
-`bin/imessage-bridge` wrapper that itself execs the venv'd Python — the wrapper
+`bin/chat-bridge` wrapper that itself execs the venv'd Python — the wrapper
 path never changes; only the contents behind it do).
 
 ---
@@ -163,11 +163,11 @@ Plan: the installer renders the plists from a template, substituting:
 - `${HOME}` for the home directory
 - `${VENV_PYTHON}` for the venv'd Python path
 - `${INSTALL_DIR}` for the repo / install directory
-- `${LABEL_PREFIX}` for the launchd label (e.g., `dev.imessagebridge` instead
+- `${LABEL_PREFIX}` for the launchd label (e.g., `dev.chatbridge` instead
   of `&lt;legacy-prefix&gt;`)
 
 Drop the plists from git in their current form; commit `*.plist.template`
-files. The CLI command `imessage-bridge install-agents` renders + writes them
+files. The CLI command `chat-bridge install-agents` renders + writes them
 to `~/Library/LaunchAgents/` and loads them.
 
 ### Bucket 2 — runtime config (currently `~/.imessage-tg/.env`)
@@ -176,7 +176,7 @@ Already mostly env-driven (`TELEGRAM_BOT_TOKEN`, `SELF_HANDLES`,
 `WHITELIST_HANDLES`, `WEB_PORT`, `VAPID_*`, `DEBUG_MIRROR_FILE`). Good. Two
 changes:
 
-1. **Move from `.env` to `~/.imessage-bridge/config.json`.** Single source of
+1. **Move from `.env` to `~/.chat-bridge/config.json`.** Single source of
    truth, schema-versioned, easier to validate, easier to write from the web
    UI. Keep `.env` support as a fallback for one release for migration.
 
@@ -203,7 +203,7 @@ changes:
        }
      },
      "debug": {
-       "mirror_file": "~/.imessage-bridge/mirror.jsonl"
+       "mirror_file": "~/.chat-bridge/mirror.jsonl"
      }
    }
    ```
@@ -230,7 +230,7 @@ The user is right that this is the model competitors converge on. Mac users
 double-click to install; the web UI does the rest.
 
 ```
-$ imessage-bridge setup     # (run automatically by `brew install` post-install hook)
+$ chat-bridge setup     # (run automatically by `brew install` post-install hook)
 opening http://localhost:8723/setup ...
 ```
 
@@ -414,11 +414,11 @@ For Cloudflare Tunnel mode the wizard does the same shape of work the mainline
 README describes manually:
 
 1. `cloudflared tunnel login` → browser pops, user auths to their CF account.
-2. `cloudflared tunnel create imessage-bridge-<hostname>` → creates a tunnel.
+2. `cloudflared tunnel create chat-bridge-<hostname>` → creates a tunnel.
 3. Wizard prompts: "what hostname?" (default `messages.<your-domain>`).
 4. Wizard creates a CNAME (`<hostname> → <tunnel-id>.cfargotunnel.com`,
    proxied) via the Cloudflare API token the user paste-confirms.
-5. Wizard writes `~/.imessage-bridge/cloudflared/config.yml` with the ingress
+5. Wizard writes `~/.chat-bridge/cloudflared/config.yml` with the ingress
    rule pointing at `http://localhost:8723`, drops a launchd plist, loads it.
 6. Wizard prompts the user to attach an Access policy in the CF dashboard
    (we can't fully script Access policy creation; we link them straight to
@@ -442,12 +442,12 @@ shippable.
 
 ### Phase 1 — de-personalize
 
-- Move config to `~/.imessage-bridge/config.json` with a one-shot migration
+- Move config to `~/.chat-bridge/config.json` with a one-shot migration
   from `~/.imessage-tg/.env`.
-- Plist templates + `imessage-bridge install-agents` CLI command.
-- Rename plist labels `&lt;legacy-prefix&gt;.*` → `dev.imessagebridge.*`.
+- Plist templates + `chat-bridge install-agents` CLI command.
+- Rename plist labels `&lt;legacy-prefix&gt;.*` → `dev.chatbridge.*`.
 - Strip personal handles, hostnames, and bot usernames from README.
-- Replace the two ad-hoc shell scripts with `imessage-bridge {logs, doctor,
+- Replace the two ad-hoc shell scripts with `chat-bridge {logs, doctor,
   install-agents, uninstall-agents}` subcommands.
 - Outcome: someone who clones the repo can run it on their own Mac with no
   search-and-replace.
@@ -465,7 +465,7 @@ shippable.
 - Homebrew tap repo, formula, GitHub Actions release pipeline.
 - Curl install script + GitHub release tarballs.
 - Update banner in the web UI.
-- Outcome: `brew install <tap>/imessage-bridge` works.
+- Outcome: `brew install <tap>/chat-bridge` works.
 
 ### Phase 4 — extensibility
 
@@ -540,7 +540,7 @@ model, and the debug-log scrollback would just be dead weight.
 
 ## Open questions to come back to
 
-- **Naming.** "imessage-bridge" is descriptive but generic. A real product
+- **Naming.** "chat-bridge" is descriptive but generic. A real product
   name (BeeperLite? OpenBridge? Postlite?) opens the door to a landing page
   and a memorable Homebrew tap. Doesn't block phase 1.
 - **License.** MIT vs. Apache-2.0 vs. AGPL — AGPL would discourage a
@@ -553,6 +553,6 @@ model, and the debug-log scrollback would just be dead weight.
   display name the reply-routing tag is ambiguous. Existing code falls back
   to a chat-id suffix; we should surface the collision in the web UI.
 - **Backup / migration between Macs.** If someone replaces their Mac, what's
-  the export/import story? Probably `imessage-bridge export` → tarball of
-  config + whitelist + push subs, then `imessage-bridge import` on the new
+  the export/import story? Probably `chat-bridge export` → tarball of
+  config + whitelist + push subs, then `chat-bridge import` on the new
   box. Not urgent for v0.1.

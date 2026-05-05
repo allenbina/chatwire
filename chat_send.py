@@ -14,7 +14,7 @@ from pathlib import Path
 
 from chat_db import CHAT_DB
 
-log = logging.getLogger("imessage_send")
+log = logging.getLogger("chat_send")
 
 OSASCRIPT_TIMEOUT_S = 30
 

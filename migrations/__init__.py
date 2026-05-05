@@ -23,7 +23,7 @@ import logging
 import pkgutil
 from typing import Callable
 
-log = logging.getLogger("imessage-bridge.migrations")
+log = logging.getLogger("chat-bridge.migrations")
 
 
 def discover() -> list[tuple[int, Callable[[dict], dict], str]]:

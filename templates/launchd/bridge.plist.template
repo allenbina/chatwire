@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  Rendered by `imessage-bridge install-agents`. Do not edit the rendered
+  Rendered by `chat-bridge install-agents`. Do not edit the rendered
   copy in ~/Library/LaunchAgents/ — re-run install-agents instead.
 
   Substitution variables:
-    ${LABEL_PREFIX}    e.g. dev.imessagebridge
+    ${LABEL_PREFIX}    e.g. dev.chatbridge
     ${VENV_PYTHON}     absolute path to the venv Python
     ${INSTALL_DIR}     repo / install directory
     ${LOG_DIR}         where stdout/stderr go
@@ -16,7 +16,7 @@
   agent.
 
   Secrets are NOT in this plist (it's world-readable). The bridge loads
-  them from ~/.imessage-bridge/config.json (chmod 600) at startup.
+  them from ~/.chat-bridge/config.json (chmod 600) at startup.
 -->
 <plist version="1.0">
 <dict>
