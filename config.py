@@ -39,7 +39,7 @@ LEGACY_CONFIG_PATHS: list[Path] = [
 LEGACY_ENV_DIR = Path.home() / ".imessage-tg"
 LEGACY_ENV_PATH = LEGACY_ENV_DIR / ".env"
 
-CURRENT_VERSION = 1
+CURRENT_VERSION = 2
 
 
 def _read_legacy_env() -> dict[str, str]:
@@ -107,6 +107,12 @@ def apply_to_environ() -> dict:
     bridge.py / web/main.py, just with config.json as primary source. Runs
     pending schema migrations before populating env so callers see the latest
     shape.
+
+    Since v2, config is nested. `bridge.py` reads the dict directly for
+    integration registration; everything else (web/main.py, whitelist.py,
+    chat_bridge_cli.py) still reads the legacy flat env names. We flatten
+    v2 → env on load so those readers don't need to change. Full env-var
+    removal is Phase 5.
     """
     # Validate permissions on whichever config file actually exists,
     # whether that's the current path or a legacy fallback.
@@ -116,12 +122,66 @@ def apply_to_environ() -> dict:
             break
     cfg = load_config()
     cfg = _run_migrations(cfg)
+    for k, v in _flatten_v2_to_env(cfg).items():
+        os.environ.setdefault(k, v)
+    return cfg
+
+
+def _flatten_v2_to_env(cfg: dict) -> dict[str, str]:
+    """Project a v2 nested config back to the v1 flat env names.
+
+    The inverse of migrations/0002_integration_split.py. List values become
+    comma-joined strings (matching the historical .env format). Anything
+    that isn't part of the legacy contract is skipped — env-var consumers
+    only care about the keys they used to read.
+    """
+    out: dict[str, str] = {}
+
+    self_handles = cfg.get("self_handles") or []
+    if isinstance(self_handles, list) and self_handles:
+        out["SELF_HANDLES"] = ",".join(str(h) for h in self_handles)
+
+    integrations = cfg.get("integrations") or {}
+    tg = integrations.get("telegram") or {}
+    if tg.get("enabled") and tg.get("bot_token"):
+        out["TELEGRAM_BOT_TOKEN"] = str(tg["bot_token"])
+        ids = tg.get("allowed_user_ids") or []
+        if isinstance(ids, list):
+            out["TELEGRAM_ALLOWED_USER_IDS"] = ",".join(str(i) for i in ids)
+    wh = integrations.get("webhook") or {}
+    if wh.get("enabled") and wh.get("url"):
+        out["WEBHOOK_URL"] = str(wh["url"])
+        if wh.get("secret"):
+            out["WEBHOOK_SECRET"] = str(wh["secret"])
+        if "timeout_s" in wh:
+            out["WEBHOOK_TIMEOUT_S"] = str(wh["timeout_s"])
+
+    web = cfg.get("web") or {}
+    if "port" in web:
+        out["WEB_PORT"] = str(web["port"])
+    vapid = web.get("vapid") or {}
+    if vapid.get("public"):
+        out["VAPID_PUBLIC_KEY"] = str(vapid["public"])
+    if vapid.get("private"):
+        out["VAPID_PRIVATE_KEY"] = str(vapid["private"])
+    if vapid.get("contact"):
+        out["VAPID_CONTACT"] = str(vapid["contact"])
+
+    debug = cfg.get("debug") or {}
+    if debug.get("mirror_file"):
+        out["DEBUG_MIRROR_FILE"] = str(debug["mirror_file"])
+
+    # Forward any leftover scalar root keys (e.g., POLL_INTERVAL_S,
+    # WHITELIST_HANDLES, UPDATE_CHECK_REPO) that the migration left at the
+    # root because we never claimed them. This keeps escape-hatch keys the
+    # user dropped in by hand working.
+    nested_consumed = {"version", "self_handles", "integrations", "web", "debug"}
     for k, v in cfg.items():
-        if k == "version":
+        if k in nested_consumed:
             continue
         if isinstance(v, (str, int, float, bool)):
-            os.environ.setdefault(k, str(v))
-    return cfg
+            out.setdefault(k, str(v))
+    return out
 
 
 def _run_migrations(cfg: dict) -> dict:

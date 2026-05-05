@@ -24,8 +24,12 @@ import time
 from collections import deque
 from pathlib import Path
 
+import importlib
+import importlib.metadata
+import inspect
+
 import config as _bridge_config  # noqa: E402 — must run before env-consuming imports
-_bridge_config.apply_to_environ()
+CFG = _bridge_config.apply_to_environ()
 
 from chat_db import ChatDBReader, InboundMessage
 from contacts import load_lookup as load_contacts
@@ -36,8 +40,6 @@ from chat_send import (
 )
 from whitelist import all_groups as wl_all_groups, all_handles as wl_all
 from integrations.base import BridgeContext, SendOutcome, SendTarget
-from integrations.telegram import TelegramIntegration
-from integrations.webhook import WebhookIntegration
 
 logging.basicConfig(
     format="%(asctime)s %(name)s %(levelname)s %(message)s",
@@ -276,39 +278,118 @@ class BridgeContextImpl:
 
 # ---------- integration registry ----------
 
-def _build_integrations() -> list:
-    """Instantiate enabled integrations from env config.
+INTEGRATIONS_DIR = Path(__file__).parent / "integrations"
 
-    Phase 4 step 2 keeps the legacy env-var contract: TELEGRAM_BOT_TOKEN +
-    TELEGRAM_ALLOWED_USER_IDS for Telegram, WEBHOOK_URL for webhook. Step 5
-    will add nested config.json `integrations: {<name>: {...}}` and
-    auto-discovery via importlib.metadata entry points.
+
+def _looks_like_integration(cls: object) -> bool:
+    """Structural check used to find Integration classes in a module.
+
+    `runtime_checkable` Protocol's `isinstance` works on instances; we want
+    to find classes before instantiating them. The two attributes that
+    uniquely identify an Integration class are `NAME` and `SETTINGS_SCHEMA`.
     """
-    integrations: list = []
+    return (
+        inspect.isclass(cls)
+        and isinstance(getattr(cls, "NAME", None), str)
+        and isinstance(getattr(cls, "SETTINGS_SCHEMA", None), dict)
+    )
 
-    if os.environ.get("TELEGRAM_BOT_TOKEN"):
-        allowed = {
-            int(x.strip())
-            for x in os.environ.get("TELEGRAM_ALLOWED_USER_IDS", "").split(",")
-            if x.strip()
-        }
-        if not allowed:
-            raise SystemExit(
-                "TELEGRAM_ALLOWED_USER_IDS must contain at least one numeric user ID"
-            )
-        integrations.append(TelegramIntegration({
-            "bot_token": os.environ["TELEGRAM_BOT_TOKEN"],
-            "allowed_user_ids": list(allowed),
-        }))
 
-    if os.environ.get("WEBHOOK_URL"):
-        integrations.append(WebhookIntegration({
-            "url": os.environ["WEBHOOK_URL"],
-            "secret": os.environ.get("WEBHOOK_SECRET", ""),
-            "timeout_s": float(os.environ.get("WEBHOOK_TIMEOUT_S", "10")),
-        }))
+def _classes_from_module(mod) -> list[type]:
+    """Return Integration-shaped classes defined in `mod`. Skips re-exports
+    (e.g. `from integrations.base import Integration`) by filtering on
+    __module__."""
+    out = []
+    for cls in vars(mod).values():
+        if _looks_like_integration(cls) and getattr(cls, "__module__", "") == mod.__name__:
+            out.append(cls)
+    return out
 
-    return integrations
+
+def _discover_integration_classes() -> dict[str, type]:
+    """Find every Integration class available to this install.
+
+    Two sources, merged with built-ins winning on name collisions:
+      1. `integrations/<name>/` directories in this repo.
+      2. `chat_bridge.integrations` entry points from pip-installed plugins.
+
+    Failures in one integration don't take down the others — log and skip.
+    """
+    out: dict[str, type] = {}
+
+    if INTEGRATIONS_DIR.is_dir():
+        for child in sorted(INTEGRATIONS_DIR.iterdir()):
+            if not child.is_dir() or child.name.startswith("_"):
+                continue
+            try:
+                mod = importlib.import_module(f"integrations.{child.name}")
+            except Exception:
+                log.exception("integration %s failed to import; skipping", child.name)
+                continue
+            for cls in _classes_from_module(mod):
+                out[cls.NAME] = cls
+
+    try:
+        eps = importlib.metadata.entry_points(group="chat_bridge.integrations")
+    except Exception:
+        eps = []
+    for ep in eps:
+        try:
+            cls = ep.load()
+        except Exception:
+            log.exception("entry point %s failed to load; skipping", ep.name)
+            continue
+        if not _looks_like_integration(cls):
+            log.warning("entry point %s does not look like an Integration "
+                        "(missing NAME/SETTINGS_SCHEMA); skipping", ep.name)
+            continue
+        if cls.NAME in out:
+            log.info("entry point %s: %s already registered as built-in; skipping",
+                     ep.name, cls.NAME)
+            continue
+        out[cls.NAME] = cls
+
+    return out
+
+
+def _validate_block(name: str, block: dict, schema: dict) -> None:
+    """Validate `block` against `schema`. Fail fast at startup with a clear
+    error — half-configured integrations cause baffling runtime crashes."""
+    try:
+        import jsonschema  # type: ignore
+    except ImportError:
+        log.warning("jsonschema not installed; skipping settings validation for %s", name)
+        return
+    try:
+        jsonschema.validate(block, schema)
+    except jsonschema.ValidationError as e:  # type: ignore[attr-defined]
+        path = ".".join(str(p) for p in e.absolute_path) or "<root>"
+        raise SystemExit(
+            f"integration {name!r}: invalid config at {path}: {e.message}"
+        ) from e
+
+
+def _build_integrations(cfg: dict) -> list:
+    """Instantiate every enabled integration found via discovery.
+
+    `enabled: true` in the integration's config block opts it in. A class
+    with no block in config (or `enabled: false`) is skipped silently — that
+    way a third-party plugin's mere presence on disk doesn't run it.
+    """
+    classes = _discover_integration_classes()
+    int_cfg = cfg.get("integrations") or {}
+    out: list = []
+    for name in sorted(classes):
+        cls = classes[name]
+        block = int_cfg.get(name) or {}
+        if not block.get("enabled"):
+            continue
+        _validate_block(name, block, cls.SETTINGS_SCHEMA)
+        try:
+            out.append(cls(block))
+        except Exception:
+            log.exception("integration %s: failed to instantiate; skipping", name)
+    return out
 
 
 # ---------- poll loop ----------
@@ -370,11 +451,12 @@ async def amain() -> None:
     contacts = load_contacts()
     ctx = BridgeContextImpl(contacts=contacts, chatdb=reader)
 
-    integrations = _build_integrations()
+    integrations = _build_integrations(CFG)
     if not integrations:
         raise SystemExit(
-            "No integrations enabled. Set TELEGRAM_BOT_TOKEN (with "
-            "TELEGRAM_ALLOWED_USER_IDS) or WEBHOOK_URL in your config."
+            "No integrations enabled. Run `chat-bridge web` and walk the "
+            "/setup wizard, or set integrations.<name>.enabled=true in "
+            "~/.chat-bridge/config.json."
         )
 
     log.info("starting; integrations=%s relay=%s",

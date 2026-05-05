@@ -120,14 +120,35 @@ def detect_self_handles() -> list[str]:
 
 # ---------- config helpers ----------
 
-def _save_keys(updates: dict[str, str]) -> None:
-    """Merge updates into config.json. Keys with empty values are removed."""
+def _save_self_handles(picks: list[str]) -> None:
+    """Write the list of self handles to v2 config and persist."""
     cfg = _bridge_config.load_config()
-    for k, v in updates.items():
-        if v == "" or v is None:
-            cfg.pop(k, None)
-        else:
-            cfg[k] = v
+    cfg["self_handles"] = picks
+    _ensure_vapid(cfg)
+    _bridge_config.save_config(cfg)
+
+
+def _save_telegram(token: str, allowed_user_ids_csv: str) -> None:
+    """Write the Telegram integration block to v2 config and persist.
+
+    Empty token disables the integration entirely (drops the block) so
+    `chat-bridge --version` and the bridge core don't trip over a half-
+    configured Telegram entry.
+    """
+    cfg = _bridge_config.load_config()
+    integrations = cfg.setdefault("integrations", {})
+    if not token.strip():
+        integrations.pop("telegram", None)
+    else:
+        ids: list[int] = []
+        for piece in allowed_user_ids_csv.replace(",", " ").split():
+            if piece.lstrip("-").isdigit():
+                ids.append(int(piece))
+        integrations["telegram"] = {
+            "enabled": True,
+            "bot_token": token.strip(),
+            "allowed_user_ids": ids,
+        }
     _ensure_vapid(cfg)
     _bridge_config.save_config(cfg)
 
@@ -138,16 +159,18 @@ def _ensure_vapid(cfg: dict) -> None:
     Web push subscriptions are tied to the public key; rotating means
     re-subscribing every browser. Generate once, persist forever.
     """
-    if cfg.get("VAPID_PRIVATE_KEY") and cfg.get("VAPID_PUBLIC_KEY"):
+    web = cfg.setdefault("web", {})
+    vapid = web.setdefault("vapid", {})
+    if vapid.get("private") and vapid.get("public"):
         return
     try:
         priv_b64, pub_b64 = _generate_vapid_keypair()
     except Exception:
         # Don't block the wizard on a keygen failure; push is optional.
         return
-    cfg["VAPID_PRIVATE_KEY"] = priv_b64
-    cfg["VAPID_PUBLIC_KEY"] = pub_b64
-    cfg.setdefault("VAPID_CONTACT", "mailto:admin@example.com")
+    vapid["private"] = priv_b64
+    vapid["public"] = pub_b64
+    vapid.setdefault("contact", "mailto:admin@example.com")
 
 
 def _generate_vapid_keypair() -> tuple[str, str]:
@@ -202,8 +225,7 @@ def _step_extras(step: str, cfg: dict) -> dict:
     if step == "permissions":
         return {"fda": probe_fda(), "automation": probe_automation()}
     if step == "identity":
-        configured = [h.strip() for h in
-                      (cfg.get("SELF_HANDLES") or "").split(",") if h.strip()]
+        configured = list(cfg.get("self_handles") or [])
         detected = detect_self_handles()
         return {
             "configured": configured,
@@ -211,9 +233,11 @@ def _step_extras(step: str, cfg: dict) -> dict:
             "all_candidates": sorted(set(detected) | set(configured)),
         }
     if step == "telegram":
+        tg = (cfg.get("integrations") or {}).get("telegram") or {}
+        ids = tg.get("allowed_user_ids") or []
         return {
-            "token": cfg.get("TELEGRAM_BOT_TOKEN", ""),
-            "allowed_user_ids": cfg.get("TELEGRAM_ALLOWED_USER_IDS", ""),
+            "token": tg.get("bot_token", ""),
+            "allowed_user_ids": ",".join(str(i) for i in ids),
         }
     return {}
 
@@ -256,7 +280,7 @@ def register_setup_routes(app: FastAPI, templates: Jinja2Templates) -> None:
             for h in extra.replace(",", " ").split():
                 if h not in picks:
                     picks.append(h)
-        _save_keys({"SELF_HANDLES": ",".join(picks)})
+        _save_self_handles(picks)
         resp = render_step(request, "telegram")
         resp.headers["HX-Push-Url"] = "/setup?step=telegram"
         return resp
@@ -267,10 +291,7 @@ def register_setup_routes(app: FastAPI, templates: Jinja2Templates) -> None:
         token: str = Form(""),
         allowed_user_ids: str = Form(""),
     ):
-        _save_keys({
-            "TELEGRAM_BOT_TOKEN": token.strip(),
-            "TELEGRAM_ALLOWED_USER_IDS": allowed_user_ids.strip(),
-        })
+        _save_telegram(token, allowed_user_ids)
         resp = render_step(request, "whitelist")
         resp.headers["HX-Push-Url"] = "/setup?step=whitelist"
         return resp

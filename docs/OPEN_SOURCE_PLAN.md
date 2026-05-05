@@ -487,11 +487,15 @@ shippable.
 
 ### Phase 4 — extensibility
 
-- Refactor Telegram into the Integration interface.
+- ✅ Integration interface (`integrations/base.py`) and the webhook-out
+  integration as the first "third party"-shaped one.
+- ✅ Refactor Telegram into the Integration interface
+  (`integrations/telegram/`); `bridge.py` slimmed to a runtime core.
+- ✅ Auto-discovery walker + nested `integrations: {<name>: {...}}` config
+  shape (config v2; migrations/0002_integration_split.py). JSON Schema
+  validation per integration block at startup.
 - Move the existing web UI behind the same interface (it's already
   side-by-side, this is mostly mechanical).
-- Add the webhook-out integration as the first "third party" integration
-  to validate the seam.
 - Outcome: `integrations/<name>/` is the only place new integrations need to
   touch code.
 

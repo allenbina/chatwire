@@ -48,6 +48,7 @@ dependencies = [
     "pywebpush>=2.0",
     "httpx",  # already a transitive dep of python-telegram-bot; pin explicitly so
               # the webhook integration isn't an accidental constraint break.
+    "jsonschema>=4",  # validate integration SETTINGS_SCHEMA blocks at startup.
 ]
 dynamic = ["version"]
 
