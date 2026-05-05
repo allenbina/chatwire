@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>iMessage bridge — setup</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="https://unpkg.com/htmx.org@1.9.10" defer></script>
+</head>
+<body class="wizard-body">
+  <div class="wizard-shell">
+    <aside class="wizard-nav">
+      <h1>Setup</h1>
+      <ol>
+        {% for s in steps %}
+        <li class="{% if s == step %}active{% endif %} {% if loop.index0 < step_index %}done{% endif %}">
+          <a href="/setup?step={{ s }}"
+             hx-get="/setup/step/{{ s }}"
+             hx-target="#wizard"
+             hx-swap="innerHTML">
+            <span class="num">{% if loop.index0 < step_index %}✓{% else %}{{ loop.index }}{% endif %}</span>
+            <span class="label">{{ step_titles[s] }}</span>
+          </a>
+        </li>
+        {% endfor %}
+      </ol>
+      <p class="wizard-foot">
+        Once configured, the main UI is at
+        <a href="/">/</a>.
+      </p>
+    </aside>
+
+    <main id="wizard" class="wizard-main">
+      {% include "wizard/_" + step + ".html" %}
+    </main>
+  </div>
+</body>
+</html>

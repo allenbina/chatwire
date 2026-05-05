@@ -1,0 +1,49 @@
+<section class="wizard-step">
+  <h2>Step 2 — your iMessage handles</h2>
+  <p class="lead">
+    Pick which handles are <em>you</em>. The bridge uses these to filter
+    out your own messages from the relay (otherwise replies you send from
+    one device would echo back as inbound).
+  </p>
+
+  <form hx-post="/setup/save/identity"
+        hx-target="#wizard"
+        hx-swap="innerHTML">
+    {% if all_candidates %}
+    <ul class="self-picks">
+      {% for h in all_candidates %}
+      <li>
+        <label>
+          <input type="checkbox" name="self" value="{{ h }}"
+                 {% if h in configured %}checked{% endif %}>
+          <code>{{ h }}</code>
+          {% if h in detected and h not in configured %}<small>(detected)</small>{% endif %}
+          {% if h in configured and h not in detected %}<small>(configured)</small>{% endif %}
+        </label>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="wizard-hint">
+      No accounts detected in <code>chat.db</code> yet. If Messages.app has
+      never run on this Mac, sign in first, send a test message, then come
+      back.
+    </p>
+    {% endif %}
+
+    <label class="wizard-field">
+      <span>Add another handle</span>
+      <input type="text" name="extra" placeholder="+15551234567 or you@icloud.com">
+      <small>Comma- or space-separated. Used if your account doesn't appear
+      above for some reason (e.g. shared-account quirks).</small>
+    </label>
+
+    <div class="wizard-actions">
+      <button type="button" class="btn-secondary"
+              hx-get="/setup/step/permissions"
+              hx-target="#wizard"
+              hx-swap="innerHTML">← Back</button>
+      <button type="submit" class="btn-primary">Save and continue →</button>
+    </div>
+  </form>
+</section>

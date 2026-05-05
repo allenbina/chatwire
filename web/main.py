@@ -91,6 +91,10 @@ app = FastAPI()
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 app.mount("/static", StaticFiles(directory=str(Path(__file__).parent / "static")), name="static")
 
+from setup_wizard import register_setup_routes  # noqa: E402
+
+register_setup_routes(app, templates)
+
 
 @app.middleware("http")
 async def _no_store_html(request: Request, call_next):

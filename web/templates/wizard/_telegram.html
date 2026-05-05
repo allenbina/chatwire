@@ -1,0 +1,60 @@
+<section class="wizard-step">
+  <h2>Step 3 — Telegram bot</h2>
+  <p class="lead">
+    Telegram is the default integration. Skip it (leave blank) if you only
+    want the web UI.
+  </p>
+
+  <details class="wizard-howto">
+    <summary>How to get a bot token</summary>
+    <ol>
+      <li>Open Telegram, message <a href="https://t.me/BotFather" target="_blank" rel="noopener">@BotFather</a>.</li>
+      <li>Send <code>/newbot</code>. Pick a name and a username (must end in <code>bot</code>).</li>
+      <li>BotFather replies with a token like <code>123456:ABC-DEF...</code>. Paste it below.</li>
+      <li>Message <a href="https://t.me/userinfobot" target="_blank" rel="noopener">@userinfobot</a> to get
+        your numeric user ID. That goes in the second field.</li>
+    </ol>
+  </details>
+
+  <form hx-post="/setup/save/telegram"
+        hx-target="#wizard"
+        hx-swap="innerHTML">
+    <label class="wizard-field">
+      <span>Bot token</span>
+      <input type="text" name="token" id="tg-token"
+             placeholder="123456:ABC-DEF..."
+             value="{{ token }}"
+             autocomplete="off"
+             spellcheck="false">
+    </label>
+
+    <label class="wizard-field">
+      <span>Your Telegram user IDs (comma-separated)</span>
+      <input type="text" name="allowed_user_ids"
+             placeholder="123456789"
+             value="{{ allowed_user_ids }}"
+             autocomplete="off"
+             spellcheck="false">
+      <small>Only these users can talk to the bot. The bridge ignores everyone else.</small>
+    </label>
+
+    <div class="probe-row">
+      <button type="button" class="btn-secondary"
+              hx-post="/setup/test/telegram"
+              hx-include="#tg-token"
+              hx-target="#tg-test-result"
+              hx-swap="innerHTML">
+        Test token
+      </button>
+      <span id="tg-test-result" class="probe-status"></span>
+    </div>
+
+    <div class="wizard-actions">
+      <button type="button" class="btn-secondary"
+              hx-get="/setup/step/identity"
+              hx-target="#wizard"
+              hx-swap="innerHTML">← Back</button>
+      <button type="submit" class="btn-primary">Save and continue →</button>
+    </div>
+  </form>
+</section>

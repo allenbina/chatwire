@@ -1,0 +1,69 @@
+<section class="wizard-step">
+  <h2>Step 1 — macOS permissions</h2>
+  <p class="lead">
+    The bridge needs two macOS privacy grants. Both are tied to the
+    python.org Python binary at
+    <code>/Library/Frameworks/Python.framework/Versions/3.14/Resources/Python.app</code>
+    (your install path may vary). Apple does not allow these to be granted
+    by an installer — you'll click through System Settings yourself.
+  </p>
+
+  <div class="probe-row">
+    <div class="probe-name">
+      <strong>Full Disk Access</strong>
+      <small>required to read <code>~/Library/Messages/chat.db</code></small>
+    </div>
+    <div class="probe-status probe-{{ fda.status }}">
+      {% if fda.status == "ok" %}✓ {{ fda.detail }}
+      {% else %}✗ {{ fda.detail }}{% endif %}
+    </div>
+    <div class="probe-action">
+      <a class="btn-secondary"
+         href="x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles">
+        Open Settings
+      </a>
+    </div>
+  </div>
+
+  <div class="probe-row">
+    <div class="probe-name">
+      <strong>Automation → Messages</strong>
+      <small>required to send via AppleScript</small>
+    </div>
+    <div class="probe-status probe-{{ automation.status }}">
+      {% if automation.status == "ok" %}✓ {{ automation.detail }}
+      {% else %}✗ {{ automation.detail }}{% endif %}
+    </div>
+    <div class="probe-action">
+      <a class="btn-secondary"
+         href="x-apple.systempreferences:com.apple.preference.security?Privacy_Automation">
+        Open Settings
+      </a>
+    </div>
+  </div>
+
+  <div class="wizard-actions">
+    <button type="button"
+            class="btn-secondary"
+            hx-post="/setup/check/permissions"
+            hx-target="#wizard"
+            hx-swap="innerHTML">
+      Re-check
+    </button>
+    <button type="button"
+            class="btn-primary"
+            {% if fda.status != "ok" or automation.status != "ok" %}disabled{% endif %}
+            hx-get="/setup/step/identity"
+            hx-target="#wizard"
+            hx-swap="innerHTML">
+      Next →
+    </button>
+  </div>
+
+  {% if fda.status != "ok" or automation.status != "ok" %}
+  <p class="wizard-hint">
+    Both grants must show ✓ before you can advance. After granting, click
+    Re-check.
+  </p>
+  {% endif %}
+</section>

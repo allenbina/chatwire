@@ -87,16 +87,38 @@ def apply_to_environ() -> dict:
     """Populate os.environ from config (without overwriting already-set vars).
 
     Call this once at process start. Mirrors the legacy `.env` loader in
-    bridge.py / web/main.py, just with config.json as primary source.
+    bridge.py / web/main.py, just with config.json as primary source. Runs
+    pending schema migrations before populating env so callers see the latest
+    shape.
     """
     if CONFIG_PATH.exists():
         _ensure_secure(CONFIG_PATH)
     cfg = load_config()
+    cfg = _run_migrations(cfg)
     for k, v in cfg.items():
         if k == "version":
             continue
         if isinstance(v, (str, int, float, bool)):
             os.environ.setdefault(k, str(v))
+    return cfg
+
+
+def _run_migrations(cfg: dict) -> dict:
+    """Apply pending migrations and persist if any ran. Best-effort: import
+    failures are logged but don't block startup (the fallback flat-dict shape
+    keeps working)."""
+    try:
+        import migrations
+    except ImportError:
+        return cfg
+    cfg, ran = migrations.apply_pending(cfg)
+    if ran and CONFIG_PATH.exists():
+        log.info("applied %d migration(s); saving config", len(ran))
+        save_config(cfg)
+    elif ran:
+        # Config was synthesized from legacy .env or empty defaults; nothing
+        # on disk yet to update.
+        pass
     return cfg
 
 

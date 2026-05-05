@@ -264,7 +264,15 @@ opening http://localhost:8723/setup ...
    - **Custom reverse proxy**: bind 0.0.0.0, document headers; user is on
      their own.
 
-6. **Done.** Summary, links to logs, link to docs.
+6. **Appearance.** Pick a color theme. Ship a curated list of permissively-
+   licensed (MIT) ports: Dracula, Nord, Solarized Light/Dark, Tokyo Night,
+   One Dark / One Light, Gruvbox, GitHub Light/Dark, Night Owl, plus pastel
+   options Catppuccin (Latte/Frappé/Macchiato/Mocha) and Rosé Pine. Stored
+   as `web.theme` in config; live-applied via CSS variables so switching is
+   instant. Attribution + upstream URLs in `web/static/themes/THEMES.md`.
+   Default to "system" (auto light/dark via `prefers-color-scheme`).
+
+7. **Done.** Summary, links to logs, link to docs.
 
 ### Subsequent settings
 

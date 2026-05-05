@@ -1,0 +1,26 @@
+<section class="wizard-step">
+  <h2>Step 4 — Whitelist</h2>
+  <p class="lead">
+    Pick whose messages should be relayed. Anyone not on this list is
+    ignored — their messages stay in Messages.app on your Mac and never
+    reach Telegram or the web UI. You can change this any time later from
+    Settings.
+  </p>
+
+  <div hx-get="/settings"
+       hx-trigger="load"
+       hx-swap="outerHTML">
+    <p class="loading">loading whitelist…</p>
+  </div>
+
+  <div class="wizard-actions">
+    <button type="button" class="btn-secondary"
+            hx-get="/setup/step/telegram"
+            hx-target="#wizard"
+            hx-swap="innerHTML">← Back</button>
+    <button type="button" class="btn-primary"
+            hx-get="/setup/step/done"
+            hx-target="#wizard"
+            hx-swap="innerHTML">Continue →</button>
+  </div>
+</section>
