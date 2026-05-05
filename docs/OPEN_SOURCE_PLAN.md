@@ -331,6 +331,24 @@ exposing an Integration class. The bridge auto-discovers them at startup;
 absence of a `<name>` block in config means "not enabled". No wiring changes
 in `bridge.py` per integration.
 
+### Third-party integrations
+
+Integrations don't have to live in this repo. The `pyproject.toml` declares
+the entry-point group `chat_bridge.integrations`; any pip-installable package
+can register against it:
+
+```toml
+# in chat-bridge-whatsapp/pyproject.toml
+[project.entry-points."chat_bridge.integrations"]
+whatsapp = "chat_bridge_whatsapp:WhatsAppIntegration"
+```
+
+After `pip install chat-bridge-whatsapp` the bridge picks the integration up
+on next startup via `importlib.metadata.entry_points(group=…)` — same
+discovery loop as the in-repo walker, just a second source. Built-ins win
+on name collisions. This keeps the surface for "I want my one weird thing"
+out of the main repo while preserving a single config schema.
+
 ---
 
 ## Login / auth

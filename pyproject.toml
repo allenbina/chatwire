@@ -1,0 +1,102 @@
+# chat-bridge — pip-installable layout.
+#
+# Phase 4 introduces this so third-party integrations can declare a
+# `chat_bridge.integrations` entry point and be discovered automatically.
+# The repo keeps its flat layout (top-level modules + `integrations/`,
+# `migrations/`, `web/` packages); when this file shipped, no source files
+# moved.
+#
+# Dev install:    pip install -e .
+# Wheel build:    python -m build
+# Homebrew:       Formula/chat-bridge.rb still uses manual install. Switching
+#                 it to `virtualenv_install_with_resources` (which requires
+#                 this file) is tracked in Formula/README.md.
+
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "chat-bridge"
+description = "macOS chat-relay bridge: iMessage <-> Telegram, web UI, and pluggable integrations"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { file = "LICENSE" }
+authors = [{ name = "Allen Bina" }]
+keywords = ["imessage", "telegram", "macos", "bridge", "relay"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Environment :: Web Environment",
+    "Intended Audience :: End Users/Desktop",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: MacOS :: MacOS X",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Communications :: Chat",
+]
+dependencies = [
+    "python-telegram-bot>=21.0,<22",
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.27",
+    "jinja2>=3.1",
+    "python-multipart>=0.0.9",
+    "pywebpush>=2.0",
+    "httpx",  # already a transitive dep of python-telegram-bot; pin explicitly so
+              # the webhook integration isn't an accidental constraint break.
+]
+dynamic = ["version"]
+
+[project.urls]
+Homepage = "https://github.com/allenbina/chat-bridge"
+Issues = "https://github.com/allenbina/chat-bridge/issues"
+
+[project.scripts]
+chat-bridge = "chat_bridge_cli:main"
+
+# Third-party integrations register here. Built-in integrations under
+# integrations/<name>/ are discovered by directory walk and don't need
+# entry-point registration; the group exists so a `pip install
+# chat-bridge-<name>` plugin can declare its Integration class.
+#
+# Example, in a hypothetical chat-bridge-slack package's pyproject.toml:
+#
+#   [project.entry-points."chat_bridge.integrations"]
+#   slack = "chat_bridge_slack:SlackIntegration"
+#
+# At startup the bridge runs:
+#   importlib.metadata.entry_points(group="chat_bridge.integrations")
+# and instantiates each whose config block is present and enabled.
+[project.entry-points."chat_bridge.integrations"]
+
+[tool.setuptools]
+# Top-level single-file modules. Kept flat (rather than nested under a
+# `chat_bridge/` package) to avoid a sweeping import rewrite. The `web/`
+# launcher is its own subpackage; templates and static assets live there.
+py-modules = [
+    "_version",
+    "bridge",
+    "chat_bridge_cli",
+    "chat_db",
+    "chat_send",
+    "config",
+    "contacts",
+    "echo_log",
+    "prefix",
+    "whitelist",
+]
+
+[tool.setuptools.packages.find]
+include = ["integrations*", "migrations*", "web*"]
+
+[tool.setuptools.package-data]
+# Web UI ships its templates and static assets inline so a wheel install
+# can serve the UI without the source tree alongside.
+web = ["templates/*.html", "static/**/*"]
+
+[tool.setuptools.dynamic]
+version = { attr = "_version.__version__" }
