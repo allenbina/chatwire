@@ -4,14 +4,27 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#ffffff">
+  <meta name="app-version" content="{{ release_version }}">
+  <meta name="update-check-repo" content="{{ update_check_repo }}">
   <title>iMessage bridge</title>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
   <link rel="stylesheet" href="/static/style.css?v={{ version }}">
   <script src="https://unpkg.com/htmx.org@1.9.10" defer></script>
   <script src="https://unpkg.com/htmx.org@1.9.10/dist/ext/sse.js" defer></script>
   <script type="module" src="https://cdn.jsdelivr.net/npm/emoji-picker-element@1/index.js"></script>
+  <script src="/static/update-check.js?v={{ version }}" defer></script>
 </head>
 <body>
+  <div id="update-banner" class="update-banner" hidden>
+    <span>
+      <strong>Update available:</strong>
+      <span class="update-banner-version"></span>
+      &mdash;
+      <a class="update-banner-link" href="" target="_blank" rel="noopener">release notes</a>
+    </span>
+    <button type="button" class="update-banner-dismiss" aria-label="Dismiss">&times;</button>
+  </div>
+
   <aside id="sidebar"
          hx-get="/conversations"
          hx-trigger="load, every 30s"

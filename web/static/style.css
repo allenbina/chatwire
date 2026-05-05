@@ -339,6 +339,39 @@ body { display: grid; grid-template-columns: 320px 1fr; }
   to   { opacity: 1; transform: translateY(0); }
 }
 
+/* --- Update-available banner --- */
+.update-banner {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1000;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  background: #007aff;
+  color: #fff;
+  font-size: 13px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+}
+.update-banner a { color: #fff; text-decoration: underline; }
+.update-banner a:hover { text-decoration: none; }
+.update-banner .update-banner-version { font-weight: 600; }
+.update-banner .update-banner-dismiss {
+  background: transparent;
+  border: 0;
+  color: #fff;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 4px;
+  opacity: 0.85;
+}
+.update-banner .update-banner-dismiss:hover { opacity: 1; }
+body.has-update-banner { padding-top: 38px; }
+
 /* --- Setup wizard --- */
 body.wizard-body { display: block; background: #f7f7f8; }
 .wizard-shell {

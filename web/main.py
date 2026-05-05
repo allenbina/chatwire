@@ -71,7 +71,9 @@ PUSH_SUBS_FILE = Path.home() / ".imessage-tg" / "push_subs.json"
 CONTACTS = load_contacts()
 IMAGE_INDEX = load_image_index()
 
-def _compute_version() -> str:
+def _compute_build_id() -> str:
+    """Cache-busting identifier for static assets. Changes whenever the
+    code does (commit hash if git is available, mtime otherwise)."""
     repo_root = Path(__file__).resolve().parent.parent
     try:
         r = subprocess.run(
@@ -85,7 +87,20 @@ def _compute_version() -> str:
     return str(int(Path(__file__).stat().st_mtime))
 
 
-APP_VERSION = _compute_version()
+# Two distinct version-shaped values:
+#   RELEASE_VERSION — semver, bumped at release ("0.1.0", "0.2.0-rc1", "0.0.0-dev").
+#                     Drives the update-check banner.
+#   BUILD_ID       — commit hash or mtime, changes every build.
+#                     Drives the static-asset cache-buster.
+import _version  # noqa: E402
+RELEASE_VERSION = _version.__version__
+BUILD_ID = _compute_build_id()
+APP_VERSION = BUILD_ID  # legacy alias; /healthz et al. expect this name
+
+# Default GitHub repo to check for updates. The web UI's update-check JS
+# reads this from a meta tag on the page, so it's per-render configurable
+# without a code change. Override via env to point at a fork.
+UPDATE_CHECK_REPO = os.environ.get("UPDATE_CHECK_REPO", "allenbina/imessage-bridge")
 
 app = FastAPI()
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
@@ -107,7 +122,12 @@ async def _no_store_html(request: Request, call_next):
 
 @app.get("/healthz")
 async def healthz():
-    return {"ok": True, "version": APP_VERSION}
+    return {"ok": True, "version": APP_VERSION, "release": RELEASE_VERSION}
+
+
+@app.get("/version")
+async def version():
+    return {"release": RELEASE_VERSION, "build": BUILD_ID}
 
 
 # ------- chat.db queries (read via backup snapshot, like the bridge) -------
@@ -539,7 +559,11 @@ def _delivery_status(r) -> dict:
 
 @app.get("/", response_class=HTMLResponse)
 async def index(request: Request):
-    return templates.TemplateResponse(request, "index.html", {"version": APP_VERSION})
+    return templates.TemplateResponse(request, "index.html", {
+        "version": APP_VERSION,
+        "release_version": RELEASE_VERSION,
+        "update_check_repo": UPDATE_CHECK_REPO,
+    })
 
 
 @app.get("/conversations", response_class=HTMLResponse)
