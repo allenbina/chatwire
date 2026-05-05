@@ -84,7 +84,10 @@ class ChatBridge < Formula
   end
 
   test do
-    # Sanity: the wrapper resolves and the CLI's argparse responds.
-    assert_match "usage:", shell_output("#{bin}/chat-bridge --help 2>&1", 0)
+    # Sanity: the wrapper resolves and reports its version cleanly. The
+    # version string itself comes from _version.__version__ in the source,
+    # so the assertion checks only the program name (which the formula
+    # always knows).
+    assert_match "chat-bridge", shell_output("#{bin}/chat-bridge --version 2>&1", 0)
   end
 end

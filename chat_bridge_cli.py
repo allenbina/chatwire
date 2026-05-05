@@ -29,6 +29,7 @@ import sys
 import webbrowser
 from pathlib import Path
 
+import _version
 import config
 
 DEFAULT_LABEL_PREFIX = "dev.chatbridge"
@@ -229,6 +230,11 @@ def cmd_migrate(args: argparse.Namespace) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="chat-bridge")
+    p.add_argument(
+        "--version",
+        action="version",
+        version=f"chat-bridge {_version.__version__}",
+    )
     sub = p.add_subparsers(dest="cmd", required=True)
 
     sp = sub.add_parser("install-agents", help="render and load launchd agents")

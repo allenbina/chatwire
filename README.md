@@ -79,19 +79,30 @@ which prompts you still need to click.
 ## Repo layout
 
 ```
-bridge.py                 telegram bot + outbound (TG -> iMessage)
-chat_db.py                reads chat.db, HEIC -> JPEG via sips
+bridge.py             telegram bot + outbound (TG -> iMessage)
+chat_db.py            reads chat.db, HEIC -> JPEG via sips
 chat_send.py          osascript wrappers (send_text, send_file)
-prefix.py                 message prefix formatter + reply parser
-config.py                 config.json loader (with .env fallback)
+prefix.py             message prefix formatter + reply parser
+config.py             config.json loader (with .env fallback)
 chat_bridge_cli.py    setup / install-agents / logs / doctor / migrate
-contacts.py               Contacts.app -> handle/name lookup
-echo_log.py               cross-process echo dedup
-whitelist.py              runtime-mutable allowlist
-web/                      FastAPI web UI
-templates/launchd/        plist templates rendered by install-agents
-docs/                     OPEN_SOURCE_PLAN.md, REFERENCE_INSTALL.md
+contacts.py           Contacts.app -> handle/name lookup
+echo_log.py           cross-process echo dedup
+whitelist.py          runtime-mutable allowlist
+_version.py           release-semver source of truth
+web/                  FastAPI web UI + first-run setup wizard
+migrations/           config-schema migration runner
+templates/launchd/    plist templates rendered by install-agents
+scripts/install.sh    curl-pipe-bash installer (Phase 3)
+Formula/              draft Homebrew formula (Phase 3)
+docs/                 OPEN_SOURCE_PLAN.md, REFERENCE_INSTALL.md
 ```
+
+## Trademarks
+
+iMessage, Messages, macOS, and AppleScript are trademarks of Apple Inc.,
+referenced here in their descriptive sense — this project relays to and
+from Apple's iMessage service. **chat-bridge is not affiliated with,
+endorsed by, or sponsored by Apple Inc.**
 
 ## License
 
