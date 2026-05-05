@@ -68,11 +68,18 @@ class SendOutcome:
 
     `service` is "iMessage", "SMS", or "" if not yet known.
     `fell_back_to_sms` is True when iMessage was tried first and failed.
+    `error` is the Messages.app error code from chat.db (0 on success).
+    `original_error` carries the *initial* iMessage error code when
+    `fell_back_to_sms` is True; otherwise 0. UI surfaces both so users
+    can distinguish "iMessage deregistered, SMS worked" (success with
+    diagnostic) from "everything failed" (true failure).
     """
     status: str
     hint: str
     service: str
     fell_back_to_sms: bool
+    error: int = 0
+    original_error: int = 0
 
 
 class BridgeContext(Protocol):

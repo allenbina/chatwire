@@ -497,12 +497,12 @@ shippable.
 - ✅ `WebIntegration` runs the FastAPI app in-process via `uvicorn.Server`
   (`integrations/web/__init__.py`). Standalone `web/main.py:main()` still
   works for launchd-driven installs; in-process is opt-in.
-- Redirect the web UI's `/send` through `ctx.send_text` /
-  `ctx.send_file` so the in-process mode picks up centralized echo dedup
-  and the cross-process `echo_log` file becomes optional. Requires
-  widening `SendOutcome` with `error` / `original_error` fields.
+- ✅ Web UI's `/send` redirected through `ctx.send_text` / `ctx.send_file`
+  when in-process; standalone mode keeps the direct `chat_send` +
+  `echo_log` path. `SendOutcome` widened with `error` / `original_error`
+  so the UI surfaces SMS-fallback diagnostics through the Protocol.
 - Outcome: `integrations/<name>/` is the only place new integrations need to
-  touch code.
+  touch code. ✅
 
 ### Phase 5 — polish
 

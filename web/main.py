@@ -604,8 +604,61 @@ async def conversation(request: Request, handle: str = "", chat: str = ""):
     })
 
 
+async def _send_via_ctx_or_direct(
+    request: Request, kind: str, handle: str, chat: str,
+    body: str | None = None, file_path: Path | None = None,
+) -> dict:
+    """Issue one outbound send. In-process mode (`request.app.state.ctx` is
+    set by `WebIntegration.start`) routes through the BridgeContext so the
+    in-process echo deque sees the send. Standalone mode (no ctx) falls
+    back to the direct `chat_send` path and registers in the cross-process
+    `echo_log` file so a separately-running bridge.py still dedups.
+    """
+    ctx = getattr(request.app.state, "ctx", None)
+    if ctx is not None:
+        from integrations.base import SendTarget  # local import; ctx mode only
+        target = SendTarget(
+            kind="chat" if chat else "handle",
+            value=chat or handle,
+            label="",
+        )
+        if kind == "text":
+            assert body is not None
+            o = await ctx.send_text(target, body)
+        else:
+            assert file_path is not None
+            o = await ctx.send_file(target, file_path)
+        return {
+            "kind": kind, "status": o.status, "hint": o.hint,
+            "service": o.service, "error": o.error,
+            "fell_back_to_sms": o.fell_back_to_sms,
+            "original_error": o.original_error,
+        }
+
+    # Standalone fallback: direct AppleScript + cross-process echo log.
+    if chat:
+        if kind == "text":
+            r = await asyncio.to_thread(send_text_to_chat_confirm, chat, body or "")
+        else:
+            r = await asyncio.to_thread(send_file_to_chat_confirm, chat, file_path)
+    else:
+        if kind == "text":
+            r = await asyncio.to_thread(send_text_confirm, handle, body or "")
+            echo_register(handle, "text", body or "")
+        else:
+            r = await asyncio.to_thread(send_file_confirm, handle, file_path)
+            echo_register(handle, "photo")
+    return {
+        "kind": kind, "status": r.status, "hint": r.hint,
+        "service": r.service, "error": r.error,
+        "fell_back_to_sms": r.fell_back_to_sms,
+        "original_error": r.original_error,
+    }
+
+
 @app.post("/send")
-async def send(handle: str = Form(""),
+async def send(request: Request,
+               handle: str = Form(""),
                chat: str = Form(""),
                body: str = Form(""),
                file: UploadFile | None = File(None)):
@@ -634,25 +687,13 @@ async def send(handle: str = Form(""),
             with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
                 tmp.write(await file.read())
                 tmp_path = Path(tmp.name)
-            if chat:
-                r = await asyncio.to_thread(send_file_to_chat_confirm, chat, tmp_path)
-            else:
-                r = await asyncio.to_thread(send_file_confirm, handle, tmp_path)
-                echo_register(handle, "photo")
-            results.append({"kind": "file", "status": r.status, "hint": r.hint,
-                            "service": r.service, "error": r.error,
-                            "fell_back_to_sms": r.fell_back_to_sms,
-                            "original_error": r.original_error})
+            results.append(await _send_via_ctx_or_direct(
+                request, "file", handle, chat, file_path=tmp_path,
+            ))
         if body:
-            if chat:
-                r = await asyncio.to_thread(send_text_to_chat_confirm, chat, body)
-            else:
-                r = await asyncio.to_thread(send_text_confirm, handle, body)
-                echo_register(handle, "text", body)
-            results.append({"kind": "text", "status": r.status, "hint": r.hint,
-                            "service": r.service, "error": r.error,
-                            "fell_back_to_sms": r.fell_back_to_sms,
-                            "original_error": r.original_error})
+            results.append(await _send_via_ctx_or_direct(
+                request, "text", handle, chat, body=body,
+            ))
     finally:
         if tmp_path:
             try:

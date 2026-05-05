@@ -213,6 +213,8 @@ def _to_outcome(r: SendResult) -> SendOutcome:
         hint=r.hint,
         service=r.service or "",
         fell_back_to_sms=r.fell_back_to_sms,
+        error=r.error,
+        original_error=r.original_error,
     )
 
 
