@@ -494,8 +494,13 @@ shippable.
 - ✅ Auto-discovery walker + nested `integrations: {<name>: {...}}` config
   shape (config v2; migrations/0002_integration_split.py). JSON Schema
   validation per integration block at startup.
-- Move the existing web UI behind the same interface (it's already
-  side-by-side, this is mostly mechanical).
+- ✅ `WebIntegration` runs the FastAPI app in-process via `uvicorn.Server`
+  (`integrations/web/__init__.py`). Standalone `web/main.py:main()` still
+  works for launchd-driven installs; in-process is opt-in.
+- Redirect the web UI's `/send` through `ctx.send_text` /
+  `ctx.send_file` so the in-process mode picks up centralized echo dedup
+  and the cross-process `echo_log` file becomes optional. Requires
+  widening `SendOutcome` with `error` / `original_error` fields.
 - Outcome: `integrations/<name>/` is the only place new integrations need to
   touch code.
 
