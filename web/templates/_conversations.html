@@ -1,0 +1,52 @@
+<div class="sidebar-head">
+  <h2>Conversations</h2>
+  <a href="#" class="gear"
+     hx-get="/settings"
+     hx-target="#main"
+     hx-swap="innerHTML"
+     title="settings / whitelist">⚙</a>
+</div>
+<ul class="convolist">
+  {% for c in convos %}
+  <li>
+    {% if c.kind == 'group' %}
+    <a href="#"
+       hx-get="/conversation?chat={{ c.guid | urlencode }}"
+       hx-target="#main"
+       hx-swap="innerHTML">
+      <div class="avatar fallback group">👥</div>
+      <div class="meta">
+        <div class="row1">
+          <span class="name">{{ c.name }}</span>
+          <span class="ts">{{ c.last }}</span>
+        </div>
+        <div class="row2">
+          <span class="preview">{{ c.preview or '(no preview)' }}</span>
+          <span class="count">{{ c.n }}</span>
+        </div>
+      </div>
+    </a>
+    {% else %}
+    <a href="#"
+       hx-get="/conversation?handle={{ c.handle | urlencode }}"
+       hx-target="#main"
+       hx-swap="innerHTML">
+      <img class="avatar"
+           src="/avatar?handle={{ c.handle | urlencode }}"
+           onerror="this.replaceWith(Object.assign(document.createElement('div'), {className:'avatar fallback', textContent: '{{ (c.name[:1] or '?') | upper }}'}))"
+           alt="">
+      <div class="meta">
+        <div class="row1">
+          <span class="name">{{ c.name }}</span>
+          <span class="ts">{{ c.last }}</span>
+        </div>
+        <div class="row2">
+          <span class="preview">{{ c.preview or '(no preview)' }}</span>
+          <span class="count">{{ c.n }}</span>
+        </div>
+      </div>
+    </a>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>

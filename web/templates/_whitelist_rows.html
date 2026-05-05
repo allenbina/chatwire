@@ -1,0 +1,28 @@
+<ul id="wl-rows" class="wl-rows">
+  {% if not rows %}
+  <li class="empty">whitelist empty</li>
+  {% endif %}
+  {% for r in rows %}
+  {% if r.kind == "group" %}
+  <li class="wl-group">
+    <span class="wl-name">[Group] {{ r.name }}</span>
+    <span class="wl-handle">{{ r.members }} members</span>
+    <span class="wl-cap {{ r.cap_class }}">{{ r.capability }}</span>
+    <form hx-post="/whitelist/remove" hx-target="#wl-rows" hx-swap="outerHTML" class="wl-remove-form">
+      <input type="hidden" name="guid" value="{{ r.guid }}">
+      <button type="submit" title="remove">✕</button>
+    </form>
+  </li>
+  {% else %}
+  <li>
+    <span class="wl-name">{{ r.name or "(no contact name)" }}</span>
+    <span class="wl-handle">{{ r.handle }}</span>
+    <span class="wl-cap {{ r.cap_class }}" title="iMessage vs SMS capability based on chat.db history">{{ r.capability }}</span>
+    <form hx-post="/whitelist/remove" hx-target="#wl-rows" hx-swap="outerHTML" class="wl-remove-form">
+      <input type="hidden" name="handle" value="{{ r.handle }}">
+      <button type="submit" title="remove">✕</button>
+    </form>
+  </li>
+  {% endif %}
+  {% endfor %}
+</ul>

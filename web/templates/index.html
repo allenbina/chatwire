@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <title>iMessage bridge</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+  <link rel="stylesheet" href="/static/style.css?v={{ version }}">
+  <script src="https://unpkg.com/htmx.org@1.9.10" defer></script>
+  <script src="https://unpkg.com/htmx.org@1.9.10/dist/ext/sse.js" defer></script>
+  <script type="module" src="https://cdn.jsdelivr.net/npm/emoji-picker-element@1/index.js"></script>
+</head>
+<body>
+  <aside id="sidebar"
+         hx-get="/conversations"
+         hx-trigger="load, every 30s"
+         hx-swap="innerHTML">
+    <p class="loading">loading…</p>
+  </aside>
+
+  <main id="main">
+    <div class="placeholder">pick a conversation</div>
+  </main>
+
+  <div id="toast" hidden></div>
+
+  <div id="ticker"
+       hx-ext="sse"
+       sse-connect="/events"
+       sse-swap="message"
+       hx-swap="none"
+       hx-on::sse-message="handleEvent(event)"
+       style="display:none">
+  </div>
+
+  <script>
+    // Ask once on first interaction; also register service worker for
+    // web push (tab-closed notifications, desktop only for now).
+    document.addEventListener('click', function() {
+      setupPush().catch(e => console.warn('push setup skipped:', e));
+    }, { once: true });
+
+    function urlB64ToUint8(s) {
+      const pad = '='.repeat((4 - s.length % 4) % 4);
+      const b64 = (s + pad).replace(/-/g, '+').replace(/_/g, '/');
+      const raw = atob(b64);
+      const out = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+      return out;
+    }
+
+    async function setupPush() {
+      if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
+      if ('Notification' in window && Notification.permission === 'default') {
+        const perm = await Notification.requestPermission();
+        if (perm !== 'granted') return;
+      } else if (Notification.permission !== 'granted') {
+        return;
+      }
+      const reg = await navigator.serviceWorker.register('/static/sw.js');
+      await navigator.serviceWorker.ready;
+      const keyRes = await fetch('/push/vapid-public-key');
+      if (!keyRes.ok) return;
+      const { key } = await keyRes.json();
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlB64ToUint8(key),
+        });
+      }
+      await fetch('/push/subscribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ subscription: sub.toJSON() }),
+      });
+    }
+
+    // Mobile nav: on phone, body behaves as a two-screen stack toggled by
+    // body.dataset.view. Any click into the sidebar list or settings gear
+    // counts as "navigate into main"; the back button in each view resets.
+    const isPhone = () => window.matchMedia('(max-width: 767px)').matches;
+    function showMain() { document.body.dataset.view = 'main'; }
+    function showSidebar() { document.body.dataset.view = ''; }
+    window.__showSidebar = showSidebar;
+    document.addEventListener('click', (e) => {
+      const nav = e.target.closest('#sidebar .convolist a, #sidebar .gear');
+      if (nav) showMain();
+    });
+
+    // Notification-click deep link: /?open=<handle> or /?openChat=<guid>.
+    (function handleOpenParam() {
+      const params = new URLSearchParams(window.location.search);
+      const h = params.get('open');
+      const c = params.get('openChat');
+      if (!h && !c) return;
+      document.addEventListener('htmx:afterSwap', function onSidebar(evt) {
+        if (!evt.detail.target || evt.detail.target.id !== 'sidebar') return;
+        const url = c
+          ? '/conversation?chat=' + encodeURIComponent(c)
+          : '/conversation?handle=' + encodeURIComponent(h);
+        htmx.ajax('GET', url, '#main');
+        showMain();
+        document.removeEventListener('htmx:afterSwap', onSidebar);
+      });
+    })();
+
+    // Service worker → page messages (clicked a notification while tab open)
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', (event) => {
+        const m = event.data || {};
+        if (m.type === 'open_chat' && m.chat) {
+          htmx.ajax('GET', '/conversation?chat=' + encodeURIComponent(m.chat), '#main');
+          showMain();
+        } else if (m.type === 'open_handle' && m.handle) {
+          htmx.ajax('GET', '/conversation?handle=' + encodeURIComponent(m.handle), '#main');
+          showMain();
+        }
+      });
+    }
+
+    // Auto-open the top conversation the first time the sidebar loads.
+    // On phone we stay on the list — the user picks which thread to enter.
+    document.addEventListener('htmx:afterSwap', function(evt) {
+      if (!evt.detail.target || evt.detail.target.id !== 'sidebar') return;
+      if (isPhone()) return;
+      const main = document.getElementById('main');
+      if (main && (main.dataset.handle || main.dataset.chat)) return;
+      const first = document.querySelector('#sidebar .convolist a');
+      if (!first) return;
+      const url = first.getAttribute('hx-get');
+      if (url) htmx.ajax('GET', url, '#main');
+    });
+
+    let toastTimer = null;
+    function showToast(msg, kind) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = 'toast-' + (kind || 'ok');
+      el.hidden = false;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { el.hidden = true; }, 2500);
+    }
+
+    document.body.addEventListener('contacts-synced', (e) => {
+      const d = e.detail || {};
+      showToast('Contacts synced — ' + (d.loaded || 0) + ' handles', 'ok');
+    });
+
+    document.body.addEventListener('htmx:responseError', (e) => {
+      const path = e.detail?.pathInfo?.requestPath || '';
+      if (path.includes('/refresh_contacts')) showToast('Sync failed', 'err');
+    });
+
+    function handleEvent(event) {
+      let evt;
+      try { evt = JSON.parse(event.detail.data); } catch(e) { return; }
+      const main = document.getElementById('main');
+      const openHandle = main.dataset.handle || '';
+      const openChat = main.dataset.chat || '';
+
+      // Refresh sidebar always
+      htmx.ajax('GET', '/conversations', '#sidebar');
+
+      const evtChat = evt.chat_guid || '';
+      const evtHandle = evt.handle || '';
+
+      // Refresh the open thread if this event belongs to it.
+      if (evtChat && openChat && evtChat === openChat) {
+        htmx.ajax('GET', '/conversation?chat=' + encodeURIComponent(openChat), '#main');
+      } else if (!evtChat && evtHandle && openHandle && evtHandle === openHandle) {
+        htmx.ajax('GET', '/conversation?handle=' + encodeURIComponent(openHandle), '#main');
+      }
+
+      // Browser notification for inbound to a non-open conversation.
+      if (evt.event !== 'inbound') return;
+      if (!('Notification' in window) || Notification.permission !== 'granted') return;
+      const body = (evt.text || '').replace('\ufffc', '📎').slice(0, 120) || '(attachment)';
+      if (evtChat && evtChat !== openChat) {
+        const group = evt.chat_name || 'Group';
+        const sender = evt.name || evtHandle || '';
+        const title = 'iMessage [' + group + ']' + (sender ? ' · ' + sender : '');
+        const n = new Notification(title, { body: body, tag: evtChat });
+        n.onclick = () => {
+          window.focus();
+          htmx.ajax('GET', '/conversation?chat=' + encodeURIComponent(evtChat), '#main');
+          showMain();
+        };
+      } else if (!evtChat && evtHandle && evtHandle !== openHandle) {
+        const n = new Notification('iMessage from ' + (evt.name || evtHandle), { body: body, tag: evtHandle });
+        n.onclick = () => {
+          window.focus();
+          htmx.ajax('GET', '/conversation?handle=' + encodeURIComponent(evtHandle), '#main');
+          showMain();
+        };
+      }
+    }
+  </script>
+</body>
+</html>

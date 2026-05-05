@@ -1,0 +1,53 @@
+<div class="settings"
+     hx-on::load="document.getElementById('main').dataset.handle = '__settings__'">
+  <header>
+    <button type="button" class="back-btn" aria-label="back to conversations"
+            onclick="window.__showSidebar && window.__showSidebar()">‹</button>
+    <div class="header-text">
+      <h2>Settings</h2>
+      <small>whitelist: who the bridge will relay</small>
+    </div>
+  </header>
+
+  <section class="settings-block">
+    <h3>Self handles (env-locked)</h3>
+    <ul class="self-list">
+      {% for h in self_handles %}
+      <li>{{ h }}</li>
+      {% endfor %}
+    </ul>
+    <small>Edit <code>SELF_HANDLES</code> in <code>~/.imessage-tg/.env</code> and reload the agent to change.</small>
+  </section>
+
+  <section class="settings-block">
+    <div class="wl-head">
+      <h3>Whitelist</h3>
+      <button type="button" class="sync-btn"
+              hx-post="/refresh_contacts"
+              hx-target=".settings"
+              hx-swap="outerHTML"
+              title="reload Contacts lookup for autocomplete">
+        <svg class="sync-icon" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+          <path fill="currentColor" d="M12 4V1L7 6l5 5V7a5 5 0 0 1 5 5 5 5 0 0 1-.55 2.27l1.46 1.46A7 7 0 0 0 19 12a7 7 0 0 0-7-7zm-5.45 4.27L5.09 6.81A7 7 0 0 0 5 12a7 7 0 0 0 7 7v3l5-5-5-5v3a5 5 0 0 1-5-5 5 5 0 0 1 .55-2.73z"/>
+        </svg>
+        <span>Sync</span>
+      </button>
+    </div>
+    <form class="wl-add"
+          hx-post="/whitelist/add"
+          hx-target="#wl-rows"
+          hx-swap="outerHTML"
+          hx-on::after-request="if(event.detail.successful) this.reset()">
+      <input type="text" name="input" list="contact-names" placeholder="handle, contact, or [Group] name" autofocus required autocomplete="off">
+      <datalist id="contact-names">
+        {% for n in contact_names %}
+        <option value="{{ n }}"></option>
+        {% endfor %}
+      </datalist>
+      <button type="submit">add</button>
+    </form>
+    <small>Phone (<code>+15551234567</code>), email, a Contacts name (adds all of that person's handles), or a named group chat (start typing to see <code>[Group]</code> entries).</small>
+
+    {% include "_whitelist_rows.html" %}
+  </section>
+</div>

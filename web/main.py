@@ -1,0 +1,1211 @@
+"""FastAPI web frontend for the iMessage <-> Telegram bridge.
+
+Runs as a separate launchd user agent on the Mac. Reads chat.db via the same
+backup-snapshot approach the bridge uses (keeps TCC happy past the 4-min
+cliff). Sends iMessages via the same osascript wrappers the bridge uses.
+Live updates are streamed via SSE by tailing the bridge's mirror.jsonl file.
+
+Deliberately minimal: htmx swaps fragments into a single HTML page, no JS
+framework, no build step. Auth is "you can reach the box" — gate access at
+the network layer (Tailscale, LAN-only, CF Access).
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import sqlite3
+import subprocess
+import sys
+import time
+from collections import defaultdict
+from pathlib import Path
+
+import logging
+
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+log = logging.getLogger("imessage-tg-web")
+from fastapi.responses import HTMLResponse, StreamingResponse, FileResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+
+# Reuse bridge modules
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from chat_db import APPLE_EPOCH_OFFSET, ChatDBReader, CHAT_DB  # noqa: E402
+from imessage_send import (  # noqa: E402
+    send_text_confirm, send_file_confirm,
+    send_text_to_chat_confirm, send_file_to_chat_confirm,
+)
+from contacts import load_lookup as load_contacts, load_image_index, fetch_image  # noqa: E402
+from echo_log import register as echo_register  # noqa: E402
+from whitelist import (  # noqa: E402
+    add as wl_add, add_group as wl_add_group,
+    all_handles as wl_all, all_groups as wl_all_groups,
+    remove as wl_remove, remove_group as wl_remove_group,
+)
+
+# Load config from ~/.imessage-bridge/config.json (or legacy .env fallback).
+import config as _bridge_config  # noqa: E402
+_bridge_config.apply_to_environ()
+
+SELF_HANDLES = {h.strip().lower() for h in os.environ.get("SELF_HANDLES", "").split(",") if h.strip()}
+
+
+def relay_handles() -> set[str]:
+    return SELF_HANDLES | wl_all()
+
+
+MIRROR_FILE = Path(os.environ.get("DEBUG_MIRROR_FILE", str(Path.home() / ".imessage-tg/mirror.jsonl")))
+
+WEB_PORT = int(os.environ.get("WEB_PORT", "8723"))
+HISTORY_LIMIT = 100
+CONVO_LIMIT = 50
+
+VAPID_PRIVATE_KEY = os.environ.get("VAPID_PRIVATE_KEY", "")
+VAPID_PUBLIC_KEY = os.environ.get("VAPID_PUBLIC_KEY", "")
+VAPID_CONTACT = os.environ.get("VAPID_CONTACT", "mailto:admin@example.com")
+PUSH_SUBS_FILE = Path.home() / ".imessage-tg" / "push_subs.json"
+
+CONTACTS = load_contacts()
+IMAGE_INDEX = load_image_index()
+
+def _compute_version() -> str:
+    repo_root = Path(__file__).resolve().parent.parent
+    try:
+        r = subprocess.run(
+            ["git", "-C", str(repo_root), "rev-parse", "--short=8", "HEAD"],
+            capture_output=True, text=True, timeout=3,
+        )
+        if r.returncode == 0 and r.stdout.strip():
+            return r.stdout.strip()
+    except Exception:
+        pass
+    return str(int(Path(__file__).stat().st_mtime))
+
+
+APP_VERSION = _compute_version()
+
+app = FastAPI()
+templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+app.mount("/static", StaticFiles(directory=str(Path(__file__).parent / "static")), name="static")
+
+
+@app.middleware("http")
+async def _no_store_html(request: Request, call_next):
+    response = await call_next(request)
+    ctype = response.headers.get("content-type", "")
+    if ctype.startswith("text/html"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.get("/healthz")
+async def healthz():
+    return {"ok": True, "version": APP_VERSION}
+
+
+# ------- chat.db queries (read via backup snapshot, like the bridge) -------
+
+_src_conn: sqlite3.Connection | None = None
+
+
+_src_lock = __import__("threading").Lock()
+
+
+def _snapshot() -> sqlite3.Connection:
+    global _src_conn
+    with _src_lock:
+        if _src_conn is None:
+            _src_conn = sqlite3.connect(
+                f"file:{CHAT_DB}?mode=ro", uri=True, check_same_thread=False
+            )
+        mem = sqlite3.connect(":memory:")
+        mem.row_factory = sqlite3.Row
+        _src_conn.backup(mem)
+        return mem
+
+
+# Both of these restrict to chat.style=45 (direct/1:1) so a handle's group
+# messages don't leak into the 1:1 sidebar entry or thread view. A person can
+# be in both a 1:1 and many groups with us; handle_id alone can't tell them
+# apart, only the chat row can.
+CONVOS_SQL = """
+SELECT
+    h.id AS handle,
+    MAX(m.date) AS last_dt,
+    COUNT(m.ROWID) AS n,
+    (SELECT COALESCE(SUBSTR(m2.text,1,80), '')
+       FROM message m2
+       JOIN chat_message_join cmj2 ON cmj2.message_id = m2.ROWID
+       JOIN chat c2 ON c2.ROWID = cmj2.chat_id
+       WHERE m2.handle_id = h.ROWID AND c2.style = 45
+       ORDER BY m2.date DESC LIMIT 1) AS preview
+FROM handle h
+JOIN message m ON m.handle_id = h.ROWID
+JOIN chat_message_join cmj ON cmj.message_id = m.ROWID
+JOIN chat c ON c.ROWID = cmj.chat_id
+WHERE c.style = 45
+GROUP BY h.id
+ORDER BY last_dt DESC
+"""
+
+HISTORY_SQL_TEMPLATE = """
+SELECT
+    m.ROWID AS rowid,
+    m.is_from_me AS is_from_me,
+    m.date AS date,
+    COALESCE(m.text, '') AS text,
+    m.cache_has_attachments AS has_attachments,
+    h.service AS service,
+    m.is_sent AS is_sent,
+    m.is_delivered AS is_delivered,
+    COALESCE(m.error, 0) AS error
+FROM message m
+LEFT JOIN handle h ON m.handle_id = h.ROWID
+JOIN chat_message_join cmj ON cmj.message_id = m.ROWID
+JOIN chat c ON c.ROWID = cmj.chat_id
+WHERE h.id IN ({placeholders}) AND c.style = 45
+ORDER BY m.date DESC
+LIMIT ?
+"""
+
+ATTACH_SQL = """
+SELECT a.filename, a.mime_type, a.transfer_state
+FROM message_attachment_join maj
+JOIN attachment a ON a.ROWID = maj.attachment_id
+WHERE maj.message_id = ?
+"""
+
+# Group-chat history: scoped to a single chat GUID. Sender handle comes back
+# per row so the UI can label "from Alice" above each bubble (group members
+# are only distinguishable by handle_id). Outgoing group rows have handle_id
+# NULL, so sender_handle is empty for those — the UI renders them as "me".
+HISTORY_GROUP_SQL = """
+SELECT
+    m.ROWID AS rowid,
+    m.is_from_me AS is_from_me,
+    m.date AS date,
+    COALESCE(m.text, '') AS text,
+    m.cache_has_attachments AS has_attachments,
+    COALESCE(h.id, '') AS sender_handle,
+    COALESCE(h.service, '') AS service,
+    m.is_sent AS is_sent,
+    m.is_delivered AS is_delivered,
+    COALESCE(m.error, 0) AS error
+FROM message m
+LEFT JOIN handle h ON m.handle_id = h.ROWID
+JOIN chat_message_join cmj ON cmj.message_id = m.ROWID
+JOIN chat c ON c.ROWID = cmj.chat_id
+WHERE c.guid = ?
+ORDER BY m.date DESC
+LIMIT ?
+"""
+
+ATTACHMENTS_BASE = (Path.home() / "Library" / "Messages" / "Attachments").resolve()
+
+# On-disk thumb cache. Lives outside the Messages.app attachments dir so we
+# never risk Messages noticing extra files alongside the originals. Keyed by
+# (path, mtime) so renamed/replaced originals invalidate cleanly.
+THUMB_CACHE_DIR = (Path.home() / ".imessage-tg" / "thumb_cache").resolve()
+THUMB_MAX_EDGE = 720  # px; covers retina at the chat's ~280–360 displayed size
+THUMB_TTL_DAYS = 180
+
+
+def _thumb_for(orig: Path) -> Path | None:
+    """Return a cached JPEG thumbnail for `orig`, generating if needed.
+
+    Returns None if generation fails — caller should fall back to the original.
+    Only meaningful for images; videos/audio/files should not call this.
+    """
+    try:
+        st = orig.stat()
+    except OSError:
+        return None
+    import hashlib
+    key = hashlib.sha1(f"{orig}:{int(st.st_mtime)}".encode()).hexdigest()[:16]
+    THUMB_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    cached = THUMB_CACHE_DIR / f"{key}.jpg"
+    if cached.exists() and cached.stat().st_mtime >= st.st_mtime:
+        return cached
+    try:
+        subprocess.run(
+            ["sips", "-Z", str(THUMB_MAX_EDGE), "-s", "format", "jpeg",
+             str(orig), "--out", str(cached)],
+            check=True, capture_output=True, timeout=30,
+        )
+    except Exception:
+        return None
+    return cached if cached.exists() else None
+
+
+async def _thumb_cache_evictor():
+    """Daily sweep: drop thumbs whose files are older than THUMB_TTL_DAYS.
+
+    Re-viewing an old chat regenerates the thumb on demand; this just bounds
+    disk use. Originals in ~/Library/Messages/Attachments are never touched.
+    """
+    while True:
+        try:
+            if THUMB_CACHE_DIR.exists():
+                cutoff = time.time() - THUMB_TTL_DAYS * 86400
+                pruned = 0
+                for f in THUMB_CACHE_DIR.iterdir():
+                    try:
+                        if f.is_file() and f.stat().st_mtime < cutoff:
+                            f.unlink()
+                            pruned += 1
+                    except OSError:
+                        continue
+                if pruned:
+                    log.info("thumb cache: evicted %d files older than %dd",
+                             pruned, THUMB_TTL_DAYS)
+        except Exception as e:
+            log.warning("thumb cache evictor: %s", e)
+        await asyncio.sleep(86400)
+
+
+def _ts(apple_date: int) -> str:
+    if not apple_date:
+        return ""
+    epoch = apple_date / 1_000_000_000 + 978307200  # 2001-01-01
+    return time.strftime("%Y-%m-%d %H:%M", time.localtime(epoch))
+
+
+def _name(handle: str) -> str:
+    return CONTACTS.get(handle.lower()) or handle
+
+
+def _handles_for_canonical(canonical: str) -> list[str]:
+    """Return all chat.db handles that map to the same person as `canonical`.
+
+    "Same person" = same Contacts display name. Handles without a name match
+    are person-of-one (return [canonical]).
+    """
+    name = CONTACTS.get(canonical.lower())
+    if not name:
+        return [canonical]
+    scope = relay_handles()
+    same = [h for h, n in CONTACTS.items() if n == name and h in scope]
+    return same or [canonical]
+
+
+def list_conversations() -> list[dict]:
+    conn = _snapshot()
+    try:
+        rows = conn.execute(CONVOS_SQL).fetchall()
+    finally:
+        conn.close()
+
+    scope = relay_handles()
+    seen: dict[str, dict] = {}
+    for r in rows:
+        h = r["handle"] or ""
+        if h.lower() not in scope:
+            continue
+        name = CONTACTS.get(h.lower())
+        key = name or h
+        if key in seen:
+            # First row per key wins because CONVOS_SQL orders by last_dt DESC.
+            seen[key]["n"] += int(r["n"])
+            seen[key]["all_handles"].append(h)
+            continue
+        seen[key] = {
+            "kind": "handle",
+            "handle": h,
+            "name": name or h,
+            "preview": (r["preview"] or "").replace("￼", "📎").strip(),
+            "last_dt": int(r["last_dt"] or 0),
+            "n": int(r["n"]),
+            "all_handles": [h],
+        }
+
+    merged = list(seen.values()) + _list_group_convos()
+    merged.sort(key=lambda c: c["last_dt"], reverse=True)
+    merged = merged[:CONVO_LIMIT]
+    for c in merged:
+        c["last"] = _ts(c["last_dt"])
+    return merged
+
+
+def _list_group_convos() -> list[dict]:
+    """Sidebar entry per whitelisted group chat, with latest-message preview.
+
+    Runs in-process (not via ChatDBReader) because the web process has its
+    own backup-snapshot source connection; crossing processes would re-open
+    chat.db and risk tripping the TCC cliff.
+    """
+    guids = sorted(wl_all_groups())
+    if not guids:
+        return []
+    placeholders = ",".join("?" * len(guids))
+    sql = f"""
+        SELECT
+            c.guid AS guid,
+            COALESCE(c.display_name, '') AS name,
+            c.chat_identifier AS chat_identifier,
+            MAX(m.date) AS last_dt,
+            COUNT(m.ROWID) AS n,
+            (SELECT COALESCE(SUBSTR(m2.text,1,80), '')
+               FROM message m2
+               JOIN chat_message_join cmj2 ON cmj2.message_id = m2.ROWID
+               WHERE cmj2.chat_id = c.ROWID
+               ORDER BY m2.date DESC LIMIT 1) AS preview
+        FROM chat c
+        JOIN chat_message_join cmj ON cmj.chat_id = c.ROWID
+        JOIN message m ON m.ROWID = cmj.message_id
+        WHERE c.style = 43 AND c.guid IN ({placeholders})
+        GROUP BY c.ROWID
+    """
+    conn = _snapshot()
+    try:
+        rows = conn.execute(sql, list(guids)).fetchall()
+    finally:
+        conn.close()
+    out: list[dict] = []
+    for r in rows:
+        fallback = (r["chat_identifier"] or "").removeprefix("chat")[-6:]
+        name = r["name"] or (f"Group {fallback}" if fallback else "(unnamed group)")
+        out.append({
+            "kind": "group",
+            "guid": r["guid"],
+            "name": name,
+            "preview": (r["preview"] or "").replace("￼", "📎").strip(),
+            "last_dt": int(r["last_dt"] or 0),
+            "n": int(r["n"]),
+        })
+    return out
+
+
+def _group_info(guid: str) -> dict:
+    """Resolve a group GUID to {name, members} via chat.db. Unnamed groups
+    get a synthetic short tag from chat_identifier so the header still shows
+    something user-identifiable."""
+    conn = _snapshot()
+    try:
+        row = conn.execute(
+            """
+            SELECT COALESCE(c.display_name, '') AS name,
+                   c.chat_identifier AS chat_identifier,
+                   (SELECT COUNT(DISTINCT chj.handle_id)
+                      FROM chat_handle_join chj
+                      WHERE chj.chat_id = c.ROWID) AS members
+            FROM chat c
+            WHERE c.guid = ? AND c.style = 43
+            LIMIT 1
+            """,
+            (guid,),
+        ).fetchone()
+    finally:
+        conn.close()
+    if not row:
+        return {"name": "(unknown group)", "members": 0}
+    fallback = (row["chat_identifier"] or "").removeprefix("chat")[-6:]
+    name = row["name"] or (f"Group {fallback}" if fallback else "(unnamed group)")
+    return {"name": name, "members": int(row["members"] or 0)}
+
+
+def history_for(handle: str) -> list[dict]:
+    handles = _handles_for_canonical(handle)
+    placeholders = ",".join("?" * len(handles))
+    sql = HISTORY_SQL_TEMPLATE.format(placeholders=placeholders)
+    conn = _snapshot()
+    try:
+        rows = conn.execute(sql, (*handles, HISTORY_LIMIT)).fetchall()
+        atts_by_msg: dict[int, list[dict]] = defaultdict(list)
+        for r in rows:
+            if not r["has_attachments"]:
+                continue
+            for a in conn.execute(ATTACH_SQL, (r["rowid"],)).fetchall():
+                fn = a["filename"]
+                if not fn:
+                    continue
+                p = Path(fn).expanduser()
+                mt = a["mime_type"] or ""
+                kind = "image" if mt.startswith("image/") else \
+                       "video" if mt.startswith("video/") else \
+                       "audio" if mt.startswith("audio/") else "file"
+                atts_by_msg[r["rowid"]].append({
+                    "path": str(p),
+                    "name": p.name,
+                    "mime": mt,
+                    "kind": kind,
+                    # Trust the filesystem: if the file is there, render it,
+                    # regardless of what transfer_state thinks. The flag lags.
+                    "ready": p.exists(),
+                })
+    finally:
+        conn.close()
+    out = []
+    for r in reversed(rows):
+        body = (r["text"] or "").replace("\ufffc", "").strip()
+        entry = {
+            "rowid": r["rowid"],
+            "from_me": bool(r["is_from_me"]),
+            "ts": _ts(r["date"]),
+            "text": body,
+            "attachments": atts_by_msg.get(r["rowid"], []),
+        }
+        if entry["from_me"]:
+            entry.update(_delivery_status(r))
+        out.append(entry)
+    return out
+
+
+def history_for_group(guid: str) -> list[dict]:
+    """Message history for a single group chat, oldest-first for render.
+
+    Adds sender_handle/sender_name to every entry so the UI can label
+    incoming bubbles with the group member's name; outgoing rows keep the
+    existing delivery fields.
+    """
+    conn = _snapshot()
+    try:
+        rows = conn.execute(HISTORY_GROUP_SQL, (guid, HISTORY_LIMIT)).fetchall()
+        atts_by_msg: dict[int, list[dict]] = defaultdict(list)
+        for r in rows:
+            if not r["has_attachments"]:
+                continue
+            for a in conn.execute(ATTACH_SQL, (r["rowid"],)).fetchall():
+                fn = a["filename"]
+                if not fn:
+                    continue
+                p = Path(fn).expanduser()
+                mt = a["mime_type"] or ""
+                kind = "image" if mt.startswith("image/") else \
+                       "video" if mt.startswith("video/") else \
+                       "audio" if mt.startswith("audio/") else "file"
+                atts_by_msg[r["rowid"]].append({
+                    "path": str(p),
+                    "name": p.name,
+                    "mime": mt,
+                    "kind": kind,
+                    "ready": p.exists(),
+                })
+    finally:
+        conn.close()
+    out: list[dict] = []
+    for r in reversed(rows):
+        body = (r["text"] or "").replace("￼", "").strip()
+        sender = r["sender_handle"] or ""
+        entry = {
+            "rowid": r["rowid"],
+            "from_me": bool(r["is_from_me"]),
+            "ts": _ts(r["date"]),
+            "text": body,
+            "attachments": atts_by_msg.get(r["rowid"], []),
+            "sender_handle": sender,
+            "sender_name": _name(sender) if sender else "",
+        }
+        if entry["from_me"]:
+            entry.update(_delivery_status(r))
+        out.append(entry)
+    return out
+
+
+def _delivery_status(r) -> dict:
+    """Derive UI-facing delivery status from a message row.
+
+    Returns {status, label, hint, service} where status is one of
+    'delivered' | 'sent' | 'pending' | 'failed'. The frontend renders
+    a badge only when status != 'delivered' (delivered is the default
+    expectation and would be visual noise on every bubble).
+    """
+    err = int(r["error"] or 0)
+    is_sent = bool(r["is_sent"])
+    is_delivered = bool(r["is_delivered"])
+    service = r["service"] or ""
+    if err:
+        from imessage_send import ERROR_HINTS
+        hint = ERROR_HINTS.get(err) or f"iMessage error {err}"
+        return {"status": "failed", "label": f"not delivered ({err})",
+                "hint": hint, "service": service}
+    if is_delivered:
+        return {"status": "delivered", "label": "", "hint": "", "service": service}
+    if is_sent:
+        return {"status": "sent", "label": "sent", "hint": "awaiting delivery receipt",
+                "service": service}
+    return {"status": "pending", "label": "pending",
+            "hint": "Messages.app hasn't confirmed this send yet",
+            "service": service}
+
+
+# ------- routes -------
+
+@app.get("/", response_class=HTMLResponse)
+async def index(request: Request):
+    return templates.TemplateResponse(request, "index.html", {"version": APP_VERSION})
+
+
+@app.get("/conversations", response_class=HTMLResponse)
+async def conversations(request: Request):
+    convos = await asyncio.to_thread(list_conversations)
+    return templates.TemplateResponse(request, "_conversations.html", {"convos": convos})
+
+
+@app.get("/conversation", response_class=HTMLResponse)
+async def conversation(request: Request, handle: str = "", chat: str = ""):
+    """Render a conversation. Exactly one of `handle` (1:1) or `chat`
+    (group GUID) must be provided. Template branches on `is_group`."""
+    if chat:
+        if chat not in wl_all_groups():
+            raise HTTPException(403, "group not in whitelist")
+        msgs = await asyncio.to_thread(history_for_group, chat)
+        info = await asyncio.to_thread(_group_info, chat)
+        return templates.TemplateResponse(request, "_conversation.html", {
+            "handle": "",
+            "chat": chat,
+            "name": info["name"],
+            "subtitle": f"{info['members']} members" if info["members"] else "group chat",
+            "is_group": True,
+            "msgs": msgs,
+        })
+    if not handle:
+        raise HTTPException(400, "missing handle or chat")
+    if handle.lower() not in relay_handles():
+        raise HTTPException(403, "handle not in relay scope")
+    msgs = await asyncio.to_thread(history_for, handle)
+    return templates.TemplateResponse(request, "_conversation.html", {
+        "handle": handle,
+        "chat": "",
+        "name": _name(handle),
+        "subtitle": handle,
+        "is_group": False,
+        "msgs": msgs,
+    })
+
+
+@app.post("/send")
+async def send(handle: str = Form(""),
+               chat: str = Form(""),
+               body: str = Form(""),
+               file: UploadFile | None = File(None)):
+    """Outbound text and/or file. Exactly one of `handle` (1:1) or `chat`
+    (group GUID) must be provided; group sends skip the SMS fallback path
+    because the chat's service is fixed by its GUID."""
+    if chat:
+        if chat not in wl_all_groups():
+            raise HTTPException(403, "group not in whitelist")
+    elif handle:
+        if handle.lower() not in relay_handles():
+            raise HTTPException(403, "handle not in relay scope")
+    else:
+        raise HTTPException(400, "missing handle or chat")
+    body = (body or "").strip()
+    has_file = file is not None and file.filename
+    if not body and not has_file:
+        raise HTTPException(400, "empty send")
+
+    results: list[dict] = []
+    tmp_path = None
+    try:
+        if has_file:
+            import tempfile
+            suffix = Path(file.filename).suffix or ".bin"
+            with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
+                tmp.write(await file.read())
+                tmp_path = Path(tmp.name)
+            if chat:
+                r = await asyncio.to_thread(send_file_to_chat_confirm, chat, tmp_path)
+            else:
+                r = await asyncio.to_thread(send_file_confirm, handle, tmp_path)
+                echo_register(handle, "photo")
+            results.append({"kind": "file", "status": r.status, "hint": r.hint,
+                            "service": r.service, "error": r.error,
+                            "fell_back_to_sms": r.fell_back_to_sms,
+                            "original_error": r.original_error})
+        if body:
+            if chat:
+                r = await asyncio.to_thread(send_text_to_chat_confirm, chat, body)
+            else:
+                r = await asyncio.to_thread(send_text_confirm, handle, body)
+                echo_register(handle, "text", body)
+            results.append({"kind": "text", "status": r.status, "hint": r.hint,
+                            "service": r.service, "error": r.error,
+                            "fell_back_to_sms": r.fell_back_to_sms,
+                            "original_error": r.original_error})
+    finally:
+        if tmp_path:
+            try:
+                tmp_path.unlink()
+            except FileNotFoundError:
+                pass
+
+    # Worst-case status wins: failed > pending > sent > delivered.
+    rank = {"delivered": 0, "sent": 1, "pending": 2, "failed": 3}
+    worst = max(results, key=lambda x: rank.get(x["status"], 0)) if results else None
+    return {"ok": worst is None or worst["status"] != "failed",
+            "status": worst["status"] if worst else "delivered",
+            "hint": worst["hint"] if worst else "",
+            "fell_back_to_sms": any(r.get("fell_back_to_sms") for r in results),
+            "results": results}
+
+
+@app.get("/events")
+async def events():
+    """SSE stream tailing mirror.jsonl. Sends one `data: {json}` per relay event."""
+    async def gen():
+        if not MIRROR_FILE.exists():
+            yield "event: ping\ndata: {}\n\n"
+        # Seek to end and tail
+        try:
+            f = open(MIRROR_FILE, "r", encoding="utf-8")
+        except FileNotFoundError:
+            return
+        f.seek(0, 2)
+        last_ping = time.time()
+        try:
+            while True:
+                line = f.readline()
+                if line:
+                    # Enrich with the resolved contact name so the in-page
+                    # Notification can show "iMessage from Alice" instead of
+                    # the raw handle. Pass through unchanged on parse errors.
+                    out = line.strip()
+                    try:
+                        evt = json.loads(out)
+                        h = evt.get("handle")
+                        if h and "name" not in evt:
+                            evt["name"] = _name(h)
+                            out = json.dumps(evt)
+                    except Exception:
+                        pass
+                    yield f"data: {out}\n\n"
+                else:
+                    await asyncio.sleep(0.5)
+                    if time.time() - last_ping > 25:
+                        yield "event: ping\ndata: {}\n\n"
+                        last_ping = time.time()
+        finally:
+            f.close()
+
+    return StreamingResponse(gen(), media_type="text/event-stream")
+
+
+@app.get("/attachment")
+async def attachment(path: str, size: str = ""):
+    p = Path(path).expanduser().resolve()
+    try:
+        p.relative_to(ATTACHMENTS_BASE)
+    except ValueError:
+        raise HTTPException(403, "outside attachment dir")
+    if not p.exists():
+        raise HTTPException(404, "missing")
+    # Thumbnail mode for inline chat images. Resizes via sips into a separate
+    # cache dir; falls through to full-size on any failure so the UI still
+    # shows something. Only meaningful for image suffixes — videos/audio
+    # should never request size=thumb (the template doesn't).
+    if size == "thumb":
+        suffix = p.suffix.lower()
+        if suffix in (".jpg", ".jpeg", ".png", ".gif", ".heic", ".heif", ".webp"):
+            thumb = await asyncio.to_thread(_thumb_for, p)
+            if thumb is not None:
+                return FileResponse(
+                    thumb, media_type="image/jpeg",
+                    headers={"Cache-Control": "public, max-age=2592000"},
+                )
+        # fall through to full-size on unknown ext or sips failure
+    # Convert HEIC to JPEG on the fly so browsers can render it.
+    if p.suffix.lower() in (".heic", ".heif"):
+        cached = p.with_suffix(".jpg")
+        if not (cached.exists() and cached.stat().st_mtime >= p.stat().st_mtime):
+            try:
+                subprocess.run(["sips", "-s", "format", "jpeg", str(p),
+                                "--out", str(cached)],
+                               check=True, capture_output=True, timeout=30)
+            except Exception:
+                return FileResponse(p)
+        return FileResponse(cached, media_type="image/jpeg")
+    # iPhone .mov: relabel as video/mp4 so Chrome/Safari will play inline.
+    # Firefox often still rejects (HEVC / QT container), falls back to the
+    # download link in the template. See README "Firefox-compatible video
+    # playback" for the transcode path if it's ever needed.
+    if p.suffix.lower() == ".mov":
+        return FileResponse(p, media_type="video/mp4")
+    return FileResponse(p)
+
+
+@app.get("/avatar")
+async def avatar(handle: str):
+    """Return the contact's avatar JPEG. Looks up by the requested handle, or
+    falls back to any handle of the same person if that one has no image."""
+    h = handle.lower()
+    candidates = [h]
+    name = CONTACTS.get(h)
+    if name:
+        candidates.extend(other for other, n in CONTACTS.items() if n == name and other != h)
+    for cand in candidates:
+        loc = IMAGE_INDEX.get(cand)
+        if not loc:
+            continue
+        blob = await asyncio.to_thread(fetch_image, loc[0], loc[1], True)
+        if blob:
+            from fastapi.responses import Response
+            return Response(content=blob, media_type="image/jpeg",
+                             headers={"Cache-Control": "public, max-age=3600"})
+    raise HTTPException(404)
+
+
+# ------- web push notifications (desktop) -------
+
+_push_lock = __import__("threading").Lock()
+
+
+def _load_subs() -> list[dict]:
+    if not PUSH_SUBS_FILE.exists():
+        return []
+    try:
+        return json.loads(PUSH_SUBS_FILE.read_text())
+    except Exception:
+        return []
+
+
+def _save_subs(subs: list[dict]) -> None:
+    PUSH_SUBS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = PUSH_SUBS_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(subs, indent=2))
+    tmp.replace(PUSH_SUBS_FILE)
+
+
+@app.get("/push/vapid-public-key")
+async def push_vapid_key():
+    if not VAPID_PUBLIC_KEY:
+        raise HTTPException(503, "push not configured")
+    return {"key": VAPID_PUBLIC_KEY}
+
+
+@app.post("/push/subscribe")
+async def push_subscribe(request: Request):
+    body = await request.json()
+    sub = body.get("subscription")
+    if not sub or not sub.get("endpoint"):
+        raise HTTPException(400, "missing subscription.endpoint")
+    with _push_lock:
+        subs = _load_subs()
+        subs = [s for s in subs if s.get("endpoint") != sub["endpoint"]]
+        subs.append(sub)
+        _save_subs(subs)
+    log.info("push subscribed; total=%d", len(subs))
+    return {"ok": True, "count": len(subs)}
+
+
+async def _push_tailer():
+    """Tail mirror.jsonl and fan inbound events out as web-push."""
+    if not (VAPID_PRIVATE_KEY and VAPID_PUBLIC_KEY):
+        log.info("push disabled (no VAPID keys)")
+        return
+    from pywebpush import webpush, WebPushException
+
+    while not MIRROR_FILE.exists():
+        await asyncio.sleep(2)
+    f = open(MIRROR_FILE, "r", encoding="utf-8")
+    f.seek(0, 2)
+    log.info("push tailer watching %s", MIRROR_FILE)
+    try:
+        while True:
+            line = f.readline()
+            if not line:
+                await asyncio.sleep(0.5)
+                continue
+            try:
+                evt = json.loads(line)
+            except Exception:
+                continue
+            if evt.get("event") != "inbound" or evt.get("is_from_me"):
+                continue
+            handle = evt.get("handle", "")
+            chat_guid = evt.get("chat_guid", "")
+            text = (evt.get("text") or "").replace("\ufffc", "📎").strip() or "(attachment)"
+            if chat_guid:
+                group = evt.get("chat_name") or "Group"
+                sender = _name(handle) if handle else ""
+                body_text = (f"{sender}: " if sender else "") + text
+                payload = json.dumps({
+                    "title": f"iMessage [{group}]",
+                    "body": body_text[:140],
+                    "chat": chat_guid,
+                    "tag": chat_guid,
+                })
+            else:
+                payload = json.dumps({
+                    "title": f"iMessage from {_name(handle)}",
+                    "body": text[:140],
+                    "handle": handle,
+                    "tag": handle,
+                })
+            with _push_lock:
+                subs = list(_load_subs())
+            dead: list[str] = []
+            for sub in subs:
+                try:
+                    await asyncio.to_thread(
+                        webpush,
+                        subscription_info=sub,
+                        data=payload,
+                        vapid_private_key=VAPID_PRIVATE_KEY,
+                        vapid_claims={"sub": VAPID_CONTACT},
+                    )
+                except WebPushException as e:
+                    code = getattr(e.response, "status_code", None)
+                    if code in (404, 410):
+                        dead.append(sub.get("endpoint", ""))
+                    else:
+                        log.warning("push error (%s): %s", code, e)
+                except Exception as e:
+                    log.warning("push unexpected: %s", e)
+            if dead:
+                with _push_lock:
+                    subs = [s for s in _load_subs() if s.get("endpoint") not in dead]
+                    _save_subs(subs)
+                log.info("pruned %d dead push subs", len(dead))
+    finally:
+        f.close()
+
+
+@app.on_event("startup")
+async def _start_push_tailer():
+    asyncio.create_task(_push_tailer())
+    asyncio.create_task(_thumb_cache_evictor())
+
+
+@app.post("/refresh_contacts", response_class=HTMLResponse)
+async def refresh_contacts(request: Request):
+    global CONTACTS, IMAGE_INDEX
+    CONTACTS = await asyncio.to_thread(load_contacts)
+    IMAGE_INDEX = await asyncio.to_thread(load_image_index)
+    resp = templates.TemplateResponse(request, "_settings.html", {
+        "rows": _whitelist_rows(),
+        "self_handles": sorted(SELF_HANDLES),
+        "contact_names": _contact_names(),
+    })
+    resp.headers["HX-Trigger"] = json.dumps({
+        "contacts-synced": {"loaded": len(CONTACTS), "with_image": len(IMAGE_INDEX)}
+    })
+    return resp
+
+
+# ------- whitelist management -------
+
+# Groups shown in the datalist are prefixed with this so the backend can tell
+# a picked group apart from a contact name typed at the same input.
+GROUP_LABEL_PREFIX = "[Group] "
+
+
+def _list_named_groups() -> list[dict]:
+    """Return named group chats from chat.db, most-recent first.
+
+    Mirrors chat_db.ChatDBReader.list_groups but uses this process's
+    _snapshot() (each process keeps its own persistent source conn to avoid
+    TCC re-open issues). Only named groups appear in the web UI; unnamed
+    groups can still be added by pasting a GUID.
+    """
+    conn = _snapshot()
+    try:
+        rows = conn.execute(
+            """
+            SELECT c.guid AS guid,
+                   c.chat_identifier AS chat_identifier,
+                   COALESCE(c.display_name, '') AS name,
+                   MAX(cmj.message_id) AS last_rowid,
+                   COUNT(DISTINCT chj.handle_id) AS member_count
+            FROM chat c
+            JOIN chat_message_join cmj ON cmj.chat_id = c.ROWID
+            LEFT JOIN chat_handle_join chj ON chj.chat_id = c.ROWID
+            WHERE c.style = 43 AND c.display_name != ''
+            GROUP BY c.ROWID
+            ORDER BY last_rowid DESC
+            """
+        ).fetchall()
+    finally:
+        conn.close()
+    return [
+        {
+            "guid": r["guid"],
+            "chat_identifier": r["chat_identifier"],
+            "name": r["name"],
+            "members": int(r["member_count"] or 0),
+        }
+        for r in rows
+    ]
+
+
+def _looks_like_group_guid(s: str) -> bool:
+    s = s.strip()
+    return (s.startswith("iMessage;") or s.startswith("SMS;")) and ";+;chat" in s
+
+
+def _resolve_whitelist_input(s: str) -> tuple[list[str], list[str]]:
+    """Name, handle, group name, or group GUID → (handles, group_guids).
+
+    - "[Group] Civi-kids" → look up by display_name in chat.db (most-recent
+      match wins if names collide).
+    - "iMessage;+;chat…" → take as a literal group GUID.
+    - Anything else is a handle/name: if it matches a Contacts display name,
+      expand to every known handle for that person; otherwise treat as a
+      single literal handle.
+    """
+    s = (s or "").strip()
+    if not s:
+        return [], []
+    if s.startswith(GROUP_LABEL_PREFIX):
+        needle = s[len(GROUP_LABEL_PREFIX):].strip().lower()
+        # Pick the most-recent matching group — _list_named_groups is
+        # already ordered by last message.
+        for g in _list_named_groups():
+            if g["name"].lower() == needle:
+                return [], [g["guid"]]
+        return [], []
+    if _looks_like_group_guid(s):
+        return [], [s]
+    low = s.lower()
+    matches = [h for h, name in CONTACTS.items() if name.lower() == low]
+    return (matches if matches else [low]), []
+
+
+def _resolve_handles(s: str) -> list[str]:
+    """Back-compat shim. Callers that only want handles (e.g. capability
+    lookups) drop any group results."""
+    handles, _ = _resolve_whitelist_input(s)
+    return handles
+
+
+def _services_for_handles(handles: list[str]) -> dict[str, list[str]]:
+    """{handle_lc: [services...]} — 'iMessage', 'SMS', or empty if unseen.
+
+    Reads `handle.service` from chat.db. A phone number that has both rows
+    (one per service) shows both. A handle we've never messaged is absent —
+    callers should treat that as "unknown, will be revealed on first send".
+    """
+    if not handles:
+        return {}
+    lows = [h.lower() for h in handles]
+    placeholders = ",".join("?" * len(lows))
+    out: dict[str, list[str]] = {h: [] for h in lows}
+    conn = _snapshot()
+    try:
+        rows = conn.execute(
+            f"SELECT LOWER(id) AS id, service FROM handle WHERE LOWER(id) IN ({placeholders})",
+            lows,
+        ).fetchall()
+        for r in rows:
+            out.setdefault(r["id"], []).append(r["service"])
+    finally:
+        conn.close()
+    return out
+
+
+def _outcomes_for_handles(
+    handles: list[str], window_days: int = 30
+) -> dict[str, dict[str, dict]]:
+    """Per-handle-per-service outgoing stats — mirror of ChatDBReader.outcomes_for.
+
+    Uses the web process's _snapshot() instead of the bridge's reader. See
+    the bridge-side method for the contract.
+    """
+    if not handles:
+        return {}
+    lows = [h.lower() for h in handles]
+    placeholders = ",".join("?" * len(lows))
+    cutoff_apple_ns = int(
+        (time.time() - window_days * 86400 - APPLE_EPOCH_OFFSET) * 1_000_000_000
+    )
+    out: dict[str, dict[str, dict]] = {h: {} for h in lows}
+    conn = _snapshot()
+    try:
+        agg_sql = f"""
+            SELECT LOWER(h.id) AS handle, h.service AS service,
+                   COUNT(*) AS total,
+                   COALESCE(SUM(m.is_delivered), 0) AS delivered,
+                   COALESCE(SUM(CASE WHEN m.error = 22 THEN 1 ELSE 0 END), 0) AS err22
+            FROM message m JOIN handle h ON m.handle_id = h.ROWID
+            WHERE m.is_from_me = 1
+              AND LOWER(h.id) IN ({placeholders})
+              AND m.date >= ?
+            GROUP BY LOWER(h.id), h.service
+        """
+        for r in conn.execute(agg_sql, [*lows, cutoff_apple_ns]).fetchall():
+            out[r["handle"]][r["service"]] = {
+                "total": int(r["total"]),
+                "delivered": int(r["delivered"]),
+                "err22": int(r["err22"]),
+            }
+        latest_sql = f"""
+            SELECT LOWER(h.id) AS handle, h.service AS service,
+                   m.error AS error, m.is_delivered AS is_delivered, m.ROWID AS rowid
+            FROM message m JOIN handle h ON m.handle_id = h.ROWID
+            WHERE m.is_from_me = 1
+              AND LOWER(h.id) IN ({placeholders})
+              AND m.ROWID IN (
+                  SELECT MAX(m2.ROWID) FROM message m2
+                  JOIN handle h2 ON m2.handle_id = h2.ROWID
+                  WHERE m2.is_from_me = 1
+                    AND LOWER(h2.id) IN ({placeholders})
+                  GROUP BY LOWER(h2.id), h2.service
+              )
+        """
+        for r in conn.execute(latest_sql, [*lows, *lows]).fetchall():
+            stats = out[r["handle"]].setdefault(
+                r["service"], {"total": 0, "delivered": 0, "err22": 0}
+            )
+            stats["latest_error"] = int(r["error"] or 0)
+            stats["latest_delivered"] = bool(r["is_delivered"])
+            stats["latest_rowid"] = int(r["rowid"])
+    finally:
+        conn.close()
+    return out
+
+
+def _capability_label(
+    services: list[str], outcomes: dict[str, dict] | None = None
+) -> str:
+    """Honest capability label for the web UI — see bridge._fmt_capability."""
+    outcomes = outcomes or {}
+    im = outcomes.get("iMessage") or {}
+    sms = outcomes.get("SMS") or {}
+    has_im_cfg = "iMessage" in services
+    has_sms_cfg = "SMS" in services
+    if not services:
+        return "never contacted"
+
+    im_total = im.get("total", 0)
+    im_delivered = im.get("delivered", 0)
+    im_latest_err = im.get("latest_error", 0)
+    sms_total = sms.get("total", 0)
+    sms_delivered = sms.get("delivered", 0)
+    sms_latest_err = sms.get("latest_error", 0)
+
+    # SMS carriers don't return delivery receipts — is_delivered=0 is the norm
+    # for SMS even when the message landed. Only err=0 is trustworthy.
+    if has_im_cfg:
+        if im_latest_err == 22:
+            if sms_total > 0 and sms_latest_err == 0:
+                return f"iMessage deregistered → SMS ✓ ({sms_total} sent 30d)"
+            if sms_total > 0:
+                return f"iMessage deregistered → SMS err={sms_latest_err}"
+            return "iMessage deregistered (SMS untested)"
+        if im_total == 0 and "latest_rowid" not in im:
+            if has_sms_cfg and sms_total > 0:
+                return f"iMessage configured (untested 30d), SMS {sms_total} sent"
+            return "iMessage configured (untested 30d)"
+        if im_delivered > 0:
+            tail = f", SMS {sms_total} sent" if sms_total > 0 else ""
+            return f"iMessage ✓ {im_delivered}/{im_total} 30d{tail}"
+        return f"iMessage {im_total} sent / 0 delivered 30d, latest err={im_latest_err}"
+
+    if has_sms_cfg:
+        if sms_total == 0:
+            return "SMS only (untested 30d)"
+        if sms_latest_err == 0:
+            return f"SMS ✓ {sms_total} sent 30d"
+        return f"SMS err={sms_latest_err} ({sms_total} sent 30d)"
+
+    return "+".join(services) + " (unknown)"
+
+
+def _whitelist_rows() -> list[dict]:
+    """Mixed handle + group rows for the settings UI. Groups carry kind='group'
+    and a guid field; the template's remove form branches on that."""
+    handles = sorted(wl_all())
+    svc = _services_for_handles(handles)
+    outcomes = _outcomes_for_handles(handles)
+    rows: list[dict] = []
+    for h in handles:
+        hl = h.lower()
+        cap = _capability_label(svc.get(hl, []), outcomes.get(hl))
+        cap_class = "cap-unknown"
+        if "deregistered" in cap or "err=" in cap:
+            cap_class = "cap-warn"
+        elif "✓" in cap:
+            cap_class = "cap-good" if cap.startswith("iMessage") else "cap-warn"
+        elif "untested" in cap or "never contacted" in cap:
+            cap_class = "cap-unknown"
+        rows.append({
+            "kind": "handle",
+            "handle": h,
+            "name": CONTACTS.get(h, ""),
+            "capability": cap,
+            "cap_class": cap_class,
+        })
+
+    # Groups: resolve display names from chat.db for any GUIDs in the whitelist.
+    group_guids = sorted(wl_all_groups())
+    if group_guids:
+        name_by_guid: dict[str, tuple[str, int]] = {}
+        for g in _list_named_groups():
+            name_by_guid[g["guid"]] = (g["name"], g["members"])
+        for guid in group_guids:
+            name, members = name_by_guid.get(guid, ("(unnamed group)", 0))
+            rows.append({
+                "kind": "group",
+                "guid": guid,
+                "name": name,
+                "members": members,
+                "capability": f"{members} members" if members else "group chat",
+                "cap_class": "cap-unknown",
+            })
+    return rows
+
+
+def _contact_names() -> list[str]:
+    """Deduped, sorted autocomplete options for the add-input datalist.
+
+    Contacts come as plain names ("Alice Chen"); named groups are prefixed
+    with "[Group] " so the backend can disambiguate when the same value
+    comes back on form submit (and so the user can see what kind of row
+    they're about to add)."""
+    contact = sorted({n for n in CONTACTS.values() if n}, key=str.lower)
+    groups = [f"{GROUP_LABEL_PREFIX}{g['name']}" for g in _list_named_groups()]
+    return contact + groups
+
+
+@app.get("/settings", response_class=HTMLResponse)
+async def settings(request: Request):
+    return templates.TemplateResponse(request, "_settings.html", {
+        "rows": _whitelist_rows(),
+        "self_handles": sorted(SELF_HANDLES),
+        "contact_names": _contact_names(),
+    })
+
+
+@app.get("/whitelist_fragment", response_class=HTMLResponse)
+async def whitelist_fragment(request: Request):
+    return templates.TemplateResponse(request, "_whitelist_rows.html", {
+        "rows": _whitelist_rows(),
+    })
+
+
+@app.post("/whitelist/add", response_class=HTMLResponse)
+async def whitelist_add_route(request: Request, input: str = Form("")):
+    handles, groups = _resolve_whitelist_input(input)
+    for h in handles:
+        wl_add(h)
+    for g in groups:
+        wl_add_group(g)
+    return templates.TemplateResponse(request, "_whitelist_rows.html", {
+        "rows": _whitelist_rows(),
+    })
+
+
+@app.post("/whitelist/remove", response_class=HTMLResponse)
+async def whitelist_remove_route(
+    request: Request,
+    handle: str = Form(""),
+    guid: str = Form(""),
+):
+    if handle:
+        wl_remove(handle)
+    if guid:
+        wl_remove_group(guid)
+    return templates.TemplateResponse(request, "_whitelist_rows.html", {
+        "rows": _whitelist_rows(),
+    })
+
+
+def main():
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=WEB_PORT, log_level="info")
+
+
+if __name__ == "__main__":
+    main()
