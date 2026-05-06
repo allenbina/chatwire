@@ -96,6 +96,13 @@
       <emoji-picker></emoji-picker>
     </div>
   </form>
+
+  <sl-dialog id="media-dialog" no-header class="media-dialog" label="photo viewer">
+    <img id="media-dialog-img" alt="">
+    <sl-icon-button name="chevron-left" class="media-prev" label="previous photo"></sl-icon-button>
+    <sl-icon-button name="chevron-right" class="media-next" label="next photo"></sl-icon-button>
+    <sl-icon-button name="x-lg" class="media-close" label="close"></sl-icon-button>
+  </sl-dialog>
 </div>
 
 <script>
@@ -249,6 +256,63 @@
       if (pop.hidden) return;
       if (pop.contains(e.target) || btn.contains(e.target)) return;
       pop.hidden = true;
+    });
+  })();
+
+  // Inline media viewer: clicking a photo opens an sl-dialog overlay with
+  // prev/next navigation across all photos in the current thread, instead of
+  // opening a new browser tab. Videos and audio are unaffected (their native
+  // controls play in place). Re-runs on every htmx swap; the previous
+  // dialog/handlers are discarded with the old DOM.
+  (function() {
+    const dialog = document.getElementById('media-dialog');
+    const dialogImg = document.getElementById('media-dialog-img');
+    const messagesEl = document.getElementById('messages');
+    if (!dialog || !dialogImg || !messagesEl) return;
+
+    let mediaList = [];
+    let currentIndex = -1;
+
+    function refresh() {
+      mediaList = Array.from(messagesEl.querySelectorAll('a.media'));
+    }
+    function updateNav() {
+      const prev = dialog.querySelector('.media-prev');
+      const next = dialog.querySelector('.media-next');
+      if (prev) prev.style.visibility = currentIndex > 0 ? 'visible' : 'hidden';
+      if (next) next.style.visibility = currentIndex < mediaList.length - 1 ? 'visible' : 'hidden';
+    }
+    function openAt(index) {
+      if (index < 0 || index >= mediaList.length) return;
+      currentIndex = index;
+      const link = mediaList[index];
+      dialogImg.src = link.getAttribute('href');
+      const inner = link.querySelector('img');
+      dialogImg.alt = inner ? (inner.alt || '') : '';
+      updateNav();
+      if (!dialog.open) dialog.show();
+    }
+
+    messagesEl.addEventListener('click', (e) => {
+      const link = e.target.closest('a.media');
+      if (!link || !messagesEl.contains(link)) return;
+      e.preventDefault();
+      refresh();
+      const idx = mediaList.indexOf(link);
+      if (idx >= 0) openAt(idx);
+    });
+
+    const prevBtn = dialog.querySelector('.media-prev');
+    const nextBtn = dialog.querySelector('.media-next');
+    const closeBtn = dialog.querySelector('.media-close');
+    if (prevBtn) prevBtn.addEventListener('click', (e) => { e.stopPropagation(); openAt(currentIndex - 1); });
+    if (nextBtn) nextBtn.addEventListener('click', (e) => { e.stopPropagation(); openAt(currentIndex + 1); });
+    if (closeBtn) closeBtn.addEventListener('click', () => dialog.hide());
+
+    document.addEventListener('keydown', (e) => {
+      if (!dialog.open) return;
+      if (e.key === 'ArrowLeft') { e.preventDefault(); openAt(currentIndex - 1); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); openAt(currentIndex + 1); }
     });
   })();
 </script>

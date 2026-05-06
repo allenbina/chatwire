@@ -401,11 +401,20 @@ These are the user's specific complaints from after Phase 1 landed:
     (390×844) by injecting mock badges/spinner via cw-shot.py
     `--evaluate` (since `delivered` is the common case and
     failed/sent/pending states are rare in real traffic).
-- [ ] **Inline media viewer.** Clicking a photo/video shouldn't open
-  a new tab. A JS overlay (Shoelace `<sl-dialog>` is one option, or
-  a custom fixed-position overlay) fills most of the current viewport.
-  Keyboard: left/right navigates to prev/next media item in the same
-  thread. Touch: swipe equivalent if cheap to add. Esc closes.
+- [x] **Inline media viewer.** Photos now open in an `<sl-dialog
+  no-header>` overlay (95vw × 95vh, image `object-fit: contain`)
+  instead of a new browser tab. Built into `_conversation.html`
+  (re-runs on every htmx swap; old dialog/handlers go with the
+  detached DOM). Nav: left/right chevron `<sl-icon-button>`s
+  positioned over the dialog body (visibility toggled by
+  position — hidden at first/last); close X top-right; Esc
+  closes (sl-dialog default); clicking the dimmed backdrop
+  closes (sl-dialog default). Keyboard ArrowLeft/ArrowRight
+  cycle while dialog.open. Videos/audio left as native inline
+  players — they already play in place and aren't a new-tab
+  pain point. Touch swipe deferred — not part of MVP. The
+  thumbnail anchor's `cursor: zoom-in` hints the click does
+  something different now.
 - [ ] **Contact view + per-contact media gallery.** Clicking a
   contact name (sidebar row or conversation header) opens a contact
   page: phone/email handles, capability badges, plus a thumbnail
