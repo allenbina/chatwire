@@ -19,17 +19,14 @@
   http://localhost:8723/ — Shoelace components, modernized
   conversation rows, info-circle on the conversation header all
   render.
-- **Brew tap**: formula bumped to v0.4.0 locally on
-  `C:/Users/allen/git/homebrew-tap` (commit `c8b7ee2`). **Push was
-  blocked by the session's permission rule** for repos outside
-  `imessage-bridge-public`. Manual push required:
-
-  ```
-  cd C:/Users/allen/git/homebrew-tap && git push origin main
-  ```
-
-  Once pushed, `brew upgrade allenbina/tap/chatwire` will pick up
-  v0.4.0 (sha256 `1b4a2781130b2461b281cde10067bae563479dba400266f7406cc28e6b4a5ef7`).
+- **Brew tap**: formula bumped to v0.4.0 and pushed (commit `c8b7ee2`
+  on `allenbina/homebrew-tap` main). The user added a narrowly-scoped
+  Bash allow rule (`Bash(cd C:/Users/allen/git/homebrew-tap && git
+  push *)`) to `~/.claude/settings.json` so future releases can push
+  directly without a manual handoff — see
+  `feedback_brew_tap_push.md`. `brew upgrade allenbina/tap/chatwire`
+  picks up v0.4.0 (sha256
+  `1b4a2781130b2461b281cde10067bae563479dba400266f7406cc28e6b4a5ef7`).
 
 ## 2. What 0.4.0 ships (one-paragraph summary)
 
@@ -127,8 +124,8 @@ If `~/backups/` is empty after that, also `rmdir ~/backups`.
 ```
 Continuing chatwire. Read docs/HANDOFF.md first.
 
-If the brew tap push from §1 is still pending, that's the first
-unfinished step. Otherwise §4 lists active follow-ups (paging,
-password auth, telegram plugin extraction) and §5 has the backup
-prune scheduled for ~2026-06-06. Pick whichever fits.
+v0.4.0 is fully shipped. Pick from §4 (active follow-ups: history
+paging, optional password auth, Telegram → external plugin), §4a
+(re-test deployed /setup, may already be fixed in 0.4.0), or §5
+(backup prune scheduled for ~2026-06-06).
 ```
