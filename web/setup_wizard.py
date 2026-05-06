@@ -2,7 +2,7 @@
 
 Exposes a multi-step wizard at `/setup` that walks a fresh install through
 permissions, identity, Telegram, and whitelist setup. Writes results to
-`~/.chat-bridge/config.json` directly — no in-memory wizard state.
+`~/.chatwire/config.json` directly — no in-memory wizard state.
 
 Each step is a Jinja fragment swapped into `#wizard` via htmx. Save endpoints
 return the next step's HTML and an `HX-Push-Url` header so the browser back
@@ -132,7 +132,7 @@ def _save_telegram(token: str, allowed_user_ids_csv: str) -> None:
     """Write the Telegram integration block to v2 config and persist.
 
     Empty token disables the integration entirely (drops the block) so
-    `chat-bridge --version` and the bridge core don't trip over a half-
+    `chatwire --version` and the bridge core don't trip over a half-
     configured Telegram entry.
     """
     cfg = _bridge_config.load_config()
@@ -332,6 +332,6 @@ def register_setup_routes(app: FastAPI, templates: Jinja2Templates) -> None:
         # from inside the running process (that would orphan the request).
         return HTMLResponse(
             'Run from a terminal:<br>'
-            '<code>launchctl kickstart -k gui/$(id -u)/dev.chatbridge.bridge</code><br>'
-            '<code>launchctl kickstart -k gui/$(id -u)/dev.chatbridge.web</code>'
+            '<code>launchctl kickstart -k gui/$(id -u)/dev.chatwire.bridge</code><br>'
+            '<code>launchctl kickstart -k gui/$(id -u)/dev.chatwire.web</code>'
         )

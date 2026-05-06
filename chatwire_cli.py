@@ -1,4 +1,4 @@
-"""chat-bridge: install / uninstall / inspect the local bridge.
+"""chatwire: install / uninstall / inspect the local bridge.
 
 A user-facing wrapper around launchd. Renders the plist templates from
 templates/launchd/, drops them into ~/Library/LaunchAgents/, and loads them.
@@ -11,12 +11,12 @@ hand-installed plists. The `setup` subcommand currently just prints the URL
 of the (not-yet-built) web wizard; Phase 2 implements the wizard itself.
 
 Usage:
-    chat-bridge setup
-    chat-bridge install-agents
-    chat-bridge uninstall-agents
-    chat-bridge logs [--service bridge|web|all] [-f]
-    chat-bridge doctor
-    chat-bridge migrate
+    chatwire setup
+    chatwire install-agents
+    chatwire uninstall-agents
+    chatwire logs [--service bridge|web|all] [-f]
+    chatwire doctor
+    chatwire migrate
 """
 from __future__ import annotations
 
@@ -32,8 +32,8 @@ from pathlib import Path
 import _version
 import config
 
-DEFAULT_LABEL_PREFIX = "dev.chatbridge"
-DEFAULT_LOG_DIR = Path.home() / "Library" / "Logs" / "chat-bridge"
+DEFAULT_LABEL_PREFIX = "dev.chatwire"
+DEFAULT_LOG_DIR = Path.home() / "Library" / "Logs" / "chatwire"
 LAUNCH_AGENTS_DIR = Path.home() / "Library" / "LaunchAgents"
 TEMPLATE_DIR = Path(__file__).resolve().parent / "templates" / "launchd"
 
@@ -42,7 +42,45 @@ PLIST_NAMES = ("bridge", "web", "keepawake")
 
 def _require_macos() -> None:
     if sys.platform != "darwin":
-        sys.exit("chat-bridge runs on macOS only (the bridge needs chat.db + AppleScript).")
+        sys.exit("chatwire runs on macOS only (the bridge needs chat.db + AppleScript).")
+
+
+def _warn_non_framework_python() -> None:
+    """TCC binds Full Disk Access and Automation grants to the specific Python
+    binary, not the venv that wraps it. A pipx install built off Homebrew (or
+    any non-python.org) Python will need its OWN re-grant — the user's existing
+    grants to python.org's Python won't carry over. Surface this loudly the
+    first time they run a subcommand."""
+    if sys.platform != "darwin":
+        return
+    if os.environ.get("CHATWIRE_ALLOW_NON_FRAMEWORK_PYTHON") == "1":
+        return
+    # sys.base_prefix is the prefix of the interpreter the venv was built off
+    # (or sys.prefix when not in a venv) — the public, stable signal for
+    # "which Python identity am I really under." sys.base_executable looks
+    # tempting but it's a private attribute, missing on some 3.x builds.
+    base_prefix = sys.base_prefix
+    framework_prefixes = (
+        "/Library/Frameworks/Python.framework/",
+        "/opt/local/Library/Frameworks/Python.framework/",  # MacPorts
+    )
+    if any(base_prefix.startswith(p) for p in framework_prefixes):
+        return
+    msg = (
+        f"WARNING: chatwire is running under a Python whose base prefix is\n"
+        f"  {base_prefix}\n"
+        "which is not python.org's framework Python. macOS TCC tracks each\n"
+        "Python binary as a distinct identity, so the Full Disk Access +\n"
+        "Automation grants you'll need won't carry over from another install.\n"
+        "\n"
+        "Recommended: install python.org Python from\n"
+        "  https://www.python.org/downloads/macos/\n"
+        "and reinstall chatwire with\n"
+        "  pipx install --python /Library/Frameworks/Python.framework/Versions/3.13/bin/python3.13 chatwire\n"
+        "\n"
+        "Suppress this warning with CHATWIRE_ALLOW_NON_FRAMEWORK_PYTHON=1."
+    )
+    print(msg, file=sys.stderr)
 
 
 def _default_install_dir() -> Path:
@@ -138,8 +176,8 @@ def cmd_setup(args: argparse.Namespace) -> int:
     port = int(cfg.get("WEB_PORT") or os.environ.get("WEB_PORT") or 8723)
     url = f"http://127.0.0.1:{port}/setup"
     print(f"setup wizard (when implemented): {url}")
-    print("for now, run `chat-bridge install-agents` and configure via")
-    print(f"~/.chat-bridge/config.json (chmod 600).")
+    print("for now, run `chatwire install-agents` and configure via")
+    print(f"~/.chatwire/config.json (chmod 600).")
     if args.open:
         webbrowser.open(url)
     return 0
@@ -181,7 +219,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             issues += 1
     elif config.LEGACY_ENV_PATH.exists():
         print(f"… legacy .env present at {config.LEGACY_ENV_PATH}; "
-              f"run `chat-bridge migrate` to upgrade")
+              f"run `chatwire migrate` to upgrade")
     else:
         print(f"✗ no config: neither {config.CONFIG_PATH} nor {config.LEGACY_ENV_PATH} exist")
         issues += 1
@@ -229,11 +267,11 @@ def cmd_migrate(args: argparse.Namespace) -> int:
 # ---------- arg parser ----------
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="chat-bridge")
+    p = argparse.ArgumentParser(prog="chatwire")
     p.add_argument(
         "--version",
         action="version",
-        version=f"chat-bridge {_version.__version__}",
+        version=f"chatwire {_version.__version__}",
     )
     sub = p.add_subparsers(dest="cmd", required=True)
 
@@ -271,6 +309,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main() -> int:
     args = build_parser().parse_args()
+    _warn_non_framework_python()
     return args.func(args)
 
 

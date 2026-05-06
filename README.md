@@ -1,7 +1,11 @@
-# chat-bridge
+# chatwire
 
 Relay iMessages from a macOS host to other places — currently a Telegram bot
 and a web UI, with more integrations planned.
+
+> Originally branded `chat-bridge`; renamed to `chatwire` for v0.2.0 because
+> PyPI's similarity check rejected `chat-bridge` (collides with an unrelated
+> `chatbridge` package).
 
 > **Status:** alpha. The author runs this daily; nobody else has installed it
 > yet. Things will change. See [`docs/OPEN_SOURCE_PLAN.md`](docs/OPEN_SOURCE_PLAN.md)
@@ -29,39 +33,82 @@ as possible, but you will click through some prompts the first time.
 Tested on macOS 12 Monterey. macOS 13–15 should work; not yet smoke-tested.
 See `docs/OPEN_SOURCE_PLAN.md` for the support matrix.
 
-## Install (Homebrew)
+## Install
+
+Recommended path: **pipx**, against python.org's Python.
 
 ```bash
-brew install allenbina/tap/chat-bridge
-chat-bridge install-agents
-chat-bridge setup
+# Install python.org Python first if you don't have it:
+#   https://www.python.org/downloads/macos/
+# (Homebrew Python works but TCC treats it as a different identity —
+# you'd have to grant Full Disk Access + Automation to that binary
+# specifically. python.org is the well-trodden path.)
+
+# Install pipx if you don't have it (once per machine):
+python3 -m pip install --user pipx
+python3 -m pipx ensurepath
+
+# Install chatwire (from PyPI, once v0.2.0 ships):
+pipx install --python /Library/Frameworks/Python.framework/Versions/Current/bin/python3 \
+    chatwire
+
+# Or from the v0.1.0 git tag (still under the old chat-bridge repo URL —
+# the GitHub redirect to chatwire keeps this working):
+pipx install --python /Library/Frameworks/Python.framework/Versions/Current/bin/python3 \
+    git+https://github.com/allenbina/chatwire.git@v0.1.0
+
+# Wire it up:
+chatwire install-agents
+chatwire setup
 ```
 
 The setup wizard walks you through the Telegram bot token, the macOS
 permission grants (Full Disk Access + Automation→Messages), and writes
-`~/.chat-bridge/config.json`. Tap source: <https://github.com/allenbina/homebrew-tap>.
+`~/.chatwire/config.json`.
 
-## Install (developer / git-clone path)
+### Alternate install methods
 
-For hacking on the bridge itself, install from a clone:
+**Homebrew tap.** Convenient if you already use brew. Note: the formula
+still ships under the old `chat-bridge` name in the tap; renaming the
+formula is tracked separately.
 
 ```bash
-git clone https://github.com/<owner>/chat-bridge.git ~/projects/chat-bridge
-cd ~/projects/chat-bridge
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-
-# Render and load the launchd agents:
-.venv/bin/python chat_bridge_cli.py install-agents
-
-# (legacy installs only) one-shot migration from ~/.imessage-tg/.env:
-.venv/bin/python chat_bridge_cli.py migrate
-
-# Sanity check:
-.venv/bin/python chat_bridge_cli.py doctor
+brew install allenbina/tap/chat-bridge
+chatwire install-agents
+chatwire setup
 ```
 
-Configure `~/.chat-bridge/config.json` (chmod 600). Schema:
+Tap source: <https://github.com/allenbina/homebrew-tap>.
+
+**curl-pipe-bash.** No PyPI access, no Homebrew, just a shell.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/allenbina/chatwire/main/scripts/install.sh | bash
+```
+
+Pin to a tag with `CHATWIRE_REF=v0.1.0`. The script refuses Xcode CLT's
+Python stub and warns on Homebrew Python (TCC identity protection). Same
+post-install steps (`chatwire install-agents` etc.).
+
+**Developer / git-clone path.** For hacking on the bridge itself:
+
+```bash
+git clone https://github.com/allenbina/chatwire.git ~/projects/chatwire
+cd ~/projects/chatwire
+python3 -m venv .venv
+.venv/bin/pip install -e .
+
+# Render and load the launchd agents:
+.venv/bin/chatwire install-agents
+
+# (legacy installs only) one-shot migration from ~/.imessage-tg/.env:
+.venv/bin/chatwire migrate
+
+# Sanity check:
+.venv/bin/chatwire doctor
+```
+
+Configure `~/.chatwire/config.json` (chmod 600). Schema:
 
 ```json
 {
@@ -85,7 +132,7 @@ that TCC tracks separately. See
 full walkthrough — that section was the reason the bridge worked at all on
 the first install, and it's the same on every Mac.
 
-`scripts/check-permissions.sh` (or `chat-bridge doctor`) will tell you
+`scripts/check-permissions.sh` (or `chatwire doctor`) will tell you
 which prompts you still need to click.
 
 ## Repo layout
@@ -96,7 +143,7 @@ chat_db.py            reads chat.db, HEIC -> JPEG via sips
 chat_send.py          osascript wrappers (send_text, send_file)
 prefix.py             message prefix formatter + reply parser
 config.py             config.json loader (with .env fallback)
-chat_bridge_cli.py    setup / install-agents / logs / doctor / migrate
+chatwire_cli.py       setup / install-agents / logs / doctor / migrate
 contacts.py           Contacts.app -> handle/name lookup
 echo_log.py           cross-process echo dedup
 whitelist.py          runtime-mutable allowlist
@@ -112,7 +159,7 @@ docs/                 OPEN_SOURCE_PLAN.md, REFERENCE_INSTALL.md
 
 iMessage, Messages, macOS, and AppleScript are trademarks of Apple Inc.,
 referenced here in their descriptive sense — this project relays to and
-from Apple's iMessage service. **chat-bridge is not affiliated with,
+from Apple's iMessage service. **chatwire is not affiliated with,
 endorsed by, or sponsored by Apple Inc.**
 
 ## License

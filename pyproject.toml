@@ -1,23 +1,26 @@
-# chat-bridge — pip-installable layout.
+# chatwire — pip-installable layout.
 #
 # Phase 4 introduces this so third-party integrations can declare a
-# `chat_bridge.integrations` entry point and be discovered automatically.
+# `chatwire.integrations` entry point and be discovered automatically.
 # The repo keeps its flat layout (top-level modules + `integrations/`,
 # `migrations/`, `web/` packages); when this file shipped, no source files
 # moved.
 #
+# Naming history: project was originally branded `chat-bridge`. Renamed to
+# `chatwire` for v0.2.0 because PyPI's similarity check rejected
+# `chat-bridge` as too close to the unrelated `chatbridge` package. The
+# rename is consistent across PyPI dist name, GitHub repo, console script,
+# and config dir.
+#
 # Dev install:    pip install -e .
 # Wheel build:    python -m build
-# Homebrew:       Formula/chat-bridge.rb still uses manual install. Switching
-#                 it to `virtualenv_install_with_resources` (which requires
-#                 this file) is tracked in Formula/README.md.
 
 [build-system]
 requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "chat-bridge"
+name = "chatwire"
 description = "macOS chat-relay bridge: iMessage <-> Telegram, web UI, and pluggable integrations"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -53,35 +56,35 @@ dependencies = [
 dynamic = ["version"]
 
 [project.urls]
-Homepage = "https://github.com/allenbina/chat-bridge"
-Issues = "https://github.com/allenbina/chat-bridge/issues"
+Homepage = "https://github.com/allenbina/chatwire"
+Issues = "https://github.com/allenbina/chatwire/issues"
 
 [project.scripts]
-chat-bridge = "chat_bridge_cli:main"
+chatwire = "chatwire_cli:main"
 
 # Third-party integrations register here. Built-in integrations under
 # integrations/<name>/ are discovered by directory walk and don't need
 # entry-point registration; the group exists so a `pip install
-# chat-bridge-<name>` plugin can declare its Integration class.
+# chatwire-<name>` plugin can declare its Integration class.
 #
-# Example, in a hypothetical chat-bridge-slack package's pyproject.toml:
+# Example, in a hypothetical chatwire-slack package's pyproject.toml:
 #
-#   [project.entry-points."chat_bridge.integrations"]
-#   slack = "chat_bridge_slack:SlackIntegration"
+#   [project.entry-points."chatwire.integrations"]
+#   slack = "chatwire_slack:SlackIntegration"
 #
 # At startup the bridge runs:
-#   importlib.metadata.entry_points(group="chat_bridge.integrations")
+#   importlib.metadata.entry_points(group="chatwire.integrations")
 # and instantiates each whose config block is present and enabled.
-[project.entry-points."chat_bridge.integrations"]
+[project.entry-points."chatwire.integrations"]
 
 [tool.setuptools]
 # Top-level single-file modules. Kept flat (rather than nested under a
-# `chat_bridge/` package) to avoid a sweeping import rewrite. The `web/`
+# `chatwire/` package) to avoid a sweeping import rewrite. The `web/`
 # launcher is its own subpackage; templates and static assets live there.
 py-modules = [
     "_version",
     "bridge",
-    "chat_bridge_cli",
+    "chatwire_cli",
     "chat_db",
     "chat_send",
     "config",
@@ -92,12 +95,16 @@ py-modules = [
 ]
 
 [tool.setuptools.packages.find]
-include = ["integrations*", "migrations*", "web*"]
+include = ["integrations*", "migrations*", "web*", "templates*"]
 
 [tool.setuptools.package-data]
 # Web UI ships its templates and static assets inline so a wheel install
 # can serve the UI without the source tree alongside.
 web = ["templates/*.html", "static/**/*"]
+# launchd plist templates rendered by `chatwire install-agents`. The CLI
+# resolves them relative to its own __file__, so they need to ship in the
+# wheel (not just the sdist) for a pipx install to work.
+templates = ["launchd/*.template"]
 
 [tool.setuptools.dynamic]
 version = { attr = "_version.__version__" }

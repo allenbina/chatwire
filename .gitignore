@@ -7,3 +7,8 @@ venv/
 .DS_Store
 *.log
 .claude/settings.local.json
+
+# Python build artifacts
+build/
+dist/
+*.egg-info/

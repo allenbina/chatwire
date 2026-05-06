@@ -7,14 +7,14 @@
 # the GUI steps should fix.
 #
 # Override defaults via environment variables:
-#   LABEL_PREFIX   default: dev.chatbridge
-#   INSTALL_DIR    default: $HOME/projects/chat-bridge
+#   LABEL_PREFIX   default: dev.chatwire
+#   INSTALL_DIR    default: $HOME/projects/chatwire
 #   PYTHON_VERSION default: 3.14    (used to locate the python.org framework binary)
 
 set -u
 
-LABEL_PREFIX=${LABEL_PREFIX:-dev.chatbridge}
-INSTALL_DIR=${INSTALL_DIR:-$HOME/projects/chat-bridge}
+LABEL_PREFIX=${LABEL_PREFIX:-dev.chatwire}
+INSTALL_DIR=${INSTALL_DIR:-$HOME/projects/chatwire}
 PYTHON_VERSION=${PYTHON_VERSION:-3.14}
 
 fail=0
@@ -29,20 +29,20 @@ TCC_DB=/Library/Application\ Support/com.apple.TCC/TCC.db
 VENV_PY=$INSTALL_DIR/.venv/bin/python
 CHAT_DB=$HOME/Library/Messages/chat.db
 PLIST=$HOME/Library/LaunchAgents/${LABEL_PREFIX}.bridge.plist
-CONFIG_FILE=$HOME/.chat-bridge/config.json
+CONFIG_FILE=$HOME/.chatwire/config.json
 LEGACY_ENV=$HOME/.imessage-tg/.env
 
 # ---------- 1. files present ----------
 log "[1/5] files present"
 [ -f "$VENV_PY" ] && ok "venv python at $VENV_PY" || bad "missing $VENV_PY (run: python3 -m venv .venv)"
 [ -f "$CHAT_DB" ] && ok "chat.db present" || bad "no chat.db — iMessage has never run on this account?"
-[ -f "$PLIST" ] && ok "launchd plist installed" || info "plist not installed yet: $PLIST (run: chat-bridge install-agents)"
+[ -f "$PLIST" ] && ok "launchd plist installed" || info "plist not installed yet: $PLIST (run: chatwire install-agents)"
 if [ -f "$CONFIG_FILE" ]; then
   ok "config.json present"
   perms=$(stat -f "%Lp" "$CONFIG_FILE")
   [ "$perms" = "600" ] && ok "config.json chmod 600" || info "config.json perms are $perms (should be 600): chmod 600 $CONFIG_FILE"
 elif [ -f "$LEGACY_ENV" ]; then
-  info "legacy .env at $LEGACY_ENV (run: chat-bridge migrate)"
+  info "legacy .env at $LEGACY_ENV (run: chatwire migrate)"
 else
   bad "no config: neither $CONFIG_FILE nor $LEGACY_ENV exist"
 fi
@@ -109,7 +109,7 @@ if [ -n "$state" ]; then
   elif [ "$last" = "0" ]; then
     info "agent loaded, not currently running (last_exit=0 — may be between KeepAlive throttles)"
   else
-    bad "agent loaded but exited non-zero last_exit=$last — check ~/Library/Logs/chat-bridge/stderr.log"
+    bad "agent loaded but exited non-zero last_exit=$last — check ~/Library/Logs/chatwire/stderr.log"
   fi
 else
   info "agent not loaded: launchctl load -w $PLIST"

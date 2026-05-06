@@ -1,6 +1,6 @@
 """Telegram integration.
 
-The first integration shipped with chat-bridge — and historically the only
+The first integration shipped with chatwire — and historically the only
 one. Renders inbound iMessage events into a single Telegram chat with
 `From <name>:` prefixes, and turns Telegram messages back into outbound
 iMessage sends (replies, /send, /<contact-slug>, photo uploads, inline
@@ -47,7 +47,7 @@ from integrations.base import (
     BridgeContext, InboundMessage, SendOutcome, SendTarget,
 )
 
-log = logging.getLogger("chat-bridge.telegram")
+log = logging.getLogger("chatwire.telegram")
 
 # iMessage's "object replacement character" — placeholder body iMessage uses
 # when a row is purely an attachment carrier. Don't relay it as text.

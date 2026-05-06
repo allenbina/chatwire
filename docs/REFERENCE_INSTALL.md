@@ -4,7 +4,7 @@
 > kept as `<placeholders>` so this doc is safe to read without leaking
 > contact info, but the *shape* of the install is unchanged. New users
 > should follow the [README](../README.md) quickstart, which uses the same
-> approach with `chat-bridge install-agents` instead of the hand-rolled
+> approach with `chatwire install-agents` instead of the hand-rolled
 > commands below.
 
 Personal bridge: iMessage (via a macOS relay) ↔ Telegram bot. POC scope.
@@ -28,8 +28,8 @@ Personal bridge: iMessage (via a macOS relay) ↔ Telegram bot. POC scope.
 | Default outgoing iMessage identity | one of the SELF_HANDLES |
 | Python on Mac | `/usr/local/bin/python3` (Intel Homebrew path) |
 | Repo clone target on Mac | `/Users/<user>/projects/imessage-tg-bridge` |
-| State + secrets dir on Mac | `~/.chat-bridge/` (`config.json` chmod 600). Legacy: `~/.imessage-tg/.env`. |
-| Logs on Mac | `~/Library/Logs/chat-bridge/` |
+| State + secrets dir on Mac | `~/.chatwire/` (`config.json` chmod 600). Legacy: `~/.imessage-tg/.env`. |
+| Logs on Mac | `~/Library/Logs/chatwire/` |
 
 ## Layout
 
@@ -38,7 +38,7 @@ bridge.py              telegram app + outbound (TG -> iMessage)
 chat_db.py             reads ~/Library/Messages/chat.db, HEIC->JPEG via sips
 chat_send.py       osascript wrappers (send_text, send_file)
 prefix.py              "From <name> (<handle>): ..." formatter + reply parser
-requirements.txt       python-telegram-bot
+pyproject.toml         dep manifest + entry point + package metadata
 .env.example           template for ~/.imessage-tg/.env
 &lt;label-prefix&gt;.bridge.plist   launchd user agent (with caffeinate wrapper)
 ```
@@ -94,7 +94,7 @@ mkdir -p ~/projects && cd ~/projects
 git clone git@github.com-imessage-tg:&lt;owner&gt;/imessage-tg-bridge.git
 cd imessage-tg-bridge
 /usr/local/bin/python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
+.venv/bin/pip install -e .
 ```
 
 FDA note: Full Disk Access is granted per binary. On this install it's already granted to `/usr/local/bin/python3`. The venv's `.venv/bin/python` symlinks back to the same framework binary, so FDA inherits — confirmed by the smoke test in step 5.

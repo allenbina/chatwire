@@ -1,6 +1,0 @@
-python-telegram-bot>=21.0,<22
-fastapi>=0.110
-uvicorn[standard]>=0.27
-jinja2>=3.1
-python-multipart>=0.0.9
-pywebpush>=2.0

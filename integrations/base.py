@@ -1,6 +1,6 @@
 """The Integration interface.
 
-A chat-bridge integration is anything that wants to receive iMessage events
+A chatwire integration is anything that wants to receive iMessage events
 or send iMessages: a Telegram bot, the web UI, a generic webhook poster, an
 ntfy push notifier, an SMTP-mirror, etc. Each lives in `integrations/<name>/`
 and exposes a class satisfying the `Integration` Protocol below.

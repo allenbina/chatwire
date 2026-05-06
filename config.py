@@ -2,9 +2,10 @@
 
 Source-of-truth precedence (highest first):
   1. process environment (already-set env vars win)
-  2. ~/.chat-bridge/config.json       (current home)
-  3. ~/.imessage-bridge/config.json   (Phase 1 / pre-chat-bridge-rename; one-release fallback)
-  4. ~/.imessage-tg/.env              (pre-Phase-1; one-release fallback)
+  2. ~/.chatwire/config.json          (current home)
+  3. ~/.chat-bridge/config.json       (v0.1.0 location, pre-chatwire rename)
+  4. ~/.imessage-bridge/config.json   (Phase 1 / pre-chat-bridge-rename)
+  5. ~/.imessage-tg/.env              (pre-Phase-1)
 
 Both bridge.py and web/main.py call `apply_to_environ()` once at startup.
 This populates `os.environ` (via setdefault) so the rest of the codebase
@@ -24,16 +25,17 @@ import os
 import stat
 from pathlib import Path
 
-log = logging.getLogger("chat-bridge.config")
+log = logging.getLogger("chatwire.config")
 
-CONFIG_DIR = Path.home() / ".chat-bridge"
+CONFIG_DIR = Path.home() / ".chatwire"
 CONFIG_PATH = CONFIG_DIR / "config.json"
 
-# Phase 1 located config under ~/.imessage-bridge/ before the project rename.
-# Read-only fallback so existing installs keep working until first save
-# migrates them to CONFIG_PATH. Drop after one release.
+# Read-only fallbacks for prior config locations. First save under the new
+# CONFIG_PATH migrates a user off the legacy path. Order matters: most
+# recent first, so a user mid-rename gets the freshest snapshot.
 LEGACY_CONFIG_PATHS: list[Path] = [
-    Path.home() / ".imessage-bridge" / "config.json",
+    Path.home() / ".chat-bridge" / "config.json",      # v0.1.0
+    Path.home() / ".imessage-bridge" / "config.json",  # Phase 1
 ]
 
 LEGACY_ENV_DIR = Path.home() / ".imessage-tg"
@@ -110,7 +112,7 @@ def apply_to_environ() -> dict:
 
     Since v2, config is nested. `bridge.py` reads the dict directly for
     integration registration; everything else (web/main.py, whitelist.py,
-    chat_bridge_cli.py) still reads the legacy flat env names. We flatten
+    chatwire_cli.py) still reads the legacy flat env names. We flatten
     v2 → env on load so those readers don't need to change. Full env-var
     removal is Phase 5.
     """
@@ -194,9 +196,10 @@ def _run_migrations(cfg: dict) -> dict:
         return cfg
     cfg, ran = migrations.apply_pending(cfg)
     # Persist if migrations ran AND the data didn't come from thin air.
-    # Includes legacy locations: a config read from ~/.imessage-bridge/
-    # that's been migrated should be written to the new ~/.chat-bridge/
-    # path, completing the dotfile-dir migration on first run.
+    # Includes legacy locations: a config read from a legacy dotfile dir
+    # (~/.chat-bridge or ~/.imessage-bridge) that's been migrated should
+    # be written to the new ~/.chatwire/ path, completing the dotfile-dir
+    # migration on first run.
     config_existed_somewhere = CONFIG_PATH.exists() or any(p.exists() for p in LEGACY_CONFIG_PATHS)
     if ran and config_existed_somewhere:
         log.info("applied %d migration(s); saving config to %s", len(ran), CONFIG_PATH)

@@ -46,7 +46,7 @@ from whitelist import (  # noqa: E402
     remove as wl_remove, remove_group as wl_remove_group,
 )
 
-# Load config from ~/.chat-bridge/config.json (or legacy .env fallback).
+# Load config from ~/.chatwire/config.json (or legacy fallbacks).
 import config as _bridge_config  # noqa: E402
 _bridge_config.apply_to_environ()
 
@@ -100,13 +100,13 @@ APP_VERSION = BUILD_ID  # legacy alias; /healthz et al. expect this name
 # Default GitHub repo to check for updates. The web UI's update-check JS
 # reads this from a meta tag on the page, so it's per-render configurable
 # without a code change. Override via env to point at a fork.
-UPDATE_CHECK_REPO = os.environ.get("UPDATE_CHECK_REPO", "allenbina/chat-bridge")
+UPDATE_CHECK_REPO = os.environ.get("UPDATE_CHECK_REPO", "allenbina/chatwire")
 
 app = FastAPI()
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 app.mount("/static", StaticFiles(directory=str(Path(__file__).parent / "static")), name="static")
 
-from setup_wizard import register_setup_routes  # noqa: E402
+from web.setup_wizard import register_setup_routes  # noqa: E402
 
 register_setup_routes(app, templates)
 

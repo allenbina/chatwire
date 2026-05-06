@@ -1,35 +1,35 @@
 #!/usr/bin/env bash
-# Curl-pipe-bash installer for chat-bridge.
+# Curl-pipe-bash installer for chatwire.
 #
 # One-liner (latest main):
-#   curl -fsSL https://raw.githubusercontent.com/allenbina/chat-bridge/main/scripts/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/allenbina/chatwire/main/scripts/install.sh | bash
 #
 # Pin to a tag:
-#   CHAT_BRIDGE_REF=v0.1.0 bash -c "$(curl -fsSL https://raw.githubusercontent.com/allenbina/chat-bridge/main/scripts/install.sh)"
+#   CHATWIRE_REF=v0.1.0 bash -c "$(curl -fsSL https://raw.githubusercontent.com/allenbina/chatwire/main/scripts/install.sh)"
 #
 # IMPORTANT: pipe into `bash`, not `sh`. macOS `/bin/sh` is bash 3.2 in POSIX
 # mode, which silently ignores `set -o pipefail` — a curl 404 would feed an
 # empty stream into tar and the script would proceed thinking it succeeded.
 #
 # Override-able env vars:
-#   CHAT_BRIDGE_REPO        owner/repo on GitHub  (default: allenbina/chat-bridge)
-#   CHAT_BRIDGE_REF         git ref / tag         (default: main)
-#   CHAT_BRIDGE_INSTALL_DIR install location      (default: ~/.local/share/chat-bridge)
-#   CHAT_BRIDGE_BIN_DIR     wrapper bin location  (default: ~/.local/bin)
-#   CHAT_BRIDGE_PYTHON      python interpreter    (default: python3)
+#   CHATWIRE_REPO        owner/repo on GitHub  (default: allenbina/chatwire)
+#   CHATWIRE_REF         git ref / tag         (default: main)
+#   CHATWIRE_INSTALL_DIR install location      (default: ~/.local/share/chatwire)
+#   CHATWIRE_BIN_DIR     wrapper bin location  (default: ~/.local/bin)
+#   CHATWIRE_PYTHON      python interpreter    (default: python3)
 #
 # This script does not load launchd or grant TCC permissions — you'll run
-#   chat-bridge install-agents
-#   chat-bridge setup
+#   chatwire install-agents
+#   chatwire setup
 # yourself afterwards. See README.md for why.
 
 set -euo pipefail
 
-REPO="${CHAT_BRIDGE_REPO:-allenbina/chat-bridge}"
-REF="${CHAT_BRIDGE_REF:-main}"
-INSTALL_DIR="${CHAT_BRIDGE_INSTALL_DIR:-$HOME/.local/share/chat-bridge}"
-BIN_DIR="${CHAT_BRIDGE_BIN_DIR:-$HOME/.local/bin}"
-PYTHON="${CHAT_BRIDGE_PYTHON:-python3}"
+REPO="${CHATWIRE_REPO:-allenbina/chatwire}"
+REF="${CHATWIRE_REF:-main}"
+INSTALL_DIR="${CHATWIRE_INSTALL_DIR:-$HOME/.local/share/chatwire}"
+BIN_DIR="${CHATWIRE_BIN_DIR:-$HOME/.local/bin}"
+PYTHON="${CHATWIRE_PYTHON:-python3}"
 
 # ---------- guard against unsafe paths ----------
 
@@ -42,19 +42,19 @@ HOME_CANON="${HOME%/}"
 
 # 2. Must be non-empty and absolute.
 if [ -z "$INSTALL_DIR" ]; then
-  echo "CHAT_BRIDGE_INSTALL_DIR is empty." >&2
+  echo "CHATWIRE_INSTALL_DIR is empty." >&2
   exit 1
 fi
 case "$INSTALL_DIR" in
   /*) ;;
-  *) echo "CHAT_BRIDGE_INSTALL_DIR must be absolute (got '$INSTALL_DIR')." >&2; exit 1 ;;
+  *) echo "CHATWIRE_INSTALL_DIR must be absolute (got '$INSTALL_DIR')." >&2; exit 1 ;;
 esac
 
 # 3. Reject shell-special chars — the wrapper heredoc later interpolates
 # $INSTALL_DIR literally, and ", \, $, ` would break the generated script.
 case "$INSTALL_DIR" in
   *[\"\`\$\\]*)
-    echo "CHAT_BRIDGE_INSTALL_DIR contains shell-special characters (\" \$ \` \\)." >&2
+    echo "CHATWIRE_INSTALL_DIR contains shell-special characters (\" \$ \` \\)." >&2
     echo "Refusing to install to a path that would break the wrapper script." >&2
     exit 1
     ;;
@@ -63,13 +63,13 @@ esac
 # 4. Allowlist: must be a strict descendant of \$HOME. This is the real
 # safety net — catches /, $HOME (no subdir), $HOME with trailing slash,
 # and every system path enumeration would ever miss. Override with
-# CHAT_BRIDGE_ALLOW_OUTSIDE_HOME=1 if you really mean it.
+# CHATWIRE_ALLOW_OUTSIDE_HOME=1 if you really mean it.
 case "$INSTALL_DIR" in
   "$HOME_CANON"/?*) ;;
   *)
-    if [ "${CHAT_BRIDGE_ALLOW_OUTSIDE_HOME:-0}" != "1" ]; then
+    if [ "${CHATWIRE_ALLOW_OUTSIDE_HOME:-0}" != "1" ]; then
       echo "INSTALL_DIR ($INSTALL_DIR) is not under \$HOME ($HOME_CANON)." >&2
-      echo "Set CHAT_BRIDGE_ALLOW_OUTSIDE_HOME=1 to override (you accept the risk)." >&2
+      echo "Set CHATWIRE_ALLOW_OUTSIDE_HOME=1 to override (you accept the risk)." >&2
       exit 1
     fi
     # Even with override, refuse obvious system paths.
@@ -87,7 +87,7 @@ esac
 # ---------- platform checks ----------
 
 if [ "$(uname -s)" != "Darwin" ]; then
-  echo "chat-bridge runs on macOS only (the bridge needs chat.db + AppleScript)." >&2
+  echo "chatwire runs on macOS only (the bridge needs chat.db + AppleScript)." >&2
   exit 1
 fi
 
@@ -120,7 +120,7 @@ case "$py_resolved" in
     echo "On a Mac without CLT installed, invoking it triggers a GUI prompt;" >&2
     echo "even when CLT is installed, TCC treats it differently from python.org Python." >&2
     echo "Install python.org's Python 3.11+ (https://www.python.org/downloads/macos/)" >&2
-    echo "or set CHAT_BRIDGE_PYTHON to a python.org binary explicitly." >&2
+    echo "or set CHATWIRE_PYTHON to a python.org binary explicitly." >&2
     exit 1
     ;;
 esac
@@ -160,7 +160,7 @@ case "$py_path" in
       case "$ans" in y|Y|yes|YES|Yes) ;; *) exit 1 ;; esac
     else
       echo "(non-interactive shell; refusing to continue without confirmation —" >&2
-      echo " re-run interactively or set CHAT_BRIDGE_PYTHON to a python.org binary)" >&2
+      echo " re-run interactively or set CHATWIRE_PYTHON to a python.org binary)" >&2
       exit 1
     fi
     ;;
@@ -194,7 +194,7 @@ echo "→ Tarball: $tarball_url"
 # warning above (pipefail no-op, would otherwise mask a curl failure).
 if ! curl -fsSL "$tarball_url" -o "$tmpdir/src.tar.gz"; then
   echo "Failed to fetch $tarball_url." >&2
-  echo "Check CHAT_BRIDGE_REPO / CHAT_BRIDGE_REF — and that the ref exists on GitHub." >&2
+  echo "Check CHATWIRE_REPO / CHATWIRE_REF — and that the ref exists on GitHub." >&2
   exit 1
 fi
 if ! tar -xzf "$tmpdir/src.tar.gz" -C "$tmpdir"; then
@@ -205,8 +205,8 @@ fi
 # `find ... -print -quit` instead of `find ... | head -n 1` — head closes
 # the pipe early, find dies of SIGPIPE, pipefail propagates the failure.
 src=$(find "$tmpdir" -mindepth 1 -maxdepth 1 -type d -print -quit)
-if [ -z "$src" ] || [ ! -f "$src/chat_bridge_cli.py" ]; then
-  echo "Tarball extracted but doesn't look like the repo (no chat_bridge_cli.py at top level)." >&2
+if [ -z "$src" ] || [ ! -f "$src/chatwire_cli.py" ]; then
+  echo "Tarball extracted but doesn't look like the repo (no chatwire_cli.py at top level)." >&2
   exit 1
 fi
 
@@ -241,20 +241,20 @@ if [ ! -x "$INSTALL_DIR/.venv/bin/python" ]; then
 fi
 
 echo "→ Installing dependencies"
-# If pip fails here, the cleanup trap removes the half-built venv (only on
-# fresh creates — preserves a working venv across upgrade reruns). Note no
-# --quiet on the requirements install: if it fails, the user needs to see
-# the actual error (build wheel failures, network issues, etc).
+# `pip install .` reads pyproject.toml as the single source of truth for
+# dependencies and registers the entry point in the venv. If pip fails, the
+# cleanup trap removes the half-built venv (only on fresh creates — preserves
+# a working venv across upgrade reruns).
 "$INSTALL_DIR/.venv/bin/pip" install --quiet --upgrade pip
-"$INSTALL_DIR/.venv/bin/pip" install -r "$INSTALL_DIR/requirements.txt"
+"$INSTALL_DIR/.venv/bin/pip" install "$INSTALL_DIR"
 
 # ---------- wrapper ----------
 
-cat > "$BIN_DIR/chat-bridge" <<EOF
+cat > "$BIN_DIR/chatwire" <<EOF
 #!/usr/bin/env bash
-exec "$INSTALL_DIR/.venv/bin/python" "$INSTALL_DIR/chat_bridge_cli.py" "\$@"
+exec "$INSTALL_DIR/.venv/bin/python" "$INSTALL_DIR/chatwire_cli.py" "\$@"
 EOF
-chmod +x "$BIN_DIR/chat-bridge"
+chmod +x "$BIN_DIR/chatwire"
 
 # ---------- done ----------
 
@@ -273,13 +273,13 @@ fi
 
 cat <<EOF
 
-✓ Installed chat-bridge to $INSTALL_DIR
-  CLI:  $BIN_DIR/chat-bridge
+✓ Installed chatwire to $INSTALL_DIR
+  CLI:  $BIN_DIR/chatwire
 
 Next steps:
-  1. $BIN_DIR/chat-bridge install-agents   # render + load launchd plists
-  2. $BIN_DIR/chat-bridge setup            # opens the web wizard at http://localhost:8723/setup
-  3. $BIN_DIR/chat-bridge doctor           # verify FDA + Automation grants
+  1. $BIN_DIR/chatwire install-agents   # render + load launchd plists
+  2. $BIN_DIR/chatwire setup            # opens the web wizard at http://localhost:8723/setup
+  3. $BIN_DIR/chatwire doctor           # verify FDA + Automation grants
 
 To upgrade later, re-run this same one-liner.
 Docs: https://github.com/$REPO

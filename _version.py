@@ -2,8 +2,8 @@
 
 Bumped at release time. Used by:
   - web/main.py for /healthz and the update-check banner
-  - chat_bridge_cli.py for `--version`
-  - the eventual setup.py / pyproject.toml when those land
+  - chatwire_cli.py for `--version`
+  - pyproject.toml dynamic version
 
 Format: PEP 440-flavored semver. Pre-1.0 dev builds carry a `-dev` suffix
 which the update-check JS treats as "skip the check" (no point pinging

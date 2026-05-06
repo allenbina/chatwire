@@ -23,7 +23,7 @@ Config block (under `integrations.webhook` in config.json):
         "timeout_s": 10
     }
 
-If `secret` is set, requests carry an `X-Chat-Bridge-Signature: sha256=<hex>`
+If `secret` is set, requests carry an `X-Chatwire-Signature: sha256=<hex>`
 header containing HMAC-SHA256(secret, body). Receivers should reject
 mismatches.
 """
@@ -40,7 +40,7 @@ import httpx
 
 from integrations.base import BridgeContext, InboundMessage
 
-log = logging.getLogger("chat-bridge.webhook")
+log = logging.getLogger("chatwire.webhook")
 
 
 class WebhookIntegration:
@@ -64,7 +64,7 @@ class WebhookIntegration:
                 "type": "string",
                 "title": "Shared secret (optional)",
                 "description": (
-                    "If set, requests carry X-Chat-Bridge-Signature: "
+                    "If set, requests carry X-Chatwire-Signature: "
                     "sha256=<hmac> so the receiver can verify the sender."
                 ),
             },
@@ -113,7 +113,7 @@ class WebhookIntegration:
                 body,
                 hashlib.sha256,
             ).hexdigest()
-            headers["X-Chat-Bridge-Signature"] = f"sha256={sig}"
+            headers["X-Chatwire-Signature"] = f"sha256={sig}"
 
         try:
             r = await self._client.post(self._url, content=body, headers=headers)

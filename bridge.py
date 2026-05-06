@@ -1,4 +1,4 @@
-"""chat-bridge runtime core.
+"""chatwire runtime core.
 
 Responsibility breakdown:
 
@@ -49,7 +49,7 @@ logging.basicConfig(
 # Stderr is world-readable on this Mac; anything that leaks the token there
 # owns the bot.
 logging.getLogger("httpx").setLevel(logging.WARNING)
-log = logging.getLogger("chat-bridge")
+log = logging.getLogger("chatwire")
 
 # ---------- core configuration ----------
 
@@ -313,7 +313,7 @@ def _discover_integration_classes() -> dict[str, type]:
 
     Two sources, merged with built-ins winning on name collisions:
       1. `integrations/<name>/` directories in this repo.
-      2. `chat_bridge.integrations` entry points from pip-installed plugins.
+      2. `chatwire.integrations` entry points from pip-installed plugins.
 
     Failures in one integration don't take down the others — log and skip.
     """
@@ -332,7 +332,7 @@ def _discover_integration_classes() -> dict[str, type]:
                 out[cls.NAME] = cls
 
     try:
-        eps = importlib.metadata.entry_points(group="chat_bridge.integrations")
+        eps = importlib.metadata.entry_points(group="chatwire.integrations")
     except Exception:
         eps = []
     for ep in eps:
@@ -456,9 +456,9 @@ async def amain() -> None:
     integrations = _build_integrations(CFG)
     if not integrations:
         raise SystemExit(
-            "No integrations enabled. Run `chat-bridge web` and walk the "
+            "No integrations enabled. Run `chatwire web` and walk the "
             "/setup wizard, or set integrations.<name>.enabled=true in "
-            "~/.chat-bridge/config.json."
+            "~/.chatwire/config.json."
         )
 
     log.info("starting; integrations=%s relay=%s",

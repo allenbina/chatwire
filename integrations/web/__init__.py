@@ -26,7 +26,7 @@ from typing import Any
 
 from integrations.base import BridgeContext, InboundMessage
 
-log = logging.getLogger("chat-bridge.web")
+log = logging.getLogger("chatwire.web")
 
 
 class WebIntegration:
@@ -40,7 +40,7 @@ class WebIntegration:
                 "default": False,
                 "title": "Run the web UI in-process",
                 "description": (
-                    "When true, `chat-bridge` hosts the web UI itself "
+                    "When true, `chatwire` hosts the web UI itself "
                     "instead of relying on a separate launchd `web` agent. "
                     "Mutually exclusive with the standalone web service — "
                     "stop one before enabling the other."
