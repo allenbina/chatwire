@@ -402,3 +402,16 @@ Migrate to HANDOFF.md (or open issues) when this plan is deleted.
   the settings panel + a wizard step to choose during install.
   Probably belongs in its own minor release (0.5.0?) rather than
   bolted onto the redesign.
+- **Telegram → external plugin.** Not everyone wants Telegram, but the
+  bridge currently bundles it. Goal: extract `integrations/telegram/`
+  into its own pip-installable package (`chatwire-telegram`?) and
+  make chatwire's integration loader discover plugins via entry
+  points instead of hardcoded imports. Scope drivers: config schema
+  (telegram-specific keys move into the plugin's namespace), wizard
+  step ownership (plugin contributes its own step), env-var prefix,
+  and a migration path so existing 0.3.x users keep working.
+  Considered doing this *before* the redesign to keep `feat/shoelace-frontend`
+  scoped to UI; deferred because it's its own architecture project
+  and would stall the v0.4.0 ship. Entry-point seam already
+  partially in place — see `integrations/base.py` + the
+  `0002_integration_split` migration. Likely v0.5.0 or v1.0.
