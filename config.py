@@ -221,6 +221,13 @@ def migrate_legacy_env() -> bool:
     """If config.json is absent and a legacy .env exists, write config.json
     from it. Returns True if a migration ran. Idempotent: a no-op once
     config.json exists.
+
+    The legacy .env is v1-flat (TELEGRAM_BOT_TOKEN at the root, etc.). We
+    apply the schema migrations before saving so the on-disk file is the
+    current shape — otherwise save_config would stamp version=CURRENT_VERSION
+    over v1-flat content, the load-time `apply_pending` would skip (version
+    already current), and the bridge would see a v2 schema with empty
+    `integrations` and refuse to start.
     """
     if CONFIG_PATH.exists():
         return False
@@ -229,5 +236,11 @@ def migrate_legacy_env() -> bool:
         return False
     log.info("migrating %s → %s (%d keys)",
              LEGACY_ENV_PATH, CONFIG_PATH, len(legacy))
-    save_config(legacy)
+    cfg = {"version": 1, **{k: v for k, v in legacy.items() if k != "version"}}
+    try:
+        import migrations
+        cfg, _ = migrations.apply_pending(cfg)
+    except ImportError:
+        log.warning("migrations module unavailable; saving as v1")
+    save_config(cfg)
     return True

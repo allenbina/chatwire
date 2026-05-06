@@ -88,9 +88,28 @@ def _default_install_dir() -> Path:
 
 
 def _default_venv_python() -> Path:
-    """sys.executable when run from the venv is the venv's python — that's
-    the right default. When run from a system python (e.g. during initial
-    bootstrap), the user must pass --venv-python explicitly."""
+    """Return the venv's bin/python<major.minor> (the binary whose sys.path
+    includes the chatwire install).
+
+    NOT sys.executable: on macOS framework Python (python.org), the pipx
+    venv's bin/python3.X is a symlink/copy of the framework binary, and
+    sys.executable returns the *resolved* base path. Plists rendered with
+    sys.executable would invoke the base Python and miss the venv's
+    site-packages, so the web agent fails on `import fastapi` and the
+    bridge runs but sees no integrations (lazy imports mask the same root
+    cause).
+
+    Outside a venv, sys.prefix == sys.base_prefix and we just hand back
+    sys.executable.
+    """
+    if sys.prefix != sys.base_prefix:
+        venv_bin = Path(sys.prefix) / "bin"
+        for name in (f"python{sys.version_info.major}.{sys.version_info.minor}",
+                     f"python{sys.version_info.major}",
+                     "python"):
+            p = venv_bin / name
+            if p.exists():
+                return p
     return Path(sys.executable)
 
 
