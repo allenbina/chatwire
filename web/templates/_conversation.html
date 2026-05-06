@@ -26,7 +26,10 @@
       {% endif %}
       {% for a in m.attachments %}
         {% if not a.ready %}
-          <div class="attach pending">📎 syncing…</div>
+          <div class="attach pending">
+            <sl-spinner></sl-spinner>
+            <span>syncing attachment…</span>
+          </div>
         {% elif a.kind == 'image' %}
           <a class="media" href="/attachment?path={{ a.path | urlencode }}" target="_blank">
             <img src="/attachment?path={{ a.path | urlencode }}&size=thumb" alt="{{ a.name }}" loading="lazy">
@@ -45,11 +48,13 @@
       <div class="ts">
         {{ m.ts }}
         {% if m.from_me and m.status and m.status != 'delivered' %}
-          <span class="delivery {{ m.status }}" title="{{ m.hint }}">
-            {% if m.status == 'failed' %}⚠️ {{ m.label }}
-            {% elif m.status == 'sent' %}✓ sent
-            {% else %}⏳ {{ m.label }}{% endif %}
-          </span>
+          {% if m.status == 'failed' %}
+            <sl-badge class="delivery" variant="danger" pill title="{{ m.hint }}">{{ m.label }}</sl-badge>
+          {% elif m.status == 'sent' %}
+            <sl-badge class="delivery" variant="neutral" pill title="{{ m.hint }}">sent</sl-badge>
+          {% else %}
+            <sl-badge class="delivery" variant="warning" pill pulse title="{{ m.hint }}">{{ m.label }}</sl-badge>
+          {% endif %}
         {% endif %}
       </div>
     </div>
@@ -131,8 +136,11 @@
     }
     const ts = document.createElement('div');
     ts.className = 'ts';
-    const tag = document.createElement('span');
+    const tag = document.createElement('sl-badge');
     tag.className = 'delivery ghost-status';
+    tag.setAttribute('variant', 'neutral');
+    tag.setAttribute('pill', '');
+    tag.setAttribute('pulse', '');
     tag.textContent = 'sending…';
     ts.appendChild(tag);
     ghost.appendChild(ts);

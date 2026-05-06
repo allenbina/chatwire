@@ -249,14 +249,25 @@ body { display: grid; grid-template-columns: 320px 1fr; }
   font-weight: 500;
 }
 .attach { font-size: 12px; opacity: 0.8; }
-.attach.pending { font-size: 11px; color: var(--app-color-text-faint); padding: 2px 0; }
+.attach.pending {
+  font-size: 11px;
+  color: var(--app-color-text-faint);
+  padding: 2px 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.attach.pending sl-spinner {
+  font-size: 12px;
+  --track-width: 1.5px;
+}
 .msg .ts { font-size: 10px; color: var(--app-color-text-faint); padding: 0 8px; margin: 1px 0 6px; }
-.msg .delivery { font-size: 10px; margin-left: 6px; }
-.msg .delivery.failed { color: var(--app-color-danger); }
-.msg .delivery.sent { color: var(--app-color-text-muted); }
-.msg .delivery.pending { color: var(--app-color-warning); }
+.msg .delivery {
+  margin-left: 6px;
+  vertical-align: middle;
+  --sl-font-size-small: 10px;
+}
 .msg.ghost .bubble { opacity: 0.65; }
-.msg.ghost .delivery.ghost-status { color: var(--app-color-text-faint); }
 
 .send-banner {
   margin: 4px 20px 0;

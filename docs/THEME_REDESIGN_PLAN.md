@@ -374,9 +374,33 @@ These are the user's specific complaints from after Phase 1 landed:
      Shoelace's `:host { top: 0 }` in shadow DOM). cw-shot.py grew an
      `--evaluate <js>` flag for QA-firing event-driven UI like toasts;
      visually verified at desktop + 390×844 viewports.
-- [ ] **Conversation thread elements last** — highest visual risk
+- [~] **Conversation thread elements** — highest visual risk
   (bubbles, attachments, delivery indicators). Keep native HTML if
-  Shoelace doesn't help.
+  Shoelace doesn't help. Done so far:
+  - [x] Delivery indicator `<span class="delivery {status}">` →
+    `<sl-badge>` with variants (failed→`danger`, sent→`neutral`,
+    pending→`warning` + `pulse`, ghost-status→`neutral` + `pulse`).
+    Old per-status color rules in `style.css`
+    (`.delivery.failed/.sent/.pending`) deleted — variant handles
+    them. `.msg .delivery` keeps positioning + a local
+    `--sl-font-size-small: 10px` override so the badge sits on the
+    same baseline weight as the surrounding 10px ts text. Form
+    association: nothing — these are display-only. Title attribute
+    still works for hover hints (sl-badge's host element forwards
+    it). The optimistic-send ghost-status created in JS was also
+    converted (createElement('sl-badge') + setAttribute pulse/pill).
+  - [x] Pending-attachment row (`<div class="attach pending">📎
+    syncing…</div>`) → `<sl-spinner>` + `<span>syncing
+    attachment…</span>`, with `.attach.pending` flipped to
+    `inline-flex` for horizontal alignment. Visible motion now
+    instead of a static emoji + dots.
+  - [x] Bubbles, media (img/video/audio), file-link bubbles —
+    *intentionally not converted*. No Shoelace component improves
+    them and the styled native HTML is already token-driven.
+  - QA: visually verified at desktop (1280×800) + mobile
+    (390×844) by injecting mock badges/spinner via cw-shot.py
+    `--evaluate` (since `delivered` is the common case and
+    failed/sent/pending states are rare in real traffic).
 - [ ] **Inline media viewer.** Clicking a photo/video shouldn't open
   a new tab. A JS overlay (Shoelace `<sl-dialog>` is one option, or
   a custom fixed-position overlay) fills most of the current viewport.
