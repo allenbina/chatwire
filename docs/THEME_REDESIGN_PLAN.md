@@ -32,8 +32,8 @@
 - ☑ **Phase 1** — Migrate `style.css` to `--app-*` vars
 - ⏸ **Phase 2** — Port editor themes (3 batches) — *deferred*
 - ⏸ **Phase 3** — Theme switcher UI — *deferred*
-- ☐ **Phase 4** — Component conversion to Shoelace — *next*
-- ☐ **Phase 5** — Ship
+- ☑ **Phase 4** — Component conversion to Shoelace
+- ☐ **Phase 5** — Ship — *next*
 
 ### Re-ordering note (added Phase 1)
 
