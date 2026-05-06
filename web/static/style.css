@@ -87,24 +87,6 @@ body { display: grid; grid-template-columns: 320px 1fr; }
 }
 .wl-head { display: flex; align-items: center; justify-content: space-between; margin: 0 0 10px; }
 .wl-head h3 { margin: 0; }
-.sync-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  border: 1px solid var(--app-color-border);
-  border-radius: var(--app-radius-md);
-  background: var(--app-color-surface);
-  color: var(--app-color-text-subtle);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-.sync-btn:hover {
-  background: var(--app-color-surface-hover);
-  color: var(--app-color-primary);
-  border-color: var(--app-color-primary);
-}
 .sync-btn .sync-icon { display: block; }
 .sync-btn.htmx-request .sync-icon { animation: sync-spin 0.8s linear infinite; }
 @keyframes sync-spin { to { transform: rotate(360deg); } }
@@ -120,16 +102,6 @@ body { display: grid; grid-template-columns: 320px 1fr; }
   border-radius: var(--app-radius-md);
   font: inherit;
 }
-.wl-add button {
-  padding: 8px 16px;
-  border: 0;
-  border-radius: var(--app-radius-md);
-  background: var(--app-color-primary);
-  color: var(--app-color-on-primary);
-  font: inherit;
-  cursor: pointer;
-}
-.wl-add button:hover { background: var(--app-color-primary-hover); }
 
 .wl-rows { list-style: none; padding: 0; margin: 12px 0 0; }
 .wl-rows li {
@@ -167,16 +139,12 @@ body { display: grid; grid-template-columns: 320px 1fr; }
   border: 1px solid var(--app-color-border);
 }
 .wl-remove-form { margin: 0; }
-.wl-remove-form button {
-  background: transparent;
-  border: 0;
-  color: var(--app-color-text-faint);
+.wl-remove-btn {
   font-size: 14px;
-  cursor: pointer;
-  padding: 4px 8px;
-  border-radius: var(--app-radius-sm);
+  color: var(--app-color-text-faint);
 }
-.wl-remove-form button:hover {
+.wl-remove-btn::part(base):hover,
+.wl-remove-btn::part(base):focus {
   background: var(--app-color-danger-bg);
   color: var(--app-color-danger);
 }
@@ -784,7 +752,8 @@ body.wizard-body { display: block; background: var(--app-color-bg); }
   .settings header .back-btn { margin-left: -6px; }
   .wl-add { flex-wrap: wrap; }
   .wl-add input[type=text] { flex: 1 1 100%; font-size: 16px; }
-  .wl-add button { flex: 1; }
+  .wl-add sl-button { flex: 1; }
+  .wl-add sl-button::part(base) { width: 100%; }
 
   /* Toast: don't overlap the notch. */
   #toast {

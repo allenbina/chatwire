@@ -10,7 +10,7 @@
     <span class="wl-cap {{ r.cap_class }}">{{ r.capability }}</span>
     <form hx-post="/whitelist/remove" hx-target="#wl-rows" hx-swap="outerHTML" class="wl-remove-form">
       <input type="hidden" name="guid" value="{{ r.guid }}">
-      <button type="submit" title="remove">✕</button>
+      <sl-button type="submit" variant="text" size="small" class="wl-remove-btn" title="remove">✕</sl-button>
     </form>
   </li>
   {% else %}
@@ -20,7 +20,7 @@
     <span class="wl-cap {{ r.cap_class }}" title="iMessage vs SMS capability based on chat.db history">{{ r.capability }}</span>
     <form hx-post="/whitelist/remove" hx-target="#wl-rows" hx-swap="outerHTML" class="wl-remove-form">
       <input type="hidden" name="handle" value="{{ r.handle }}">
-      <button type="submit" title="remove">✕</button>
+      <sl-button type="submit" variant="text" size="small" class="wl-remove-btn" title="remove">✕</sl-button>
     </form>
   </li>
   {% endif %}

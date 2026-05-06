@@ -22,16 +22,16 @@
   <section class="settings-block">
     <div class="wl-head">
       <h3>Whitelist</h3>
-      <button type="button" class="sync-btn"
-              hx-post="/refresh_contacts"
-              hx-target=".settings"
-              hx-swap="outerHTML"
-              title="reload Contacts lookup for autocomplete">
-        <svg class="sync-icon" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+      <sl-button class="sync-btn" type="button" size="small"
+                 hx-post="/refresh_contacts"
+                 hx-target=".settings"
+                 hx-swap="outerHTML"
+                 title="reload Contacts lookup for autocomplete">
+        <svg slot="prefix" class="sync-icon" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
           <path fill="currentColor" d="M12 4V1L7 6l5 5V7a5 5 0 0 1 5 5 5 5 0 0 1-.55 2.27l1.46 1.46A7 7 0 0 0 19 12a7 7 0 0 0-7-7zm-5.45 4.27L5.09 6.81A7 7 0 0 0 5 12a7 7 0 0 0 7 7v3l5-5-5-5v3a5 5 0 0 1-5-5 5 5 0 0 1 .55-2.73z"/>
         </svg>
-        <span>Sync</span>
-      </button>
+        Sync
+      </sl-button>
     </div>
     <form class="wl-add"
           hx-post="/whitelist/add"
@@ -44,7 +44,7 @@
         <option value="{{ n }}"></option>
         {% endfor %}
       </datalist>
-      <button type="submit">add</button>
+      <sl-button type="submit" variant="primary">add</sl-button>
     </form>
     <small>Phone (<code>+15551234567</code>), email, a Contacts name (adds all of that person's handles), or a named group chat (start typing to see <code>[Group]</code> entries).</small>
 
