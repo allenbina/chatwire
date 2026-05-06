@@ -48,13 +48,13 @@
 - [x] `web/static/themes/default.css` — encodes today's palette (visual no-op)
 - [x] `web/static/themes/THEMES.md` — attribution table + how-to
 - [x] `index.html` and `wizard/index.html` — Shoelace CDN + theme links + `data-theme="default"`
+- [x] Commit Phase 0 (`23a07b0` on `feat/shoelace-frontend`)
+- [x] Update HANDOFF.md to point next session at Phase 1
 - [ ] **Smoke test (user-side):** `chatwire run-web`, open `http://localhost:8723/`, confirm:
   - Page renders looking the same as before
   - DevTools network tab: no 404s for `_bridge.css` / `default.css` / Shoelace CDN
   - DevTools console: no JS errors
   - `<html data-theme="default">` is present in the DOM
-- [ ] Commit Phase 0
-- [ ] Update HANDOFF.md to point next session at Phase 1
 
 ### Handoff for Phase 1
 
