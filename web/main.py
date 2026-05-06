@@ -26,7 +26,7 @@ import logging
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
-log = logging.getLogger("imessage-tg-web")
+log = logging.getLogger("chatwire.web")
 from fastapi.responses import HTMLResponse, StreamingResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
