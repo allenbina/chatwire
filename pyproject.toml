@@ -100,7 +100,7 @@ include = ["integrations*", "migrations*", "web*", "templates*"]
 [tool.setuptools.package-data]
 # Web UI ships its templates and static assets inline so a wheel install
 # can serve the UI without the source tree alongside.
-web = ["templates/*.html", "static/**/*"]
+web = ["templates/**/*.html", "static/**/*"]
 # launchd plist templates rendered by `chatwire install-agents`. The CLI
 # resolves them relative to its own __file__, so they need to ship in the
 # wheel (not just the sdist) for a pipx install to work.
