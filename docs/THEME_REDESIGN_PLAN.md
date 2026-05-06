@@ -232,14 +232,16 @@ These are the user's specific complaints from after Phase 1 landed:
 
 ### Tasks (rough order — sub-commits as we go)
 
-- [ ] **Strip the legacy chrome.** Remove "CONVERSATIONS" h2, remove
-  the inline gear icon. The conversation list is the sidebar.
-- [ ] **Pick a settings home.** Default proposal: small gear icon
-  fixed at the bottom of the sidebar (Discord-style). Alternative:
-  hamburger top-left opening a drawer (Telegram-style). User picks.
-- [ ] **Tighten the sidebar header.** Replace with either: (a) just
-  a search input, or (b) nothing — a thin top spacer with the new
-  message / settings affordances.
+- [x] **Strip the legacy chrome.** Removed `.sidebar-head` (h2 +
+  inline gear) from `_conversations.html` and the matching CSS rules.
+- [x] **Pick a settings home.** Discord-style: gear pinned to a new
+  `.sidebar-foot` at the bottom of `#sidebar`, separated by a thin
+  top border. Auto-mode chose the plan's default proposal; the
+  Telegram hamburger alternative is still available if the user
+  prefers it after seeing the result.
+- [x] **Tighten the sidebar header.** Implicit in the strip — there
+  is no header bar anymore, just the conversation list flush to the
+  top. Search input deferred to a later chunk if needed.
 - [ ] **Modernize conversation rows.** Compare against iMessage's
   spacing, font weights, timestamp positioning. Likely keep avatar +
   two-line layout but tweak proportions.

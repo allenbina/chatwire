@@ -31,23 +31,28 @@ body { display: grid; grid-template-columns: 320px 1fr; }
 #main header .header-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 
 #sidebar {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   border-right: 1px solid var(--app-color-border);
   background: var(--app-color-surface);
-  overflow-y: auto;
+}
+.convolist {
+  flex: 1;
+  list-style: none;
   padding: 12px;
+  margin: 0;
+  overflow-y: auto;
 }
-#sidebar h2 {
-  margin: 4px 0 12px;
-  font-size: 14px;
-  text-transform: uppercase;
-  color: var(--app-color-text-muted);
-  letter-spacing: 0.05em;
+.sidebar-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding: 8px 12px;
+  border-top: 1px solid var(--app-color-border-subtle);
 }
-.sidebar-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
-.sidebar-head h2 { margin: 0; }
-.sidebar-head .gear {
+.sidebar-foot .gear {
   text-decoration: none;
-  font-size: 22px;
+  font-size: 20px;
   line-height: 1;
   color: var(--app-color-text-muted);
   width: 32px;
@@ -57,11 +62,10 @@ body { display: grid; grid-template-columns: 320px 1fr; }
   justify-content: center;
   border-radius: var(--app-radius-md);
 }
-.sidebar-head .gear:hover {
+.sidebar-foot .gear:hover {
   background: var(--app-color-surface-hover);
   color: var(--app-color-primary);
 }
-.convolist { list-style: none; padding: 0; margin: 0; }
 
 /* --- settings / whitelist page --- */
 .settings {
@@ -728,12 +732,10 @@ body.wizard-body { display: block; background: var(--app-color-bg); }
 @media (max-width: 767px) {
   body { grid-template-columns: 1fr; }
 
-  #sidebar {
-    border-right: 0;
-    padding: calc(10px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom));
-  }
-  #sidebar h2 { font-size: 13px; }
-  .sidebar-head .gear { width: 40px; height: 40px; font-size: 24px; }
+  #sidebar { border-right: 0; }
+  .convolist { padding: calc(10px + env(safe-area-inset-top)) 10px 8px; }
+  .sidebar-foot { padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
+  .sidebar-foot .gear { width: 40px; height: 40px; font-size: 24px; }
   .convolist li a { padding: 10px 8px; }
   .avatar { width: 40px; height: 40px; }
 

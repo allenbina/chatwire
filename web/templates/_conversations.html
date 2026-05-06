@@ -1,11 +1,3 @@
-<div class="sidebar-head">
-  <h2>Conversations</h2>
-  <a href="#" class="gear"
-     hx-get="/settings"
-     hx-target="#main"
-     hx-swap="innerHTML"
-     title="settings / whitelist">⚙</a>
-</div>
 <ul class="convolist">
   {% for c in convos %}
   <li>
@@ -50,3 +42,11 @@
   </li>
   {% endfor %}
 </ul>
+<div class="sidebar-foot">
+  <a href="#" class="gear"
+     hx-get="/settings"
+     hx-target="#main"
+     hx-swap="innerHTML"
+     aria-label="settings"
+     title="settings / whitelist">⚙</a>
+</div>
