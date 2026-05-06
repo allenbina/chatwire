@@ -1,8 +1,18 @@
 # Handoff after chatwire v0.3.0 ship + cleanup
 
-> Transient priming. v0.3.0 deployed to mbair on 2026-05-06; legacy
-> state moved to a dated backup folder. Delete this file once the
-> backup-folder prune (§3) is done or you've decided to keep it.
+> Transient priming. v0.3.0/0.3.1 deployed to mbair on 2026-05-06;
+> legacy state moved to a dated backup folder. Delete this file once
+> the backup-folder prune (§3) is done and the redesign in §0 has
+> shipped.
+
+## 0. Active work — Shoelace + theme redesign
+
+In progress on branch `feat/shoelace-frontend`. Plan and phase status
+live in **`docs/THEME_REDESIGN_PLAN.md`** — open that file first if
+continuing this work. Each phase ends with a commit + a HANDOFF
+update; you can `/clear` between phases without losing context.
+
+The plan owns its own state. This HANDOFF only points at it.
 
 ## 1. State as of 2026-05-06 ~10:00 PDT
 
@@ -103,8 +113,13 @@ PyPI upload. v0.3.0 and v0.3.1 were backfilled as Releases so
 ## 6. Verbatim opening prompt for next session
 
 ```
-Continuing chatwire post-v0.3.1. Read docs/HANDOFF.md first.
-Only one open item: §3 — backup-folder prune on mbair, scheduled for
-~2026-06-06. If today is on/after that date, run the prune. Otherwise
-this file is just status.
+Continuing chatwire. Read docs/HANDOFF.md first.
+
+If continuing the frontend redesign: open docs/THEME_REDESIGN_PLAN.md,
+find the next ☐ phase, follow its task list. Branch is
+feat/shoelace-frontend.
+
+Otherwise: §3 has a backup-folder prune scheduled for ~2026-06-06.
+If today is on/after that date, run the prune. Otherwise nothing
+else is queued.
 ```

@@ -1,0 +1,92 @@
+/*
+ * Theme bridge: app-level CSS variables + a thin mapping onto Shoelace's
+ * own design tokens. Themes (default.css, dracula.css, etc.) only need
+ * to set --app-* values; the bridge propagates them everywhere.
+ *
+ * Why a bridge, not direct --sl-* overrides?
+ *   1. Themes stay framework-agnostic. If we ever swap Shoelace for
+ *      Bootstrap or Material, we rewrite this file once — not every theme.
+ *   2. Native CSS (style.css) and Shoelace components both pull from the
+ *      same --app-* vocabulary, so a theme can't drift between them.
+ */
+
+/* App-level vocabulary — what every theme sets. */
+:root {
+  /* Surfaces */
+  --app-color-bg: #f7f7f8;
+  --app-color-surface: #ffffff;
+  --app-color-surface-hover: #f0f4ff;
+  --app-color-border: #dddddd;
+  --app-color-border-subtle: #f0f0f0;
+
+  /* Text */
+  --app-color-text: #222222;
+  --app-color-text-muted: #888888;
+  --app-color-text-subtle: #555555;
+
+  /* Accents */
+  --app-color-primary: #007aff;
+  --app-color-primary-hover: #0062cc;
+  --app-color-danger: #d33;
+  --app-color-success: #2a8;
+  --app-color-warning: #c80;
+
+  /* Typography */
+  --app-font-family: -apple-system, system-ui, sans-serif;
+  --app-font-size-base: 14px;
+
+  /* Radii / spacing */
+  --app-radius-sm: 4px;
+  --app-radius-md: 6px;
+  --app-radius-lg: 12px;
+}
+
+/*
+ * Shoelace mapping. Shoelace uses Tailwind-style 50–950 color scales for
+ * each role. We hand-assign the full ramp from a single accent color
+ * using the same shade math Tailwind uses, so a theme only needs to
+ * pick one --app-color-primary and Shoelace's components — buttons,
+ * focus rings, hover states — all stay coherent.
+ *
+ * If Shoelace components start looking off in a specific theme, the
+ * fix is to override individual --sl-color-primary-NNN in that theme's
+ * file rather than expand the bridge.
+ */
+:root {
+  /* Primary scale — most components key off these. */
+  --sl-color-primary-50:  color-mix(in oklch, var(--app-color-primary) 8%,  white);
+  --sl-color-primary-100: color-mix(in oklch, var(--app-color-primary) 15%, white);
+  --sl-color-primary-200: color-mix(in oklch, var(--app-color-primary) 30%, white);
+  --sl-color-primary-300: color-mix(in oklch, var(--app-color-primary) 50%, white);
+  --sl-color-primary-400: color-mix(in oklch, var(--app-color-primary) 75%, white);
+  --sl-color-primary-500: var(--app-color-primary);
+  --sl-color-primary-600: var(--app-color-primary-hover);
+  --sl-color-primary-700: color-mix(in oklch, var(--app-color-primary) 85%, black);
+  --sl-color-primary-800: color-mix(in oklch, var(--app-color-primary) 70%, black);
+  --sl-color-primary-900: color-mix(in oklch, var(--app-color-primary) 55%, black);
+  --sl-color-primary-950: color-mix(in oklch, var(--app-color-primary) 40%, black);
+
+  /* Surface / text neutrals. Shoelace exposes these as --sl-color-neutral-*. */
+  --sl-color-neutral-0:    var(--app-color-surface);
+  --sl-color-neutral-50:   var(--app-color-bg);
+  --sl-color-neutral-100:  var(--app-color-surface-hover);
+  --sl-color-neutral-200:  var(--app-color-border-subtle);
+  --sl-color-neutral-300:  var(--app-color-border);
+  --sl-color-neutral-500:  var(--app-color-text-muted);
+  --sl-color-neutral-700:  var(--app-color-text-subtle);
+  --sl-color-neutral-900:  var(--app-color-text);
+  --sl-color-neutral-1000: var(--app-color-text);
+
+  /* Status colors — only the "500" rung; expand if a component needs more. */
+  --sl-color-danger-500:  var(--app-color-danger);
+  --sl-color-success-500: var(--app-color-success);
+  --sl-color-warning-500: var(--app-color-warning);
+
+  /* Typography passthrough. */
+  --sl-font-sans: var(--app-font-family);
+
+  /* Border radii — Shoelace uses --sl-border-radius-{small,medium,large}. */
+  --sl-border-radius-small:  var(--app-radius-sm);
+  --sl-border-radius-medium: var(--app-radius-md);
+  --sl-border-radius-large:  var(--app-radius-lg);
+}

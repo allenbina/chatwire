@@ -1,0 +1,32 @@
+/*
+ * Default theme. Encodes the palette in style.css today verbatim, so
+ * adopting the theme system is a visual no-op until a later commit
+ * either migrates style.css to use --app-* vars or replaces this file
+ * with a non-brand default (the iOS blue here is on the chopping block).
+ *
+ * To create a new theme: copy this file, change the --app-* values,
+ * register it in THEMES.md, and load it via <html data-theme="name">.
+ */
+
+:root,
+[data-theme="default"] {
+  /* Surfaces */
+  --app-color-bg: #f7f7f8;
+  --app-color-surface: #ffffff;
+  --app-color-surface-hover: #f0f4ff;
+  --app-color-border: #dddddd;
+  --app-color-border-subtle: #f0f0f0;
+
+  /* Text */
+  --app-color-text: #222222;
+  --app-color-text-muted: #888888;
+  --app-color-text-subtle: #555555;
+
+  /* Accents — TODO: replace iOS blue with a non-brand default before
+     this theme ships as the actual default. */
+  --app-color-primary: #007aff;
+  --app-color-primary-hover: #0062cc;
+  --app-color-danger: #d33;
+  --app-color-success: #2a8;
+  --app-color-warning: #c80;
+}
