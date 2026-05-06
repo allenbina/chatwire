@@ -49,6 +49,8 @@ jobs:
     permissions:
       # OIDC token for PyPI trusted publisher — no API token required.
       id-token: write
+      # Needed by `gh release create` in the post-publish step below.
+      contents: write
     steps:
       - name: Download dist artifacts
         uses: actions/download-artifact@v4
@@ -57,3 +59,17 @@ jobs:
           path: dist/
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
+      - name: Create GitHub Release
+        # Promote the pushed tag to a proper Release so the in-app
+        # update-check (which queries /releases/latest) actually finds it.
+        # Runs only after PyPI upload succeeds — a failed publish should
+        # not leave behind a misleading Release.
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "$TAG" \
+            --generate-notes \
+            --verify-tag
