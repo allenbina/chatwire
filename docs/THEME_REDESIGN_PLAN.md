@@ -252,11 +252,21 @@ These are the user's specific complaints from after Phase 1 landed:
   `<sl-button>` for send. Keep the rounded-pill shape.
 - [ ] **Component swaps for everything else** — original Phase 4
   task list, smallest blast radius first:
-  1. [ ] Update banner dismiss → `<sl-icon-button>`
-  2. [ ] Settings + whitelist buttons → `<sl-button>`
-  3. [ ] Whitelist add input → `<sl-input>`
-  4. [ ] Wizard buttons + inputs
-  5. [ ] Toast → `<sl-alert>` (auto-hide)
+  1. [x] Update banner dismiss → `<sl-icon-button>` (`f60bc79`)
+  2. [x] Settings + whitelist buttons → `<sl-button>` (`78910ed`)
+  3. [⏸] Whitelist add input → `<sl-input>` — *deferred.* Shoelace
+     2.18.0's `<sl-input>` does not bind to a `<datalist>` (no `list`
+     attribute proxy in the chunk JS, and shadow-DOM inputs can't see
+     light-DOM datalists anyway). Native `<input list=...>` autocomplete
+     is the headline UX of this form. Revisit when we either accept
+     the regression, build a custom suggestion list, or Shoelace adds
+     the binding upstream.
+  4. [ ] Wizard buttons + inputs — wizard inputs hit the same datalist
+     gap if any of them use `list=` (none today, so this should be
+     safe).
+  5. [ ] Toast → `<sl-alert>` (auto-hide) — Shoelace's `alert.toast()`
+     API replaces the single fixed-position div; check the mobile
+     center+notch CSS rules survive.
 - [ ] **Conversation thread elements last** — highest visual risk
   (bubbles, attachments, delivery indicators). Keep native HTML if
   Shoelace doesn't help.
