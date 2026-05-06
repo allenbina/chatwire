@@ -73,50 +73,26 @@ ssh mbair 'rm -rf ~/backups/2026-05-06-chatwire-pre-0.3.0/'
 
 If `~/backups/` is empty after that, also `rmdir ~/backups`.
 
-## 4. Open thread: update-check banner
+## 4. Resolved (in 0.3.1): update-check banner always visible
 
-Banner was showing on the web UI when local was 0.2.2. Held to see if
-the 0.3.0 deploy clears it (unlikely on its own, but cheap to check).
+Root cause was a CSS specificity bug: `.update-banner { display: flex }`
+overrode the user-agent stylesheet's `[hidden] { display: none }`, so
+the banner element was visible on every render regardless of whether
+JS had set `hidden = false`. The static template content
+("Update available:" + a dead "release notes" link + an empty version
+span) rendered on every page. The JS was working correctly — it just
+wasn't load-bearing for the banner's visibility.
 
-Root cause is *not* obvious from code reading: with `app-version=0.2.2`
-and the GitHub `releases/latest` API returning v0.1.0 (only release
-ever promoted; v0.2.x and v0.3.0 are bare tags), `isNewer({0,1,0},
-{0,2,2})` is correctly false — so the banner shouldn't render. Yet it
-did. Most likely culprits in priority order:
+Fixed by adding `.update-banner[hidden] { display: none; }` so the
+class+attribute selector wins specificity over the bare class rule.
 
-1. Stale `localStorage` cache holding a tag that *was* newer at some
-   prior moment (e.g., `v0.0.0-dev` semantics drift, an aborted release
-   that briefly tagged something high). Clears on next 24h tick or via
-   manual cache wipe.
-2. Some path in older JS where the cache's `tag` field is read but the
-   `isNewer` guard isn't applied. Worth diffing the running web UI's
-   `update-check.js` against the repo to confirm versions match.
-3. Server-side meta tag was empty/garbage at some past render — but
-   that should make the JS bail on `if (!local)`, not show a banner.
-
-Diagnostic on next sighting:
-
-```js
-// in browser devtools on http://<mbair>:8723/
-['lastLatest','lastCheckedAt','dismissed'].forEach(k =>
-  console.log(k, localStorage.getItem('imb.updatecheck.' + k)));
-```
-
-Clear and reload:
-
-```js
-['imb.updatecheck.lastLatest','imb.updatecheck.lastCheckedAt','imb.updatecheck.dismissed']
-  .forEach(k => localStorage.removeItem(k));
-location.reload();
-```
-
-Separate but related observation: the publish workflow creates tags
-without promoting them to GitHub Releases. v0.1.0 is the only Release
-on the repo. That's not the bug here, but it's a latent issue — if
-someone ever lands a version that's a real Release, comparison logic
-gets weird because most tags are "invisible" to `/releases/latest`.
-Worth filing as its own follow-up: either add `gh release create
---generate-notes` to `publish.yml`, or switch the JS to `/tags`.
+Latent housekeeping item still open: the publish workflow only creates
+a tag, not a GitHub Release. v0.1.0 is the only repo Release, so
+`/releases/latest` is stuck pointing there. Doesn't break anything (the
+JS handles "latest is older than local" correctly now that it's
+actually being asked), but worth fixing eventually: add
+`gh release create --generate-notes` to `publish.yml`, or switch the
+JS to query `/tags` instead.
 
 ## 5. Pointers
 

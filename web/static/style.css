@@ -340,6 +340,11 @@ body { display: grid; grid-template-columns: 320px 1fr; }
 }
 
 /* --- Update-available banner --- */
+/* Class selectors override the user-agent [hidden]{display:none} rule,
+   so we have to re-assert it explicitly when the attribute is set —
+   otherwise the static template content renders even when no update
+   is actually available. */
+.update-banner[hidden] { display: none; }
 .update-banner {
   position: fixed;
   top: 0;
