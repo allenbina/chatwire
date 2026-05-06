@@ -2,7 +2,7 @@
 agree on "what we just sent" — used to suppress chat.db echoes of bridge-
 originated outbound. Both processes append; the bridge consults on each poll.
 
-Format: JSONL at ~/.imessage-tg/echo_log.jsonl
+Format: JSONL at ~/.chatwire/echo_log.jsonl
   {"t": <epoch>, "h": <handle_lc>, "k": "text"|"photo", "b": <body or null>}
 
 Tail-only consumer: `seen_recently` reads the last ~200 lines and checks
@@ -12,9 +12,10 @@ from __future__ import annotations
 
 import json
 import time
-from pathlib import Path
 
-LOG = Path.home() / ".imessage-tg" / "echo_log.jsonl"
+from config import STATE_DIR
+
+LOG = STATE_DIR / "echo_log.jsonl"
 LOG.parent.mkdir(parents=True, exist_ok=True)
 TAIL_LINES = 200
 

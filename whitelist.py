@@ -20,11 +20,12 @@ import json
 import logging
 import os
 import threading
-from pathlib import Path
+
+from config import STATE_DIR
 
 log = logging.getLogger("whitelist")
 
-WHITELIST_FILE = Path.home() / ".imessage-tg" / "whitelist.json"
+WHITELIST_FILE = STATE_DIR / "whitelist.json"
 
 _lock = threading.Lock()
 _cached_handles: set[str] = set()

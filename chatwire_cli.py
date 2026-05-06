@@ -276,10 +276,20 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 
 
 def cmd_migrate(args: argparse.Namespace) -> int:
-    ran = config.migrate_legacy_env()
-    if ran:
+    env_ran = config.migrate_legacy_env()
+    if env_ran:
         print(f"migrated {config.LEGACY_ENV_PATH} → {config.CONFIG_PATH}")
         print(f"chmod 600 enforced. legacy file left in place — delete after verification.")
+
+    state_copied = config.migrate_state_dir()
+    if state_copied:
+        print(f"copied {len(state_copied)} state file(s) "
+              f"{config.LEGACY_STATE_DIR} → {config.STATE_DIR}: "
+              f"{', '.join(state_copied)}")
+        print(f"legacy dir left in place — `rm -rf {config.LEGACY_STATE_DIR}` "
+              f"after verifying agents are healthy.")
+
+    if env_ran or state_copied:
         return 0
     if config.CONFIG_PATH.exists():
         print(f"already migrated: {config.CONFIG_PATH} exists. nothing to do.")

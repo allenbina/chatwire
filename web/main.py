@@ -49,6 +49,7 @@ from whitelist import (  # noqa: E402
 # Load config from ~/.chatwire/config.json (or legacy fallbacks).
 import config as _bridge_config  # noqa: E402
 _bridge_config.apply_to_environ()
+from config import STATE_DIR  # noqa: E402
 
 SELF_HANDLES = {h.strip().lower() for h in os.environ.get("SELF_HANDLES", "").split(",") if h.strip()}
 
@@ -57,7 +58,7 @@ def relay_handles() -> set[str]:
     return SELF_HANDLES | wl_all()
 
 
-MIRROR_FILE = Path(os.environ.get("DEBUG_MIRROR_FILE", str(Path.home() / ".imessage-tg/mirror.jsonl")))
+MIRROR_FILE = Path(os.environ.get("DEBUG_MIRROR_FILE", str(STATE_DIR / "mirror.jsonl")))
 
 WEB_PORT = int(os.environ.get("WEB_PORT", "8723"))
 HISTORY_LIMIT = 100
@@ -66,7 +67,7 @@ CONVO_LIMIT = 50
 VAPID_PRIVATE_KEY = os.environ.get("VAPID_PRIVATE_KEY", "")
 VAPID_PUBLIC_KEY = os.environ.get("VAPID_PUBLIC_KEY", "")
 VAPID_CONTACT = os.environ.get("VAPID_CONTACT", "mailto:admin@example.com")
-PUSH_SUBS_FILE = Path.home() / ".imessage-tg" / "push_subs.json"
+PUSH_SUBS_FILE = STATE_DIR / "push_subs.json"
 
 CONTACTS = load_contacts()
 IMAGE_INDEX = load_image_index()
@@ -232,7 +233,7 @@ ATTACHMENTS_BASE = (Path.home() / "Library" / "Messages" / "Attachments").resolv
 # On-disk thumb cache. Lives outside the Messages.app attachments dir so we
 # never risk Messages noticing extra files alongside the originals. Keyed by
 # (path, mtime) so renamed/replaced originals invalidate cleanly.
-THUMB_CACHE_DIR = (Path.home() / ".imessage-tg" / "thumb_cache").resolve()
+THUMB_CACHE_DIR = (STATE_DIR / "thumb_cache").resolve()
 THUMB_MAX_EDGE = 720  # px; covers retina at the chat's ~280–360 displayed size
 THUMB_TTL_DAYS = 180
 

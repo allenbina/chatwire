@@ -30,6 +30,7 @@ import inspect
 
 import config as _bridge_config  # noqa: E402 — must run before env-consuming imports
 CFG = _bridge_config.apply_to_environ()
+from config import STATE_DIR  # noqa: E402
 
 from chat_db import ChatDBReader, InboundMessage
 from contacts import load_lookup as load_contacts
@@ -66,7 +67,6 @@ POLL_INTERVAL_S = float(os.environ.get("POLL_INTERVAL_S", "2"))
 # normal operation; safe to `tail -f` from a separate SSH session.
 DEBUG_MIRROR_FILE = os.environ.get("DEBUG_MIRROR_FILE", "").strip() or None
 
-STATE_DIR = Path.home() / ".imessage-tg"
 STATE_DIR.mkdir(parents=True, exist_ok=True)
 STATE_PATH = STATE_DIR / "state.json"
 

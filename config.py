@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import shutil
 import stat
 from pathlib import Path
 
@@ -29,6 +30,13 @@ log = logging.getLogger("chatwire.config")
 
 CONFIG_DIR = Path.home() / ".chatwire"
 CONFIG_PATH = CONFIG_DIR / "config.json"
+
+# Runtime state files (state.json, whitelist.json, echo_log.jsonl, mirror.jsonl,
+# push_subs.json, thumb_cache/) live alongside config under the same dir.
+# Same path as CONFIG_DIR by design — exposing it as its own name lets state
+# consumers (bridge.py, whitelist.py, echo_log.py, web/main.py) import the
+# concept without pretending they're reading config.
+STATE_DIR = CONFIG_DIR
 
 # Read-only fallbacks for prior config locations. First save under the new
 # CONFIG_PATH migrates a user off the legacy path. Order matters: most
@@ -41,7 +49,19 @@ LEGACY_CONFIG_PATHS: list[Path] = [
 LEGACY_ENV_DIR = Path.home() / ".imessage-tg"
 LEGACY_ENV_PATH = LEGACY_ENV_DIR / ".env"
 
-CURRENT_VERSION = 2
+# Pre-0.3.0 the runtime state lived alongside the legacy .env in this dir.
+# `migrate_state_dir()` copies these into STATE_DIR on first 0.3.0 boot.
+LEGACY_STATE_DIR = LEGACY_ENV_DIR
+STATE_FILES = (
+    "state.json",
+    "whitelist.json",
+    "echo_log.jsonl",
+    "mirror.jsonl",
+    "push_subs.json",
+    "thumb_cache",  # directory
+)
+
+CURRENT_VERSION = 3
 
 
 def _read_legacy_env() -> dict[str, str]:
@@ -122,6 +142,7 @@ def apply_to_environ() -> dict:
         if path.exists():
             _ensure_secure(path)
             break
+    migrate_state_dir()
     cfg = load_config()
     cfg = _run_migrations(cfg)
     for k, v in _flatten_v2_to_env(cfg).items():
@@ -215,6 +236,39 @@ def save_config(cfg: dict) -> None:
     tmp.write_text(json.dumps(cfg, indent=2, sort_keys=True))
     os.chmod(tmp, stat.S_IRUSR | stat.S_IWUSR)
     tmp.replace(CONFIG_PATH)
+
+
+def migrate_state_dir() -> list[str]:
+    """Copy any pre-0.3.0 state files from LEGACY_STATE_DIR into STATE_DIR.
+
+    Idempotent by file-existence check: a file is only copied when the
+    destination doesn't already exist. The legacy dir is left in place so
+    the operator can verify and remove it manually.
+
+    Returns the list of file/dir names that were copied (empty list = no-op).
+    """
+    if not LEGACY_STATE_DIR.exists() or LEGACY_STATE_DIR == STATE_DIR:
+        return []
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    copied: list[str] = []
+    for name in STATE_FILES:
+        src = LEGACY_STATE_DIR / name
+        dst = STATE_DIR / name
+        if not src.exists() or dst.exists():
+            continue
+        try:
+            if src.is_dir():
+                shutil.copytree(src, dst)
+            else:
+                shutil.copy2(src, dst)
+        except OSError:
+            log.exception("failed to copy %s → %s", src, dst)
+            continue
+        copied.append(name)
+    if copied:
+        log.info("migrated %d state file(s) from %s → %s: %s",
+                 len(copied), LEGACY_STATE_DIR, STATE_DIR, ", ".join(copied))
+    return copied
 
 
 def migrate_legacy_env() -> bool:
