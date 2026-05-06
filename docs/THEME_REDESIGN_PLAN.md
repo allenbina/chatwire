@@ -95,9 +95,22 @@ The dev server reuses production's pipx-managed Python venv (so no
 new pip install needed); the local cwd takes precedence on `sys.path`,
 so `~/dev/chatwire-shoelace/`'s code wins over the installed package.
 
-**Re-syncing after local edits:** rerun the tar+ssh, then restart
-uvicorn (`pkill -f 'uvicorn web.main:app --port 8725'` then re-launch).
-Or add `--reload` to uvicorn if iterating heavily.
+**Re-syncing after local edits:** rerun the tar+ssh, then `touch
+~/dev/chatwire-shoelace/web/main.py` on mbair *before* restarting
+uvicorn, then restart it (`pkill -f 'uvicorn web.main:app --port
+8725'` then re-launch). Or add `--reload` to uvicorn if iterating
+heavily.
+
+The `touch` is load-bearing: `BUILD_ID` (the `?v=...` cache-buster
+on `<link>` and `<script>` tags) is computed at uvicorn startup as
+`git rev-parse HEAD` of the repo root, falling back to
+`web/main.py`'s mtime. Since the tar above excludes `.git`, the
+mbair tree has no `.git` and BUILD_ID always uses the mtime
+fallback. Without the touch, the cache-buster stays the same across
+syncs and the browser serves stale CSS/JS from disk cache — the
+HTML changes (no-store), but the styling does not, and the page
+*looks* unchanged even though the templates are right. Hit by the
+2026-05-06 Phase 4 chrome-strip QA; the fix is the touch.
 
 **Caveat:** the dev server has full send capability against your real
 Messages.app — a misclick on Send will send a real iMessage. Don't
