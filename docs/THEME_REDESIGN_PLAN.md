@@ -304,9 +304,17 @@ These are the user's specific complaints from after Phase 1 landed:
 - [x] **Tighten the sidebar header.** Implicit in the strip — there
   is no header bar anymore, just the conversation list flush to the
   top. Search input deferred to a later chunk if needed.
-- [ ] **Modernize conversation rows.** Compare against iMessage's
-  spacing, font weights, timestamp positioning. Likely keep avatar +
-  two-line layout but tweak proportions.
+- [x] **Modernize conversation rows.** Avatar 36→44px, gap 10→12,
+  padding 8→10/12, dropped per-row `border-bottom` (hover-only
+  divider), name bumped to 15px with single-line ellipsis,
+  preview down to 13px. Most importantly: timestamp format moved
+  from absolute "YYYY-MM-DD HH:MM" to iMessage-style relative
+  (today→HH:MM, yesterday→"Yesterday", this week→weekday, this
+  year→"Mon DD", older→ISO date) via a new `_short_ts()` in
+  `web/main.py`. The full `_ts()` is unchanged for message-bubble
+  timestamps — only the convolist call site was switched. Mobile
+  override drops its 40px avatar rule (now inherits 44px) and
+  keeps tighter horizontal padding.
 - [ ] **Header above the open conversation.** Currently `#main header`
   shows name + handle. Match iMessage's centered name, optional
   subtitle, no border-line surprises.

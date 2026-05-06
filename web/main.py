@@ -298,6 +298,28 @@ def _ts(apple_date: int) -> str:
     return time.strftime("%Y-%m-%d %H:%M", time.localtime(epoch))
 
 
+def _short_ts(apple_date: int) -> str:
+    """iMessage-style relative timestamp for the conversation list:
+    today → HH:MM, yesterday → 'Yesterday', this week → weekday,
+    this year → 'Mon DD', older → 'YYYY-MM-DD'."""
+    if not apple_date:
+        return ""
+    epoch = apple_date / 1_000_000_000 + 978307200
+    msg = time.localtime(epoch)
+    now = time.localtime()
+    if (msg.tm_year, msg.tm_yday) == (now.tm_year, now.tm_yday):
+        return time.strftime("%H:%M", msg)
+    yest = time.localtime(time.mktime(now) - 86400)
+    if (msg.tm_year, msg.tm_yday) == (yest.tm_year, yest.tm_yday):
+        return "Yesterday"
+    days_ago = (time.mktime(now) - epoch) / 86400
+    if 0 < days_ago < 7:
+        return time.strftime("%a", msg)
+    if msg.tm_year == now.tm_year:
+        return time.strftime("%b %d", msg)
+    return time.strftime("%Y-%m-%d", msg)
+
+
 def _name(handle: str) -> str:
     return CONTACTS.get(handle.lower()) or handle
 
@@ -350,7 +372,7 @@ def list_conversations() -> list[dict]:
     merged.sort(key=lambda c: c["last_dt"], reverse=True)
     merged = merged[:CONVO_LIMIT]
     for c in merged:
-        c["last"] = _ts(c["last_dt"])
+        c["last"] = _short_ts(c["last_dt"])
     return merged
 
 

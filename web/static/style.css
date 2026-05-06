@@ -148,18 +148,17 @@ body { display: grid; grid-template-columns: 320px 1fr; }
 .convolist li a {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px;
+  gap: 12px;
+  padding: 10px 12px;
   border-radius: var(--app-radius-md);
   text-decoration: none;
   color: inherit;
-  border-bottom: 1px solid var(--app-color-border-subtle);
 }
 .convolist li a:hover { background: var(--app-color-surface-hover); }
 .convolist .meta { flex: 1; min-width: 0; }
 .avatar {
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   object-fit: cover;
   flex-shrink: 0;
@@ -171,26 +170,34 @@ body { display: grid; grid-template-columns: 320px 1fr; }
   justify-content: center;
   color: var(--app-color-on-primary);
   font-weight: 600;
-  font-size: 14px;
+  font-size: 16px;
   background: var(--app-color-avatar-fallback-bg);
 }
 .avatar.fallback.group {
   background: var(--app-color-avatar-fallback-group-bg);
-  font-size: 18px;
+  font-size: 20px;
   font-weight: 400;
 }
-.row1 { display: flex; justify-content: space-between; gap: 8px; }
-.row1 .name { font-weight: 600; }
-.row1 .ts { color: var(--app-color-text-faint); font-size: 12px; white-space: nowrap; }
-.row2 { display: flex; justify-content: space-between; gap: 8px; margin-top: 2px; }
-.row2 .preview {
-  color: var(--app-color-text-muted);
+.row1 { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.row1 .name {
+  font-weight: 600;
+  font-size: 15px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   min-width: 0;
 }
-.row2 .count { color: var(--app-color-text-faint); font-size: 11px; }
+.row1 .ts { color: var(--app-color-text-faint); font-size: 12px; white-space: nowrap; flex-shrink: 0; }
+.row2 { display: flex; justify-content: space-between; gap: 8px; margin-top: 3px; }
+.row2 .preview {
+  color: var(--app-color-text-muted);
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.row2 .count { color: var(--app-color-text-faint); font-size: 11px; flex-shrink: 0; }
 
 #main {
   display: flex;
@@ -633,8 +640,7 @@ body.wizard-body { display: block; background: var(--app-color-bg); }
   .convolist { padding: calc(10px + env(safe-area-inset-top)) 10px 8px; }
   .sidebar-foot { padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
   .sidebar-foot .gear { width: 40px; height: 40px; font-size: 24px; }
-  .convolist li a { padding: 10px 8px; }
-  .avatar { width: 40px; height: 40px; }
+  .convolist li a { padding: 10px 8px; gap: 10px; }
 
   /* Default: show sidebar, hide main. data-view="main" flips it. */
   body:not([data-view="main"]) #main { display: none; }
