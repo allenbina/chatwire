@@ -364,33 +364,6 @@ body { display: grid; grid-template-columns: 320px 1fr; }
 
 .loading { color: var(--app-color-text-faint); padding: 8px; }
 
-#toast {
-  position: fixed;
-  top: 16px;
-  right: 16px;
-  z-index: 200;
-  padding: 10px 16px;
-  border-radius: 8px;
-  font-size: 13px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
-  animation: toast-in 0.15s ease-out;
-}
-#toast[hidden] { display: none; }
-#toast.toast-ok {
-  background: var(--app-color-success-bg);
-  color: var(--app-color-success);
-  border: 1px solid var(--app-color-success-border);
-}
-#toast.toast-err {
-  background: var(--app-color-danger-bg);
-  color: var(--app-color-danger);
-  border: 1px solid var(--app-color-danger-border);
-}
-@keyframes toast-in {
-  from { opacity: 0; transform: translateY(-6px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-
 /* --- Update-available banner --- */
 /* Class selectors override the user-agent [hidden]{display:none} rule,
    so we have to re-assert it explicitly when the attribute is set —
@@ -713,11 +686,10 @@ body.wizard-body { display: block; background: var(--app-color-bg); }
   .wl-add sl-button { flex: 1; }
   .wl-add sl-button::part(base) { width: 100%; }
 
-  /* Toast: don't overlap the notch. */
-  #toast {
-    top: calc(12px + env(safe-area-inset-top));
-    right: 12px;
-    left: 12px;
-    text-align: center;
+  /* Toast stack: don't overlap the notch. Shoelace creates this element
+     dynamically when sl-alert.toast() is first called; light-DOM rules
+     override its shadow-DOM :host positioning. */
+  sl-toast-stack {
+    top: env(safe-area-inset-top, 0);
   }
 }

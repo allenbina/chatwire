@@ -43,8 +43,6 @@
     <div class="placeholder">pick a conversation</div>
   </main>
 
-  <div id="toast" hidden></div>
-
   <div id="ticker"
        hx-ext="sse"
        sse-connect="/events"
@@ -153,14 +151,21 @@
       if (url) htmx.ajax('GET', url, '#main');
     });
 
-    let toastTimer = null;
-    function showToast(msg, kind) {
-      const el = document.getElementById('toast');
-      el.textContent = msg;
-      el.className = 'toast-' + (kind || 'ok');
-      el.hidden = false;
-      clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => { el.hidden = true; }, 2500);
+    async function showToast(msg, kind) {
+      const variant = kind === 'err' ? 'danger' : 'success';
+      const icon = kind === 'err' ? 'exclamation-octagon' : 'check2-circle';
+      const alert = Object.assign(document.createElement('sl-alert'), {
+        variant,
+        closable: true,
+        duration: 2500,
+      });
+      alert.innerHTML = `<sl-icon slot="icon" name="${icon}"></sl-icon>`;
+      alert.append(msg);
+      document.body.append(alert);
+      // The first toast may fire before the autoloader has upgraded
+      // <sl-alert>; wait for the element registration before toast().
+      await customElements.whenDefined('sl-alert');
+      alert.toast();
     }
 
     document.body.addEventListener('contacts-synced', (e) => {

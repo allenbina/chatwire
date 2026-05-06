@@ -332,9 +332,17 @@ These are the user's specific complaints from after Phase 1 landed:
      added because sl-button (a custom-element host) stretches under
      grid's default `justify-items: stretch`, where native `<button>`
      doesn't.
-  5. [ ] Toast → `<sl-alert>` (auto-hide) — Shoelace's `alert.toast()`
-     API replaces the single fixed-position div; check the mobile
-     center+notch CSS rules survive.
+  5. [x] Toast → `<sl-alert>`. `showToast()` now creates an `sl-alert`
+     (variant `success`/`danger`, `closable`, `duration: 2500`),
+     awaits `customElements.whenDefined('sl-alert')` to dodge the
+     autoloader-upgrade race, then calls `alert.toast()`. The legacy
+     `#toast` div + `toast-ok`/`toast-err` rules + `@keyframes toast-in`
+     are gone. Mobile notch handling moved from `#toast { top: calc(12px
+     + env(safe-area-inset-top)); ... }` to `sl-toast-stack { top:
+     env(safe-area-inset-top, 0); }` (light-DOM rule overrides
+     Shoelace's `:host { top: 0 }` in shadow DOM). cw-shot.py grew an
+     `--evaluate <js>` flag for QA-firing event-driven UI like toasts;
+     visually verified at desktop + 390×844 viewports.
 - [ ] **Conversation thread elements last** — highest visual risk
   (bubbles, attachments, delivery indicators). Keep native HTML if
   Shoelace doesn't help.
