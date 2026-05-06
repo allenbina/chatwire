@@ -33,17 +33,17 @@
 
     <label class="wizard-field">
       <span>Add another handle</span>
-      <input type="text" name="extra" placeholder="+15551234567 or you@icloud.com">
+      <sl-input name="extra" placeholder="+15551234567 or you@icloud.com"></sl-input>
       <small>Comma- or space-separated. Used if your account doesn't appear
       above for some reason (e.g. shared-account quirks).</small>
     </label>
 
     <div class="wizard-actions">
-      <button type="button" class="btn-secondary"
-              hx-get="/setup/step/permissions"
-              hx-target="#wizard"
-              hx-swap="innerHTML">← Back</button>
-      <button type="submit" class="btn-primary">Save and continue →</button>
+      <sl-button type="button"
+                 hx-get="/setup/step/permissions"
+                 hx-target="#wizard"
+                 hx-swap="innerHTML">← Back</sl-button>
+      <sl-button type="submit" variant="primary">Save and continue →</sl-button>
     </div>
   </form>
 </section>

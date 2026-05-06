@@ -26,10 +26,10 @@ launchctl kickstart -k gui/$(id -u)/dev.chatwire.web</code></pre>
   </div>
 
   <div class="wizard-actions">
-    <button type="button" class="btn-secondary"
-            hx-get="/setup/step/whitelist"
-            hx-target="#wizard"
-            hx-swap="innerHTML">← Back</button>
-    <a class="btn-primary" href="/">Open the bridge →</a>
+    <sl-button type="button"
+               hx-get="/setup/step/whitelist"
+               hx-target="#wizard"
+               hx-swap="innerHTML">← Back</sl-button>
+    <sl-button variant="primary" href="/">Open the bridge →</sl-button>
   </div>
 </section>

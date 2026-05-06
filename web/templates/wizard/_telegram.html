@@ -21,40 +21,40 @@
         hx-swap="innerHTML">
     <label class="wizard-field">
       <span>Bot token</span>
-      <input type="text" name="token" id="tg-token"
-             placeholder="123456:ABC-DEF..."
-             value="{{ token }}"
-             autocomplete="off"
-             spellcheck="false">
+      <sl-input name="token" id="tg-token"
+                placeholder="123456:ABC-DEF..."
+                value="{{ token }}"
+                autocomplete="off"
+                spellcheck="false"></sl-input>
     </label>
 
     <label class="wizard-field">
       <span>Your Telegram user IDs (comma-separated)</span>
-      <input type="text" name="allowed_user_ids"
-             placeholder="123456789"
-             value="{{ allowed_user_ids }}"
-             autocomplete="off"
-             spellcheck="false">
+      <sl-input name="allowed_user_ids"
+                placeholder="123456789"
+                value="{{ allowed_user_ids }}"
+                autocomplete="off"
+                spellcheck="false"></sl-input>
       <small>Only these users can talk to the bot. The bridge ignores everyone else.</small>
     </label>
 
     <div class="probe-row">
-      <button type="button" class="btn-secondary"
-              hx-post="/setup/test/telegram"
-              hx-include="#tg-token"
-              hx-target="#tg-test-result"
-              hx-swap="innerHTML">
+      <sl-button type="button"
+                 hx-post="/setup/test/telegram"
+                 hx-include="#tg-token"
+                 hx-target="#tg-test-result"
+                 hx-swap="innerHTML">
         Test token
-      </button>
+      </sl-button>
       <span id="tg-test-result" class="probe-status"></span>
     </div>
 
     <div class="wizard-actions">
-      <button type="button" class="btn-secondary"
-              hx-get="/setup/step/identity"
-              hx-target="#wizard"
-              hx-swap="innerHTML">← Back</button>
-      <button type="submit" class="btn-primary">Save and continue →</button>
+      <sl-button type="button"
+                 hx-get="/setup/step/identity"
+                 hx-target="#wizard"
+                 hx-swap="innerHTML">← Back</sl-button>
+      <sl-button type="submit" variant="primary">Save and continue →</sl-button>
     </div>
   </form>
 </section>

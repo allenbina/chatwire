@@ -14,13 +14,13 @@
   </div>
 
   <div class="wizard-actions">
-    <button type="button" class="btn-secondary"
-            hx-get="/setup/step/telegram"
-            hx-target="#wizard"
-            hx-swap="innerHTML">← Back</button>
-    <button type="button" class="btn-primary"
-            hx-get="/setup/step/done"
-            hx-target="#wizard"
-            hx-swap="innerHTML">Continue →</button>
+    <sl-button type="button"
+               hx-get="/setup/step/telegram"
+               hx-target="#wizard"
+               hx-swap="innerHTML">← Back</sl-button>
+    <sl-button type="button" variant="primary"
+               hx-get="/setup/step/done"
+               hx-target="#wizard"
+               hx-swap="innerHTML">Continue →</sl-button>
   </div>
 </section>

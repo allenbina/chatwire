@@ -18,10 +18,9 @@
       {% else %}✗ {{ fda.detail }}{% endif %}
     </div>
     <div class="probe-action">
-      <a class="btn-secondary"
-         href="x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles">
+      <sl-button href="x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles">
         Open Settings
-      </a>
+      </sl-button>
     </div>
   </div>
 
@@ -35,29 +34,27 @@
       {% else %}✗ {{ automation.detail }}{% endif %}
     </div>
     <div class="probe-action">
-      <a class="btn-secondary"
-         href="x-apple.systempreferences:com.apple.preference.security?Privacy_Automation">
+      <sl-button href="x-apple.systempreferences:com.apple.preference.security?Privacy_Automation">
         Open Settings
-      </a>
+      </sl-button>
     </div>
   </div>
 
   <div class="wizard-actions">
-    <button type="button"
-            class="btn-secondary"
-            hx-post="/setup/check/permissions"
-            hx-target="#wizard"
-            hx-swap="innerHTML">
+    <sl-button type="button"
+               hx-post="/setup/check/permissions"
+               hx-target="#wizard"
+               hx-swap="innerHTML">
       Re-check
-    </button>
-    <button type="button"
-            class="btn-primary"
-            {% if fda.status != "ok" or automation.status != "ok" %}disabled{% endif %}
-            hx-get="/setup/step/identity"
-            hx-target="#wizard"
-            hx-swap="innerHTML">
+    </sl-button>
+    <sl-button type="button"
+               variant="primary"
+               {% if fda.status != "ok" or automation.status != "ok" %}disabled{% endif %}
+               hx-get="/setup/step/identity"
+               hx-target="#wizard"
+               hx-swap="innerHTML">
       Next →
-    </button>
+    </sl-button>
   </div>
 
   {% if fda.status != "ok" or automation.status != "ok" %}

@@ -538,15 +538,7 @@ body.wizard-body { display: block; background: var(--app-color-bg); }
   color: var(--app-color-text-subtle);
   margin-bottom: 6px;
 }
-.wizard-field input[type=text] {
-  width: 100%;
-  padding: 8px 12px;
-  border: 1px solid var(--app-color-border);
-  border-radius: var(--app-radius-md);
-  font: inherit;
-  font-family: var(--app-font-family);
-}
-.wizard-field input[type=text]:focus { border-color: var(--app-color-primary); outline: none; }
+.wizard-field sl-input { display: block; width: 100%; }
 .wizard-field small { display: block; color: var(--app-color-text-muted); margin-top: 6px; font-size: 12px; }
 
 .self-picks {
@@ -576,6 +568,7 @@ body.wizard-body { display: block; background: var(--app-color-bg); }
 }
 .probe-row .probe-name strong { display: block; font-size: 14px; }
 .probe-row .probe-name small { display: block; color: var(--app-color-text-muted); font-size: 12px; margin-top: 2px; }
+.probe-row > sl-button { justify-self: start; }
 .probe-status { font-size: 12px; }
 .probe-ok   { color: var(--app-color-success); }
 .probe-fail { color: var(--app-color-danger); }
@@ -592,38 +585,6 @@ body.wizard-body { display: block; background: var(--app-color-bg); }
   padding: 4px 10px;
   border-radius: var(--app-radius-sm);
   border: 1px solid var(--app-color-danger-border);
-}
-
-.btn-primary, .btn-secondary {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 16px;
-  border-radius: var(--app-radius-md);
-  font: inherit;
-  font-size: 14px;
-  cursor: pointer;
-  text-decoration: none;
-}
-.btn-primary {
-  border: 0;
-  background: var(--app-color-primary);
-  color: var(--app-color-on-primary);
-}
-.btn-primary:hover:not([disabled]) { background: var(--app-color-primary-hover); }
-.btn-primary[disabled] {
-  background: color-mix(in oklch, var(--app-color-primary) 40%, white);
-  cursor: not-allowed;
-}
-.btn-secondary {
-  border: 1px solid var(--app-color-border);
-  background: var(--app-color-surface);
-  color: var(--app-color-text-subtle);
-}
-.btn-secondary:hover {
-  background: var(--app-color-surface-hover);
-  color: var(--app-color-primary);
-  border-color: var(--app-color-primary);
 }
 
 .wizard-actions {

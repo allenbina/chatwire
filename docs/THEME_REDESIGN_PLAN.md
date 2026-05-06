@@ -323,9 +323,15 @@ These are the user's specific complaints from after Phase 1 landed:
      is the headline UX of this form. Revisit when we either accept
      the regression, build a custom suggestion list, or Shoelace adds
      the binding upstream.
-  4. [ ] Wizard buttons + inputs — wizard inputs hit the same datalist
-     gap if any of them use `list=` (none today, so this should be
-     safe).
+  4. [x] Wizard buttons + inputs — every wizard `<button>` and
+     `<a class="btn-*">` → `<sl-button>`; every text `<input>` →
+     `<sl-input>`. Native `<input type="checkbox">` left alone (sl-checkbox
+     would need a structural rework of the `<label>` wrapping). Dead
+     `.btn-primary` / `.btn-secondary` / `.wizard-field input[type=text]`
+     CSS rules removed; `.probe-row > sl-button { justify-self: start; }`
+     added because sl-button (a custom-element host) stretches under
+     grid's default `justify-items: stretch`, where native `<button>`
+     doesn't.
   5. [ ] Toast → `<sl-alert>` (auto-hide) — Shoelace's `alert.toast()`
      API replaces the single fixed-position div; check the mobile
      center+notch CSS rules survive.
