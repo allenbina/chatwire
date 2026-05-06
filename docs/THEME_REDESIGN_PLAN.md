@@ -415,13 +415,32 @@ These are the user's specific complaints from after Phase 1 landed:
   pain point. Touch swipe deferred — not part of MVP. The
   thumbnail anchor's `cursor: zoom-in` hints the click does
   something different now.
-- [ ] **Contact view + per-contact media gallery.** Clicking a
-  contact name (sidebar row or conversation header) opens a contact
-  page: phone/email handles, capability badges, plus a thumbnail
-  grid of all media exchanged. Modelled on the iPhone Contacts app's
-  contact card. Needs a new route + a query that joins messages to
-  attachments for a single handle/chat. Could be a side-panel or a
-  full page; pick whichever is simpler to ship first.
+- [x] **Contact view + per-contact media gallery.** New `/contact` route
+  + `_contact.html` template, full-page swap into `#main` (mirrors the
+  settings/conversation pattern — simplest ship). Entry: an
+  `<sl-icon name="info-circle">` button absolute-positioned to the
+  top-right of the conversation header (chosen so it doesn't disturb
+  the centred name; `.back-btn` was already absent on desktop, so a
+  flex layout would have shifted the title). 1:1 view shows large
+  avatar + name, all `_handles_for_canonical()` handles each with
+  their `_capability_label()` badge, plus a thumbnail grid of every
+  image/video exchanged across those handles (capped at
+  `CONTACT_MEDIA_LIMIT = 200` most-recent). Group view shows the
+  group name + member count, every chat member with name + handle +
+  capability, and the same thumbnail grid scoped by chat GUID.
+  Backend: `contact_for()` / `contact_for_group()` / `_group_members()`
+  / two new SQL queries (`CONTACT_MEDIA_HANDLE_SQL` joining
+  attachments via `handle_id` with `c.style=45`, and
+  `CONTACT_MEDIA_GROUP_SQL` scoped by `c.guid`). `_cap_class_for()`
+  helper extracted so the contact page and `_whitelist_rows()` share
+  one badge-colour rule. Gallery uses `aspect-ratio: 1/1` cells in a
+  `repeat(auto-fill, minmax(120px, 1fr))` grid (96px on phone); video
+  thumbnails use the native `<video>` element with `#t=0.1` to grab
+  the first-frame poster + a small ▶ overlay badge. QA: desktop +
+  390×844 mobile shots taken via the
+  `?open=<handle>` deep link → `--click .header-info` chain; group
+  view via direct `htmx.ajax('GET','/contact?chat=…','#main')` because
+  the existing `?openChat=` deep link races with auto-open-top.
 
 ### Visual QA pattern
 

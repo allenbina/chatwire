@@ -67,6 +67,131 @@ body { display: grid; grid-template-columns: 320px 1fr; }
   color: var(--app-color-primary);
 }
 
+/* --- contact / group-info page --- */
+.contact { display: flex; flex-direction: column; height: 100%; }
+.contact-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 24px 20px calc(24px + env(safe-area-inset-bottom));
+}
+.contact-body > * { max-width: 720px; margin-left: auto; margin-right: auto; }
+
+.contact-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 8px 0 24px;
+}
+.contact-avatar {
+  width: 96px;
+  height: 96px;
+  font-size: 36px;
+}
+.contact-name { font-size: 22px; font-weight: 600; }
+.contact-sub { color: var(--app-color-text-muted); font-size: 13px; font-family: monospace; }
+
+.contact-block { margin-top: 24px; }
+.contact-block h3 {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--app-color-text-subtle);
+  margin: 0 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.contact-count {
+  background: var(--app-color-surface-alt);
+  color: var(--app-color-text-muted);
+  border: 1px solid var(--app-color-border-subtle);
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.contact-handles {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  background: var(--app-color-surface);
+  border: 1px solid var(--app-color-border-subtle);
+  border-radius: var(--app-radius-md);
+  overflow: hidden;
+}
+.contact-handles li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--app-color-border-subtle);
+}
+.contact-handles li:last-child { border-bottom: 0; }
+.contact-handles li.empty {
+  justify-content: center;
+  color: var(--app-color-text-muted);
+  font-size: 13px;
+}
+.contact-handle-meta { display: flex; flex-direction: column; flex: 1; min-width: 0; gap: 1px; }
+.contact-handle-name { font-weight: 500; font-size: 14px; }
+.contact-handle-id {
+  flex: 1;
+  font-family: monospace;
+  font-size: 12px;
+  color: var(--app-color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.contact-handle-meta .contact-handle-id { flex: none; }
+
+.contact-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 4px;
+}
+.contact-gallery-item {
+  display: block;
+  position: relative;
+  aspect-ratio: 1 / 1;
+  background: var(--app-color-surface-alt);
+  border-radius: var(--app-radius-sm);
+  overflow: hidden;
+  text-decoration: none;
+  cursor: zoom-in;
+}
+.contact-gallery-item img,
+.contact-gallery-item video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.contact-gallery-badge {
+  position: absolute;
+  bottom: 4px;
+  right: 6px;
+  color: #fff;
+  font-size: 14px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+.contact-empty {
+  color: var(--app-color-text-muted);
+  font-size: 13px;
+  margin: 0;
+  padding: 24px;
+  text-align: center;
+  background: var(--app-color-surface-alt);
+  border: 1px dashed var(--app-color-border-subtle);
+  border-radius: var(--app-radius-md);
+}
+
 /* --- settings / whitelist page --- */
 .settings {
   flex: 1;
@@ -211,10 +336,34 @@ body { display: grid; grid-template-columns: 320px 1fr; }
   border-bottom: 1px solid var(--app-color-border-subtle);
   background: var(--app-color-surface);
   text-align: center;
+  position: relative;
 }
 #main header .header-text { align-items: center; }
 #main header h2 { margin: 0; font-size: 15px; font-weight: 600; }
 #main header small { color: var(--app-color-text-muted); font-size: 12px; }
+/* Info button: absolutely positioned to the top-right of the header so the
+   centred name/subtitle below stays anchored to the geometric centre, not
+   pushed by an in-flow icon. The back-btn (left side) does the same on phone
+   via the @media block — same trick, opposite corner. */
+.header-info {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  text-decoration: none;
+  color: var(--app-color-text-muted);
+  font-size: 20px;
+}
+.header-info:hover {
+  background: var(--app-color-surface-hover);
+  color: var(--app-color-primary);
+}
 .placeholder { margin: auto; color: var(--app-color-text-faint); }
 
 .messages { flex: 1; overflow-y: auto; padding: 24px 20px; display: flex; flex-direction: column; gap: 4px; }
@@ -702,7 +851,9 @@ body.wizard-body { display: block; background: var(--app-color-bg); }
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 10px 12px calc(10px) 8px;
+    /* Right padding leaves room for the absolute-positioned info button (36px
+       wide + 12px from edge); without it, long names crash into the icon. */
+    padding: 10px 56px calc(10px) 8px;
     padding-top: calc(10px + env(safe-area-inset-top));
     text-align: left;
   }
@@ -732,6 +883,15 @@ body.wizard-body { display: block; background: var(--app-color-bg); }
   #emoji-popover emoji-picker {
     width: 100%;
     --num-columns: 8;
+  }
+
+  /* Contact page: tighten margins, smaller avatar, denser gallery. */
+  .contact-body { padding: 14px 12px calc(14px + env(safe-area-inset-bottom)); }
+  .contact-avatar { width: 80px; height: 80px; font-size: 30px; }
+  .contact-name { font-size: 19px; }
+  .contact-gallery {
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    gap: 3px;
   }
 
   /* Settings page: tighten margins, headline alignment. */

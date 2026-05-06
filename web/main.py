@@ -551,6 +551,161 @@ def history_for_group(guid: str) -> list[dict]:
     return out
 
 
+def _cap_class_for(cap: str) -> str:
+    """Map a capability label to one of the cap-* CSS classes used by the
+    settings table and the contact view. Centralised here so both sites use
+    the same colour-coding for the same string."""
+    if "deregistered" in cap or "err=" in cap:
+        return "cap-warn"
+    if "✓" in cap:
+        return "cap-good" if cap.startswith("iMessage") else "cap-warn"
+    if "untested" in cap or "never contacted" in cap:
+        return "cap-unknown"
+    return "cap-unknown"
+
+
+# Per-contact media gallery: most-recent N images/videos exchanged. Capped at
+# CONTACT_MEDIA_LIMIT to keep the page light — the gallery is browse-bias, not
+# archival. Audio/files are skipped (no useful thumbnail).
+CONTACT_MEDIA_LIMIT = 200
+
+CONTACT_MEDIA_HANDLE_SQL = """
+SELECT a.filename, a.mime_type, m.date AS date
+FROM message m
+JOIN handle h ON m.handle_id = h.ROWID
+JOIN chat_message_join cmj ON cmj.message_id = m.ROWID
+JOIN chat c ON c.ROWID = cmj.chat_id
+JOIN message_attachment_join maj ON maj.message_id = m.ROWID
+JOIN attachment a ON a.ROWID = maj.attachment_id
+WHERE h.id IN ({placeholders}) AND c.style = 45
+  AND a.filename IS NOT NULL
+  AND (a.mime_type LIKE 'image/%' OR a.mime_type LIKE 'video/%')
+ORDER BY m.date DESC
+LIMIT ?
+"""
+
+CONTACT_MEDIA_GROUP_SQL = """
+SELECT a.filename, a.mime_type, m.date AS date
+FROM message m
+JOIN chat_message_join cmj ON cmj.message_id = m.ROWID
+JOIN chat c ON c.ROWID = cmj.chat_id
+JOIN message_attachment_join maj ON maj.message_id = m.ROWID
+JOIN attachment a ON a.ROWID = maj.attachment_id
+WHERE c.guid = ?
+  AND a.filename IS NOT NULL
+  AND (a.mime_type LIKE 'image/%' OR a.mime_type LIKE 'video/%')
+ORDER BY m.date DESC
+LIMIT ?
+"""
+
+
+def _media_rows_to_entries(rows) -> list[dict]:
+    out: list[dict] = []
+    for r in rows:
+        fn = r["filename"]
+        if not fn:
+            continue
+        p = Path(fn).expanduser()
+        if not p.exists():
+            continue
+        mt = r["mime_type"] or ""
+        out.append({
+            "path": str(p),
+            "name": p.name,
+            "mime": mt,
+            "kind": "video" if mt.startswith("video/") else "image",
+        })
+    return out
+
+
+def contact_for(handle: str) -> dict:
+    """Render data for the contact page of a 1:1. Includes every handle that
+    maps to the same person (so an Alice with both phone and email shows both
+    rows with their own capability), plus a thumbnail grid of all photos and
+    videos exchanged across those handles."""
+    handles = _handles_for_canonical(handle)
+    name = _name(handle)
+    svc = _services_for_handles(handles)
+    outcomes = _outcomes_for_handles(handles)
+    handle_rows: list[dict] = []
+    for h in handles:
+        hl = h.lower()
+        cap = _capability_label(svc.get(hl, []), outcomes.get(hl))
+        handle_rows.append({
+            "handle": h,
+            "capability": cap,
+            "cap_class": _cap_class_for(cap),
+        })
+    placeholders = ",".join("?" * len(handles))
+    sql = CONTACT_MEDIA_HANDLE_SQL.format(placeholders=placeholders)
+    conn = _snapshot()
+    try:
+        rows = conn.execute(sql, (*handles, CONTACT_MEDIA_LIMIT)).fetchall()
+    finally:
+        conn.close()
+    return {
+        "kind": "handle",
+        "handle": handle,
+        "name": name,
+        "subtitle": handle if name != handle else "",
+        "handles": handle_rows,
+        "media": _media_rows_to_entries(rows),
+    }
+
+
+def _group_members(guid: str) -> list[str]:
+    """Return the chat-member handles for a group GUID, sorted."""
+    conn = _snapshot()
+    try:
+        rows = conn.execute(
+            """
+            SELECT h.id AS handle
+            FROM chat c
+            JOIN chat_handle_join chj ON chj.chat_id = c.ROWID
+            JOIN handle h ON h.ROWID = chj.handle_id
+            WHERE c.guid = ? AND c.style = 43
+            """,
+            (guid,),
+        ).fetchall()
+    finally:
+        conn.close()
+    return sorted({r["handle"] for r in rows if r["handle"]})
+
+
+def contact_for_group(guid: str) -> dict:
+    """Render data for the contact page of a group chat: name, members with
+    per-handle capability, and the photos+videos exchanged in the chat."""
+    info = _group_info(guid)
+    members = _group_members(guid)
+    svc = _services_for_handles(members)
+    outcomes = _outcomes_for_handles(members)
+    member_rows: list[dict] = []
+    for h in members:
+        hl = h.lower()
+        cap = _capability_label(svc.get(hl, []), outcomes.get(hl))
+        member_rows.append({
+            "handle": h,
+            "name": CONTACTS.get(hl, ""),
+            "capability": cap,
+            "cap_class": _cap_class_for(cap),
+        })
+    conn = _snapshot()
+    try:
+        rows = conn.execute(
+            CONTACT_MEDIA_GROUP_SQL, (guid, CONTACT_MEDIA_LIMIT),
+        ).fetchall()
+    finally:
+        conn.close()
+    return {
+        "kind": "group",
+        "chat": guid,
+        "name": info["name"],
+        "subtitle": f"{info['members']} members" if info["members"] else "group chat",
+        "members": member_rows,
+        "media": _media_rows_to_entries(rows),
+    }
+
+
 def _delivery_status(r) -> dict:
     """Derive UI-facing delivery status from a message row.
 
@@ -732,6 +887,25 @@ async def send(request: Request,
             "hint": worst["hint"] if worst else "",
             "fell_back_to_sms": any(r.get("fell_back_to_sms") for r in results),
             "results": results}
+
+
+@app.get("/contact", response_class=HTMLResponse)
+async def contact(request: Request, handle: str = "", chat: str = ""):
+    """Render the contact / group-info page. Same routing rule as /conversation:
+    exactly one of `handle` (1:1) or `chat` (group GUID)."""
+    if chat:
+        if chat not in wl_all_groups():
+            raise HTTPException(403, "group not in whitelist")
+        ctx = await asyncio.to_thread(contact_for_group, chat)
+        ctx["back_url"] = f"/conversation?chat={chat}"
+        return templates.TemplateResponse(request, "_contact.html", ctx)
+    if not handle:
+        raise HTTPException(400, "missing handle or chat")
+    if handle.lower() not in relay_handles():
+        raise HTTPException(403, "handle not in relay scope")
+    ctx = await asyncio.to_thread(contact_for, handle)
+    ctx["back_url"] = f"/conversation?handle={handle}"
+    return templates.TemplateResponse(request, "_contact.html", ctx)
 
 
 @app.get("/events")
@@ -1205,19 +1379,12 @@ def _whitelist_rows() -> list[dict]:
     for h in handles:
         hl = h.lower()
         cap = _capability_label(svc.get(hl, []), outcomes.get(hl))
-        cap_class = "cap-unknown"
-        if "deregistered" in cap or "err=" in cap:
-            cap_class = "cap-warn"
-        elif "✓" in cap:
-            cap_class = "cap-good" if cap.startswith("iMessage") else "cap-warn"
-        elif "untested" in cap or "never contacted" in cap:
-            cap_class = "cap-unknown"
         rows.append({
             "kind": "handle",
             "handle": h,
             "name": CONTACTS.get(h, ""),
             "capability": cap,
-            "cap_class": cap_class,
+            "cap_class": _cap_class_for(cap),
         })
 
     # Groups: resolve display names from chat.db for any GUIDs in the whitelist.

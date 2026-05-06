@@ -9,6 +9,7 @@
   delete m.dataset.chat;
   {% endif %}
 ">
+  {% set contact_url = '/contact?chat=' + (chat | urlencode) if is_group else '/contact?handle=' + (handle | urlencode) %}
   <header>
     <button type="button" class="back-btn" aria-label="back to conversations"
             onclick="window.__showSidebar && window.__showSidebar()">‹</button>
@@ -16,6 +17,13 @@
       <h2>{{ name }}</h2>
       <small>{{ subtitle }}</small>
     </div>
+    <a class="header-info" aria-label="contact info" title="contact info"
+       href="#"
+       hx-get="{{ contact_url }}"
+       hx-target="#main"
+       hx-swap="innerHTML">
+      <sl-icon name="info-circle"></sl-icon>
+    </a>
   </header>
 
   <div class="messages" id="messages">
