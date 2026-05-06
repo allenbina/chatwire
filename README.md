@@ -128,6 +128,22 @@ the first install, and it's the same on every Mac.
 `scripts/check-permissions.sh` (or `chatwire doctor`) will tell you
 which prompts you still need to click.
 
+## Privacy
+
+**No telemetry.** chatwire collects no analytics, sends no usage data, and
+includes no third-party SDKs that report back. Your messages, contacts,
+and `chat.db` stay on your Mac; outbound traffic only goes to integrations
+you configure (e.g. Telegram via your own bot token).
+
+Two narrow third-party requests the web UI does make, neither carrying any
+of your data:
+
+- The update-check banner fetches `api.github.com/repos/<repo>/releases/latest`
+  once a day to surface new-version notices. Disable by setting
+  `UPDATE_CHECK_REPO=""` in the launchd agent's environment.
+- Static assets (htmx, emoji-picker-element) load from `unpkg.com` and
+  `cdn.jsdelivr.net`.
+
 ## Repo layout
 
 ```
