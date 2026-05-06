@@ -315,9 +315,14 @@ These are the user's specific complaints from after Phase 1 landed:
   timestamps — only the convolist call site was switched. Mobile
   override drops its 40px avatar rule (now inherits 44px) and
   keeps tighter horizontal padding.
-- [ ] **Header above the open conversation.** Currently `#main header`
-  shows name + handle. Match iMessage's centered name, optional
-  subtitle, no border-line surprises.
+- [x] **Header above the open conversation.** Desktop now centers
+  the name + subtitle (text-align: center on `#main header` and
+  `align-items: center` on `.header-text`), name 15px / subtitle
+  12px. Bottom border swapped from `--app-color-border` to
+  `--app-color-border-subtle` so the header stops shouting. Mobile
+  retains the back-button + left-aligned text layout (overrides the
+  desktop centering inside the @media block) — true-centering with
+  a left-side back button needs absolute positioning, deferred.
 - [ ] **Composer.** Shoelace `<sl-input>` for the text field and
   `<sl-button>` for send. Keep the rounded-pill shape.
 - [ ] **Component swaps for everything else** — original Phase 4
