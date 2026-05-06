@@ -374,9 +374,9 @@ These are the user's specific complaints from after Phase 1 landed:
      Shoelace's `:host { top: 0 }` in shadow DOM). cw-shot.py grew an
      `--evaluate <js>` flag for QA-firing event-driven UI like toasts;
      visually verified at desktop + 390×844 viewports.
-- [~] **Conversation thread elements** — highest visual risk
+- [x] **Conversation thread elements** — highest visual risk
   (bubbles, attachments, delivery indicators). Keep native HTML if
-  Shoelace doesn't help. Done so far:
+  Shoelace doesn't help.
   - [x] Delivery indicator `<span class="delivery {status}">` →
     `<sl-badge>` with variants (failed→`danger`, sent→`neutral`,
     pending→`warning` + `pulse`, ghost-status→`neutral` + `pulse`).
