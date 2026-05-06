@@ -452,16 +452,14 @@ body { display: grid; grid-template-columns: 320px 1fr; }
 .update-banner a:hover { text-decoration: none; }
 .update-banner .update-banner-version { font-weight: 600; }
 .update-banner .update-banner-dismiss {
-  background: transparent;
-  border: 0;
+  font-size: 16px;
   color: var(--app-color-on-primary);
-  font-size: 18px;
-  line-height: 1;
-  cursor: pointer;
-  padding: 0 4px;
   opacity: 0.85;
 }
 .update-banner .update-banner-dismiss:hover { opacity: 1; }
+.update-banner .update-banner-dismiss::part(base) { color: inherit; }
+.update-banner .update-banner-dismiss::part(base):hover,
+.update-banner .update-banner-dismiss::part(base):focus { color: inherit; }
 body.has-update-banner { padding-top: 38px; }
 
 /* --- Setup wizard --- */
