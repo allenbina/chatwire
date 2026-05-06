@@ -1,96 +1,135 @@
-# Handoff after chatwire v0.2.2 ship + mbair cutover
+# Handoff after chatwire v0.3.0 ship + cleanup
 
-> Transient priming. Last session shipped v0.2.2 and cut mbair over from
-> the legacy launchd agents to the chatwire-branded ones. Delete this
-> file once the state-dir rebrand in §3 ships.
+> Transient priming. v0.3.0 deployed to mbair on 2026-05-06; legacy
+> state moved to a dated backup folder. Delete this file once the
+> backup-folder prune (§3) is done or you've decided to keep it.
 
-## 1. State as of 2026-05-06
+## 1. State as of 2026-05-06 ~10:00 PDT
 
-- **PyPI**: chatwire 0.2.0, 0.2.1, 0.2.2 published. 0.2.2 is latest.
-- **mbair**: running chatwire 0.2.2 via pipx + framework Python 3.14.1.
-  Launchd labels `dev.chatwire.bridge / .web / .keepawake`. Web on :8723.
-  Cutover happened 2026-05-05 ~22:16 PDT; bridge & web have been clean
-  since (resumed from `last_seen_rowid=40806`, no errors in stderr).
-- **Brew tap**: `allenbina/tap/chatwire` at v0.2.2 (`Formula/chatwire.rb`).
-- **GitHub**: `allenbina/chatwire` (post-rename; old `chat-bridge` URLs
-  still redirect).
+- **PyPI**: chatwire 0.3.0 published, propagated to the simple index.
+- **Brew tap**: `allenbina/tap/chatwire` at v0.3.0 (commit `2047109`).
+- **mbair**: upgraded to 0.3.0; all three launchd agents
+  (`dev.chatwire.{bridge,web,keepawake}`) up at status 0. Bridge
+  resumed cleanly from `last_seen_rowid=40811`, no replay. Web tailing
+  `~/.chatwire/mirror.jsonl`. config.json now `version: 3`,
+  `debug.mirror_file` repointed to `~/.chatwire/mirror.jsonl`.
+- **Legacy state dir**: `~/.imessage-tg/` is gone (moved). The new
+  `~/.chatwire/` is the only state dir.
+- **Disabled legacy plists**: gone (moved). Only the
+  `dev.chatwire.{bridge,web,keepawake}.plist` files remain in
+  `~/Library/LaunchAgents/`.
 
-Verify mbair quickly:
+The state-dir migration was non-trivial on mbair because the
+`~/.chatwire/` dir held stale snapshots from the v0.2.0 cutover that
+would have blocked `migrate_state_dir()`'s "skip if dst exists"
+guard. Resolved by renaming those three files to `*.cutover-snapshot`
+and re-running migration. New users without that history get a clean
+copy on first 0.3.0 boot.
 
-```bash
-ssh mbair 'launchctl list | grep dev.chatwire && /Users/allen/.local/bin/chatwire --version'
-# expect: 3 agents present, version 0.2.2
-# note: bridge/web may show last-exit -15 — that's the cutover SIGTERM,
-# not a current crash. Confirm liveness via `ps -o pid,etime -p <pid>`.
+## 2. Backup location (rollback path)
+
+Everything that would have been deleted lives at:
+
+```
+~/backups/2026-05-06-chatwire-pre-0.3.0/
+├── .imessage-tg/                                # entire legacy state dir
+├── state.json.cutover-snapshot                   # stale ~/.chatwire/ snapshot
+├── mirror.jsonl.cutover-snapshot
+├── whitelist.json.cutover-snapshot
+├── uk.allenbina.imessage-tg.plist.disabled       # legacy launchd agents
+└── uk.allenbina.imessage-tg-web.plist.disabled
 ```
 
-## 2. The big surprise from the 2026-05-06 session
+Rollback recipe if 0.3.0 misbehaves:
 
-The chatwire rebrand (commit `eb693f5`) was **packaging-only**. State
-paths were never moved. The running bridge still reads/writes to
-`~/.imessage-tg/`:
+```bash
+ssh mbair
+launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/dev.chatwire.bridge.plist
+launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/dev.chatwire.web.plist
+launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/dev.chatwire.keepawake.plist
+mv ~/backups/2026-05-06-chatwire-pre-0.3.0/.imessage-tg ~/.imessage-tg
+mv ~/backups/2026-05-06-chatwire-pre-0.3.0/uk.allenbina.imessage-tg.plist.disabled \
+   ~/Library/LaunchAgents/uk.allenbina.imessage-tg.plist
+mv ~/backups/2026-05-06-chatwire-pre-0.3.0/uk.allenbina.imessage-tg-web.plist.disabled \
+   ~/Library/LaunchAgents/uk.allenbina.imessage-tg-web.plist
+~/.local/pipx/venvs/chatwire/bin/python -m pip install --no-cache-dir 'chatwire==0.2.2'
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/uk.allenbina.imessage-tg.plist
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/uk.allenbina.imessage-tg-web.plist
+```
 
-| File                         | Source                  |
-| ---------------------------- | ----------------------- |
-| `~/.imessage-tg/state.json`  | `bridge.py:69` STATE_DIR |
-| `~/.imessage-tg/whitelist.json` | `whitelist.py:27`    |
-| `~/.imessage-tg/echo_log.jsonl` | `echo_log.py:17`     |
-| `~/.imessage-tg/push_subs.json` | `web/main.py:69`     |
-| `~/.imessage-tg/thumb_cache/`   | `web/main.py:235`    |
-| `~/.imessage-tg/mirror.jsonl`   | `web/main.py:60` (env-overridable) |
+(0.2.2 plists, not 0.3.0, because the legacy bridge expects the legacy
+`~/.imessage-tg/` paths. The `dev.chatwire.*` plists remain unloaded
+during a rollback.)
 
-What `migrate` did: copied a one-time snapshot of these into `~/.chatwire/`
-at cutover. The snapshots are now stale; the live data is still in
-`~/.imessage-tg/`.
+## 3. Pending: prune the backup folder (~1 month from now)
 
-**Implication:** the legacy state dir on mbair is *not* legacy. It's the
-live state dir. Do not delete it.
+Target: 2026-06-06 or later, once 0.3.0 has clearly survived. By that
+point the backup is digital landfill — Time Machine has it if it ever
+mattered.
 
-## 3. Next work: state-dir rebrand (ship as 0.3.0)
+```bash
+ssh mbair 'rm -rf ~/backups/2026-05-06-chatwire-pre-0.3.0/'
+```
 
-Move the runtime state from `~/.imessage-tg/` to `~/.chatwire/` so the
-rebrand is end-to-end and the legacy dir can finally go away. Scope:
+If `~/backups/` is empty after that, also `rmdir ~/backups`.
 
-1. Replace each hardcoded path in §2 with a `STATE_DIR` constant rooted
-   at `~/.chatwire/` (or `XDG_DATA_HOME`-aware).
-2. Extend the existing migration runner with a one-time copy/move from
-   `~/.imessage-tg/` → `~/.chatwire/` for any files still present.
-   Preserve `mirror.jsonl` semantics: if `DEBUG_MIRROR_FILE` is set in
-   the user's config, leave it alone; otherwise repoint default to the
-   new dir.
-3. Ship as 0.3.0 (state-format-affecting). On mbair: stop agents,
-   `pip install --upgrade --no-cache-dir`, run `chatwire migrate`,
-   restart agents, watch for one full bridge poll cycle, then:
-   - `rm -rf ~/.imessage-tg/`
-   - `rm ~/Library/LaunchAgents/uk.allenbina.imessage-tg{,-web}.plist.disabled`
-     (the only reason these were still around was as a rollback path
-     into the legacy state dir; once that's gone, so is their value)
+## 4. Open thread: update-check banner
 
-## 4. Other small notes
+Banner was showing on the web UI when local was 0.2.2. Held to see if
+the 0.3.0 deploy clears it (unlikely on its own, but cheap to check).
 
-- **Logger rename** (`imessage-tg-web` → `chatwire.web`) shipped on
-  `main` in `5bb5a2c`. mbair won't show the new label until the next
-  release/upgrade. Cosmetic.
-- **`DEBUG_MIRROR_FILE` config** is currently correct as-is — it points
-  at `~/.imessage-tg/mirror.jsonl`, which is where the live bridge
-  writes and the web service tails. Don't repoint it until §3 ships.
+Root cause is *not* obvious from code reading: with `app-version=0.2.2`
+and the GitHub `releases/latest` API returning v0.1.0 (only release
+ever promoted; v0.2.x and v0.3.0 are bare tags), `isNewer({0,1,0},
+{0,2,2})` is correctly false — so the banner shouldn't render. Yet it
+did. Most likely culprits in priority order:
+
+1. Stale `localStorage` cache holding a tag that *was* newer at some
+   prior moment (e.g., `v0.0.0-dev` semantics drift, an aborted release
+   that briefly tagged something high). Clears on next 24h tick or via
+   manual cache wipe.
+2. Some path in older JS where the cache's `tag` field is read but the
+   `isNewer` guard isn't applied. Worth diffing the running web UI's
+   `update-check.js` against the repo to confirm versions match.
+3. Server-side meta tag was empty/garbage at some past render — but
+   that should make the JS bail on `if (!local)`, not show a banner.
+
+Diagnostic on next sighting:
+
+```js
+// in browser devtools on http://<mbair>:8723/
+['lastLatest','lastCheckedAt','dismissed'].forEach(k =>
+  console.log(k, localStorage.getItem('imb.updatecheck.' + k)));
+```
+
+Clear and reload:
+
+```js
+['imb.updatecheck.lastLatest','imb.updatecheck.lastCheckedAt','imb.updatecheck.dismissed']
+  .forEach(k => localStorage.removeItem(k));
+location.reload();
+```
+
+Separate but related observation: the publish workflow creates tags
+without promoting them to GitHub Releases. v0.1.0 is the only Release
+on the repo. That's not the bug here, but it's a latent issue — if
+someone ever lands a version that's a real Release, comparison logic
+gets weird because most tags are "invisible" to `/releases/latest`.
+Worth filing as its own follow-up: either add `gh release create
+--generate-notes` to `publish.yml`, or switch the JS to `/tags`.
 
 ## 5. Pointers
 
 - Repo: <https://github.com/allenbina/chatwire>
 - Tap:  <https://github.com/allenbina/homebrew-tap>
-- Memory: a `reference_pipx_upgrade_cache.md` note explains why
-  `pipx upgrade chatwire` won't reliably pick up a just-shipped release;
-  use `<venv>/bin/python -m pip install --upgrade --no-cache-dir chatwire`
-  instead.
-- Auto mode: on by default this session. Production-touching ops still
-  need confirmation (anything that boots agents out, modifies the live
-  state dir, or pushes to `main` / tags a release).
+- Memory: `reference_pipx_upgrade_cache.md` (pipx-cache gotcha on mbair
+  upgrades); `user_release_experience.md` (release blast-radius framing).
 
 ## 6. Verbatim opening prompt for next session
 
 ```
-Continuing chatwire post-v0.2.2. Read docs/HANDOFF.md first — §2 has
-the important correction about the state dir not being moved during
-the rebrand. The next work is the §3 state-dir rebrand (ship as 0.3.0).
+Continuing chatwire post-v0.3.0. Read docs/HANDOFF.md first.
+- §3 has a backup-folder prune scheduled for ~2026-06-06.
+- §4 has the real fix for the update-check banner — the publish
+  workflow needs to create a GitHub Release, not just a tag.
 ```
