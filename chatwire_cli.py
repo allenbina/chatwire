@@ -130,7 +130,13 @@ def _label(label_prefix: str, name: str) -> str:
 def cmd_install_agents(args: argparse.Namespace) -> int:
     _require_macos()
     install_dir = Path(args.install_dir).resolve()
-    venv_python = Path(args.venv_python).resolve()
+    # NOT .resolve() — on macOS framework Python (python.org), the pipx
+    # venv's bin/python3.X is a symlink to the framework binary, and
+    # resolve() would dereference it. The plist needs the VENV-form path
+    # so that Python boots with sys.prefix pointing at the venv (and so
+    # finds the venv's site-packages); invoking the framework binary
+    # directly skips the venv and the import of fastapi etc. fails.
+    venv_python = Path(args.venv_python).absolute()
     log_dir = Path(args.log_dir).resolve()
     label_prefix = args.label_prefix
 
