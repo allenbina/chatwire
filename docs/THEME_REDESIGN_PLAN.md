@@ -50,11 +50,23 @@
 - [x] `index.html` and `wizard/index.html` — Shoelace CDN + theme links + `data-theme="default"`
 - [x] Commit Phase 0 (`23a07b0` on `feat/shoelace-frontend`)
 - [x] Update HANDOFF.md to point next session at Phase 1
-- [ ] **Smoke test (user-side):** `chatwire run-web`, open `http://localhost:8723/`, confirm:
-  - Page renders looking the same as before
-  - DevTools network tab: no 404s for `_bridge.css` / `default.css` / Shoelace CDN
-  - DevTools console: no JS errors
-  - `<html data-theme="default">` is present in the DOM
+- [x] **Smoke test passed.** Verified on a Windows-side dev server
+  (`uvicorn web.main:app --port 8724` against an editable install in
+  `.venv/`): `/`, `/setup`, `/static/themes/_bridge.css`, `/static/themes/default.css`
+  all 200; rendered HTML carries `data-theme="default"` + the Shoelace
+  CDN + theme-bridge links in correct load order. Visually unchanged.
+
+### Dev-server pattern for future phases
+
+Use the same Windows-side dev server for Phase 1+ smoke tests rather
+than touching mbair's production install. Recipe:
+
+```
+.venv/Scripts/python -m uvicorn web.main:app --reload --port 8724 --host 0.0.0.0
+```
+
+Hit `http://192.168.50.205:8724/` from any device on the LAN.
+mbair stays untouched until Phase 5's actual deploy.
 
 ### Handoff for Phase 1
 

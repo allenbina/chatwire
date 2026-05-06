@@ -103,6 +103,24 @@ workflow only created a tag, not a GitHub Release — was resolved on
 PyPI upload. v0.3.0 and v0.3.1 were backfilled as Releases so
 `/releases/latest` returns v0.3.1.
 
+## 4a. Known issue: deployed `/setup` 500s
+
+Both `https://messages.allenbina.uk/setup` and
+`http://192.168.50.89:8723/setup` return 500 on chatwire 0.3.1.
+Locally on a fresh dev server (Windows, editable install) the same
+route returns 200, so this is environment- or config-state-specific
+on mbair, not a code bug in the wizard itself. Wizard code hasn't
+been touched since the chatwire rebrand (`eb693f5`).
+
+To debug: tail mbair's `${LOG_DIR}/web-stderr.log` — the launchd
+agent redirects stderr there per `templates/launchd/web.plist.template`.
+Likely causes worth checking first: a config-schema field the wizard
+expects but the post-0.3.0 v3 config doesn't carry; an exception
+inside `probe_fda` / `probe_automation` that escapes a try/except.
+
+Not blocking — `/setup` is wizard-only, the main UI works. Pick it
+up after the redesign or as a quick separate fix, whichever fits.
+
 ## 5. Pointers
 
 - Repo: <https://github.com/allenbina/chatwire>
