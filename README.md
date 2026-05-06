@@ -48,14 +48,9 @@ Recommended path: **pipx**, against python.org's Python.
 python3 -m pip install --user pipx
 python3 -m pipx ensurepath
 
-# Install chatwire (from PyPI, once v0.2.0 ships):
+# Install chatwire from PyPI:
 pipx install --python /Library/Frameworks/Python.framework/Versions/Current/bin/python3 \
     chatwire
-
-# Or from the v0.1.0 git tag (still under the old chat-bridge repo URL —
-# the GitHub redirect to chatwire keeps this working):
-pipx install --python /Library/Frameworks/Python.framework/Versions/Current/bin/python3 \
-    git+https://github.com/allenbina/chatwire.git@v0.1.0
 
 # Wire it up:
 chatwire install-agents
@@ -68,12 +63,10 @@ permission grants (Full Disk Access + Automation→Messages), and writes
 
 ### Alternate install methods
 
-**Homebrew tap.** Convenient if you already use brew. Note: the formula
-still ships under the old `chat-bridge` name in the tap; renaming the
-formula is tracked separately.
+**Homebrew tap.** Convenient if you already use brew.
 
 ```bash
-brew install allenbina/tap/chat-bridge
+brew install allenbina/tap/chatwire
 chatwire install-agents
 chatwire setup
 ```
@@ -86,7 +79,7 @@ Tap source: <https://github.com/allenbina/homebrew-tap>.
 curl -fsSL https://raw.githubusercontent.com/allenbina/chatwire/main/scripts/install.sh | bash
 ```
 
-Pin to a tag with `CHATWIRE_REF=v0.1.0`. The script refuses Xcode CLT's
+Pin to a tag with `CHATWIRE_REF=v0.2.0`. The script refuses Xcode CLT's
 Python stub and warns on Homebrew Python (TCC identity protection). Same
 post-install steps (`chatwire install-agents` etc.).
 
