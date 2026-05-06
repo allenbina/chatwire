@@ -119,6 +119,55 @@ click Send during visual QA.
 The mbair dev env at `~/dev/chatwire-shoelace/` is intentionally
 persistent — leave it in place across phases.
 
+### Self-screenshot loop (mandatory before committing UI chunks)
+
+Set up on 2026-05-06 after a chain of "user can't tell if it
+deployed" failures. The agent must screenshot any visible change
+*before* declaring a chunk shipped.
+
+- venv: `~/.local/cw-shot/` (Python 3.14 + Playwright + bundled
+  chromium-headless-shell). Self-contained; does not touch the
+  production chatwire venv.
+- helper: `~/dev/cw-shot.py` — `cw-shot.py <url> <out.png> [--click <selector>] [--wait N]`.
+  `--click` is required for partials that only render correctly
+  inside the htmx-swapped main shell (e.g. `/settings` via
+  `#sidebar .sidebar-foot .gear`). Hitting `/settings` directly
+  returns a bare partial without `<head>`, so Shoelace's autoloader
+  never runs and `<sl-button>` etc. render as unstyled text — that
+  is *not* a regression, it is the partial-without-shell.
+
+Standard chunk loop:
+
+```bash
+# 1. edit locally
+# 2. sync
+tar -cf - --exclude=.venv --exclude=__pycache__ --exclude=.git \
+          --exclude=dist --exclude=chatwire.egg-info web/static web/templates \
+  | ssh mbair "tar -xf - -C ~/dev/chatwire-shoelace"
+# 3. bump cache buster + restart (touch is load-bearing — see "Re-syncing" above)
+ssh mbair "touch ~/dev/chatwire-shoelace/web/main.py && \
+           pkill -f 'uvicorn web.main:app --port 8725' ; sleep 1 ; \
+           cd ~/dev/chatwire-shoelace && \
+             nohup ~/.local/pipx/venvs/chatwire/bin/python -m uvicorn web.main:app \
+               --port 8725 --host 0.0.0.0 \
+               > /tmp/chatwire-shoelace-dev.log 2>&1 < /dev/null & disown"
+# 3a. pkill is flaky on this box — verify only one process is on :8725
+ssh mbair "lsof -iTCP:8725 -sTCP:LISTEN -t | xargs ps -p"
+# (if multiple PIDs, kill -9 the older ones)
+# 4. screenshot
+ssh mbair "~/.local/cw-shot/bin/python ~/dev/cw-shot.py \
+             http://localhost:8725/ /tmp/shot.png --wait 3 [--click <sel>]"
+scp mbair:/tmp/shot.png C:/Users/allen/Downloads/
+# 5. read the PNG with the Read tool, eyeball, decide
+# 6. commit only if the screenshot reflects the intended change
+```
+
+A side-by-side screenshot of `:8723` (production) vs `:8725` (dev)
+is the cheapest way to confirm a chunk produced a real visible
+diff. Use the same `--click` path on both ports — `:8723`'s gear
+selector is `#sidebar .sidebar-head .gear`; `:8725`'s is
+`#sidebar .sidebar-foot .gear` (post-chrome-strip).
+
 ### Handoff for Phase 1
 
 When next session opens, read the "Phase 1" section below. The bridge's
