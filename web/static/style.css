@@ -287,29 +287,16 @@ body { display: grid; grid-template-columns: 320px 1fr; }
   align-items: center;
   position: relative;
 }
-.composer input[type=text],
-.composer button,
 .composer .attach-btn {
   height: 38px;
   box-sizing: border-box;
   border-radius: 20px;
   font: inherit;
 }
-.composer input[type=text] {
+.composer sl-input {
   flex: 1;
-  padding: 0 14px;
-  border: 1px solid var(--app-color-border);
-  outline: none;
+  --sl-input-height-medium: 38px;
 }
-.composer input[type=text]:focus { border-color: var(--app-color-primary); }
-.composer button {
-  padding: 0 18px;
-  border: 0;
-  background: var(--app-color-primary);
-  color: var(--app-color-on-primary);
-  cursor: pointer;
-}
-.composer button:hover { background: var(--app-color-primary-hover); }
 .composer #attach-input { display: none; }
 .composer .attach-btn {
   cursor: pointer;
@@ -674,7 +661,7 @@ body.wizard-body { display: block; background: var(--app-color-bg); }
     padding-bottom: calc(8px + env(safe-area-inset-bottom));
     gap: 6px;
   }
-  .composer input[type=text] { font-size: 16px; }
+  .composer sl-input { --sl-input-font-size-medium: 16px; }
   .composer .attach-name { max-width: 90px; }
 
   /* Emoji popover: fill the screen width with a small gutter. */

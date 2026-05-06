@@ -85,8 +85,8 @@
     <span id="attach-name" class="attach-name"></span>
     <input id="attach-input" type="file" name="file" accept="image/*,video/*"
            onchange="document.getElementById('attach-name').textContent = this.files[0] ? this.files[0].name : ''">
-    <input type="text" name="body" id="composer-body" placeholder="message {{ name }}…" autofocus>
-    <button type="submit">send</button>
+    <sl-input type="text" name="body" id="composer-body" placeholder="message {{ name }}…" autofocus pill></sl-input>
+    <sl-button type="submit" variant="primary" pill>send</sl-button>
     <div id="emoji-popover" hidden>
       <emoji-picker></emoji-picker>
     </div>

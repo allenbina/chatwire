@@ -323,8 +323,26 @@ These are the user's specific complaints from after Phase 1 landed:
   retains the back-button + left-aligned text layout (overrides the
   desktop centering inside the @media block) — true-centering with
   a left-side back button needs absolute positioning, deferred.
-- [ ] **Composer.** Shoelace `<sl-input>` for the text field and
-  `<sl-button>` for send. Keep the rounded-pill shape.
+- [x] **Composer.** `<input type="text" id="composer-body">` →
+  `<sl-input pill>`; `<button type="submit">send</button>` →
+  `<sl-button variant="primary" pill type="submit">`. The combined
+  `composer input[type=text], composer button, composer attach-btn`
+  height/radius rule was unbundled — `.attach-btn` keeps its 38px
+  pill, `.composer sl-input { --sl-input-height-medium: 38px }`
+  pulls sl-input to match. Mobile font-size override moved from
+  `.composer input[type=text] { font-size: 16px }` to
+  `.composer sl-input { --sl-input-font-size-medium: 16px }` so
+  iOS still doesn't auto-zoom on focus. Native attach-btn (the +
+  label-for-file-input) and emoji-btn (with SVG) left alone — their
+  shapes are special-purpose and a Shoelace conversion would cost
+  more than it'd buy.
+
+  Form association: sl-input/sl-button are form-associated since
+  Shoelace 2.4, so `name="body"` and `type="submit"` continue to
+  work without changes to `__beforeSend`/`__handleSendResponse`.
+  insertAtCursor (emoji-picker → composer) uses `selectionStart`,
+  `setSelectionRange`, `.value` — all proxied by sl-input.
+  Untested with a real Send in this chunk; flag if it regresses.
 - [ ] **Component swaps for everything else** — original Phase 4
   task list, smallest blast radius first:
   1. [x] Update banner dismiss → `<sl-icon-button>` (`f60bc79`)
