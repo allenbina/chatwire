@@ -28,12 +28,21 @@
 
 ## Phase status
 
-- ☐ **Phase 0** — Scaffold
-- ☐ **Phase 1** — Migrate `style.css` to `--app-*` vars
-- ☐ **Phase 2** — Port editor themes (3 batches)
-- ☐ **Phase 3** — Theme switcher UI
-- ☐ **Phase 4** — Component conversion to Shoelace
+- ☑ **Phase 0** — Scaffold
+- ☑ **Phase 1** — Migrate `style.css` to `--app-*` vars
+- ⏸ **Phase 2** — Port editor themes (3 batches) — *deferred*
+- ⏸ **Phase 3** — Theme switcher UI — *deferred*
+- ☐ **Phase 4** — Component conversion to Shoelace — *next*
 - ☐ **Phase 5** — Ship
+
+### Re-ordering note (added Phase 1)
+
+Phases 2 and 3 are about themes (porting 14 editor palettes + a
+switcher UI). They're independent of the Shoelace migration — Phase 4
+only depends on Phase 1's `--app-*` vocabulary, which is now in place.
+The user's interest is the Shoelace component switch itself, not the
+theme catalogue, so we're jumping 1 → 4 → 5 and treating 2/3 as
+optional follow-ups (revive after ship if there's appetite).
 
 ---
 
@@ -58,15 +67,44 @@
 
 ### Dev-server pattern for future phases
 
-Use the same Windows-side dev server for Phase 1+ smoke tests rather
-than touching mbair's production install. Recipe:
+The Windows-side recipe in the original Phase 0 notes turned out to
+be useless: chat.db is macOS-only, so the UI renders empty (just a
+spinning "loading…") and you can't QA anything that involves real
+conversations or layout-with-content. Phase 1's color migration was
+mechanical enough to verify by diffing served CSS, but anything
+touching layout (Phase 4) needs real data.
 
-```
-.venv/Scripts/python -m uvicorn web.main:app --reload --port 8724 --host 0.0.0.0
+**Use mbair, not Windows.** Setup is one-time:
+
+```bash
+# From the dev box (Windows): copy working tree to mbair
+tar -cf - --exclude=.venv --exclude=__pycache__ --exclude=.git . \
+  | ssh mbair "mkdir -p ~/dev/chatwire-shoelace && tar -xf - -C ~/dev/chatwire-shoelace"
+
+# On mbair: start dev server on port 8725, sharing the production
+# chat.db (SQLite handles concurrent reads). Production stays on 8723.
+ssh mbair "cd ~/dev/chatwire-shoelace && \
+  nohup ~/.local/pipx/venvs/chatwire/bin/python -m uvicorn web.main:app \
+    --port 8725 --host 0.0.0.0 \
+    > /tmp/chatwire-shoelace-dev.log 2>&1 < /dev/null & disown"
 ```
 
-Hit `http://192.168.50.205:8724/` from any device on the LAN.
-mbair stays untouched until Phase 5's actual deploy.
+Then hit `http://192.168.50.89:8725/` from any device on the LAN.
+
+The dev server reuses production's pipx-managed Python venv (so no
+new pip install needed); the local cwd takes precedence on `sys.path`,
+so `~/dev/chatwire-shoelace/`'s code wins over the installed package.
+
+**Re-syncing after local edits:** rerun the tar+ssh, then restart
+uvicorn (`pkill -f 'uvicorn web.main:app --port 8725'` then re-launch).
+Or add `--reload` to uvicorn if iterating heavily.
+
+**Caveat:** the dev server has full send capability against your real
+Messages.app — a misclick on Send will send a real iMessage. Don't
+click Send during visual QA.
+
+The mbair dev env at `~/dev/chatwire-shoelace/` is intentionally
+persistent — leave it in place across phases.
 
 ### Handoff for Phase 1
 
@@ -83,20 +121,26 @@ theme refresh: drop iOS blue, drop Apple system font.
 
 ### Tasks
 
-- [ ] Sweep `style.css` (681 lines), replace literal hex/rgb with
-  `var(--app-color-*)`. Add new `--app-*` entries to the bridge if a
-  color slot is missing.
-- [ ] Replace `-apple-system, system-ui, sans-serif` font stack with
-  a portable equivalent (probably `system-ui, -apple-system, "Segoe UI", sans-serif`
-  or a generic `system-ui, sans-serif`).
-- [ ] Refresh `default.css` to drop iOS blue (`#007aff`) — pick a
-  generic primary like `#0d6efd` or `#3b82f6`. This is the moment the
-  visual identity actually changes.
-- [ ] Visual QA: open every page (sidebar, conversation, settings,
-  whitelist, wizard steps), confirm nothing is broken. Accept the new
-  primary color.
-- [ ] Commit Phase 1
-- [ ] Update HANDOFF.md → next session reads Phase 2
+- [x] Sweep `style.css` (681 lines), replace literal hex/rgb with
+  `var(--app-color-*)`. Bridge vocabulary expanded to ~26 slots
+  covering surfaces, text, accents, status callouts, bubbles, code
+  blocks, and avatar fallbacks.
+- [x] Replace `-apple-system, system-ui, sans-serif` font stack with
+  `system-ui, sans-serif` — no vendor-specific keywords. Modern
+  browsers all resolve `system-ui` to the platform UI font (San
+  Francisco / Segoe UI / etc.).
+- [x] Refresh `default.css` to drop iOS blue. Picked Tailwind blue-500
+  (`#3b82f6` / hover `#2563eb`); SMS bubble shifted from `#30d158` to
+  Tailwind green-500 (`#22c55e`). Body greys swapped to Tailwind's
+  zinc/slate ramp.
+- [x] Visual QA — *deferred.* Mechanical correctness verified by
+  diffing served CSS, but a side-by-side A/B of the colors didn't
+  surface a meaningful judgment ("looks the same" — the blue is in
+  the same hue family, font is San Francisco both ways on macOS).
+  Decision: ship and adjust if the user dislikes it on real use.
+  The right tool for visual QA arrives in Phase 4 anyway.
+- [x] Commit Phase 1
+- [x] Update HANDOFF.md → next session reads Phase 4 (skipping 2/3)
 
 ### Handoff for Phase 2
 
@@ -152,22 +196,87 @@ Phase 3 surfaces that as a UI.
 
 ---
 
-## Phase 4 — Component conversion to Shoelace
+## Phase 4 — Layout revamp + Shoelace components
 
-**Goal:** replace native HTML controls with Shoelace components,
-smallest blast radius first. One commit per chunk.
+**Goal:** redesign the chrome to match modern chat apps (iMessage,
+Telegram, WhatsApp), then swap native controls for Shoelace
+components. The original Phase 4 was a pure component swap; the user
+took one look at the Phase-1 UI and called the legacy layout itself
+"not great" — so the scope grew.
 
-### Order (smallest visual risk first)
+### Layout problems with the legacy UI
 
-1. [ ] Update banner dismiss button → `<sl-icon-button>`
-2. [ ] Settings + whitelist buttons → `<sl-button>`
-3. [ ] Whitelist add input → `<sl-input>`
-4. [ ] Wizard buttons + inputs
-5. [ ] Toast → `<sl-alert>` (with auto-hide)
-6. [ ] Conversation thread elements (last — highest visual risk)
+These are the user's specific complaints from after Phase 1 landed:
 
-After each chunk: visual QA in at least 2 themes (default + dracula),
-commit.
+- **"CONVERSATIONS" header above the conversation list is redundant.**
+  The list is obviously conversations. iMessage, Telegram, WhatsApp
+  have no header label.
+- **Settings access is in a weird spot.** Currently it's a tiny gear
+  icon next to the redundant header. Modern chat apps put settings
+  either at the bottom of the sidebar (Discord, WhatsApp's "you" tab)
+  or behind a hamburger/profile area at the top (Telegram, Slack).
+- **General "looks legacy" feeling.** The row design, headers,
+  spacing all read as utilitarian rather than chat-app-native.
+
+### Reference points
+
+- **iMessage** (the bridge IS iMessage, this is the closest reference):
+  toolbar with new-message button + search, then conversation list,
+  no labels. Settings live in the app menu — for a web app we need
+  somewhere on-screen.
+- **Telegram Web:** hamburger top-left of sidebar opens drawer with
+  Settings, Saved Messages, etc.
+- **Discord:** gear icon at the bottom of sidebar.
+- **WhatsApp Web:** profile area at bottom-left, three-dot menu for
+  settings.
+
+### Tasks (rough order — sub-commits as we go)
+
+- [ ] **Strip the legacy chrome.** Remove "CONVERSATIONS" h2, remove
+  the inline gear icon. The conversation list is the sidebar.
+- [ ] **Pick a settings home.** Default proposal: small gear icon
+  fixed at the bottom of the sidebar (Discord-style). Alternative:
+  hamburger top-left opening a drawer (Telegram-style). User picks.
+- [ ] **Tighten the sidebar header.** Replace with either: (a) just
+  a search input, or (b) nothing — a thin top spacer with the new
+  message / settings affordances.
+- [ ] **Modernize conversation rows.** Compare against iMessage's
+  spacing, font weights, timestamp positioning. Likely keep avatar +
+  two-line layout but tweak proportions.
+- [ ] **Header above the open conversation.** Currently `#main header`
+  shows name + handle. Match iMessage's centered name, optional
+  subtitle, no border-line surprises.
+- [ ] **Composer.** Shoelace `<sl-input>` for the text field and
+  `<sl-button>` for send. Keep the rounded-pill shape.
+- [ ] **Component swaps for everything else** — original Phase 4
+  task list, smallest blast radius first:
+  1. [ ] Update banner dismiss → `<sl-icon-button>`
+  2. [ ] Settings + whitelist buttons → `<sl-button>`
+  3. [ ] Whitelist add input → `<sl-input>`
+  4. [ ] Wizard buttons + inputs
+  5. [ ] Toast → `<sl-alert>` (auto-hide)
+- [ ] **Conversation thread elements last** — highest visual risk
+  (bubbles, attachments, delivery indicators). Keep native HTML if
+  Shoelace doesn't help.
+- [ ] **Inline media viewer.** Clicking a photo/video shouldn't open
+  a new tab. A JS overlay (Shoelace `<sl-dialog>` is one option, or
+  a custom fixed-position overlay) fills most of the current viewport.
+  Keyboard: left/right navigates to prev/next media item in the same
+  thread. Touch: swipe equivalent if cheap to add. Esc closes.
+- [ ] **Contact view + per-contact media gallery.** Clicking a
+  contact name (sidebar row or conversation header) opens a contact
+  page: phone/email handles, capability badges, plus a thumbnail
+  grid of all media exchanged. Modelled on the iPhone Contacts app's
+  contact card. Needs a new route + a query that joins messages to
+  attachments for a single handle/chat. Could be a side-panel or a
+  full page; pick whichever is simpler to ship first.
+
+### Visual QA pattern
+
+Now that we have a real test surface (mbair dev env, see Phase 0's
+"Dev-server pattern" section), each chunk gets eyeball-tested at
+http://192.168.50.89:8725/ before committing. No Windows-side
+attempts — they don't render real data.
 
 ### Handoff for Phase 5
 
@@ -190,4 +299,17 @@ Ready to merge to main.
 - [ ] Deploy to mbair: `pip install --upgrade chatwire` (with
   `--no-cache-dir` per `reference_pipx_upgrade_cache.md`)
 - [ ] Update HANDOFF.md to reflect 0.4.0 deploy state
+- [ ] Migrate any surviving items from "Follow-ups" below into HANDOFF.md
 - [ ] Delete this plan doc — its job is done
+
+---
+
+## Follow-ups (post-Phase 5)
+
+Captured here so they don't get lost while the redesign is in flight.
+Migrate to HANDOFF.md (or open issues) when this plan is deleted.
+
+- **Conversation history paging.** `web/main.py:64` caps each thread at
+  `HISTORY_LIMIT = 100` most-recent messages — no scroll-back UI to
+  load older. Adequate for now; want a "load older" affordance for
+  long threads.
