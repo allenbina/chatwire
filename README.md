@@ -29,9 +29,21 @@ as possible, but you will click through some prompts the first time.
 Tested on macOS 12 Monterey. macOS 13–15 should work; not yet smoke-tested.
 See `docs/OPEN_SOURCE_PLAN.md` for the support matrix.
 
-## Install (developer / git-clone path — Phase 1)
+## Install (Homebrew)
 
-Brew tap is on the roadmap (Phase 3). For now, install from a clone:
+```bash
+brew install allenbina/tap/chat-bridge
+chat-bridge install-agents
+chat-bridge setup
+```
+
+The setup wizard walks you through the Telegram bot token, the macOS
+permission grants (Full Disk Access + Automation→Messages), and writes
+`~/.chat-bridge/config.json`. Tap source: <https://github.com/allenbina/homebrew-tap>.
+
+## Install (developer / git-clone path)
+
+For hacking on the bridge itself, install from a clone:
 
 ```bash
 git clone https://github.com/<owner>/chat-bridge.git ~/projects/chat-bridge
@@ -92,8 +104,7 @@ _version.py           release-semver source of truth
 web/                  FastAPI web UI + first-run setup wizard
 migrations/           config-schema migration runner
 templates/launchd/    plist templates rendered by install-agents
-scripts/install.sh    curl-pipe-bash installer (Phase 3)
-Formula/              draft Homebrew formula (Phase 3)
+scripts/install.sh    curl-pipe-bash installer (alternative to brew)
 docs/                 OPEN_SOURCE_PLAN.md, REFERENCE_INSTALL.md
 ```
 
