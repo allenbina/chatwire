@@ -313,3 +313,12 @@ Migrate to HANDOFF.md (or open issues) when this plan is deleted.
   `HISTORY_LIMIT = 100` most-recent messages — no scroll-back UI to
   load older. Adequate for now; want a "load older" affordance for
   long threads.
+- **Optional password protection.** The web UI currently has no auth —
+  anyone on the LAN (and via `messages.allenbina.uk` if exposed) can
+  read and send messages. Add an opt-in `web.password` config setting
+  with a login flow (single shared password, not multi-user).
+  Decisions to make: HTTP basic auth (simple, browser-native prompt)
+  vs. a cookie-session login page (nicer UX). Settings UI: a row in
+  the settings panel + a wizard step to choose during install.
+  Probably belongs in its own minor release (0.5.0?) rather than
+  bolted onto the redesign.
