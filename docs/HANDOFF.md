@@ -86,13 +86,12 @@ wasn't load-bearing for the banner's visibility.
 Fixed by adding `.update-banner[hidden] { display: none; }` so the
 class+attribute selector wins specificity over the bare class rule.
 
-Latent housekeeping item still open: the publish workflow only creates
-a tag, not a GitHub Release. v0.1.0 is the only repo Release, so
-`/releases/latest` is stuck pointing there. Doesn't break anything (the
-JS handles "latest is older than local" correctly now that it's
-actually being asked), but worth fixing eventually: add
-`gh release create --generate-notes` to `publish.yml`, or switch the
-JS to query `/tags` instead.
+The latent housekeeping item flagged here originally — that the publish
+workflow only created a tag, not a GitHub Release — was resolved on
+2026-05-06 in commit `a24231e`. `publish.yml` now runs
+`gh release create --generate-notes --verify-tag` after a successful
+PyPI upload. v0.3.0 and v0.3.1 were backfilled as Releases so
+`/releases/latest` returns v0.3.1.
 
 ## 5. Pointers
 
@@ -104,8 +103,8 @@ JS to query `/tags` instead.
 ## 6. Verbatim opening prompt for next session
 
 ```
-Continuing chatwire post-v0.3.0. Read docs/HANDOFF.md first.
-- §3 has a backup-folder prune scheduled for ~2026-06-06.
-- §4 has the real fix for the update-check banner — the publish
-  workflow needs to create a GitHub Release, not just a tag.
+Continuing chatwire post-v0.3.1. Read docs/HANDOFF.md first.
+Only one open item: §3 — backup-folder prune on mbair, scheduled for
+~2026-06-06. If today is on/after that date, run the prune. Otherwise
+this file is just status.
 ```
