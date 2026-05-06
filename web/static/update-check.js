@@ -58,12 +58,17 @@
   }
 
   function showBanner(latestTag, releaseUrl) {
+    if (!latestTag) return;
     const banner = document.getElementById('update-banner');
     if (!banner) return;
     const v = banner.querySelector('.update-banner-version');
     const a = banner.querySelector('.update-banner-link');
     if (v) v.textContent = latestTag;
-    if (a && releaseUrl) a.setAttribute('href', releaseUrl);
+    if (a) {
+      const repo = meta('update-check-repo');
+      const fallback = repo ? 'https://github.com/' + repo + '/releases' : '#';
+      a.setAttribute('href', releaseUrl || fallback);
+    }
     banner.hidden = false;
     document.body.classList.add('has-update-banner');
 
