@@ -139,10 +139,7 @@ body { display: grid; grid-template-columns: 320px 1fr; }
   border: 1px solid var(--app-color-border);
 }
 .wl-remove-form { margin: 0; }
-.wl-remove-btn {
-  font-size: 14px;
-  color: var(--app-color-text-faint);
-}
+.wl-remove-btn::part(base) { color: var(--app-color-text-faint); }
 .wl-remove-btn::part(base):hover,
 .wl-remove-btn::part(base):focus {
   background: var(--app-color-danger-bg);
