@@ -1,16 +1,16 @@
-# Handoff after web.secure_cookie opt-in flag (post-0.6.2)
+# Handoff after plugin-arch.md design doc (post-0.6.2)
 
 > Transient priming. v0.6.2 on mbair. No version bump this session.
 
-## 1. State as of 2026-05-07 (post-secure-cookie)
+## 1. State as of 2026-05-07 (post-plugin-arch-doc)
 
 - **PyPI / mbair / brew tap**: unchanged at 0.6.2. No version bump this session.
-- **Tests**: 212 tests total, all green. `python3 -m pytest` from repo root.
+- **Tests**: 212 tests total, all green on mbair. `python3 -m pytest` from repo root.
   - `tests/test_auth.py` (21): CSRF token structure, validity, expiry, tampering.
   - `tests/test_prefix.py` (23): relay prefix format/parse roundtrip.
   - `tests/test_themes.py` (35): theme label resolution, discovery, selection.
   - `tests/test_config.py` (56): `_flatten_v2_to_env`, `_read_legacy_env`,
-    `save_config`/`load_config` — includes 3 new `secure_cookie` tests.
+    `save_config`/`load_config` — includes 3 `secure_cookie` tests.
   - `tests/test_telegram_helpers.py` (77): pure helper functions extracted
     from the Telegram integration.
 - Infrastructure: `conftest.py` at project root; `[tool.pytest.ini_options]` in
@@ -37,38 +37,42 @@
 
 ## 2. What this session ships
 
-**`web.secure_cookie` opt-in config flag** — `d3371fd`
+**`docs/plugin-arch.md`** — plugin architecture design doc — `1f5305d`
 
-Adds `Secure` attribute to the session cookie when `web.secure_cookie: true`
-is set in `config.json`. Off by default so LAN-over-http installs keep working.
-Intended for deployments behind a TLS-terminating proxy (Tailscale, Caddy, CF
-Access, etc.).
+Full extraction plan for moving `integrations/telegram/` into a separate
+`chatwire-telegram` pip-installable package. Key findings:
 
-Key points:
-- `config.py`: `_flatten_v2_to_env` maps `web.secure_cookie: true` →
-  `WEB_SECURE_COOKIE=true` env var.
-- `web/main.py`: `WEB_SECURE_COOKIE` bool at module level; passed as
-  `secure=WEB_SECURE_COOKIE` into `response.set_cookie()` inside
-  `_set_session_cookie()`. All three call sites pick it up automatically.
-- 3 new tests in `TestFlattenV2ToEnv` (true/false/absent cases).
-- No migration needed — the key is optional and false-by-default.
+- Entry-point group `chatwire.integrations` already exists in `pyproject.toml`
+  with the right wiring — no bridge changes needed.
+- `prefix` and `whitelist` imports from Telegram work from an external package
+  because they ship in the chatwire wheel; no API changes needed in core.
+- `BridgeContext` Protocol needs 6 new method declarations for attributes
+  the Telegram class accesses informally today (`contacts`, `reload_contacts`,
+  `relay_scope`, `list_groups`, `services_for`, `outcomes_for`).
+- Recommended path: **Option A** (separate `chatwire-telegram` repo), not a
+  monorepo packages/ subdir.
+- Removing `python-telegram-bot` from core deps is the main semver-breaking
+  change → version bump to `0.7.0`.
+- 7 concrete ordered steps + decision checklist in the doc.
 
-## 3. Active follow-ups (carried forward)
+## 3. Active follow-ups (ordered by readiness)
 
-- **Telegram → external plugin.** Still pending. Goal: extract
-  `integrations/telegram/` into its own pip-installable package
-  (`chatwire-telegram`?) via the `chatwire.integrations` entry-point group.
-  Bigger architectural item; needs a monorepo-with-packages/ vs separate-repo
-  decision before starting. Likely v0.7.0 or v1.0.
+### Immediate / small
+- **`BridgeContext` Protocol cleanup** — add `contacts`, `reload_contacts`,
+  `relay_scope`, `list_groups`, `services_for`, `outcomes_for` to the
+  Protocol in `integrations/base.py`. Verify `_BridgeCtx` in `bridge.py`
+  already satisfies all of them (it should). Small, self-contained, no
+  behaviour change. Step 1 of the extraction plan.
 
-- **`TelegramIntegration` class tests.** All 8 `_helpers.py` helpers are now
-  covered. The next natural target is the class itself — requires mocking the
-  `telegram.ext.Application` lifecycle. Skip unless there's a clear regression
-  risk.
+### Medium / one-session
+- **Telegram → external plugin (step 2–7)** — see `docs/plugin-arch.md`.
+  Needs the BridgeContext cleanup first. Creates `chatwire-telegram` repo,
+  moves code, removes `python-telegram-bot` from core, bumps to `0.7.0`.
 
-- **Telegram → external plugin sketch** — write `docs/plugin-arch.md`
-  outlining the package layout and entry-point wiring. No code changes
-  — just the design so the next session has a starting point.
+### Low priority / skip unless regression risk
+- **`TelegramIntegration` class tests** — mocking the `telegram.ext.Application`
+  lifecycle. All 8 `_helpers.py` helpers are covered; skip the class itself
+  until there's a clear regression risk.
 
 ## 4. Pending: prune the backup folder (~1 month from now)
 
@@ -85,6 +89,8 @@ If `~/backups/` is empty after that, also `rmdir ~/backups`.
 
 - Repo: <https://github.com/allenbina/chatwire>
 - Tap:  <https://github.com/allenbina/homebrew-tap>
+- Plugin design: `docs/plugin-arch.md` (extraction plan, BridgeContext
+  extensions, step checklist)
 - Memory: `reference_pipx_upgrade_cache.md` (PyPI CDN lag);
   `user_release_experience.md` (release blast-radius);
   `feedback_visual_qa_loop.md` (self-screenshot loop);
@@ -98,23 +104,25 @@ Continuing chatwire. Read docs/HANDOFF.md first.
 
 v0.6.2 is on mbair (unchanged). Test suite has 212 tests, all green.
 
-This session shipped the web.secure_cookie opt-in config flag:
-set `web.secure_cookie: true` in config.json to enable the Secure
-attribute on the session cookie (for TLS-proxy deployments). Off by
-default. See §1 and §2 for details.
+This session wrote docs/plugin-arch.md — the full design for extracting
+integrations/telegram/ into a separate chatwire-telegram pip package.
+See §2 and the doc itself for details.
 
-Good next options:
+Good next options (ordered by size):
 
-1. **Telegram → external plugin sketch** — write docs/plugin-arch.md
-   outlining the package layout and entry-point wiring. No code changes
-   — just the design doc so a future session has a starting point.
+1. **BridgeContext Protocol cleanup** — add the 6 informal attributes
+   (contacts, reload_contacts, relay_scope, list_groups, services_for,
+   outcomes_for) as explicit Protocol members in integrations/base.py.
+   Verify _BridgeCtx in bridge.py satisfies all of them. Small change,
+   no behaviour delta, prerequisite for the extraction. See §3.
 
-2. **TelegramIntegration class tests** — mock the Application lifecycle
-   and cover the class constructor / handler registration. Low priority
-   unless there's a regression risk.
+2. **Telegram extraction (larger)** — follow the 7 steps in
+   docs/plugin-arch.md. Needs the BridgeContext cleanup first.
+   This is a 0.7.0 version bump.
 
-3. **Small polish / rough edges** — look through §3 for anything small
-   and self-contained.
+3. **Small polish / rough edges** — look through §3 for anything else
+   small and self-contained.
 
-If no big items feel right, look for small polish or rough edges in §3.
+If no big items feel right, do the BridgeContext Protocol cleanup (option 1)
+— it's tiny and unblocks everything else.
 ```
