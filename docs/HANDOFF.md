@@ -1,11 +1,13 @@
-# Handoff after Shoelace dark-mode base sheet (post-0.6.2)
+# Handoff after CSRF tokens on /login and /api/auth/password (post-0.6.2)
 
 > Transient priming. v0.6.2 on mbair. No version bump this session.
 
-## 1. State as of 2026-05-07 (post-shoelace-dark-base)
+## 1. State as of 2026-05-07 (post-csrf-tokens)
 
 - **PyPI / mbair / brew tap**: unchanged at 0.6.2. No version bump this session.
-- **Tests**: 188 tests total, all green. `python3 -m pytest` from repo root.
+- **Tests**: 209 tests total, all green. `python3 -m pytest` from repo root.
+  - `tests/test_auth.py` (21): new — CSRF token structure, validity, expiry,
+    tampering, and edge cases.
   - `tests/test_prefix.py` (23): relay prefix format/parse roundtrip.
   - `tests/test_themes.py` (35): theme label resolution, discovery, selection.
   - `tests/test_config.py` (53): `_flatten_v2_to_env`, `_read_legacy_env`,
@@ -15,43 +17,50 @@
 - Infrastructure: `conftest.py` at project root; `[tool.pytest.ini_options]` in
   `pyproject.toml` (`testpaths = ["tests"]`, `addopts = "-v"`).
 
-**Theme system summary:**
+**Auth / security summary:**
+- Cookie: HttpOnly, SameSite=Lax, no Secure (LAN-over-http installs need it off).
+- Passwords: PBKDF2-SHA256, 200k rounds.
+- Sessions: custom HMAC-SHA256 cookie `{timestamp}.{sig}`; 30-day TTL, 15-day
+  sliding refresh.
+- Rate limiting: 10 failed attempts / 15-min window per IP.
+- CSRF (this session): signed `{ts}.{nonce}.{hmac}` tokens, 1-hour TTL, using a
+  per-process secret (`app.state.csrf_secret`) generated at startup. Tokens
+  embedded in `_login.html` and both forms in `_password_card.html`; verified on
+  `POST /login` (redirects with "Form expired" error) and
+  `POST /api/auth/password` (raises 403).
+
+**Theme system summary (carried forward):**
 - `web/static/themes/` has 21 selectable CSS files (no underscore prefix).
 - `_bridge.css` maps `--app-*` tokens onto Shoelace's `--sl-*` tokens.
+- Shoelace base sheet: `index.html` and `wizard/index.html` pick `light.css` or
+  `dark.css` based on `prefers-color-scheme` at load time, with a `matchMedia`
+  listener for runtime OS switches.
 - Picker order: "system" first, "default" second, rest alphabetical.
-- `selected_theme()` still falls back to "default" when no value is configured
-  (existing installs are unaffected by the new "system" option).
-
-**Shoelace base sheet (this session):**
-- Both `web/templates/index.html` and `web/templates/wizard/index.html` now
-  load Shoelace's base sheet via a synchronous inline `<script>` rather than
-  a static `<link>`.
-- On load: checks `prefers-color-scheme`; injects `light.css` or `dark.css`
-  with `id="sl-theme-sheet"`.
-- At runtime: a `matchMedia('change')` listener swaps the `href` if the OS
-  preference toggles (e.g. macOS auto-switch at sunset).
-- The app-theme CSS (`system.css`, `one-dark.css`, etc.) continues to define
-  `--app-*` vars; the bridge maps those onto `--sl-color-*`. The Shoelace
-  base sheet now starts from the correct palette rather than always light.
-- No visual-QA done (headless session); functional correctness is straightforward.
 
 ## 2. What this session ships
 
-**Shoelace dark-mode base sheet** — `b279d73`
+**CSRF tokens on /login and /api/auth/password** — `29cdfd4`
 
-Replaced the static `<link href="…light.css">` in `index.html` and
-`wizard/index.html` with an inline synchronous script that picks `light.css`
-or `dark.css` based on `window.matchMedia('(prefers-color-scheme: dark)')`.
-Adds a `change` listener so the Shoelace base sheet tracks OS-level
-light/dark switches at runtime without a page reload.
+Added signed, time-limited CSRF tokens (format `{ts}.{nonce}.{hmac-sha256}`,
+1-hour TTL) as defense-in-depth on the two auth-mutating forms. SameSite=Lax
+already blocks the primary cross-site-form vector; this is the second layer.
+
+Key points:
+- `app.state.csrf_secret` is a fresh `new_session_secret()` string at startup;
+  rotates on restart (intentional — home server can tolerate in-flight form
+  invalidation).
+- `new_csrf_token` / `verify_csrf_token` live in `web/auth.py`.
+- `_render_password_card(request, csrf_token=None)` auto-generates a token when
+  called without one (e.g. on initial settings page render; htmx swap after a
+  successful POST also gets a fresh token).
+- 21 new tests in `tests/test_auth.py`.
 
 ## 3. Active follow-ups (carried forward)
 
-- **Auth hardening (remaining from 0.5.1).**
-  - **CSRF on `/login` POST and `/api/auth/password`.** SameSite=Lax blocks
-    the standard cross-site-form vector on modern browsers. Defense-in-depth,
-    not a real gap currently.
-  - **`Secure` cookie flag.** Off so LAN-over-http installs work.
+- **Auth hardening (remaining).**
+  - **`Secure` cookie flag.** Off so LAN-over-http installs work. Still true.
+    Could be opt-in config flag (`web.secure_cookie: true`) for users behind
+    a TLS-terminating proxy — low priority.
 
 - **Telegram → external plugin.** Still pending. Goal: extract
   `integrations/telegram/` into its own pip-installable package
@@ -94,26 +103,25 @@ If `~/backups/` is empty after that, also `rmdir ~/backups`.
 ```
 Continuing chatwire. Read docs/HANDOFF.md first.
 
-v0.6.2 is on mbair (unchanged). Test suite has 188 tests, all green.
+v0.6.2 is on mbair (unchanged). Test suite has 209 tests, all green.
 
-This session shipped the Shoelace dark-mode base sheet: both index.html
-and wizard/index.html now pick light.css or dark.css based on
-prefers-color-scheme at load time, with a matchMedia listener for
-runtime OS switches. See §1 and §2 for details.
+This session shipped CSRF tokens on /login and /api/auth/password:
+signed {ts}.{nonce}.{hmac} tokens (1-hour TTL, per-process secret) are
+now embedded in _login.html and both _password_card.html forms, and
+verified on both POST handlers. See §1 and §2 for details.
 
 Good next options:
 
-1. **Auth hardening** — CSRF tokens on /login and /api/auth/password.
-   SameSite=Lax covers the main vector; this is defense-in-depth.
-   See §3.
-
-2. **Telegram → external plugin sketch** — write docs/plugin-arch.md
+1. **Telegram → external plugin sketch** — write docs/plugin-arch.md
    outlining the package layout and entry-point wiring. No code changes
    — just the design doc so a future session has a starting point.
 
-3. **TelegramIntegration class tests** — mock the Application lifecycle
+2. **TelegramIntegration class tests** — mock the Application lifecycle
    and cover the class constructor / handler registration. Low priority
    unless there's a regression risk.
+
+3. **Secure cookie opt-in flag** — add `web.secure_cookie: true` config
+   option for users behind a TLS proxy. Small, self-contained. See §3.
 
 If no big items feel right, look for small polish or rough edges in §3.
 ```
