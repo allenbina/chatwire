@@ -21,6 +21,7 @@
       {% endif %}
       <form method="post" action="/login" autocomplete="on">
         <input type="hidden" name="next" value="{{ next }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <label class="login-field">
           <span>Password</span>
           <input type="password" name="password" autocomplete="current-password"

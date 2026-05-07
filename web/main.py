@@ -124,6 +124,9 @@ def _refresh_auth_state() -> None:
 
 _refresh_auth_state()
 app.state.login_rate_limiter = _auth.LoginRateLimiter()
+# Per-process CSRF secret — rotates on restart (intentional for a home server).
+# In-flight forms older than a restart become invalid; that's acceptable.
+app.state.csrf_secret = _auth.new_session_secret()
 
 
 @app.middleware("http")
@@ -197,6 +200,11 @@ def _safe_next(nxt: str) -> str:
     return nxt
 
 
+def _csrf_token() -> str:
+    """Fresh signed CSRF token for the current request cycle."""
+    return _auth.new_csrf_token(app.state.csrf_secret)
+
+
 def _set_session_cookie(response: Response, secret: str) -> None:
     response.set_cookie(
         _auth.COOKIE_NAME,
@@ -220,6 +228,7 @@ async def login_form(request: Request, next: str = "/", error: str = ""):
     return templates.TemplateResponse(request, "_login.html", {
         "next": _safe_next(next),
         "error": error,
+        "csrf_token": _csrf_token(),
         "release_version": RELEASE_VERSION,
         "version": APP_VERSION,
         "web_theme": selected_theme(_bridge_config.load_config()),
@@ -242,12 +251,17 @@ async def login_submit(
     request: Request,
     password: str = Form(""),
     next: str = Form("/"),
+    csrf_token: str = Form(""),
 ):
     block = getattr(app.state, "auth_block", None)
     if block is None:
         # Race: password was cleared between form render and submit. Send
         # the user on with no cookie set — auth's disabled now.
         return RedirectResponse(_safe_next(next), status_code=303)
+    if not _auth.verify_csrf_token(csrf_token, app.state.csrf_secret):
+        from urllib.parse import urlencode
+        qs = urlencode({"next": _safe_next(next), "error": "Form expired — please try again."})
+        return RedirectResponse(f"/login?{qs}", status_code=303)
     limiter: _auth.LoginRateLimiter = app.state.login_rate_limiter
     key = _client_key(request)
     locked = limiter.locked_for(key)
@@ -311,6 +325,7 @@ async def api_auth_password(
     new_password: str = Form(""),
     current_password: str = Form(""),
     clear: str = Form(""),
+    csrf_token: str = Form(""),
 ):
     """Settings-side password set/change/clear.
 
@@ -319,6 +334,8 @@ async def api_auth_password(
     - new_password sets/changes the password. When auth is already set,
       current_password must match.
     """
+    if not _auth.verify_csrf_token(csrf_token, app.state.csrf_secret):
+        raise HTTPException(403, "Invalid or expired form token — please reload the page.")
     block = getattr(app.state, "auth_block", None)
     # If auth is currently set, require the current password for any
     # change. This stops a stolen-cookie escalation (cookie alone is
@@ -358,12 +375,13 @@ async def api_auth_password(
     return resp
 
 
-def _render_password_card(request: Request) -> str:
+def _render_password_card(request: Request, csrf_token: str = "") -> str:
     """Render just the password section of settings (htmx swap target)."""
     has_pw = getattr(app.state, "auth_block", None) is not None
     return templates.get_template("_password_card.html").render({
         "request": request,
         "has_password": has_pw,
+        "csrf_token": csrf_token or _csrf_token(),
     })
 
 
@@ -1482,6 +1500,7 @@ async def refresh_contacts(request: Request):
         "self_handles": sorted(SELF_HANDLES),
         "contact_names": _contact_names(),
         "has_password": getattr(app.state, "auth_block", None) is not None,
+        "csrf_token": _csrf_token(),
         "web_theme": selected_theme(_bridge_config.load_config()),
         "themes": themes_for_picker(),
     })
@@ -1765,6 +1784,7 @@ async def settings(request: Request):
         "self_handles": sorted(SELF_HANDLES),
         "contact_names": _contact_names(),
         "has_password": getattr(app.state, "auth_block", None) is not None,
+        "csrf_token": _csrf_token(),
         "web_theme": selected_theme(_bridge_config.load_config()),
         "themes": themes_for_picker(),
     })

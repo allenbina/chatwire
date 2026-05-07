@@ -33,6 +33,7 @@ from typing import Optional
 
 PBKDF2_ROUNDS = 200_000
 SESSION_TTL_S = 30 * 86_400
+CSRF_TTL_S = 3600  # 1 hour — long enough to fill any form, short enough to limit replay
 # Reissue the cookie when an authed request arrives with one older than this.
 # Half of TTL gives an active user a rolling 30-day session while a user
 # who's been idle for ~15 days still has to re-auth at SESSION_TTL_S.
@@ -141,6 +142,51 @@ def cookie_age(
     if issued_at > cur + 60:
         return None
     return max(0, cur - issued_at)
+
+
+# ---------- CSRF tokens ----------
+
+def new_csrf_token(csrf_secret: str, *, now: Optional[int] = None) -> str:
+    """Return a signed, time-limited CSRF token.
+
+    Format: ``{timestamp}.{nonce}.{hmac}``
+
+    ``csrf_secret`` should be an app-level secret generated at startup
+    (separate from the per-user ``session_secret``).  Rotating on restart
+    is intentional: in-flight forms older than a server restart become
+    invalid, which is acceptable for a single-user home-server install.
+    """
+    ts = int(time.time()) if now is None else int(now)
+    nonce = secrets.token_hex(8)
+    payload = f"{ts}.{nonce}"
+    sig = _sign(csrf_secret, payload)
+    return f"{payload}.{sig}"
+
+
+def verify_csrf_token(
+    token: Optional[str],
+    csrf_secret: str,
+    *,
+    now: Optional[int] = None,
+) -> bool:
+    """Return True iff ``token`` is structurally valid, correctly signed,
+    and not expired (within ``CSRF_TTL_S`` seconds of issue)."""
+    if not token:
+        return False
+    parts = token.split(".", 2)
+    if len(parts) != 3:
+        return False
+    ts_s, nonce, sig = parts
+    if not ts_s.isdigit():
+        return False
+    payload = f"{ts_s}.{nonce}"
+    expected = _sign(csrf_secret, payload)
+    if not hmac.compare_digest(expected, sig):
+        return False
+    ts = int(ts_s)
+    cur = int(time.time()) if now is None else int(now)
+    # Allow a small forward skew (NTP jitter); reject expired tokens.
+    return cur - CSRF_TTL_S <= ts <= cur + 60
 
 
 # ---------- config helpers ----------
