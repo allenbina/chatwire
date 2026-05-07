@@ -1,7 +1,8 @@
-# Handoff — chatwire 0.7.0 / chatwire-telegram pre-publish
+# Handoff — chatwire 0.7.0 / chatwire-telegram PyPI publish blocked
 
-> brew tap bumped to 0.7.0. chatwire-telegram publish workflow is ready.
-> ONE manual step remains: configure PyPI pending publisher, then tag v0.1.0.
+> Tag v0.1.0 pushed to chatwire-telegram. PyPI publish workflow fired but
+> failed: pending publisher not yet configured on pypi.org.
+> ONE manual step remains before PyPI publish succeeds.
 
 ## 1. State as of 2026-05-07
 
@@ -9,11 +10,11 @@
 - **mbair**: running 0.7.0 (healthz confirmed). Telegram plugin still installed
   as editable from `~/git/chatwire-telegram` (PyPI publish not yet triggered).
 - **brew tap**: bumped to **0.7.0** (commit f52ffe9 in allenbina/homebrew-tap).
-- **chatwire-telegram**: v0.1.0 on GitHub. NOT yet on PyPI.
-  - `.github/workflows/publish.yml` added (commit 9de1618 on master).
-  - `pypi` GitHub environment created.
+- **chatwire-telegram**: tag `v0.1.0` pushed to GitHub. NOT yet on PyPI.
+  - GH Actions workflow run #25523770127 **failed** with:
+    `invalid-publisher: valid token, but no corresponding publisher`
+  - Build job succeeded (sdist + wheel built). Only the publish step failed.
   - **BLOCKED on**: PyPI pending publisher — requires one web-UI step (see §3).
-- **Tests**: 135 tests, all green (`python3 -m pytest` from repo root).
 
 **Auth / security summary (carried forward):**
 - Cookie: HttpOnly, SameSite=Lax. `Secure` flag controlled by `web.secure_cookie`.
@@ -30,16 +31,21 @@
 
 **This session**
 
+- Pushed tag `v0.1.0` to `allenbina/chatwire-telegram` (SHA 9de1618).
+  Build succeeded; publish blocked on missing PyPI pending publisher.
+- Diagnosed GH Actions run #25523770127: confirmed `invalid-publisher` error
+  with correct OIDC claims. No workflow changes needed — just the PyPI web UI step.
+
+**brew tap / 0.7.0 (previous sessions)**
+
 - `chatwire-telegram`: added `.github/workflows/publish.yml` (OIDC trusted
-  publisher, push-on-tag, same pattern as chatwire core). Created `pypi`
-  GitHub environment.
+  publisher, push-on-tag). Created `pypi` GitHub environment.
 - **brew tap**: bumped `allenbina/homebrew-tap` Formula/chatwire.rb from
   0.6.2 → 0.7.0 (SHA `1425b88b…`).
 
-**0.7.0 — Telegram extraction + deployment (previous session)**
+**0.7.0 — Telegram extraction + deployment**
 
-- Extracted Telegram integration into standalone plugin: `chatwire-telegram`
-  (github.com/allenbina/chatwire-telegram).
+- Extracted Telegram integration into standalone plugin: `chatwire-telegram`.
 - chatwire core no longer depends on `python-telegram-bot`.
 - 77 Telegram helper tests moved to the plugin repo.
 - mbair upgraded to 0.7.0 with Telegram plugin (editable install).
@@ -48,8 +54,8 @@
 
 ### ⚠️ ACTION REQUIRED: PyPI pending publisher for chatwire-telegram
 
-The publish workflow is wired up but cannot fire until a pending publisher is
-registered on PyPI. This is a one-time web-UI step:
+Tag v0.1.0 is already on GitHub. The build works. Only the PyPI publisher
+registration is missing. Steps:
 
 1. Go to **https://pypi.org/manage/account/publishing/**
 2. Click **"Add a new pending publisher"** and fill in:
@@ -58,9 +64,9 @@ registered on PyPI. This is a one-time web-UI step:
    - Repository name:   `chatwire-telegram`
    - Workflow name:     `publish.yml`
    - Environment name:  `pypi`
-3. Submit, then from the `chatwire-telegram` repo:
+3. Submit, then **retrigger the failed run** (no new tag needed):
    ```
-   git tag v0.1.0 && git push origin v0.1.0
+   gh run rerun 25523770127 --repo allenbina/chatwire-telegram --failed
    ```
 4. Watch the Actions run at github.com/allenbina/chatwire-telegram/actions.
 5. Once PyPI publish succeeds (~2–3 min), replace the editable install on mbair:
@@ -95,16 +101,15 @@ commands with correct binary paths.
 ```
 Continuing chatwire. Read docs/HANDOFF.md first.
 
-brew tap is now on 0.7.0. chatwire-telegram publish workflow is ready but
-the PyPI pending publisher step in §3 requires manual web-UI action — check
-if Allen has done it before proceeding.
+Tag v0.1.0 is already pushed to chatwire-telegram. PyPI pending publisher
+still needs configuring — check §3. If Allen has done it, retrigger the
+failed run and complete the mbair upgrade. If not, send ntfy.
 
-Priority order:
-1. Check if the PyPI pending publisher for chatwire-telegram has been configured
-   (pypi.org/manage/account/publishing/). If yes: tag v0.1.0 in the
-   chatwire-telegram repo, push, confirm the GH Actions publish run succeeds,
-   then on mbair replace the editable install with the PyPI package and restart
-   the bridge. If not yet configured: send ntfy reminding Allen (topic
-   p9SKpYzY70LlyK1N).
-2. Any low-priority items from §3 if time permits.
+Retrigger command (if publisher is now configured):
+  gh run rerun 25523770127 --repo allenbina/chatwire-telegram --failed
+
+After PyPI publish succeeds:
+  ssh mbair '~/.local/pipx/venvs/chatwire/bin/python -m pip install --no-cache-dir chatwire-telegram'
+  ssh mbair '/bin/launchctl kickstart -k gui/501/dev.chatwire.bridge'
+  ssh mbair '/usr/bin/curl -sf localhost:8723/healthz'
 ```
