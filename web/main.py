@@ -109,6 +109,7 @@ app.mount("/static", StaticFiles(directory=str(Path(__file__).parent / "static")
 
 from web import auth as _auth  # noqa: E402
 from web.setup_wizard import register_setup_routes  # noqa: E402
+from web.themes import selected_theme  # noqa: E402
 
 register_setup_routes(app, templates)
 
@@ -221,6 +222,7 @@ async def login_form(request: Request, next: str = "/", error: str = ""):
         "error": error,
         "release_version": RELEASE_VERSION,
         "version": APP_VERSION,
+        "web_theme": selected_theme(_bridge_config.load_config()),
     })
 
 
@@ -1019,6 +1021,7 @@ async def index(request: Request):
         "version": APP_VERSION,
         "release_version": RELEASE_VERSION,
         "update_check_repo": UPDATE_CHECK_REPO,
+        "web_theme": selected_theme(_bridge_config.load_config()),
     })
 
 

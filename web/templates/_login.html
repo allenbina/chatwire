@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="default">
+<html lang="en" data-theme="{{ web_theme }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@shoelace-style/shoelace@2.18.0/cdn/themes/light.css">
   <script type="module" src="https://cdn.jsdelivr.net/npm/@shoelace-style/shoelace@2.18.0/cdn/shoelace-autoloader.js"></script>
   <link rel="stylesheet" href="/static/themes/_bridge.css?v={{ version }}">
-  <link rel="stylesheet" href="/static/themes/default.css?v={{ version }}">
+  <link rel="stylesheet" href="/static/themes/{{ web_theme }}.css?v={{ version }}">
   <link rel="stylesheet" href="/static/style.css?v={{ version }}">
 </head>
 <body class="login-body">

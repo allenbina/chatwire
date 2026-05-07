@@ -209,6 +209,7 @@ def _generate_vapid_keypair() -> tuple[str, str]:
 
 def _ctx(step: str, *, request: Request, **extra: Any) -> dict:
     cfg = _bridge_config.load_config()
+    from web.themes import selected_theme
     return {
         "request": request,
         "step": step,
@@ -217,6 +218,7 @@ def _ctx(step: str, *, request: Request, **extra: Any) -> dict:
         "step_titles": STEP_TITLES,
         "step_index": STEPS.index(step),
         "cfg": cfg,
+        "web_theme": selected_theme(cfg),
         **extra,
     }
 

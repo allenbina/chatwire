@@ -5,15 +5,17 @@ small file that sets `--app-*` variables; the bridge file
 (`_bridge.css`) propagates those onto Shoelace's `--sl-*` tokens so
 custom CSS and Shoelace components stay coherent.
 
-Themes are picked up via the `data-theme` attribute on `<html>`:
+Themes are picked up via the `data-theme` attribute on `<html>`, which
+the server emits from the `web.theme` key in `config.json`:
 
 ```html
 <html data-theme="dracula">
 ```
 
-A future "Appearance" step in the setup wizard (see
-`docs/OPEN_SOURCE_PLAN.md`) will surface theme selection and persist
-the choice as `web.theme` in `config.json`.
+To pick a theme today, set `web.theme` to a slug from the table below
+and restart the web agent. A future "Appearance" step in the setup
+wizard + a settings-panel switcher (see `docs/OPEN_SOURCE_PLAN.md`)
+will surface this without hand-editing config.
 
 ## Shipped themes
 

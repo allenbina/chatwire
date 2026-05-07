@@ -61,7 +61,7 @@ STATE_FILES = (
     "thumb_cache",  # directory
 )
 
-CURRENT_VERSION = 3
+CURRENT_VERSION = 4
 
 
 def _read_legacy_env() -> dict[str, str]:
