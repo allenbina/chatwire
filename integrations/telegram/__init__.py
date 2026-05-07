@@ -651,10 +651,9 @@ class TelegramIntegration:
         # Groups: named iMessage/SMS group chats from chat.db, filtered by
         # needle against name or participant handles. Unnamed groups fall
         # back to a synthetic label so they're still selectable.
-        chatdb = self._ctx.chatdb if self._ctx else None
-        if chatdb is not None:
+        if self._ctx is not None:
             try:
-                groups = chatdb.list_groups()
+                groups = self._ctx.list_groups()
             except Exception:
                 log.exception("list_groups failed in inline search")
                 groups = []
@@ -716,11 +715,10 @@ class TelegramIntegration:
     def _capability_lines(self, handles: list[str]) -> list[str]:
         """Format each handle as `• <label> — <capability>` for a TG reply."""
         contacts = self._ctx.contacts if self._ctx else {}
-        chatdb = self._ctx.chatdb if self._ctx else None
-        if chatdb is None:
+        if self._ctx is None:
             return [f"• {contacts.get(h, h)} ({h})" for h in handles]
-        svc = chatdb.services_for(handles)
-        outcomes = chatdb.outcomes_for(handles)
+        svc = self._ctx.services_for(handles)
+        outcomes = self._ctx.outcomes_for(handles)
         out = []
         for h in handles:
             hl = h.lower()
@@ -738,10 +736,9 @@ class TelegramIntegration:
             return []
         reverse_tag = {g: t for t, g in self._chat_guid_by_tag.items()}
         all_groups_info: dict[str, dict] = {}
-        chatdb = self._ctx.chatdb if self._ctx else None
-        if chatdb is not None:
+        if self._ctx is not None:
             try:
-                for g in chatdb.list_groups():
+                for g in self._ctx.list_groups():
                     all_groups_info[g["guid"]] = g
             except Exception:
                 log.exception("list_groups failed")

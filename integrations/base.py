@@ -88,6 +88,13 @@ class BridgeContext(Protocol):
     Integrations don't construct this themselves — the core builds it once
     and passes it to `Integration.start()`. Stash it on `self` if you need
     it later.
+
+    The four core methods (`send_text`, `send_file`, `name_for`, `mirror`)
+    are the stable, minimal API for third-party integrations. The six
+    extended members below (`contacts`, `reload_contacts`, `relay_scope`,
+    `list_groups`, `services_for`, `outcomes_for`) are also part of the
+    declared contract so that typed integrations can reference them without
+    needing to cast through a concrete implementation.
     """
 
     async def send_text(self, target: SendTarget, body: str) -> SendOutcome:
@@ -112,6 +119,44 @@ class BridgeContext(Protocol):
         cross-integration consumers (notifications, the web UI's SSE feed)
         see them. Inbound mirroring is done by the core before it fans out.
         """
+        ...
+
+    # --- extended members (in-repo and plugin integrations) ---
+
+    contacts: dict[str, str]
+    """Live handle_lc → display-name mapping. Mutated by `reload_contacts`;
+    integrations read from it directly for bulk lookups (e.g. inline search,
+    slug-command generation). External plugins should prefer `name_for` for
+    single-handle lookups and treat this dict as read-only."""
+
+    def reload_contacts(self) -> int:
+        """Re-read Contacts.app and refresh the shared `contacts` mapping.
+        Returns the number of handles now in the mapping."""
+        ...
+
+    def relay_scope(self) -> dict[str, set[str]]:
+        """Return the live relay scope: a dict with three keys —
+        ``'self'``, ``'handles'``, and ``'groups'`` — each a set of strings
+        (SELF handles, whitelisted 1:1 handles, whitelisted group GUIDs)."""
+        ...
+
+    def list_groups(self) -> list[dict]:
+        """Return group chats visible in chat.db, most-recently-active first.
+        Each dict: ``{guid, chat_identifier, name, last_rowid, participants}``.
+        Returns an empty list when chat.db is unavailable."""
+        ...
+
+    def services_for(self, handles: list[str]) -> dict[str, list[str]]:
+        """iMessage/SMS capability per handle from chat.db.
+        Returns ``{handle_lc: ['iMessage', 'SMS', …]}``. Handles with no
+        recorded messages return an empty list. Returns ``{}`` when chat.db
+        is unavailable."""
+        ...
+
+    def outcomes_for(self, handles: list[str]) -> dict[str, object]:
+        """Most-recent outgoing send stats per handle from chat.db.
+        Returns ``{handle_lc: {service: stats}}``.  Returns ``{}`` when
+        chat.db is unavailable."""
         ...
 
 

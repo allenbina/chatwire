@@ -277,6 +277,21 @@ class BridgeContextImpl:
             "groups": relay_groups(),
         }
 
+    def list_groups(self) -> list[dict]:
+        if self.chatdb is None:
+            return []
+        return self.chatdb.list_groups()
+
+    def services_for(self, handles: list[str]) -> dict[str, list[str]]:
+        if self.chatdb is None:
+            return {}
+        return self.chatdb.services_for(handles)
+
+    def outcomes_for(self, handles: list[str]) -> dict[str, object]:
+        if self.chatdb is None:
+            return {}
+        return self.chatdb.outcomes_for(handles)
+
 
 # ---------- integration registry ----------
 
