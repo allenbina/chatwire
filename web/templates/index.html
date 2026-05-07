@@ -10,7 +10,22 @@
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
   <!-- Shoelace component library (Web Components, framework-agnostic).
        Pinned to 2.18.0; bump when ready, see docs/THEME_REDESIGN_PLAN.md. -->
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@shoelace-style/shoelace@2.18.0/cdn/themes/light.css">
+  <!-- Load light or dark Shoelace base sheet before components render.
+       Runs synchronously so --sl-color-* vars are in place on first paint. -->
+  <script>
+    (function () {
+      var base = 'https://cdn.jsdelivr.net/npm/@shoelace-style/shoelace@2.18.0/cdn/themes/';
+      var mq = window.matchMedia('(prefers-color-scheme: dark)');
+      var link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.id = 'sl-theme-sheet';
+      link.href = base + (mq.matches ? 'dark' : 'light') + '.css';
+      document.head.appendChild(link);
+      mq.addEventListener('change', function (e) {
+        document.getElementById('sl-theme-sheet').href = base + (e.matches ? 'dark' : 'light') + '.css';
+      });
+    })();
+  </script>
   <script type="module" src="https://cdn.jsdelivr.net/npm/@shoelace-style/shoelace@2.18.0/cdn/shoelace-autoloader.js"></script>
   <!-- Theme bridge + active theme — load before style.css so app rules win. -->
   <link rel="stylesheet" href="/static/themes/_bridge.css?v={{ version }}">
