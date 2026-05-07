@@ -1,66 +1,67 @@
-# Handoff after chatwire v0.4.1 ship (wizard packaging fix)
+# Handoff after chatwire v0.4.2 ship (load-older paging)
 
-> Transient priming. v0.4.1 deployed to mbair on 2026-05-06.
+> Transient priming. v0.4.2 deployed to mbair on 2026-05-06.
 
-## 1. State as of 2026-05-06 (post-0.4.1)
+## 1. State as of 2026-05-06 (post-0.4.2)
 
-- **PyPI**: chatwire 0.4.1 published via OIDC trusted publisher (run
-  `25467902764`).
-- **GitHub Release**: `v0.4.1` auto-created with generated notes by
+- **PyPI**: chatwire 0.4.2 published via OIDC trusted publisher (run
+  `25469232238`). PyPI took ~30s to propagate past the CDN — the
+  `--no-cache-dir --index-url https://pypi.org/simple/` install
+  pattern still doesn't bypass that lag (see
+  `reference_pipx_upgrade_cache.md`); just retry.
+- **GitHub Release**: `v0.4.2` auto-created with generated notes by
   the publish workflow.
-- **mbair**: upgraded to 0.4.1 via
+- **mbair**: upgraded to 0.4.2 via
   `~/.local/pipx/venvs/chatwire/bin/python -m pip install
   --no-cache-dir --index-url https://pypi.org/simple/
-  'chatwire==0.4.1'`. The `--no-cache-dir` form alone returned "no
-  matching distribution" right after publish (CDN propagation
-  caught us again — see `reference_pipx_upgrade_cache.md`); pinning
-  `--index-url https://pypi.org/simple/` forced a fresh lookup.
-  All three launchd agents (`dev.chatwire.{bridge,web,keepawake}`)
-  restarted via `launchctl kickstart -k`. `/healthz` reports
-  `release: 0.4.1`. **`/setup` now returns 200 on production** —
-  was 500 since the original packaging commit (see §2).
-- **Brew tap**: formula bumped to v0.4.1 and pushed (commit `6c0df05`
-  on `allenbina/homebrew-tap` main). `brew upgrade
-  allenbina/tap/chatwire` picks up v0.4.1 (sha256
-  `d3714a2cd94e7f4a101f8a3fdfca1b409edc8b403f879cb7f41c0f13b268421f`).
+  'chatwire==0.4.2'`. All three launchd agents
+  (`dev.chatwire.{bridge,web,keepawake}`) restarted via
+  `launchctl kickstart -k`. `/healthz` reports `release: 0.4.2`,
+  `/history` returns a paged fragment.
+- **Brew tap**: formula bumped to v0.4.2 and pushed
+  (`allenbina/homebrew-tap` `main` at commit `dfdb280`). sha256
+  `00deb15eed1c1049955614958be832391f787e9cc7278146d1459129282140d4`.
 
-## 2. What 0.4.1 ships
+## 2. What 0.4.2 ships
 
-A one-line packaging fix. `pyproject.toml`'s `web =
-["templates/*.html", "static/**/*"]` glob was one-level — wizard
-subdir templates (`web/templates/wizard/*.html`) never shipped in
-the wheel. Result: every pipx install from PyPI 500'd on `/setup`
-with `TemplateNotFound: 'wizard/index.html'`. Bug masked by
-dev-installs (`pip install -e .`) since those read the source
-tree directly. Latent since the original packaging commit
-`eb693f5` (which predates the wizard subdir; the gap opened
-unnoticed when wizard partials moved into the subdir during
-phase-2 wizard work).
+**Load-older paging for conversation history.** Threads were capped
+at the most-recent 100 messages with no way to scroll back further.
+0.4.2 adds an htmx-powered "load older" trigger at the top of the
+messages list that auto-fires once when scrolled into view and
+prepends the next page.
 
-Fix: `templates/**/*.html`. Verified the wizard files are in the
-built wheel before publish; verified production `/setup` returns
-200 after deploy.
+Implementation notes worth remembering:
 
-## 3. Permission rule added during this release
+- New endpoint `GET /history?handle=…&before_date=N&before_rowid=M`
+  (and `chat=` variant for groups). Same authz as `/conversation`.
+  Cursor is `(date, rowid)` — `m.date` alone is not a safe cursor
+  because two messages can share an Apple-time millisecond, so the
+  query orders by `date DESC, ROWID DESC` and uses a tuple compare
+  on the cursor.
+- Fetch `HISTORY_LIMIT + 1` rows so `has_more` is computed without a
+  second query. This avoids the empty-trigger flicker at the
+  exactly-100 boundary.
+- `hx-trigger="intersect once"` (not `revealed`). With `revealed`,
+  the trigger fired multiple times per visibility transition; with
+  `intersect once` each trigger element fires exactly once.
+- Cascading auto-loads (the entire thread loading on one scroll-up)
+  prevented by a `htmx:beforeSwap` / `htmx:afterSwap` pair that
+  captures `scrollHeight - scrollTop` before the swap and restores
+  it after. The freshly inserted trigger ends up above the
+  viewport, so the user has to scroll up *again* to fire the next
+  page. Verified end-to-end via Playwright on mbair: 4 scroll-ups,
+  4 distinct cursors, 500 total bubbles (100 + 4×100).
+- Bubble loop extracted from `_conversation.html` into
+  `_messages.html` so `_history_page.html` can `{% include %}` the
+  same rendering. No more per-bubble divergence between the initial
+  render and paged responses.
 
-User added two narrow Bash allow rules in `~/.claude/settings.json`
-to unblock direct push-to-main + tag pushes from this repo (mirrors
-the existing brew tap rule):
+Bubble entries now also include `date` (Apple-time int) so the
+template can build the cursor URL for the embedded trigger. Existing
+non-paging callers don't read it — additive only.
 
-```
-"Bash(cd C:/Users/allen/git/imessage-bridge-public && git push origin main)",
-"Bash(cd C:/Users/allen/git/imessage-bridge-public && git push origin v*)"
-```
+## 3. Active follow-ups (carried forward)
 
-See `feedback_chatwire_release_push.md`. Future chatwire releases
-push without prompting.
-
-## 4. Active follow-ups (carried forward)
-
-- **Conversation history paging.** `web/main.py` caps each thread at
-  `HISTORY_LIMIT = 100` most-recent messages — no scroll-back UI to
-  load older. Adequate for now; want a "load older" affordance for
-  long threads.
 - **Optional password protection.** The web UI currently has no auth
   — anyone on the LAN (and via `messages.allenbina.uk` if exposed
   outside Cloudflare Access) can read and send messages. Add an
@@ -82,7 +83,7 @@ push without prompting.
   `THEMES.md`, schema-migrated `web.theme` config). Pick this up
   if there's appetite; not blocking anything.
 
-## 5. Pending: prune the backup folder (~1 month from now)
+## 4. Pending: prune the backup folder (~1 month from now)
 
 The 0.3.0 cutover backup at `~/backups/2026-05-06-chatwire-pre-0.3.0/`
 on mbair is still in place. Target removal: 2026-06-06 or later.
@@ -93,25 +94,23 @@ ssh mbair 'rm -rf ~/backups/2026-05-06-chatwire-pre-0.3.0/'
 
 If `~/backups/` is empty after that, also `rmdir ~/backups`.
 
-## 6. Pointers
+## 5. Pointers
 
 - Repo: <https://github.com/allenbina/chatwire>
 - Tap:  <https://github.com/allenbina/homebrew-tap>
 - Memory: `reference_pipx_upgrade_cache.md` (PyPI-side CDN lag, hit
-  twice now); `user_release_experience.md` (release blast-radius);
-  `feedback_visual_qa_loop.md` (self-screenshot loop);
-  `feedback_brew_tap_push.md` (brew tap push allow rule);
-  `feedback_chatwire_release_push.md` (chatwire push allow rules
-  added during this release).
+  three times now); `user_release_experience.md` (release
+  blast-radius); `feedback_visual_qa_loop.md` (self-screenshot
+  loop); `feedback_brew_tap_push.md` (brew tap push allow rule);
+  `feedback_chatwire_release_push.md` (chatwire push allow rules).
 
-## 7. Verbatim opening prompt for next session
+## 6. Verbatim opening prompt for next session
 
 ```
 Continuing chatwire. Read docs/HANDOFF.md first.
 
-v0.4.1 is fully shipped — packaging fix for the wizard 500 that
-had been latent since the original packaging commit. Pick from §4
-(active follow-ups: history paging, optional password auth,
-Telegram → external plugin, themes pipeline) or §5 (backup prune
+v0.4.2 is fully shipped — load-older trigger for conversation
+history. Pick from §3 (active follow-ups: optional password auth,
+Telegram → external plugin, themes pipeline) or §4 (backup prune
 scheduled for ~2026-06-06).
 ```
