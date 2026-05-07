@@ -1,34 +1,33 @@
-# Handoff after chatwire v0.6.1 ship (Rosé Pine Moon + Dawn)
+# Handoff after chatwire v0.6.2 ship (Rosé Pine Moon + Dawn)
 
-> Transient priming. v0.6.1 deployed to mbair on 2026-05-07.
+> Transient priming. v0.6.2 deployed to mbair on 2026-05-07.
 
-## 1. State as of 2026-05-07 (post-0.6.1)
+## 1. State as of 2026-05-07 (post-0.6.2)
 
-- **PyPI**: chatwire 0.6.1 published via OIDC trusted publisher. GH
-  Actions completed in ~35s; CDN had the release immediately. The
-  `--no-cache-dir --index-url https://pypi.org/simple/` install
-  pattern still applies (see `reference_pipx_upgrade_cache.md`).
-- **GitHub Release**: `v0.6.1` auto-created with generated notes by
+- **PyPI**: chatwire 0.6.2 published via OIDC trusted publisher. GH
+  Actions completed; release at https://pypi.org/project/chatwire/0.6.2/
+- **GitHub Release**: `v0.6.2` auto-created with generated notes by
   the publish workflow.
-- **mbair**: upgraded to 0.6.1 via the standard pipx-venv recipe:
+- **mbair**: upgraded to 0.6.2 via the standard pipx-venv recipe:
   `~/.local/pipx/venvs/chatwire/bin/python -m pip install
   --no-cache-dir --index-url https://pypi.org/simple/
-  'chatwire==0.6.1'`. Web agent kickstarted;
-  `/healthz` on port 8723 reports `release: 0.6.1`.
+  'chatwire==0.6.2'`. Web agent kickstarted twice;
+  `/healthz` on port 8723 reports `release: 0.6.2`.
   Note: the first kickstart after the pip install didn't pick up the
   new binary — the old process was still in memory. A second
   `launchctl kickstart -k` is always needed after a pip upgrade to
   ensure the new code is running.
-- **Brew tap**: formula bumped to v0.6.1 and pushed
+- **Brew tap**: formula bumped to v0.6.2 and pushed
   (`allenbina/homebrew-tap` `main`).
 - **Auth still off on mbair**, web.theme still `default` — themes are
   opt-in via the Appearance settings card.
 
-## 2. What 0.6.1 ships
+## 2. What 0.6.2 ships
 
-**gruvbox-light** (coded in 0.6.0 but not tagged): the light
-counterpart to the existing `gruvbox` dark theme. Warm cream
-backgrounds with Gruvbox's signature palette.
+**Rosé Pine Moon** and **Rosé Pine Dawn**: two variants of the Rosé Pine
+theme family. Moon is a softer dark variant; Dawn is a warm light theme.
+Committed to main in session `b590c7c`, tagged and shipped in this session.
+Total theme catalog: 19 themes (1 default + 18 ports).
 
 ## 3. Active follow-ups (carried forward)
 
@@ -41,16 +40,8 @@ backgrounds with Gruvbox's signature palette.
   Bigger architectural item; needs a decision on monorepo-with-
   packages/ vs separate-repo before starting. Likely v0.7.0 or v1.0.
 
-- **Theme catalog — complete.** All planned theme siblings are now
-  shipped: `rose-pine-moon` and `rose-pine-dawn` were ported in the
-  same session as 0.6.1 (committed to main, will ship in 0.6.2). No
-  further theme pickups are in the backlog. Total catalog: 19 themes
-  (1 default + 18 ports).
-
-- **0.6.2 ship cycle pending.** The Rosé Pine Moon + Dawn commit
-  (`b590c7c`) is on main but not yet tagged. Next session should:
-  bump _version.py to 0.6.2, commit, tag v0.6.2, push tag (triggers
-  PyPI), mbair upgrade + restart, brew tap bump.
+- **Theme catalog — complete.** All planned themes are shipped as of
+  0.6.2. No further theme pickups in the backlog.
 
 - **`prefers-color-scheme` system theme.** Noted but not scoped —
   themes today are deliberate explicit choices. See THEMES.md.
@@ -88,11 +79,15 @@ If `~/backups/` is empty after that, also `rmdir ~/backups`.
 ```
 Continuing chatwire. Read docs/HANDOFF.md first.
 
-Rosé Pine Moon + Dawn themes are on main (commit b590c7c) but not
-yet tagged. Finish the 0.6.2 ship cycle: bump _version.py to 0.6.2,
-commit, tag v0.6.2, push tag (triggers PyPI via GH Actions), wait
-for PyPI CDN (~2min), ssh mbair to upgrade chatwire + restart launchd
-agents (remember: kickstart twice — once after pip, then confirm
-/healthz on port 8723 reports 0.6.2), bump brew tap formula.
-Then check §3 for any remaining follow-ups.
+v0.6.2 is shipped (Rosé Pine Moon + Dawn). Theme catalog is complete
+at 19 themes. No pending ship cycle.
+
+Check §3 for follow-ups. The most actionable item is the Telegram
+→ external plugin extraction (chatwire-telegram). If tackling that,
+start by sketching the package layout and entry-point wiring in a
+scratch doc before touching any code — it's a larger architectural
+change.
+
+If no big items feel right, look for small polish: test coverage,
+docs, or any rough edges in the 19 theme CSS files.
 ```
