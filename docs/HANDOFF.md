@@ -1,25 +1,17 @@
-# Handoff after Telegram extraction (0.7.0)
+# Handoff — chatwire 0.7.0 deployed
 
-> Transient priming. v0.7.0 tagged and pushed; PyPI publish in flight via GH Actions.
-> mbair upgrade + brew tap bump are the FIRST THINGS the next session must do.
+> v0.7.0 shipped and running on mbair. Telegram plugin installed (editable).
+> Next: publish chatwire-telegram to PyPI, bump brew tap.
 
-## 1. State as of 2026-05-07 (post-0.7.0)
+## 1. State as of 2026-05-07
 
-- **PyPI**: v0.7.0 tag pushed; GH Actions wheel build triggered. Allow ~2 min for
-  the CDN before `pip install chatwire==0.7.0` resolves.
-- **mbair**: still running 0.6.2 (not yet upgraded).
+- **PyPI**: chatwire 0.7.0 published and live.
+- **mbair**: running 0.7.0 (healthz confirmed). Telegram plugin installed
+  as editable from `~/git/chatwire-telegram`.
 - **brew tap**: still pinned to 0.6.2 (not yet bumped).
-- **chatwire-telegram**: v0.1.0 published to GitHub at
-  <https://github.com/allenbina/chatwire-telegram>. NOT yet on PyPI — still needs
-  a PyPI publish before mbair can `pipx inject chatwire chatwire-telegram`.
-- **Tests**: 135 tests total, all green (`python3 -m pytest` from repo root).
-  - `tests/test_auth.py` (21)
-  - `tests/test_prefix.py` (23)
-  - `tests/test_themes.py` (35)
-  - `tests/test_config.py` (56)
-  - `tests/test_telegram_helpers.py` → **moved** to chatwire-telegram repo.
-    The 77 helper tests now live at
-    `github.com/allenbina/chatwire-telegram/tests/test_telegram_helpers.py`.
+- **chatwire-telegram**: v0.1.0 on GitHub. NOT yet on PyPI — no GH Actions
+  workflow, no OIDC trusted publisher configured.
+- **Tests**: 135 tests, all green (`python3 -m pytest` from repo root).
 
 **Auth / security summary (carried forward):**
 - Cookie: HttpOnly, SameSite=Lax. `Secure` flag controlled by `web.secure_cookie`.
@@ -32,77 +24,40 @@
 - `web/static/themes/` has 21 selectable CSS files.
 - Picker order: "system" first, "default" second, rest alphabetical.
 
-## 2. What this session ships
+## 2. What shipped
 
-**Telegram extraction — chatwire 0.7.0** — `43af08c`
+**0.7.0 — Telegram extraction + deployment**
 
-Steps completed in this session:
-
-1. Created `github.com/allenbina/chatwire-telegram` repo (Option A from
-   `docs/plugin-arch.md`).
-2. Copied `integrations/telegram/__init__.py` → `chatwire_telegram/__init__.py`.
-   Updated `from integrations.telegram._helpers import …` to
-   `from chatwire_telegram._helpers import …`. No other logic changes.
-3. Copied `integrations/telegram/_helpers.py` → `chatwire_telegram/_helpers.py`.
-   Unchanged.
-4. Wrote `chatwire-telegram/pyproject.toml`:
-   - `dependencies = ["chatwire>=0.7.0", "python-telegram-bot>=21.0,<22"]`
-   - entry point: `telegram = "chatwire_telegram:TelegramIntegration"`
-5. Moved `tests/test_telegram_helpers.py` to the plugin repo. Simplified the
-   importlib dance to a direct `from chatwire_telegram._helpers import …`
-   (since python-telegram-bot is a dep in that repo, triggering `__init__.py`
-   is fine during test runs).
-6. Removed `python-telegram-bot` from chatwire core `pyproject.toml`. Also
-   cleaned up the `httpx` comment that referenced the removed dep.
-7. Bumped `_version.py` to `0.7.0`. Deleted `integrations/telegram/`.
-8. 135 tests green. Tagged `v0.7.0`, pushed `main` + tag.
-
-chatwire-telegram was committed and pushed to GitHub but **not yet published
-to PyPI**. mbair upgrade **not yet done** (requires ssh from a Mac session).
+- Extracted Telegram integration into standalone plugin: `chatwire-telegram`
+  (github.com/allenbina/chatwire-telegram).
+- chatwire core no longer depends on `python-telegram-bot`.
+- 77 Telegram helper tests moved to the plugin repo.
+- mbair upgraded to 0.7.0 with Telegram plugin (editable install).
+- `chatwire-loop.sh` updated: widened tool allowlist (ssh, curl, pytest, scp,
+  rsync), added mbair deployment section with full binary paths to preamble.
 
 ## 3. Active follow-ups (ordered by urgency)
 
-### URGENT: mbair upgrade (do this at the start of the next session)
+### Publish chatwire-telegram to PyPI
 
-SSH to mbair works from plinux. Use full paths (mbair SSH PATH is bare).
-
-```bash
-# 1. Confirm PyPI has 0.7.0:
-pip index versions chatwire
-
-# 2. Upgrade chatwire core on mbair (pipx venv, full path):
-ssh mbair '~/.local/pipx/venvs/chatwire/bin/python -m pip install --no-cache-dir --index-url https://pypi.org/simple/ "chatwire==0.7.0"'
-
-# 3. Install the Telegram plugin on mbair.
-#    Option A — once chatwire-telegram is on PyPI:
-ssh mbair '~/.local/pipx/venvs/chatwire/bin/python -m pip install --no-cache-dir chatwire-telegram'
-#    Option B — clone and editable install (temporary, until PyPI publish):
-ssh mbair 'cd ~/git && git clone https://github.com/allenbina/chatwire-telegram.git 2>/dev/null; cd ~/git/chatwire-telegram && git pull && ~/.local/pipx/venvs/chatwire/bin/python -m pip install -e . --no-deps'
-
-# 4. Restart launchd agents:
-ssh mbair '/bin/launchctl kickstart -k gui/501/dev.chatwire.bridge && /bin/launchctl kickstart -k gui/501/dev.chatwire.web && /bin/launchctl kickstart -k gui/501/dev.chatwire.keepawake'
-
-# 5. Health check:
-ssh mbair '/usr/bin/curl -sf localhost:8080/healthz'
-```
-
-### Next: publish chatwire-telegram to PyPI
-
-The plugin repo has a `pyproject.toml` but no GH Actions workflow and no PyPI
-credentials configured. Options:
-- Add `.github/workflows/publish.yml` (push-on-tag, like chatwire core has).
-- Or publish manually from mbair: `python -m build && twine upload dist/*`.
-
-Until it's on PyPI, mbair must use the local editable install workaround above.
+The plugin repo needs a GH Actions publish workflow (push-on-tag, like
+chatwire core). Steps:
+1. Add `.github/workflows/publish.yml` to `chatwire-telegram` repo.
+2. Configure OIDC trusted publisher on PyPI for `chatwire-telegram`.
+3. Tag `v0.1.0`, push tag, confirm PyPI publish.
+4. On mbair, replace the editable install with the PyPI version:
+   ```
+   ssh mbair '~/.local/pipx/venvs/chatwire/bin/python -m pip install --no-cache-dir chatwire-telegram'
+   ```
 
 ### Bump brew tap to 0.7.0
 
-Once PyPI confirms 0.7.0 (check `pip index versions chatwire`), bump the
-homebrew-tap formula SHA and version string. See `feedback_brew_tap_push.md`.
+Update formula in `github.com/allenbina/homebrew-tap` — version + SHA.
+Can be done from plinux: clone, edit, commit, push.
 
 ### Low priority
-- **`TelegramIntegration` class tests** in the chatwire-telegram repo — mocking
-  the `telegram.ext.Application` lifecycle. All 8 helpers are covered; class
+- **`TelegramIntegration` class tests** in chatwire-telegram — mocking the
+  `telegram.ext.Application` lifecycle. Helpers are fully covered; class
   tests are low priority until there's a regression risk.
 - **Prune backup**: `~/backups/2026-05-06-chatwire-pre-0.3.0/` on mbair.
   Target removal: 2026-06-06 or later.
@@ -113,31 +68,26 @@ homebrew-tap formula SHA and version string. See `feedback_brew_tap_push.md`.
 - Plugin repo: <https://github.com/allenbina/chatwire-telegram>
 - Tap:         <https://github.com/allenbina/homebrew-tap>
 - Plugin arch: `docs/plugin-arch.md`
-- Memory: `reference_pipx_upgrade_cache.md` (PyPI CDN lag);
-  `user_release_experience.md` (release blast-radius);
-  `feedback_brew_tap_push.md` (brew tap push allow rule);
-  `feedback_chatwire_release_push.md` (chatwire push allow rules).
+- Web port on mbair: **8723** (not 8080)
 
-## 5. Verbatim opening prompt for next session
+## 5. Ship cycle reference
+
+See preamble in `scripts/chatwire-loop.sh` for full mbair deployment
+commands with correct paths.
+
+## 6. Verbatim opening prompt for next session
 
 ```
 Continuing chatwire. Read docs/HANDOFF.md first.
 
-v0.7.0 is tagged and pushed to GitHub (PyPI publish triggered via GH Actions).
-mbair is still on 0.6.2 — upgrade is the first task.
-
-This session extracted Telegram into a standalone plugin package:
-- github.com/allenbina/chatwire-telegram (v0.1.0)
-- chatwire core no longer depends on python-telegram-bot
-- 135 tests green (77 telegram helper tests moved to plugin repo)
-
-chatwire-telegram is NOT yet on PyPI. mbair upgrade steps are in §3.
+v0.7.0 is deployed on mbair and running. Telegram plugin is installed
+as an editable install from ~/git/chatwire-telegram.
 
 Priority order:
-1. Wait for PyPI CDN, then ssh mbair: upgrade chatwire to 0.7.0, install
-   chatwire-telegram (editable or from PyPI if it's up), restart agents,
-   confirm /start responds on Telegram.
-2. Set up GH Actions publish workflow for chatwire-telegram so future
-   releases go to PyPI automatically.
-3. Bump brew tap formula to 0.7.0.
+1. Set up GH Actions publish workflow for chatwire-telegram (OIDC trusted
+   publisher, push-on-tag trigger — same pattern as chatwire core). Tag
+   v0.1.0 and confirm PyPI publish succeeds. Then on mbair, replace the
+   editable install with the PyPI package.
+2. Bump brew tap formula to 0.7.0 (version + SHA in homebrew-tap repo).
+3. Any low-priority items from §3 if time permits.
 ```
