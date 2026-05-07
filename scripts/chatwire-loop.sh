@@ -118,20 +118,16 @@ Protocol:
 6. If you hit a blocker you cannot resolve, send a message to ntfy: curl -d "BLOCKED: <reason>" https://ntfy.sh/'"$NTFY_TOPIC"'
 
 Deployment (mbair):
-- SSH to mbair works from this host: `ssh mbair '<cmd>'`
+- SSH to mbair works from this host. Example: ssh mbair "hostname"
 - mbair PATH is bare over SSH. Use full paths:
     brew:      /usr/local/bin/brew
     pip:       ~/.local/pipx/venvs/chatwire/bin/python -m pip
     launchctl: /bin/launchctl
     curl:      /usr/bin/curl
-- Upgrade chatwire on mbair:
-    ssh mbair '"'"'~/.local/pipx/venvs/chatwire/bin/python -m pip install --no-cache-dir --index-url https://pypi.org/simple/ "chatwire==X.Y.Z"'"'"'
-- Inject a plugin (e.g. chatwire-telegram):
-    ssh mbair '"'"'~/.local/pipx/venvs/chatwire/bin/python -m pip install --no-cache-dir chatwire-telegram'"'"'
-- Restart services:
-    ssh mbair '"'"'/bin/launchctl kickstart -k gui/501/dev.chatwire.bridge && /bin/launchctl kickstart -k gui/501/dev.chatwire.web && /bin/launchctl kickstart -k gui/501/dev.chatwire.keepawake'"'"'
-- Health check:
-    ssh mbair '"'"'/usr/bin/curl -sf localhost:8080/healthz'"'"'
+- Upgrade chatwire:  ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install --no-cache-dir --index-url https://pypi.org/simple/ chatwire==X.Y.Z"
+- Inject a plugin:   ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install --no-cache-dir chatwire-telegram"
+- Restart services:  ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.bridge && /bin/launchctl kickstart -k gui/501/dev.chatwire.web && /bin/launchctl kickstart -k gui/501/dev.chatwire.keepawake"
+- Health check:      ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 - Brew tap update: clone/pull github.com/allenbina/homebrew-tap on plinux, edit the formula, commit, push.
 - Visual QA (screenshots) requires mbair GUI tools not available headless — skip and note in HANDOFF.md.
 
