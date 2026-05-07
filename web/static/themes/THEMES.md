@@ -28,6 +28,11 @@ will surface this without hand-editing config.
 | `one-dark` | <https://github.com/atom/atom/tree/master/packages/one-dark-ui> | MIT | Atom's One Dark. |
 | `one-light` | <https://github.com/atom/atom/tree/master/packages/one-dark-ui> | MIT | Atom's One Light sibling. |
 | `night-owl` | <https://github.com/sdras/night-owl-vscode-theme> | MIT | Deep-blue dark. |
+| `solarized-dark` | <https://ethanschoonover.com/solarized/> | MIT | Schoonover's dark variant, blue primary. |
+| `solarized-light` | <https://ethanschoonover.com/solarized/> | MIT | Schoonover's light variant. |
+| `gruvbox` | <https://github.com/morhetz/gruvbox> | MIT | Dark variant; warm orange primary. |
+| `github-light` | <https://primer.style/foundations/color> | MIT | Primer Light defaults. |
+| `github-dark` | <https://primer.style/foundations/color> | MIT | Primer Dark defaults. |
 
 ## Roadmap (per OPEN_SOURCE_PLAN.md)
 
@@ -35,9 +40,6 @@ All ports below are MIT-licensed and will be added under their
 upstream names. Attribution links go in the table above as each
 ports lands.
 
-- Solarized Light, Solarized Dark — <https://ethanschoonover.com/solarized/>
-- Gruvbox — <https://github.com/morhetz/gruvbox>
-- GitHub Light, GitHub Dark — <https://primer.style/foundations/color>
 - Catppuccin (Latte / Frappé / Macchiato / Mocha) — <https://catppuccin.com/>
 - Rosé Pine — <https://rosepinetheme.com/>
 
