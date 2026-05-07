@@ -122,6 +122,7 @@ def _refresh_auth_state() -> None:
 
 
 _refresh_auth_state()
+app.state.login_rate_limiter = _auth.LoginRateLimiter()
 
 
 @app.middleware("http")
@@ -131,8 +132,22 @@ async def _auth_gate(request: Request, call_next):
     if block is None or _auth.is_public_path(request.url.path):
         return await call_next(request)
     cookie = request.cookies.get(_auth.COOKIE_NAME)
-    if _auth.verify_cookie(cookie, block["session_secret"]):
-        return await call_next(request)
+    age = _auth.cookie_age(cookie, block["session_secret"])
+    if age is not None:
+        response = await call_next(request)
+        # Sliding refresh: an active user's cookie keeps rolling forward,
+        # while an idle user's still expires at SESSION_TTL_S. Skip the
+        # rewrite when the cookie is fresh — set_cookie on every request
+        # would ship a Set-Cookie header on every fragment swap. Also
+        # skip when the secret rotated mid-request (e.g. /api/auth/password
+        # changed the password) — the handler has already set a cookie
+        # with the new secret, and reissuing with the pre-rotation secret
+        # would shadow it.
+        if age >= _auth.SESSION_REFRESH_S:
+            cur_block = getattr(app.state, "auth_block", None)
+            if cur_block is not None and cur_block["session_secret"] == block["session_secret"]:
+                _set_session_cookie(response, block["session_secret"])
+        return response
     # htmx fragments can't follow a 302 to a login page — they'd swap the
     # form HTML into the messages list. Surface a 401 with HX-Redirect so
     # the client kicks the whole window over to /login. Plain HTML
@@ -209,6 +224,17 @@ async def login_form(request: Request, next: str = "/", error: str = ""):
     })
 
 
+def _client_key(request: Request) -> str:
+    """Bucket key for rate limiting. `request.client.host` is the immediate
+    peer — for direct LAN access that's the user; behind a reverse proxy
+    it's the proxy IP. We deliberately don't trust X-Forwarded-For: in
+    the home-deployment context we don't know which proxies are
+    trustworthy, and a forged header would let an attacker pick a fresh
+    bucket per attempt. See `LoginRateLimiter` docstring for the
+    behind-a-proxy tradeoff."""
+    return (request.client.host if request.client else "") or "unknown"
+
+
 @app.post("/login")
 async def login_submit(
     request: Request,
@@ -220,15 +246,32 @@ async def login_submit(
         # Race: password was cleared between form render and submit. Send
         # the user on with no cookie set — auth's disabled now.
         return RedirectResponse(_safe_next(next), status_code=303)
+    limiter: _auth.LoginRateLimiter = app.state.login_rate_limiter
+    key = _client_key(request)
+    locked = limiter.locked_for(key)
+    if locked:
+        from urllib.parse import urlencode
+        msg = f"Too many attempts. Try again in {_fmt_lockout(locked)}."
+        qs = urlencode({"next": _safe_next(next), "error": msg})
+        return RedirectResponse(f"/login?{qs}", status_code=303)
     if not _auth.verify_password(password, block["password_hash"]):
+        limiter.record_fail(key)
         # Re-render the form with an error. 303 → GET keeps the URL
         # `?error=` simple and avoids resubmits.
         from urllib.parse import urlencode
         qs = urlencode({"next": _safe_next(next), "error": "Wrong password."})
         return RedirectResponse(f"/login?{qs}", status_code=303)
+    limiter.record_success(key)
     resp = RedirectResponse(_safe_next(next), status_code=303)
     _set_session_cookie(resp, block["session_secret"])
     return resp
+
+
+def _fmt_lockout(seconds: int) -> str:
+    if seconds < 60:
+        return f"{seconds}s"
+    minutes = (seconds + 59) // 60
+    return f"{minutes} minute{'s' if minutes != 1 else ''}"
 
 
 @app.get("/logout")
@@ -279,8 +322,22 @@ async def api_auth_password(
     # change. This stops a stolen-cookie escalation (cookie alone is
     # enough to read messages but not enough to lock the owner out).
     if block is not None:
+        limiter: _auth.LoginRateLimiter = app.state.login_rate_limiter
+        # Rate-limit current_password verification on the same bucket as
+        # /login: a stolen-cookie attacker grinding for the password to
+        # lock the owner out should hit the same wall as one grinding
+        # /login itself.
+        key = _client_key(request)
+        locked = limiter.locked_for(key)
+        if locked:
+            raise HTTPException(
+                429,
+                f"Too many attempts. Try again in {_fmt_lockout(locked)}.",
+            )
         if not _auth.verify_password(current_password, block["password_hash"]):
+            limiter.record_fail(key)
             raise HTTPException(403, "Wrong current password.")
+        limiter.record_success(key)
 
     if clear == "1":
         _save_auth_block(None)

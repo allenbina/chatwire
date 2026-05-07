@@ -28,11 +28,23 @@ import hashlib
 import hmac
 import secrets
 import time
+from collections import deque
 from typing import Optional
 
 PBKDF2_ROUNDS = 200_000
 SESSION_TTL_S = 30 * 86_400
+# Reissue the cookie when an authed request arrives with one older than this.
+# Half of TTL gives an active user a rolling 30-day session while a user
+# who's been idle for ~15 days still has to re-auth at SESSION_TTL_S.
+SESSION_REFRESH_S = SESSION_TTL_S // 2
 COOKIE_NAME = "chatwire_session"
+
+# Failed-login throttle: lock a key out after this many fails inside the
+# trailing window. Tuned for "annoy a human typo, frustrate a script" —
+# a script grinding PBKDF2 at 200k rounds is already CPU-bound, this just
+# caps the parallelism it can buy from a single source.
+LOGIN_MAX_ATTEMPTS = 10
+LOGIN_WINDOW_S = 15 * 60
 
 # Anything matching these patterns bypasses the auth check. /login itself
 # must be public (otherwise you can't ever log in); /healthz/version are
@@ -99,24 +111,36 @@ def issue_cookie(session_secret: str, *, now: Optional[int] = None) -> str:
 def verify_cookie(
     cookie: Optional[str], session_secret: str, *, now: Optional[int] = None,
 ) -> bool:
+    return cookie_age(cookie, session_secret, now=now) is not None
+
+
+def cookie_age(
+    cookie: Optional[str], session_secret: str, *, now: Optional[int] = None,
+) -> Optional[int]:
+    """Seconds since this cookie was issued, or None if invalid/expired.
+
+    Returning the age (rather than just bool) lets the middleware decide
+    whether the cookie is old enough to warrant a sliding refresh, without
+    re-parsing the value.
+    """
     if not cookie or "." not in cookie:
-        return False
+        return None
     ts_s, sig = cookie.split(".", 1)
     if not ts_s.isdigit():
-        return False
+        return None
     expected = _sign(session_secret, ts_s)
     if not hmac.compare_digest(expected, sig):
-        return False
+        return None
     issued_at = int(ts_s)
     cur = int(time.time()) if now is None else int(now)
     if issued_at < cur - SESSION_TTL_S:
-        return False
+        return None
     # Generous clock-skew window: a cookie issued slightly in the future
     # (NTP nudge between issuer and verifier) is fine; a cookie far in the
     # future is bogus.
     if issued_at > cur + 60:
-        return False
-    return True
+        return None
+    return max(0, cur - issued_at)
 
 
 # ---------- config helpers ----------
@@ -138,6 +162,68 @@ def auth_block(cfg: dict) -> Optional[dict]:
 
 def has_password(cfg: dict) -> bool:
     return auth_block(cfg) is not None
+
+
+# ---------- login rate limiter ----------
+
+class LoginRateLimiter:
+    """Per-key sliding-window failure throttle.
+
+    `key` is whatever string the caller wants to bucket on — typically the
+    client IP. After `max_attempts` failures inside the trailing
+    `window_s` from one key, that key is locked until the oldest failure
+    in the window ages out. Successful login clears the bucket.
+
+    This is in-memory only (resets on web-agent restart). For a
+    single-process home install that's the right tradeoff: a persistent
+    store would mean an attacker can lock the legitimate owner out of
+    their own box just by hammering before they wake up. Restart-clears
+    means the owner's recovery hatch (stop the agent, edit config) also
+    clears any stuck lockout.
+
+    Behind a reverse proxy `request.client.host` is the proxy IP, so all
+    sources share one bucket. That's still useful — it caps the
+    aggregate guess rate from any single transit — but a single attacker
+    can lock out the owner. The README's deployment posture (LAN /
+    Tailscale / CF Access) keeps that risk narrow; the lockout window is
+    short enough (15 min) to be tolerable if it bites.
+    """
+
+    def __init__(
+        self,
+        max_attempts: int = LOGIN_MAX_ATTEMPTS,
+        window_s: int = LOGIN_WINDOW_S,
+    ):
+        self.max_attempts = max_attempts
+        self.window_s = window_s
+        self._fails: dict[str, deque[float]] = {}
+
+    def locked_for(self, key: str, *, now: Optional[float] = None) -> int:
+        """Seconds until `key` may attempt again; 0 if not currently locked."""
+        attempts = self._fails.get(key)
+        if not attempts:
+            return 0
+        cur = time.time() if now is None else now
+        while attempts and cur - attempts[0] > self.window_s:
+            attempts.popleft()
+        if not attempts:
+            self._fails.pop(key, None)
+            return 0
+        if len(attempts) < self.max_attempts:
+            return 0
+        return int(self.window_s - (cur - attempts[0])) + 1
+
+    def record_fail(self, key: str, *, now: Optional[float] = None) -> None:
+        cur = time.time() if now is None else now
+        attempts = self._fails.setdefault(key, deque())
+        attempts.append(cur)
+        # Cap deque so an attacker hammering during a lockout can't grow
+        # memory; we only ever care about the most recent max_attempts.
+        while len(attempts) > self.max_attempts:
+            attempts.popleft()
+
+    def record_success(self, key: str) -> None:
+        self._fails.pop(key, None)
 
 
 # ---------- internals ----------
