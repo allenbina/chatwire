@@ -48,8 +48,10 @@ from integrations.base import (
 )
 from integrations.telegram._helpers import (
     TELEGRAM_CHUNK,
+    _chat_tag,
     _chunk_for_telegram,
     _fmt_capability,
+    _format_send_reply,
     _looks_like_group_guid,
     _parse_duration,
     _slug,
@@ -70,33 +72,6 @@ _UNRESOLVED_GROUP_HINT = (
     "tags from messages relayed since the bridge last started. Pick the group "
     "from /menu or send a fresh message in the group first."
 )
-
-
-def _chat_tag(msg: InboundMessage) -> str:
-    """Stable, user-visible label for a group chat.
-
-    Named groups use their display_name verbatim, with brackets replaced —
-    the prefix parser keys on `[...]` delimiters, so embedded brackets would
-    confuse the reply round-trip. Unnamed groups fall back to a short tag
-    derived from chat_identifier so they're still unique.
-    """
-    if msg.chat_name:
-        return msg.chat_name.replace("[", "(").replace("]", ")")
-    short = (msg.chat_identifier or "").removeprefix("chat")[-6:] or "?"
-    return f"Group {short}"
-
-
-def _format_send_reply(verb: str, target: SendTarget, r: SendOutcome) -> str:
-    """Human reply for /send, slug sends, photo sends. verb ∈ {'sent', 'sent photo'}."""
-    label = target.label
-    via = " via SMS" if r.fell_back_to_sms else ""
-    if r.status == "delivered":
-        return f"✓ delivered{via} → {label}"
-    if r.status == "sent":
-        return f"✓ {verb}{via} → {label} (awaiting delivery receipt)"
-    if r.status == "pending":
-        return f"⏳ {verb}{via} → {label}, pending — {r.hint}"
-    return f"⚠️ NOT delivered → {label}: {r.hint or 'unknown error'}"
 
 
 class TelegramIntegration:

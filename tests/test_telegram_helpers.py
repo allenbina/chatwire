@@ -1,12 +1,18 @@
 """Tests for integrations/telegram/_helpers.py pure functions.
 
-No python-telegram-bot required — _helpers.py has only stdlib imports.
+No python-telegram-bot required — _helpers.py has no bot-library imports.
 We import the file directly via importlib to avoid triggering the
 package's __init__.py (which imports from the `telegram` library).
+
+chat_db and integrations.base are importable here because conftest.py adds
+the project root to sys.path and both modules use only stdlib at import time.
 """
 import importlib.util
 import pathlib
 import pytest
+
+from chat_db import InboundMessage
+from integrations.base import SendOutcome, SendTarget
 
 _HELPERS = pathlib.Path(__file__).parent.parent / "integrations" / "telegram" / "_helpers.py"
 _spec = importlib.util.spec_from_file_location("_telegram_helpers", _HELPERS)
@@ -14,11 +20,33 @@ _mod = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_mod)  # type: ignore[union-attr]
 
 TELEGRAM_CHUNK = _mod.TELEGRAM_CHUNK
+_chat_tag = _mod._chat_tag
 _chunk_for_telegram = _mod._chunk_for_telegram
 _fmt_capability = _mod._fmt_capability
+_format_send_reply = _mod._format_send_reply
 _looks_like_group_guid = _mod._looks_like_group_guid
 _parse_duration = _mod._parse_duration
 _slug = _mod._slug
+
+
+# ---------------------------------------------------------------------------
+# helpers shared across new test classes
+# ---------------------------------------------------------------------------
+
+def _msg(**kwargs) -> InboundMessage:
+    """Minimal InboundMessage for _chat_tag tests."""
+    defaults = dict(rowid=1, handle="", text="", attachments=[], is_from_me=False)
+    defaults.update(kwargs)
+    return InboundMessage(**defaults)
+
+
+def _target(label: str = "Alice", kind: str = "handle", value: str = "+15550001111") -> SendTarget:
+    return SendTarget(kind=kind, value=value, label=label)
+
+
+def _outcome(status: str, fell_back_to_sms: bool = False, hint: str = "") -> SendOutcome:
+    return SendOutcome(status=status, hint=hint, service="iMessage",
+                       fell_back_to_sms=fell_back_to_sms)
 
 
 # ---------------------------------------------------------------------------
@@ -312,3 +340,92 @@ class TestFmtCapability:
         # No outcomes → iMessage untested
         result = _fmt_capability(["iMessage"], None)
         assert result == "iMessage configured (untested 30d)"
+
+
+# ---------------------------------------------------------------------------
+# _chat_tag
+# ---------------------------------------------------------------------------
+
+class TestChatTag:
+    def test_named_group_returned_verbatim(self):
+        assert _chat_tag(_msg(chat_name="Friends")) == "Friends"
+
+    def test_named_group_open_bracket_replaced(self):
+        assert _chat_tag(_msg(chat_name="My [Group]")) == "My (Group)"
+
+    def test_named_group_only_open_bracket(self):
+        assert _chat_tag(_msg(chat_name="[test]")) == "(test)"
+
+    def test_named_group_multiple_brackets(self):
+        assert _chat_tag(_msg(chat_name="[A] and [B]")) == "(A) and (B)"
+
+    def test_unnamed_group_uses_last_six_of_identifier(self):
+        # "chat629180424750381661".removeprefix("chat") = "629180424750381661"
+        # [-6:] = "381661"
+        result = _chat_tag(_msg(chat_identifier="chat629180424750381661"))
+        assert result == "Group 381661"
+
+    def test_unnamed_group_short_identifier(self):
+        # "chat12".removeprefix("chat") = "12", [-6:] = "12"
+        result = _chat_tag(_msg(chat_identifier="chat12"))
+        assert result == "Group 12"
+
+    def test_unnamed_group_empty_identifier_falls_back_to_question_mark(self):
+        result = _chat_tag(_msg(chat_identifier=""))
+        assert result == "Group ?"
+
+    def test_unnamed_group_none_identifier_falls_back_to_question_mark(self):
+        # chat_identifier defaults to "" in InboundMessage, so test explicit empty
+        result = _chat_tag(_msg())
+        assert result == "Group ?"
+
+    def test_named_group_takes_precedence_over_identifier(self):
+        result = _chat_tag(_msg(chat_name="Named", chat_identifier="chat999999"))
+        assert result == "Named"
+
+
+# ---------------------------------------------------------------------------
+# _format_send_reply
+# ---------------------------------------------------------------------------
+
+class TestFormatSendReply:
+    def test_delivered_no_sms_fallback(self):
+        r = _format_send_reply("sent", _target("Alice"), _outcome("delivered"))
+        assert r == "✓ delivered → Alice"
+
+    def test_delivered_with_sms_fallback(self):
+        r = _format_send_reply("sent", _target("Bob"), _outcome("delivered", fell_back_to_sms=True))
+        assert r == "✓ delivered via SMS → Bob"
+
+    def test_sent_awaiting_receipt(self):
+        r = _format_send_reply("sent", _target("Carol"), _outcome("sent"))
+        assert r == "✓ sent → Carol (awaiting delivery receipt)"
+
+    def test_sent_photo_awaiting_receipt(self):
+        r = _format_send_reply("sent photo", _target("Dave"), _outcome("sent"))
+        assert r == "✓ sent photo → Dave (awaiting delivery receipt)"
+
+    def test_sent_via_sms_awaiting_receipt(self):
+        r = _format_send_reply("sent", _target("Eve"), _outcome("sent", fell_back_to_sms=True))
+        assert r == "✓ sent via SMS → Eve (awaiting delivery receipt)"
+
+    def test_pending_with_hint(self):
+        r = _format_send_reply("sent", _target("Frank"), _outcome("pending", hint="Messages.app busy"))
+        assert r == "⏳ sent → Frank, pending — Messages.app busy"
+
+    def test_failed_with_hint(self):
+        r = _format_send_reply("sent", _target("Grace"), _outcome("failed", hint="send error 4"))
+        assert r == "⚠️ NOT delivered → Grace: send error 4"
+
+    def test_failed_empty_hint_uses_default(self):
+        r = _format_send_reply("sent", _target("Hank"), _outcome("failed", hint=""))
+        assert r == "⚠️ NOT delivered → Hank: unknown error"
+
+    def test_label_with_spaces_preserved(self):
+        r = _format_send_reply("sent", _target("First Last"), _outcome("delivered"))
+        assert r == "✓ delivered → First Last"
+
+    def test_group_target_label(self):
+        tgt = _target(label="Work Chat", kind="chat", value="iMessage;+;chat123")
+        r = _format_send_reply("sent", tgt, _outcome("sent"))
+        assert r == "✓ sent → Work Chat (awaiting delivery receipt)"

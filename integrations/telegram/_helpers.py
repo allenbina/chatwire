@@ -1,11 +1,15 @@
 """Pure helper functions for the Telegram integration.
 
-No heavy imports here — only stdlib. This module is safe to import in test
-environments that don't have python-telegram-bot installed.
+No python-telegram-bot dependency here. stdlib + chat_db + integrations.base
+only, so this module is safe to import in test environments that don't have
+the bot library installed.
 """
 from __future__ import annotations
 
 import re
+
+from chat_db import InboundMessage
+from integrations.base import SendOutcome, SendTarget
 
 # iMessage messages are capped at 4 000 chars when relayed to Telegram.
 TELEGRAM_CHUNK = 4000
@@ -111,3 +115,32 @@ def _fmt_capability(
         return f"SMS err={sms_latest_err} ({sms_total} sent 30d)"
 
     return "+".join(services) + " (unknown)"
+
+
+def _chat_tag(msg: InboundMessage) -> str:
+    """Stable, user-visible label for a group chat.
+
+    Named groups use their display_name verbatim, with brackets replaced —
+    the prefix parser keys on `[...]` delimiters, so embedded brackets would
+    confuse the reply round-trip. Unnamed groups fall back to a short tag
+    derived from chat_identifier so they're still unique.
+    """
+    if msg.chat_name:
+        return msg.chat_name.replace("[", "(").replace("]", ")")
+    ident = msg.chat_identifier or ""
+    tail = ident[4:] if ident.startswith("chat") else ident
+    short = tail[-6:] or "?"
+    return f"Group {short}"
+
+
+def _format_send_reply(verb: str, target: SendTarget, r: SendOutcome) -> str:
+    """Human reply for /send, slug sends, photo sends. verb ∈ {'sent', 'sent photo'}."""
+    label = target.label
+    via = " via SMS" if r.fell_back_to_sms else ""
+    if r.status == "delivered":
+        return f"✓ delivered{via} → {label}"
+    if r.status == "sent":
+        return f"✓ {verb}{via} → {label} (awaiting delivery receipt)"
+    if r.status == "pending":
+        return f"⏳ {verb}{via} → {label}, pending — {r.hint}"
+    return f"⚠️ NOT delivered → {label}: {r.hint or 'unknown error'}"
