@@ -43,14 +43,12 @@ classifiers = [
     "Topic :: Communications :: Chat",
 ]
 dependencies = [
-    "python-telegram-bot>=21.0,<22",
     "fastapi>=0.110",
     "uvicorn[standard]>=0.27",
     "jinja2>=3.1",
     "python-multipart>=0.0.9",
     "pywebpush>=2.0",
-    "httpx",  # already a transitive dep of python-telegram-bot; pin explicitly so
-              # the webhook integration isn't an accidental constraint break.
+    "httpx",
     "jsonschema>=4",  # validate integration SETTINGS_SCHEMA blocks at startup.
 ]
 dynamic = ["version"]
