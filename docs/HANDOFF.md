@@ -3,6 +3,7 @@
 > Tag v0.1.0 pushed to chatwire-telegram. PyPI publish workflow fired but
 > failed: pending publisher not yet configured on pypi.org.
 > ONE manual step remains before PyPI publish succeeds.
+> ntfy sent to Allen 2026-05-07 — awaiting action.
 
 ## 1. State as of 2026-05-07
 
@@ -29,7 +30,14 @@
 
 ## 2. What shipped
 
-**This session**
+**This session (2026-05-07, second loop)**
+
+- Confirmed run #25523770127 still failing with same `invalid-publisher` error.
+  Allen has not yet configured the PyPI pending publisher.
+- Sent ntfy to Allen (topic p9SKpYzY70LlyK1N) requesting the one web-UI step.
+- All 135 chatwire core tests pass; no regressions.
+
+**Previous session (2026-05-07)**
 
 - Pushed tag `v0.1.0` to `allenbina/chatwire-telegram` (SHA 9de1618).
   Build succeeded; publish blocked on missing PyPI pending publisher.
