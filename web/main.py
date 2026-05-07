@@ -109,7 +109,7 @@ app.mount("/static", StaticFiles(directory=str(Path(__file__).parent / "static")
 
 from web import auth as _auth  # noqa: E402
 from web.setup_wizard import register_setup_routes  # noqa: E402
-from web.themes import selected_theme  # noqa: E402
+from web.themes import available_themes, selected_theme, themes_for_picker  # noqa: E402
 
 register_setup_routes(app, templates)
 
@@ -1482,6 +1482,8 @@ async def refresh_contacts(request: Request):
         "self_handles": sorted(SELF_HANDLES),
         "contact_names": _contact_names(),
         "has_password": getattr(app.state, "auth_block", None) is not None,
+        "web_theme": selected_theme(_bridge_config.load_config()),
+        "themes": themes_for_picker(),
     })
     resp.headers["HX-Trigger"] = json.dumps({
         "contacts-synced": {"loaded": len(CONTACTS), "with_image": len(IMAGE_INDEX)}
@@ -1763,6 +1765,24 @@ async def settings(request: Request):
         "self_handles": sorted(SELF_HANDLES),
         "contact_names": _contact_names(),
         "has_password": getattr(app.state, "auth_block", None) is not None,
+        "web_theme": selected_theme(_bridge_config.load_config()),
+        "themes": themes_for_picker(),
+    })
+
+
+@app.post("/api/settings/theme", response_class=HTMLResponse)
+async def api_settings_theme(request: Request, theme: str = Form("")):
+    """Persist a theme pick to web.theme. Validates against the on-disk
+    list so a typo or stale slug can't write a value that'd render with
+    a 404'd stylesheet on the next page load."""
+    if theme not in available_themes():
+        raise HTTPException(400, f"Unknown theme: {theme!r}")
+    cfg = _bridge_config.load_config()
+    cfg.setdefault("web", {})["theme"] = theme
+    _bridge_config.save_config(cfg)
+    return templates.TemplateResponse(request, "_appearance_card.html", {
+        "web_theme": theme,
+        "themes": themes_for_picker(),
     })
 
 

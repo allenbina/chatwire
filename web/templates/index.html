@@ -95,6 +95,27 @@
       });
     }
 
+    // Live theme swap. Settings → Appearance posts the new slug; on
+    // success the form's hx-on::after-request handler calls this to
+    // recolor immediately without a reload. We replace the theme
+    // stylesheet's href and flip <html data-theme> — the bridge file
+    // keeps its own <link>, so the --app-* vocabulary stays mapped.
+    window.__applyTheme = function(slug) {
+      if (!slug) return;
+      document.documentElement.setAttribute('data-theme', slug);
+      const links = document.querySelectorAll(
+        'link[rel="stylesheet"][href*="/static/themes/"]'
+      );
+      for (const link of links) {
+        if (link.href.includes('/_bridge.css')) continue;
+        const url = new URL(link.href);
+        const m = url.pathname.match(/\/static\/themes\/[^/]+\.css$/);
+        if (!m) continue;
+        url.pathname = `/static/themes/${slug}.css`;
+        link.href = url.toString();
+      }
+    };
+
     // Mobile nav: on phone, body behaves as a two-screen stack toggled by
     // body.dataset.view. Any click into the sidebar list or settings gear
     // counts as "navigate into main"; the back button in each view resets.

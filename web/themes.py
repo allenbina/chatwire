@@ -14,6 +14,50 @@ from pathlib import Path
 THEMES_DIR = Path(__file__).resolve().parent / "static" / "themes"
 DEFAULT_THEME = "default"
 
+# Display labels for shipped slugs. The fallback in `theme_label()` handles
+# any slug not listed here (so new theme files don't have to touch this
+# table just to render in the picker), but the explicit entries get the
+# proper-noun spellings (Catppuccin Frappé's é, GitHub's casing, etc.)
+# right where slug-derived auto-titles wouldn't.
+THEME_LABELS: dict[str, str] = {
+    "default": "Default",
+    "dracula": "Dracula",
+    "nord": "Nord",
+    "tokyo-night": "Tokyo Night",
+    "one-dark": "One Dark",
+    "one-light": "One Light",
+    "night-owl": "Night Owl",
+    "solarized-dark": "Solarized Dark",
+    "solarized-light": "Solarized Light",
+    "gruvbox": "Gruvbox",
+    "github-light": "GitHub Light",
+    "github-dark": "GitHub Dark",
+    "catppuccin-latte": "Catppuccin Latte",
+    "catppuccin-frappe": "Catppuccin Frappé",
+    "catppuccin-macchiato": "Catppuccin Macchiato",
+    "catppuccin-mocha": "Catppuccin Mocha",
+    "rose-pine": "Rosé Pine",
+}
+
+
+def theme_label(slug: str) -> str:
+    """Display label for a slug. Looks up the explicit table first, falls
+    back to a simple title-case so unknown slugs still render reasonably."""
+    if slug in THEME_LABELS:
+        return THEME_LABELS[slug]
+    return slug.replace("-", " ").title()
+
+
+def themes_for_picker() -> list[dict[str, str]]:
+    """[{slug, label}] for every available theme, default first.
+
+    The picker UI consumes this directly — server-side label resolution
+    keeps the template simple and means a future plugin theme that drops
+    a CSS file into themes/ shows up with a sensible name without
+    touching the template.
+    """
+    return [{"slug": s, "label": theme_label(s)} for s in available_themes()]
+
 
 def available_themes() -> list[str]:
     """Slugs of every selectable theme, sorted, with default first.

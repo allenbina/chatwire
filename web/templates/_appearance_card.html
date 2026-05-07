@@ -1,0 +1,21 @@
+<section class="settings-block" id="appearance-card">
+  <h3>Appearance</h3>
+  <form class="appearance-form"
+        hx-post="/api/settings/theme"
+        hx-trigger="change from:sl-select"
+        hx-target="#appearance-card"
+        hx-swap="outerHTML"
+        hx-on::after-request="if(event.detail.successful){window.__applyTheme(this.querySelector('sl-select').value)}">
+    <label class="wizard-field">
+      <span>Theme</span>
+      <sl-select name="theme" value="{{ web_theme }}" hoist>
+        {% for t in themes %}
+        <sl-option value="{{ t.slug }}">{{ t.label }}</sl-option>
+        {% endfor %}
+      </sl-select>
+    </label>
+  </form>
+  <small>Themes recolor the whole UI without a reload. See
+    <a href="/static/themes/THEMES.md" target="_blank" rel="noopener">THEMES.md</a>
+    for sources and licenses.</small>
+</section>
