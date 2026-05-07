@@ -33,15 +33,19 @@ will surface this without hand-editing config.
 | `gruvbox` | <https://github.com/morhetz/gruvbox> | MIT | Dark variant; warm orange primary. |
 | `github-light` | <https://primer.style/foundations/color> | MIT | Primer Light defaults. |
 | `github-dark` | <https://primer.style/foundations/color> | MIT | Primer Dark defaults. |
+| `catppuccin-latte` | <https://catppuccin.com/> | MIT | Light flavor, mauve primary. |
+| `catppuccin-frappe` | <https://catppuccin.com/> | MIT | Mid-dark flavor. |
+| `catppuccin-macchiato` | <https://catppuccin.com/> | MIT | Darker than Frappé. |
+| `catppuccin-mocha` | <https://catppuccin.com/> | MIT | Darkest, most popular variant. |
+| `rose-pine` | <https://rosepinetheme.com/> | MIT | Main (dark) variant; iris primary. |
 
-## Roadmap (per OPEN_SOURCE_PLAN.md)
+## Roadmap (post-Phase 2 — pickups for later)
 
-All ports below are MIT-licensed and will be added under their
-upstream names. Attribution links go in the table above as each
-ports lands.
+The original OPEN_SOURCE_PLAN catalog is fully ported. Easy wins that
+fit the same drop-in pattern if there's appetite later:
 
-- Catppuccin (Latte / Frappé / Macchiato / Mocha) — <https://catppuccin.com/>
-- Rosé Pine — <https://rosepinetheme.com/>
+- `gruvbox-light` — Gruvbox's light sibling.
+- `rose-pine-moon`, `rose-pine-dawn` — Rosé Pine's siblings.
 
 ## Adding a new theme
 
