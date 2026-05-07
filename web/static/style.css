@@ -368,6 +368,13 @@ body { display: grid; grid-template-columns: 320px 1fr; }
 
 .messages { flex: 1; overflow-y: auto; padding: 24px 20px; display: flex; flex-direction: column; gap: 4px; }
 .messages > .msg:first-child { margin-top: auto; }  /* push pinned to bottom when few msgs */
+.load-older {
+  align-self: center;
+  padding: 8px 0 4px;
+  font-size: 18px;
+  color: var(--app-color-text-faint);
+  flex-shrink: 0;
+}
 .msg { display: flex; flex-direction: column; max-width: 70%; }
 .msg.me { align-self: flex-end; align-items: flex-end; }
 .msg.them { align-self: flex-start; align-items: flex-start; }

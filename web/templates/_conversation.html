@@ -27,46 +27,15 @@
   </header>
 
   <div class="messages" id="messages">
-    {% for m in msgs %}
-    <div class="msg {{ 'me' if m.from_me else 'them' }}{% if m.from_me and m.service == 'SMS' %} sms{% endif %}">
-      {% if is_group and not m.from_me and m.sender_name %}
-        <div class="sender">{{ m.sender_name }}</div>
-      {% endif %}
-      {% for a in m.attachments %}
-        {% if not a.ready %}
-          <div class="attach pending">
-            <sl-spinner></sl-spinner>
-            <span>syncing attachment…</span>
-          </div>
-        {% elif a.kind == 'image' %}
-          <a class="media" href="/attachment?path={{ a.path | urlencode }}" target="_blank">
-            <img src="/attachment?path={{ a.path | urlencode }}&size=thumb" alt="{{ a.name }}" loading="lazy">
-          </a>
-        {% elif a.kind == 'video' %}
-          <video class="media" controls preload="metadata"
-                 src="/attachment?path={{ a.path | urlencode }}"
-                 onerror="this.outerHTML = '<a class=&quot;bubble file-link&quot; href=&quot;/attachment?path={{ a.path | urlencode }}&quot; target=&quot;_blank&quot;>🎬 {{ a.name }}</a>'"></video>
-        {% elif a.kind == 'audio' %}
-          <audio class="media" controls preload="none" src="/attachment?path={{ a.path | urlencode }}"></audio>
-        {% else %}
-          <a class="bubble file-link" href="/attachment?path={{ a.path | urlencode }}" target="_blank">📎 {{ a.name }}</a>
-        {% endif %}
-      {% endfor %}
-      {% if m.text %}<div class="bubble"><div class="text">{{ m.text }}</div></div>{% endif %}
-      <div class="ts">
-        {{ m.ts }}
-        {% if m.from_me and m.status and m.status != 'delivered' %}
-          {% if m.status == 'failed' %}
-            <sl-badge class="delivery" variant="danger" pill title="{{ m.hint }}">{{ m.label }}</sl-badge>
-          {% elif m.status == 'sent' %}
-            <sl-badge class="delivery" variant="neutral" pill title="{{ m.hint }}">sent</sl-badge>
-          {% else %}
-            <sl-badge class="delivery" variant="warning" pill pulse title="{{ m.hint }}">{{ m.label }}</sl-badge>
-          {% endif %}
-        {% endif %}
-      </div>
+    {% if has_more %}
+    <div class="load-older"
+         hx-get="{{ next_url }}"
+         hx-trigger="intersect once"
+         hx-swap="outerHTML">
+      <sl-spinner></sl-spinner>
     </div>
-    {% endfor %}
+    {% endif %}
+    {% include "_messages.html" %}
   </div>
 
   <div id="send-banner" class="send-banner" hidden></div>
@@ -226,6 +195,26 @@
   (function() {
     const m = document.getElementById('messages');
     if (m) m.scrollTop = m.scrollHeight;
+
+    // Scroll-anchor preservation around load-older swaps. When the trigger
+    // is replaced with a page of older bubbles + a fresh trigger, content
+    // grows above the user's view; we capture distance-from-bottom before
+    // the swap and restore it after so the user stays anchored on the
+    // message they were reading instead of being kicked to the new top.
+    if (m) {
+      let anchor = null;
+      m.addEventListener('htmx:beforeSwap', (e) => {
+        const t = e.detail && e.detail.target;
+        if (!t || !t.classList || !t.classList.contains('load-older')) return;
+        anchor = m.scrollHeight - m.scrollTop;
+      });
+      m.addEventListener('htmx:afterSwap', () => {
+        if (anchor === null) return;
+        m.scrollTop = m.scrollHeight - anchor;
+        anchor = null;
+      });
+    }
+
     const mainEl = document.getElementById('main');
     {% if is_group %}
     mainEl.dataset.chat = '{{ chat }}';

@@ -192,7 +192,8 @@ LEFT JOIN handle h ON m.handle_id = h.ROWID
 JOIN chat_message_join cmj ON cmj.message_id = m.ROWID
 JOIN chat c ON c.ROWID = cmj.chat_id
 WHERE h.id IN ({placeholders}) AND c.style = 45
-ORDER BY m.date DESC
+  {cursor_clause}
+ORDER BY m.date DESC, m.ROWID DESC
 LIMIT ?
 """
 
@@ -207,7 +208,7 @@ WHERE maj.message_id = ?
 # per row so the UI can label "from Alice" above each bubble (group members
 # are only distinguishable by handle_id). Outgoing group rows have handle_id
 # NULL, so sender_handle is empty for those — the UI renders them as "me".
-HISTORY_GROUP_SQL = """
+HISTORY_GROUP_SQL_TEMPLATE = """
 SELECT
     m.ROWID AS rowid,
     m.is_from_me AS is_from_me,
@@ -224,7 +225,8 @@ LEFT JOIN handle h ON m.handle_id = h.ROWID
 JOIN chat_message_join cmj ON cmj.message_id = m.ROWID
 JOIN chat c ON c.ROWID = cmj.chat_id
 WHERE c.guid = ?
-ORDER BY m.date DESC
+  {cursor_clause}
+ORDER BY m.date DESC, m.ROWID DESC
 LIMIT ?
 """
 
@@ -453,13 +455,36 @@ def _group_info(guid: str) -> dict:
     return {"name": name, "members": int(row["members"] or 0)}
 
 
-def history_for(handle: str) -> list[dict]:
+def history_for(
+    handle: str, before: tuple[int, int] | None = None
+) -> tuple[list[dict], bool]:
+    """Most-recent HISTORY_LIMIT messages for a 1:1, oldest-first for render.
+
+    `before` is an optional `(date, rowid)` cursor \u2014 return messages strictly
+    older than that point. Used by the load-older paging endpoint.
+
+    Fetches `HISTORY_LIMIT + 1` rows so we can tell whether more pages exist
+    without an extra round-trip; the extra row is dropped. Returns
+    `(msgs, has_more)`.
+    """
     handles = _handles_for_canonical(handle)
     placeholders = ",".join("?" * len(handles))
-    sql = HISTORY_SQL_TEMPLATE.format(placeholders=placeholders)
+    if before is None:
+        sql = HISTORY_SQL_TEMPLATE.format(
+            placeholders=placeholders, cursor_clause=""
+        )
+        params = (*handles, HISTORY_LIMIT + 1)
+    else:
+        sql = HISTORY_SQL_TEMPLATE.format(
+            placeholders=placeholders,
+            cursor_clause="AND (m.date, m.ROWID) < (?, ?)",
+        )
+        params = (*handles, before[0], before[1], HISTORY_LIMIT + 1)
     conn = _snapshot()
     try:
-        rows = conn.execute(sql, (*handles, HISTORY_LIMIT)).fetchall()
+        rows = conn.execute(sql, params).fetchall()
+        has_more = len(rows) > HISTORY_LIMIT
+        rows = rows[:HISTORY_LIMIT]
         atts_by_msg: dict[int, list[dict]] = defaultdict(list)
         for r in rows:
             if not r["has_attachments"]:
@@ -489,6 +514,7 @@ def history_for(handle: str) -> list[dict]:
         body = (r["text"] or "").replace("\ufffc", "").strip()
         entry = {
             "rowid": r["rowid"],
+            "date": int(r["date"] or 0),
             "from_me": bool(r["is_from_me"]),
             "ts": _ts(r["date"]),
             "text": body,
@@ -497,19 +523,36 @@ def history_for(handle: str) -> list[dict]:
         if entry["from_me"]:
             entry.update(_delivery_status(r))
         out.append(entry)
-    return out
+    return out, has_more
 
 
-def history_for_group(guid: str) -> list[dict]:
+def history_for_group(
+    guid: str, before: tuple[int, int] | None = None
+) -> tuple[list[dict], bool]:
     """Message history for a single group chat, oldest-first for render.
 
     Adds sender_handle/sender_name to every entry so the UI can label
     incoming bubbles with the group member's name; outgoing rows keep the
     existing delivery fields.
+
+    `before` is an optional `(date, rowid)` cursor — return messages strictly
+    older than that point. Used by the load-older paging endpoint. Returns
+    `(msgs, has_more)`; one extra row is fetched and dropped to compute the
+    has-more flag without an extra round-trip.
     """
+    if before is None:
+        sql = HISTORY_GROUP_SQL_TEMPLATE.format(cursor_clause="")
+        params = (guid, HISTORY_LIMIT + 1)
+    else:
+        sql = HISTORY_GROUP_SQL_TEMPLATE.format(
+            cursor_clause="AND (m.date, m.ROWID) < (?, ?)",
+        )
+        params = (guid, before[0], before[1], HISTORY_LIMIT + 1)
     conn = _snapshot()
     try:
-        rows = conn.execute(HISTORY_GROUP_SQL, (guid, HISTORY_LIMIT)).fetchall()
+        rows = conn.execute(sql, params).fetchall()
+        has_more = len(rows) > HISTORY_LIMIT
+        rows = rows[:HISTORY_LIMIT]
         atts_by_msg: dict[int, list[dict]] = defaultdict(list)
         for r in rows:
             if not r["has_attachments"]:
@@ -538,6 +581,7 @@ def history_for_group(guid: str) -> list[dict]:
         sender = r["sender_handle"] or ""
         entry = {
             "rowid": r["rowid"],
+            "date": int(r["date"] or 0),
             "from_me": bool(r["is_from_me"]),
             "ts": _ts(r["date"]),
             "text": body,
@@ -548,7 +592,7 @@ def history_for_group(guid: str) -> list[dict]:
         if entry["from_me"]:
             entry.update(_delivery_status(r))
         out.append(entry)
-    return out
+    return out, has_more
 
 
 def _cap_class_for(cap: str) -> str:
@@ -750,6 +794,27 @@ async def conversations(request: Request):
     return templates.TemplateResponse(request, "_conversations.html", {"convos": convos})
 
 
+def _paging_meta(
+    msgs: list[dict], has_more: bool, handle: str, chat: str,
+) -> dict:
+    """Render `next_url` for the load-older trigger when more pages exist.
+
+    `msgs` is oldest-first as rendered. The cursor for the next page is the
+    (date, rowid) of the *oldest* message currently in the page — `msgs[0]`."""
+    if not has_more or not msgs:
+        return {"has_more": False, "next_url": ""}
+    first = msgs[0]
+    if chat:
+        from urllib.parse import quote
+        url = (f"/history?chat={quote(chat, safe='')}"
+               f"&before_date={first['date']}&before_rowid={first['rowid']}")
+    else:
+        from urllib.parse import quote
+        url = (f"/history?handle={quote(handle, safe='')}"
+               f"&before_date={first['date']}&before_rowid={first['rowid']}")
+    return {"has_more": True, "next_url": url}
+
+
 @app.get("/conversation", response_class=HTMLResponse)
 async def conversation(request: Request, handle: str = "", chat: str = ""):
     """Render a conversation. Exactly one of `handle` (1:1) or `chat`
@@ -757,29 +822,64 @@ async def conversation(request: Request, handle: str = "", chat: str = ""):
     if chat:
         if chat not in wl_all_groups():
             raise HTTPException(403, "group not in whitelist")
-        msgs = await asyncio.to_thread(history_for_group, chat)
+        msgs, has_more = await asyncio.to_thread(history_for_group, chat)
         info = await asyncio.to_thread(_group_info, chat)
-        return templates.TemplateResponse(request, "_conversation.html", {
+        ctx = {
             "handle": "",
             "chat": chat,
             "name": info["name"],
             "subtitle": f"{info['members']} members" if info["members"] else "group chat",
             "is_group": True,
             "msgs": msgs,
-        })
+        }
+        ctx.update(_paging_meta(msgs, has_more, "", chat))
+        return templates.TemplateResponse(request, "_conversation.html", ctx)
     if not handle:
         raise HTTPException(400, "missing handle or chat")
     if handle.lower() not in relay_handles():
         raise HTTPException(403, "handle not in relay scope")
-    msgs = await asyncio.to_thread(history_for, handle)
-    return templates.TemplateResponse(request, "_conversation.html", {
+    msgs, has_more = await asyncio.to_thread(history_for, handle)
+    ctx = {
         "handle": handle,
         "chat": "",
         "name": _name(handle),
         "subtitle": handle,
         "is_group": False,
         "msgs": msgs,
-    })
+    }
+    ctx.update(_paging_meta(msgs, has_more, handle, ""))
+    return templates.TemplateResponse(request, "_conversation.html", ctx)
+
+
+@app.get("/history", response_class=HTMLResponse)
+async def history(
+    request: Request,
+    handle: str = "",
+    chat: str = "",
+    before_date: int = 0,
+    before_rowid: int = 0,
+):
+    """Older-message page for an open conversation. Returns the bubble
+    fragment (oldest-first) plus a fresh load-older trigger if there are
+    more pages still. Same authz as `/conversation`."""
+    if before_date <= 0 or before_rowid <= 0:
+        raise HTTPException(400, "missing or invalid cursor")
+    cursor = (before_date, before_rowid)
+    if chat:
+        if chat not in wl_all_groups():
+            raise HTTPException(403, "group not in whitelist")
+        msgs, has_more = await asyncio.to_thread(history_for_group, chat, cursor)
+        ctx = {"is_group": True, "msgs": msgs}
+        ctx.update(_paging_meta(msgs, has_more, "", chat))
+        return templates.TemplateResponse(request, "_history_page.html", ctx)
+    if not handle:
+        raise HTTPException(400, "missing handle or chat")
+    if handle.lower() not in relay_handles():
+        raise HTTPException(403, "handle not in relay scope")
+    msgs, has_more = await asyncio.to_thread(history_for, handle, cursor)
+    ctx = {"is_group": False, "msgs": msgs}
+    ctx.update(_paging_meta(msgs, has_more, handle, ""))
+    return templates.TemplateResponse(request, "_history_page.html", ctx)
 
 
 async def _send_via_ctx_or_direct(
