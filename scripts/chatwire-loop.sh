@@ -100,7 +100,7 @@ extract_section6() {
 # --- Permission scoping ---
 # Generous for chatwire dev work but still bounded. The agent needs git push
 # to main, ssh to mbair for deployment, gh for monitoring workflow status.
-ALLOWED_TOOLS="Read,Edit,Write,Glob,Grep,Agent,WebFetch,WebSearch,Bash(git *),Bash(gh *),Bash(ssh mbair*),Bash(python*),Bash(pip*),Bash(pipx*),Bash(curl*ntfy.sh*),Bash(curl*pypi*),Bash(cat *),Bash(head *),Bash(tail *),Bash(ls *),Bash(mkdir *),Bash(cp *),Bash(diff *),Bash(which *),Bash(launchctl *)"
+ALLOWED_TOOLS="Read,Edit,Write,Glob,Grep,Agent,WebFetch,WebSearch,Bash(git *),Bash(gh *),Bash(ssh *),Bash(scp *),Bash(rsync *),Bash(python*),Bash(pip*),Bash(pytest*),Bash(curl *),Bash(cat *),Bash(head *),Bash(tail *),Bash(ls *),Bash(mkdir *),Bash(cp *),Bash(diff *),Bash(wc *),Bash(which *),Bash(sleep *),Bash(date *),Bash(md5sum *),Bash(sha256sum *)"
 
 DISALLOWED_TOOLS="Bash(rm -rf /*),Bash(sudo*),Bash(kubectl*),Bash(helm*),Bash(docker*),Bash(ansible*)"
 
@@ -117,12 +117,29 @@ Protocol:
 5. When done: rewrite HANDOFF.md to reflect the new state. Update §1 (state), §2 (what shipped), §3 (follow-ups), and §6 (verbatim prompt for the NEXT session). Commit and push the updated HANDOFF.md.
 6. If you hit a blocker you cannot resolve, send a message to ntfy: curl -d "BLOCKED: <reason>" https://ntfy.sh/'"$NTFY_TOPIC"'
 
+Deployment (mbair):
+- SSH to mbair works from this host: `ssh mbair '<cmd>'`
+- mbair PATH is bare over SSH. Use full paths:
+    brew:      /usr/local/bin/brew
+    pip:       ~/.local/pipx/venvs/chatwire/bin/python -m pip
+    launchctl: /bin/launchctl
+    curl:      /usr/bin/curl
+- Upgrade chatwire on mbair:
+    ssh mbair '"'"'~/.local/pipx/venvs/chatwire/bin/python -m pip install --no-cache-dir --index-url https://pypi.org/simple/ "chatwire==X.Y.Z"'"'"'
+- Inject a plugin (e.g. chatwire-telegram):
+    ssh mbair '"'"'~/.local/pipx/venvs/chatwire/bin/python -m pip install --no-cache-dir chatwire-telegram'"'"'
+- Restart services:
+    ssh mbair '"'"'/bin/launchctl kickstart -k gui/501/dev.chatwire.bridge && /bin/launchctl kickstart -k gui/501/dev.chatwire.web && /bin/launchctl kickstart -k gui/501/dev.chatwire.keepawake'"'"'
+- Health check:
+    ssh mbair '"'"'/usr/bin/curl -sf localhost:8080/healthz'"'"'
+- Brew tap update: clone/pull github.com/allenbina/homebrew-tap on plinux, edit the formula, commit, push.
+- Visual QA (screenshots) requires mbair GUI tools not available headless — skip and note in HANDOFF.md.
+
 Hard rules:
 - Never force-push. Never push to branches other than main.
 - Never delete user files or directories outside the repo.
 - Commit early, commit often. Each commit should be atomic and well-described.
 - Do not attempt interactive commands (no vim, no less, no read from stdin).
-- If you need visual QA (screenshots), skip it and note it in HANDOFF.md — the visual QA loop requires mbair tools not available headless.
 
 Here is the opening prompt from the previous session:'
 

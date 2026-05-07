@@ -7,7 +7,7 @@
 
 - **PyPI**: v0.7.0 tag pushed; GH Actions wheel build triggered. Allow ~2 min for
   the CDN before `pip install chatwire==0.7.0` resolves.
-- **mbair**: still running 0.6.2 (not yet upgraded — headless plinux can't ssh there).
+- **mbair**: still running 0.6.2 (not yet upgraded).
 - **brew tap**: still pinned to 0.6.2 (not yet bumped).
 - **chatwire-telegram**: v0.1.0 published to GitHub at
   <https://github.com/allenbina/chatwire-telegram>. NOT yet on PyPI — still needs
@@ -64,31 +64,26 @@ to PyPI**. mbair upgrade **not yet done** (requires ssh from a Mac session).
 
 ### URGENT: mbair upgrade (do this at the start of the next session)
 
+SSH to mbair works from plinux. Use full paths (mbair SSH PATH is bare).
+
 ```bash
-# 1. Wait for PyPI CDN (tag was just pushed; allow 2–3 min if starting immediately)
+# 1. Confirm PyPI has 0.7.0:
+pip index versions chatwire
 
-# 2. Publish chatwire-telegram to PyPI (from a Mac session with PyPI creds,
-#    OR set up GH Actions for chatwire-telegram first):
-#    cd /path/to/chatwire-telegram && python -m build && twine upload dist/*
-#    OR just do a local editable install on mbair for now (see below).
+# 2. Upgrade chatwire core on mbair (pipx venv, full path):
+ssh mbair '~/.local/pipx/venvs/chatwire/bin/python -m pip install --no-cache-dir --index-url https://pypi.org/simple/ "chatwire==0.7.0"'
 
-# 3. Upgrade chatwire core on mbair:
-ssh mbair 'pip install --upgrade chatwire==0.7.0'
-# or if managed via pipx:
-ssh mbair 'pipx upgrade chatwire'
-
-# 4. Install the Telegram plugin on mbair.
+# 3. Install the Telegram plugin on mbair.
 #    Option A — once chatwire-telegram is on PyPI:
-ssh mbair 'pipx inject chatwire chatwire-telegram'
-#    Option B — local editable install from the cloned repo (temporary):
-ssh mbair 'cd ~/git/chatwire-telegram && pip install -e . --no-deps'
-#    (--no-deps because chatwire is already installed)
+ssh mbair '~/.local/pipx/venvs/chatwire/bin/python -m pip install --no-cache-dir chatwire-telegram'
+#    Option B — clone and editable install (temporary, until PyPI publish):
+ssh mbair 'cd ~/git && git clone https://github.com/allenbina/chatwire-telegram.git 2>/dev/null; cd ~/git/chatwire-telegram && git pull && ~/.local/pipx/venvs/chatwire/bin/python -m pip install -e . --no-deps'
 
-# 5. Restart launchd agents:
-ssh mbair 'launchctl unload ~/Library/LaunchAgents/com.allenbina.chatwire*.plist \
-  && launchctl load ~/Library/LaunchAgents/com.allenbina.chatwire*.plist'
+# 4. Restart launchd agents:
+ssh mbair '/bin/launchctl kickstart -k gui/501/dev.chatwire.bridge && /bin/launchctl kickstart -k gui/501/dev.chatwire.web && /bin/launchctl kickstart -k gui/501/dev.chatwire.keepawake'
 
-# 6. Confirm bridge came up and Telegram bot responds to /start.
+# 5. Health check:
+ssh mbair '/usr/bin/curl -sf localhost:8080/healthz'
 ```
 
 ### Next: publish chatwire-telegram to PyPI
