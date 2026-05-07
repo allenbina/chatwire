@@ -27,12 +27,13 @@ from fastapi.templating import Jinja2Templates
 
 import config as _bridge_config
 
-STEPS = ("permissions", "identity", "telegram", "whitelist", "done")
+STEPS = ("permissions", "identity", "telegram", "whitelist", "security", "done")
 STEP_TITLES = {
     "permissions": "Permissions",
     "identity": "Identity",
     "telegram": "Telegram",
     "whitelist": "Whitelist",
+    "security": "Security",
     "done": "Done",
 }
 
@@ -239,6 +240,9 @@ def _step_extras(step: str, cfg: dict) -> dict:
             "token": tg.get("bot_token", ""),
             "allowed_user_ids": ",".join(str(i) for i in ids),
         }
+    if step == "security":
+        from web import auth as _auth
+        return {"has_password": _auth.has_password(cfg)}
     return {}
 
 
@@ -324,6 +328,70 @@ def register_setup_routes(app: FastAPI, templates: Jinja2Templates) -> None:
         return HTMLResponse(
             f'<span class="probe-ok">Connected to @{username} ({first}).</span>'
         )
+
+    @app.post("/setup/save/security", response_class=HTMLResponse)
+    async def setup_save_security(
+        request: Request,
+        new_password: str = Form(""),
+    ):
+        """Set the optional UI password from the wizard. Empty = skip.
+
+        Setting flips auth from off→on; the same browser session that
+        just submitted the form needs a cookie now or the next request
+        (/setup/step/done) would 302 to /login. We set the cookie on
+        the response so the wizard flow doesn't break."""
+        new_password = new_password.strip()
+        from web import auth as _auth
+
+        # Re-enter only if a password is actually being set; an empty
+        # submit is "skip" and shouldn't touch the existing config.
+        if new_password:
+            if len(new_password) < 6:
+                # Re-render the same step with an inline error rather
+                # than 500ing — the wizard expects HTML back.
+                ctx = _ctx(
+                    "security", request=request,
+                    has_password=_auth.has_password(_bridge_config.load_config()),
+                    error="Password must be at least 6 characters.",
+                )
+                return templates.TemplateResponse(
+                    request, "wizard/_security.html", ctx,
+                )
+            cfg = _bridge_config.load_config()
+            web = cfg.setdefault("web", {})
+            web["auth"] = {
+                "password_hash": _auth.hash_password(new_password),
+                "session_secret": _auth.new_session_secret(),
+            }
+            _bridge_config.save_config(cfg)
+            # Refresh the running app's cached auth state so the gate
+            # sees the new password on the next request. Late import to
+            # avoid the web.main ↔ web.setup_wizard circular at module
+            # load — register_setup_routes() runs while web.main is
+            # still being imported, so this name has to be looked up
+            # lazily at call time.
+            from web.main import _refresh_auth_state
+            _refresh_auth_state()
+
+        resp = render_step(request, "done")
+        resp.headers["HX-Push-Url"] = "/setup?step=done"
+
+        # If we just turned auth on, mint a session cookie for this
+        # browser so the redirected /setup/step/done request still
+        # passes the gate. Done unconditionally on a set submit so the
+        # user isn't surprised by an instant logout.
+        if new_password:
+            cfg = _bridge_config.load_config()
+            block = _auth.auth_block(cfg)
+            if block is not None:
+                resp.set_cookie(
+                    _auth.COOKIE_NAME,
+                    _auth.issue_cookie(block["session_secret"]),
+                    max_age=_auth.SESSION_TTL_S,
+                    httponly=True,
+                    samesite="lax",
+                )
+        return resp
 
     @app.get("/setup/done/restart-hint", response_class=HTMLResponse)
     async def setup_restart_hint(request: Request):

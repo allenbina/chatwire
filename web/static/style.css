@@ -917,3 +917,98 @@ body.wizard-body { display: block; background: var(--app-color-bg); }
     top: env(safe-area-inset-top, 0);
   }
 }
+
+/* --- Login page --- */
+body.login-body {
+  display: block;
+  background: var(--app-color-bg);
+  min-height: 100vh;
+}
+.login-shell {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+.login-card {
+  width: 100%;
+  max-width: 360px;
+  background: var(--app-color-surface);
+  border: 1px solid var(--app-color-border-subtle);
+  border-radius: 12px;
+  padding: 32px 28px 24px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+}
+.login-card h1 {
+  margin: 0 0 4px;
+  font-size: 20px;
+}
+.login-card .lead {
+  margin: 0 0 20px;
+  color: var(--app-color-text-muted);
+}
+.login-error {
+  background: var(--app-color-warn-bg, #fdecea);
+  color: var(--app-color-warn-text, #a02020);
+  border: 1px solid var(--app-color-warn-border, #f5c0bb);
+  padding: 8px 12px;
+  border-radius: var(--app-radius-md);
+  margin-bottom: 12px;
+  font-size: 14px;
+}
+.login-field {
+  display: block;
+  margin-bottom: 16px;
+}
+.login-field span {
+  display: block;
+  font-size: 13px;
+  color: var(--app-color-text-muted);
+  margin-bottom: 4px;
+}
+.login-field input[type=password] {
+  width: 100%;
+  padding: 10px 12px;
+  font-size: 16px;
+  border: 1px solid var(--app-color-border);
+  border-radius: var(--app-radius-md);
+  background: var(--app-color-surface);
+  color: var(--app-color-text);
+  box-sizing: border-box;
+}
+.login-card sl-button { width: 100%; }
+.login-card sl-button::part(base) { width: 100%; }
+.login-foot {
+  text-align: center;
+  font-size: 12px;
+  color: var(--app-color-text-muted);
+  margin: 16px 0 0;
+}
+
+/* --- Password card (settings) --- */
+.pw-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+.pw-state-on { color: var(--app-color-text); }
+.pw-state-off { color: var(--app-color-text-muted); }
+.pw-form .wizard-field { margin-bottom: 12px; }
+.pw-form input[type=password] {
+  width: 100%;
+  padding: 8px 10px;
+  font-size: 14px;
+  border: 1px solid var(--app-color-border);
+  border-radius: var(--app-radius-md);
+  background: var(--app-color-surface);
+  color: var(--app-color-text);
+  box-sizing: border-box;
+}
+.pw-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+

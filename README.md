@@ -128,6 +128,19 @@ the first install, and it's the same on every Mac.
 `scripts/check-permissions.sh` (or `chatwire doctor`) will tell you
 which prompts you still need to click.
 
+## Web UI access
+
+By default the web UI has no auth — anyone who can reach the URL can read
+and send messages. The intended posture is to gate access at the network
+layer (Tailscale, LAN-only, Cloudflare Access, etc.).
+
+For setups where the URL leaks past that boundary, the wizard's **Security**
+step (or Settings → Web UI password) sets an optional shared password.
+It's a single password (not multi-user) stored as a PBKDF2-SHA256 hash in
+`~/.chatwire/config.json`; sessions are signed cookies that expire after
+30 days. Forgot it? Stop the web agent, edit `config.json` (already
+`chmod 600`), drop the `web.auth` block, restart.
+
 ## Privacy
 
 **No telemetry.** chatwire collects no analytics, sends no usage data, and

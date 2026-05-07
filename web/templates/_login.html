@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en" data-theme="default">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>iMessage bridge — sign in</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@shoelace-style/shoelace@2.18.0/cdn/themes/light.css">
+  <script type="module" src="https://cdn.jsdelivr.net/npm/@shoelace-style/shoelace@2.18.0/cdn/shoelace-autoloader.js"></script>
+  <link rel="stylesheet" href="/static/themes/_bridge.css?v={{ version }}">
+  <link rel="stylesheet" href="/static/themes/default.css?v={{ version }}">
+  <link rel="stylesheet" href="/static/style.css?v={{ version }}">
+</head>
+<body class="login-body">
+  <main class="login-shell">
+    <div class="login-card">
+      <h1>iMessage bridge</h1>
+      <p class="lead">Sign in to continue.</p>
+      {% if error %}
+      <div class="login-error" role="alert">{{ error }}</div>
+      {% endif %}
+      <form method="post" action="/login" autocomplete="on">
+        <input type="hidden" name="next" value="{{ next }}">
+        <label class="login-field">
+          <span>Password</span>
+          <input type="password" name="password" autocomplete="current-password"
+                 autofocus required>
+        </label>
+        <sl-button type="submit" variant="primary">Sign in</sl-button>
+      </form>
+      <p class="login-foot">v{{ release_version }}</p>
+    </div>
+  </main>
+</body>
+</html>

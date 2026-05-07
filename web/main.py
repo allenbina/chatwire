@@ -27,7 +27,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 log = logging.getLogger("chatwire.web")
-from fastapi.responses import HTMLResponse, StreamingResponse, FileResponse
+from fastapi.responses import HTMLResponse, StreamingResponse, FileResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -107,9 +107,48 @@ app = FastAPI()
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 app.mount("/static", StaticFiles(directory=str(Path(__file__).parent / "static")), name="static")
 
+from web import auth as _auth  # noqa: E402
 from web.setup_wizard import register_setup_routes  # noqa: E402
 
 register_setup_routes(app, templates)
+
+
+def _refresh_auth_state() -> None:
+    """Reread `web.auth` from config into app.state. Called at startup and
+    whenever the password is set/cleared via settings or wizard. The
+    middleware reads from app.state to skip the per-request file load."""
+    cfg = _bridge_config.load_config()
+    app.state.auth_block = _auth.auth_block(cfg)
+
+
+_refresh_auth_state()
+
+
+@app.middleware("http")
+async def _auth_gate(request: Request, call_next):
+    """Cookie-session auth gate. No-op when no password is configured."""
+    block = getattr(app.state, "auth_block", None)
+    if block is None or _auth.is_public_path(request.url.path):
+        return await call_next(request)
+    cookie = request.cookies.get(_auth.COOKIE_NAME)
+    if _auth.verify_cookie(cookie, block["session_secret"]):
+        return await call_next(request)
+    # htmx fragments can't follow a 302 to a login page — they'd swap the
+    # form HTML into the messages list. Surface a 401 with HX-Redirect so
+    # the client kicks the whole window over to /login. Plain HTML
+    # navigations (full-page) get a normal redirect.
+    if request.headers.get("HX-Request") == "true":
+        resp = Response(status_code=401)
+        resp.headers["HX-Redirect"] = "/login"
+        return resp
+    target = "/login"
+    nxt = request.url.path
+    if request.url.query:
+        nxt = f"{nxt}?{request.url.query}"
+    if nxt and nxt != "/":
+        from urllib.parse import quote
+        target = f"/login?next={quote(nxt, safe='')}"
+    return RedirectResponse(target, status_code=302)
 
 
 @app.middleware("http")
@@ -129,6 +168,144 @@ async def healthz():
 @app.get("/version")
 async def version():
     return {"release": RELEASE_VERSION, "build": BUILD_ID}
+
+
+# ------- optional cookie-session auth -------
+
+# Sanity guard for `?next=`: only accept paths that point back into our own
+# UI. Anything else falls back to "/" so a crafted login link can't bounce
+# the user to a third-party host.
+def _safe_next(nxt: str) -> str:
+    if not nxt or not nxt.startswith("/") or nxt.startswith("//"):
+        return "/"
+    return nxt
+
+
+def _set_session_cookie(response: Response, secret: str) -> None:
+    response.set_cookie(
+        _auth.COOKIE_NAME,
+        _auth.issue_cookie(secret),
+        max_age=_auth.SESSION_TTL_S,
+        httponly=True,
+        samesite="lax",
+        # `secure` would be ideal but breaks the LAN-over-http use case;
+        # leave it off and rely on the deployment (Tailscale, CF Access,
+        # or LAN) to police transport. The README already warns that the
+        # bridge isn't an internet-exposed service.
+    )
+
+
+@app.get("/login", response_class=HTMLResponse)
+async def login_form(request: Request, next: str = "/", error: str = ""):
+    # If auth isn't configured at all, /login has nothing to do — bounce
+    # to the main UI instead of showing a form that can't be submitted.
+    if getattr(app.state, "auth_block", None) is None:
+        return RedirectResponse("/", status_code=302)
+    return templates.TemplateResponse(request, "_login.html", {
+        "next": _safe_next(next),
+        "error": error,
+        "release_version": RELEASE_VERSION,
+        "version": APP_VERSION,
+    })
+
+
+@app.post("/login")
+async def login_submit(
+    request: Request,
+    password: str = Form(""),
+    next: str = Form("/"),
+):
+    block = getattr(app.state, "auth_block", None)
+    if block is None:
+        # Race: password was cleared between form render and submit. Send
+        # the user on with no cookie set — auth's disabled now.
+        return RedirectResponse(_safe_next(next), status_code=303)
+    if not _auth.verify_password(password, block["password_hash"]):
+        # Re-render the form with an error. 303 → GET keeps the URL
+        # `?error=` simple and avoids resubmits.
+        from urllib.parse import urlencode
+        qs = urlencode({"next": _safe_next(next), "error": "Wrong password."})
+        return RedirectResponse(f"/login?{qs}", status_code=303)
+    resp = RedirectResponse(_safe_next(next), status_code=303)
+    _set_session_cookie(resp, block["session_secret"])
+    return resp
+
+
+@app.get("/logout")
+async def logout():
+    resp = RedirectResponse("/login", status_code=303)
+    resp.delete_cookie(_auth.COOKIE_NAME, samesite="lax")
+    return resp
+
+
+def _save_auth_block(password: str | None) -> None:
+    """Set or clear the password. Empty/None password clears auth.
+
+    Clearing also drops `web.auth` entirely so the absence-means-disabled
+    invariant holds. Setting rotates `session_secret` whenever the
+    password changes — that's the natural "log out everywhere" hook
+    (existing cookies stop verifying)."""
+    cfg = _bridge_config.load_config()
+    web = cfg.setdefault("web", {})
+    if not password:
+        web.pop("auth", None)
+        if not web:
+            cfg.pop("web", None)
+    else:
+        web["auth"] = {
+            "password_hash": _auth.hash_password(password),
+            "session_secret": _auth.new_session_secret(),
+        }
+    _bridge_config.save_config(cfg)
+    _refresh_auth_state()
+
+
+@app.post("/api/auth/password")
+async def api_auth_password(
+    request: Request,
+    new_password: str = Form(""),
+    current_password: str = Form(""),
+    clear: str = Form(""),
+):
+    """Settings-side password set/change/clear.
+
+    - clear=1 with a valid current_password (or no auth currently) drops
+      the auth block.
+    - new_password sets/changes the password. When auth is already set,
+      current_password must match.
+    """
+    block = getattr(app.state, "auth_block", None)
+    # If auth is currently set, require the current password for any
+    # change. This stops a stolen-cookie escalation (cookie alone is
+    # enough to read messages but not enough to lock the owner out).
+    if block is not None:
+        if not _auth.verify_password(current_password, block["password_hash"]):
+            raise HTTPException(403, "Wrong current password.")
+
+    if clear == "1":
+        _save_auth_block(None)
+        resp = HTMLResponse(_render_password_card(request))
+        resp.delete_cookie(_auth.COOKIE_NAME, samesite="lax")
+        return resp
+
+    new_password = new_password.strip()
+    if len(new_password) < 6:
+        raise HTTPException(400, "Password must be at least 6 characters.")
+    _save_auth_block(new_password)
+    resp = HTMLResponse(_render_password_card(request))
+    new_block = getattr(app.state, "auth_block", None)
+    if new_block is not None:
+        _set_session_cookie(resp, new_block["session_secret"])
+    return resp
+
+
+def _render_password_card(request: Request) -> str:
+    """Render just the password section of settings (htmx swap target)."""
+    has_pw = getattr(app.state, "auth_block", None) is not None
+    return templates.get_template("_password_card.html").render({
+        "request": request,
+        "has_password": has_pw,
+    })
 
 
 # ------- chat.db queries (read via backup snapshot, like the bridge) -------
@@ -1244,6 +1421,7 @@ async def refresh_contacts(request: Request):
         "rows": _whitelist_rows(),
         "self_handles": sorted(SELF_HANDLES),
         "contact_names": _contact_names(),
+        "has_password": getattr(app.state, "auth_block", None) is not None,
     })
     resp.headers["HX-Trigger"] = json.dumps({
         "contacts-synced": {"loaded": len(CONTACTS), "with_image": len(IMAGE_INDEX)}
@@ -1524,6 +1702,7 @@ async def settings(request: Request):
         "rows": _whitelist_rows(),
         "self_handles": sorted(SELF_HANDLES),
         "contact_names": _contact_names(),
+        "has_password": getattr(app.state, "auth_block", None) is not None,
     })
 
 

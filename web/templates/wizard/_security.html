@@ -1,0 +1,55 @@
+<section class="wizard-step">
+  <h2>Step 5 — Security</h2>
+  <p class="lead">
+    Optional: protect the web UI behind a password. Without one, anyone
+    on your LAN (or anyone who reaches this URL through Tailscale, CF
+    Access, etc.) can read and send messages.
+  </p>
+
+  {% if has_password %}
+  <div class="wizard-hint">
+    <p>
+      <strong>Password protection is on.</strong>
+      Change or remove it from the
+      <a href="/" hx-disable>main app's Settings panel</a> after setup.
+    </p>
+  </div>
+  <div class="wizard-actions">
+    <sl-button type="button"
+               hx-get="/setup/step/whitelist"
+               hx-target="#wizard"
+               hx-swap="innerHTML">← Back</sl-button>
+    <sl-button type="button" variant="primary"
+               hx-get="/setup/step/done"
+               hx-target="#wizard"
+               hx-swap="innerHTML">Continue →</sl-button>
+  </div>
+  {% else %}
+  {% if error %}
+  <div class="login-error" role="alert">{{ error }}</div>
+  {% endif %}
+  <form hx-post="/setup/save/security"
+        hx-target="#wizard"
+        hx-swap="innerHTML">
+    <label class="wizard-field">
+      <span>Password (6+ characters, leave blank to skip)</span>
+      <sl-input name="new_password" type="password"
+                autocomplete="new-password"
+                spellcheck="false"></sl-input>
+      <small>
+        Stored as a PBKDF2-SHA256 hash in <code>~/.chatwire/config.json</code>.
+        Forgot it later? Stop the web agent, edit that file (already
+        chmod 600), drop the <code>web.auth</code> block, restart.
+      </small>
+    </label>
+
+    <div class="wizard-actions">
+      <sl-button type="button"
+                 hx-get="/setup/step/whitelist"
+                 hx-target="#wizard"
+                 hx-swap="innerHTML">← Back</sl-button>
+      <sl-button type="submit" variant="primary">Save and continue →</sl-button>
+    </div>
+  </form>
+  {% endif %}
+</section>
