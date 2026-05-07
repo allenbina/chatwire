@@ -13,6 +13,11 @@ from pathlib import Path
 
 THEMES_DIR = Path(__file__).resolve().parent / "static" / "themes"
 DEFAULT_THEME = "default"
+SYSTEM_THEME = "system"
+
+# Themes that always appear at the top of the picker, in this order.
+# "system" first so users immediately see the OS-adaptive option.
+_PINNED_THEMES = [SYSTEM_THEME, DEFAULT_THEME]
 
 # Display labels for shipped slugs. The fallback in `theme_label()` handles
 # any slug not listed here (so new theme files don't have to touch this
@@ -20,6 +25,7 @@ DEFAULT_THEME = "default"
 # proper-noun spellings (Catppuccin Frappé's é, GitHub's casing, etc.)
 # right where slug-derived auto-titles wouldn't.
 THEME_LABELS: dict[str, str] = {
+    "system": "System",
     "default": "Default",
     "dracula": "Dracula",
     "nord": "Nord",
@@ -63,7 +69,8 @@ def themes_for_picker() -> list[dict[str, str]]:
 
 
 def available_themes() -> list[str]:
-    """Slugs of every selectable theme, sorted, with default first.
+    """Slugs of every selectable theme. Pinned themes (system, default) come
+    first in that order; the rest are sorted alphabetically.
 
     Discovered at call time, not cached, so dropping a new theme file in
     place is picked up on the next request without a restart. The cost is
@@ -71,14 +78,13 @@ def available_themes() -> list[str]:
     """
     if not THEMES_DIR.is_dir():
         return [DEFAULT_THEME]
-    slugs = sorted(
+    all_slugs = sorted(
         p.stem for p in THEMES_DIR.glob("*.css")
         if not p.name.startswith("_")
     )
-    if DEFAULT_THEME in slugs:
-        slugs.remove(DEFAULT_THEME)
-        slugs.insert(0, DEFAULT_THEME)
-    return slugs or [DEFAULT_THEME]
+    pinned = [s for s in _PINNED_THEMES if s in all_slugs]
+    rest = [s for s in all_slugs if s not in set(_PINNED_THEMES)]
+    return (pinned + rest) or [DEFAULT_THEME]
 
 
 def selected_theme(cfg: dict) -> str:

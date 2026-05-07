@@ -9,6 +9,7 @@ from pathlib import Path
 import web.themes as themes_mod
 from web.themes import (
     DEFAULT_THEME,
+    SYSTEM_THEME,
     THEME_LABELS,
     available_themes,
     selected_theme,
@@ -24,6 +25,9 @@ class TestThemeLabel:
     def test_all_shipped_slugs_have_labels(self):
         for slug in THEME_LABELS:
             assert theme_label(slug) == THEME_LABELS[slug]
+
+    def test_system(self):
+        assert theme_label("system") == "System"
 
     def test_default(self):
         assert theme_label("default") == "Default"
@@ -61,14 +65,17 @@ class TestAvailableThemesReal:
         assert isinstance(themes, list)
         assert len(themes) > 0
 
-    def test_default_is_first(self):
-        assert available_themes()[0] == DEFAULT_THEME
+    def test_system_is_first(self):
+        assert available_themes()[0] == SYSTEM_THEME
+
+    def test_default_is_second(self):
+        assert available_themes()[1] == DEFAULT_THEME
 
     def test_all_known_slugs_present(self):
         themes = available_themes()
         expected = {
-            "default", "dracula", "nord", "tokyo-night", "one-dark", "one-light",
-            "night-owl", "solarized-dark", "solarized-light", "gruvbox",
+            "system", "default", "dracula", "nord", "tokyo-night", "one-dark",
+            "one-light", "night-owl", "solarized-dark", "solarized-light", "gruvbox",
             "gruvbox-light", "github-light", "github-dark",
             "catppuccin-latte", "catppuccin-frappe", "catppuccin-macchiato",
             "catppuccin-mocha", "rose-pine", "rose-pine-moon", "rose-pine-dawn",
@@ -81,8 +88,8 @@ class TestAvailableThemesReal:
             assert not slug.startswith("_"), f"Internal file leaked: {slug}"
 
     def test_total_count(self):
-        # 1 default + 19 ports = 20. If this fails a theme was added or removed.
-        assert len(available_themes()) == 20
+        # 1 system + 1 default + 19 ports = 21. Update when themes are added/removed.
+        assert len(available_themes()) == 21
 
 
 # ---------------------------------------------------------------------------
@@ -164,6 +171,9 @@ class TestSelectedTheme:
     def test_known_shipped_slug(self):
         assert selected_theme({"web": {"theme": "dracula"}}) == "dracula"
 
+    def test_system_theme_selectable(self):
+        assert selected_theme({"web": {"theme": "system"}}) == "system"
+
     def test_unknown_slug_falls_back_to_default(self):
         assert selected_theme({"web": {"theme": "banana-republic"}}) == DEFAULT_THEME
 
@@ -194,8 +204,16 @@ class TestThemesForPicker:
             assert "slug" in entry
             assert "label" in entry
 
-    def test_default_first(self):
-        assert themes_for_picker()[0]["slug"] == DEFAULT_THEME
+    def test_system_first(self):
+        assert themes_for_picker()[0]["slug"] == SYSTEM_THEME
+
+    def test_default_second(self):
+        assert themes_for_picker()[1]["slug"] == DEFAULT_THEME
+
+    def test_system_label(self):
+        picker = themes_for_picker()
+        system_entry = next(e for e in picker if e["slug"] == SYSTEM_THEME)
+        assert system_entry["label"] == "System"
 
     def test_label_matches_theme_label(self):
         for entry in themes_for_picker():
