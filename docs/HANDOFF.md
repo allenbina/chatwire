@@ -1,8 +1,8 @@
-# Handoff after plugin-arch.md design doc (post-0.6.2)
+# Handoff after BridgeContext Protocol cleanup (post-0.6.2)
 
 > Transient priming. v0.6.2 on mbair. No version bump this session.
 
-## 1. State as of 2026-05-07 (post-plugin-arch-doc)
+## 1. State as of 2026-05-07 (post-BridgeContext-cleanup)
 
 - **PyPI / mbair / brew tap**: unchanged at 0.6.2. No version bump this session.
 - **Tests**: 212 tests total, all green on mbair. `python3 -m pytest` from repo root.
@@ -37,37 +37,44 @@
 
 ## 2. What this session ships
 
-**`docs/plugin-arch.md`** — plugin architecture design doc — `1f5305d`
+**BridgeContext Protocol cleanup** — `8c770ec`
 
-Full extraction plan for moving `integrations/telegram/` into a separate
-`chatwire-telegram` pip-installable package. Key findings:
+Added 6 members to the `BridgeContext` Protocol in `integrations/base.py`:
 
-- Entry-point group `chatwire.integrations` already exists in `pyproject.toml`
-  with the right wiring — no bridge changes needed.
-- `prefix` and `whitelist` imports from Telegram work from an external package
-  because they ship in the chatwire wheel; no API changes needed in core.
-- `BridgeContext` Protocol needs 6 new method declarations for attributes
-  the Telegram class accesses informally today (`contacts`, `reload_contacts`,
-  `relay_scope`, `list_groups`, `services_for`, `outcomes_for`).
-- Recommended path: **Option A** (separate `chatwire-telegram` repo), not a
-  monorepo packages/ subdir.
-- Removing `python-telegram-bot` from core deps is the main semver-breaking
-  change → version bump to `0.7.0`.
-- 7 concrete ordered steps + decision checklist in the doc.
+- `contacts: dict[str, str]` — attribute (handle_lc → display name)
+- `reload_contacts() -> int` — reload Contacts.app, returns handle count
+- `relay_scope() -> dict[str, set[str]]` — SELF + whitelist + groups live view
+- `list_groups() -> list[dict]` — chat.db group metadata
+- `services_for(handles) -> dict[str, list[str]]` — iMessage/SMS capability per handle
+- `outcomes_for(handles) -> dict[str, object]` — recent send stats per handle
+
+`BridgeContextImpl` in `bridge.py` already had the first three; added delegating
+methods for `list_groups` / `services_for` / `outcomes_for` (each null-guards
+`chatdb`).
+
+`TelegramIntegration` updated to use the new Protocol methods instead of
+accessing `ctx.chatdb` directly — removes the only dependency on a non-Protocol
+attribute. The integration now depends only on declared `BridgeContext` members,
+which makes it ready to move to a separate package.
+
+No behaviour change. 212 tests green.
 
 ## 3. Active follow-ups (ordered by readiness)
 
-### Immediate / small
-- **`BridgeContext` Protocol cleanup** — add `contacts`, `reload_contacts`,
-  `relay_scope`, `list_groups`, `services_for`, `outcomes_for` to the
-  Protocol in `integrations/base.py`. Verify `_BridgeCtx` in `bridge.py`
-  already satisfies all of them (it should). Small, self-contained, no
-  behaviour change. Step 1 of the extraction plan.
-
-### Medium / one-session
-- **Telegram → external plugin (step 2–7)** — see `docs/plugin-arch.md`.
-  Needs the BridgeContext cleanup first. Creates `chatwire-telegram` repo,
-  moves code, removes `python-telegram-bot` from core, bumps to `0.7.0`.
+### Next / medium (one session)
+- **Telegram → external plugin (steps 2–7)** — see `docs/plugin-arch.md`.
+  BridgeContext cleanup is done (step 1). Next steps:
+  1. Create `chatwire-telegram` repo (Option A from the doc).
+  2. Copy `integrations/telegram/__init__.py` and `_helpers.py` into
+     `chatwire_telegram/`. Update imports (no functional changes needed).
+  3. Update `pyproject.toml` in the plugin repo:
+     `dependencies = ["chatwire>=0.7.0", "python-telegram-bot>=21.0,<22"]`,
+     entry point `telegram = "chatwire_telegram:TelegramIntegration"`.
+  4. Remove `python-telegram-bot` from chatwire core `pyproject.toml`.
+     Bump chatwire to **0.7.0** (minor bump; removes bundled Telegram dep).
+  5. Delete `integrations/telegram/` from this repo.
+  6. Move `tests/test_telegram_helpers.py` to the plugin repo.
+  7. Test on mbair: `pipx install chatwire-telegram` + restart agents.
 
 ### Low priority / skip unless regression risk
 - **`TelegramIntegration` class tests** — mocking the `telegram.ext.Application`
@@ -89,8 +96,8 @@ If `~/backups/` is empty after that, also `rmdir ~/backups`.
 
 - Repo: <https://github.com/allenbina/chatwire>
 - Tap:  <https://github.com/allenbina/homebrew-tap>
-- Plugin design: `docs/plugin-arch.md` (extraction plan, BridgeContext
-  extensions, step checklist)
+- Plugin design: `docs/plugin-arch.md` (extraction plan, 7 steps, decision
+  checklist)
 - Memory: `reference_pipx_upgrade_cache.md` (PyPI CDN lag);
   `user_release_experience.md` (release blast-radius);
   `feedback_visual_qa_loop.md` (self-screenshot loop);
@@ -104,25 +111,22 @@ Continuing chatwire. Read docs/HANDOFF.md first.
 
 v0.6.2 is on mbair (unchanged). Test suite has 212 tests, all green.
 
-This session wrote docs/plugin-arch.md — the full design for extracting
-integrations/telegram/ into a separate chatwire-telegram pip package.
-See §2 and the doc itself for details.
+This session completed BridgeContext Protocol cleanup (step 1 of the
+extraction plan). All 6 informal attributes (contacts, reload_contacts,
+relay_scope, list_groups, services_for, outcomes_for) are now declared
+in integrations/base.py. TelegramIntegration no longer touches ctx.chatdb
+directly — it uses only declared Protocol members.
 
-Good next options (ordered by size):
+The natural next step is the Telegram extraction (steps 2–7 from
+docs/plugin-arch.md). This is a ~0.7.0 session:
 
-1. **BridgeContext Protocol cleanup** — add the 6 informal attributes
-   (contacts, reload_contacts, relay_scope, list_groups, services_for,
-   outcomes_for) as explicit Protocol members in integrations/base.py.
-   Verify _BridgeCtx in bridge.py satisfies all of them. Small change,
-   no behaviour delta, prerequisite for the extraction. See §3.
+1. Create chatwire-telegram repo (Option A).
+2. Copy integrations/telegram/ code there; update imports.
+3. Set up pyproject.toml with chatwire>=0.7.0 + python-telegram-bot dep.
+4. Remove python-telegram-bot from chatwire core; bump to 0.7.0.
+5. Delete integrations/telegram/ from this repo.
+6. Move tests/test_telegram_helpers.py to the plugin repo.
+7. Test on mbair: pipx install chatwire-telegram, restart agents.
 
-2. **Telegram extraction (larger)** — follow the 7 steps in
-   docs/plugin-arch.md. Needs the BridgeContext cleanup first.
-   This is a 0.7.0 version bump.
-
-3. **Small polish / rough edges** — look through §3 for anything else
-   small and self-contained.
-
-If no big items feel right, do the BridgeContext Protocol cleanup (option 1)
-— it's tiny and unblocks everything else.
+If the extraction feels too large, any §3 polish item is fine instead.
 ```
