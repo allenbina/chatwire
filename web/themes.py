@@ -38,6 +38,8 @@ THEME_LABELS: dict[str, str] = {
     "catppuccin-macchiato": "Catppuccin Macchiato",
     "catppuccin-mocha": "Catppuccin Mocha",
     "rose-pine": "Rosé Pine",
+    "rose-pine-moon": "Rosé Pine Moon",
+    "rose-pine-dawn": "Rosé Pine Dawn",
 }
 
 

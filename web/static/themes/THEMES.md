@@ -39,13 +39,13 @@ will surface this without hand-editing config.
 | `catppuccin-macchiato` | <https://catppuccin.com/> | MIT | Darker than Frappé. |
 | `catppuccin-mocha` | <https://catppuccin.com/> | MIT | Darkest, most popular variant. |
 | `rose-pine` | <https://rosepinetheme.com/> | MIT | Main (dark) variant; iris primary. |
+| `rose-pine-moon` | <https://rosepinetheme.com/> | MIT | Moon variant — softer dark; iris primary. |
+| `rose-pine-dawn` | <https://rosepinetheme.com/> | MIT | Dawn variant — light; iris primary. |
 
 ## Roadmap (post-Phase 2 — pickups for later)
 
-The original OPEN_SOURCE_PLAN catalog is fully ported. Easy wins that
-fit the same drop-in pattern if there's appetite later:
-
-- `rose-pine-moon`, `rose-pine-dawn` — Rosé Pine's siblings.
+The original OPEN_SOURCE_PLAN catalog is fully ported. No pending
+easy-win theme siblings remain — all Rosé Pine variants now shipped.
 
 ## Adding a new theme
 
