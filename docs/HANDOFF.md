@@ -1,85 +1,79 @@
-# Handoff after chatwire v0.5.1 ship (auth hardening)
+# Handoff after chatwire v0.6.0 ship (UI themes)
 
-> Transient priming. v0.5.1 deployed to mbair on 2026-05-06.
+> Transient priming. v0.6.0 deployed to mbair on 2026-05-07.
 
-## 1. State as of 2026-05-06 (post-0.5.1)
+## 1. State as of 2026-05-07 (post-0.6.0)
 
-- **PyPI**: chatwire 0.5.1 published via OIDC trusted publisher
-  (run `25471935711`). CDN lag bit again — first install on mbair
-  failed with "no matching distribution"; the ~5s retry loop got it
-  on the second try. Same pattern as 0.5.0; the
-  `--no-cache-dir --index-url https://pypi.org/simple/` install
-  pattern still doesn't bypass that lag (see
-  `reference_pipx_upgrade_cache.md`).
-- **GitHub Release**: `v0.5.1` auto-created with generated notes by
+- **PyPI**: chatwire 0.6.0 published via OIDC trusted publisher. CDN
+  lag pattern is unchanged from 0.5.x — the
+  `--no-cache-dir --index-url https://pypi.org/simple/` install pattern
+  still doesn't bypass the lag (see `reference_pipx_upgrade_cache.md`);
+  retry once if the first install can't find the new version.
+- **GitHub Release**: `v0.6.0` auto-created with generated notes by
   the publish workflow.
-- **mbair**: upgraded to 0.5.1 via the usual recipe:
+- **mbair**: upgraded to 0.6.0 via the usual recipe:
   `~/.local/pipx/venvs/chatwire/bin/python -m pip install
   --no-cache-dir --index-url https://pypi.org/simple/
-  'chatwire==0.5.1'`. All three launchd agents
+  'chatwire==0.6.0'`. All three launchd agents
   (`dev.chatwire.{bridge,web,keepawake}`) restarted via
-  `launchctl kickstart -k`. `/healthz` reports `release: 0.5.1`;
-  unauth'd `/login` 302s to `/` (auth still off on mbair, as in 0.5.0).
-- **Brew tap**: formula bumped to v0.5.1 and pushed
-  (`allenbina/homebrew-tap` `main` at commit `5d4ec90`). sha256
-  `68cf4398916a756cc5eb7b6ac470c432af07463df9c1061b7cf6c045ada32f71`.
-- **Auth still off on mbair.** The 0.5.1 changes are no-ops when
-  `web.auth` is absent, so production behaviour is unchanged. The
-  rate-limit and sliding-refresh paths were exercised end-to-end
-  locally via the FastAPI TestClient (forged old cookies, secret
-  rotation race, 11-attempt lockout, /api/auth/password 429).
+  `launchctl kickstart -k`. `/healthz` reports `release: 0.6.0`.
+- **Brew tap**: formula bumped to v0.6.0 and pushed
+  (`allenbina/homebrew-tap` `main`).
+- **Auth still off on mbair**, web.theme still `default` — themes are
+  opt-in via the new Appearance settings card; the rest of 0.5.1's
+  posture is unchanged.
 
-## 2. What 0.5.1 ships
+## 2. What 0.6.0 ships
 
-**Defense-in-depth on top of 0.5.0's optional password.** Two of the
-four items the 0.5.0 handoff listed under "Auth hardening (deferred)"
-landed; the other two (CSRF, Secure cookie flag) stayed deferred for
-the same reasons noted there.
+**The themes pipeline §3 listed since 0.5.1.** The `--app-*` token
+plumbing landed in 0.4.0; this release fills out the catalog and adds
+the in-app switcher.
 
-- **Login rate limit.** `web/auth.py` adds `LoginRateLimiter`: per-key
-  sliding-window failure counter, default 10 fails / 15 min. Keyed on
-  `request.client.host`. On hit, both `/login` POST and the
-  `current_password` verification path inside `/api/auth/password`
-  refuse to call PBKDF2 and return a "Too many attempts. Try again in
-  N minutes." error (303 for /login, 429 for the API). Successful
-  verification clears the bucket. In-memory only; resets on
-  web-agent restart so a stuck lockout can't survive the owner's
-  recovery hatch (stop agent → edit config → restart).
+- **17 themes shipped.** 1 default + 16 ports (Dracula, Nord, Tokyo
+  Night, One Dark/Light, Night Owl, Solarized Dark/Light, Gruvbox,
+  GitHub Dark/Light, Catppuccin Latte/Frappé/Macchiato/Mocha, Rosé
+  Pine). Each is a small CSS file under `web/static/themes/` setting
+  `--app-*` values; the bridge (`_bridge.css`) propagates them onto
+  Shoelace's `--sl-*` tokens so app CSS and Shoelace components
+  stay coherent across every theme. Catalog + sources + licenses are
+  in `web/static/themes/THEMES.md`.
 
-- **Sliding session refresh.** `cookie_age()` (new) returns the age
-  of a valid signed cookie; `verify_cookie()` is now a thin bool
-  wrapper. The auth middleware reissues a fresh cookie when the
-  current one is past `SESSION_REFRESH_S = SESSION_TTL_S // 2`
-  (≈15 days). Active users get a rolling 30-day session; idle users
-  still expire at TTL. The middleware deliberately skips the rewrite
-  when the `session_secret` rotated mid-request (e.g. user changed
-  their password) — the handler has already set a cookie under the
-  new secret, and the middleware's pre-call snapshot would shadow it.
+- **In-app switcher.** A new "Appearance" card on the settings panel
+  exposes a Shoelace `<sl-select>` driven from `themes.list_themes()`.
+  Selecting a theme htmx-posts to `/api/settings/theme`, which
+  validates the slug against the directory listing, persists it to
+  `web.theme` in `~/.chatwire/config.json`, and re-renders the card.
+  The response handler calls `window.__applyTheme(slug)` (defined in
+  `index.html`) which swaps `data-theme` on `<html>` and reloads the
+  per-theme stylesheet — the entire UI recolors live, no reload.
+
+- **`web.theme` config key.** Migration `0004_web_theme.py` adds the
+  key with default `"default"`. `web/themes.py` is the single source
+  of truth for the catalog (slug + label + display order); the
+  template loop reads from there.
 
 Implementation notes worth remembering:
 
-- The rate limiter trades persistence for owner-friendliness. A
-  persistent store (dbm, json on disk) would survive restart but
-  also let an attacker pre-lock the owner before they wake up. The
-  in-memory choice means the owner's existing recovery hatch (stop
-  the web agent, edit `~/.chatwire/config.json`, restart) also clears
-  any stuck lockout for free.
-- The bucket key is `request.client.host`, *not* `X-Forwarded-For`.
-  Behind a reverse proxy this collapses every source onto one bucket
-  — that's still useful (caps aggregate guess rate from any single
-  transit) but means a single attacker can lock the owner out. The
-  README's deployment posture (LAN / Tailscale / CF Access) keeps
-  that risk narrow; the lockout window is short enough (15 min) to
-  be tolerable if it bites. Trusting `X-Forwarded-For` would let an
-  attacker forge a fresh bucket per attempt, defeating the throttle.
-- Sliding refresh is skipped on fresh cookies (age < refresh
-  threshold) so we don't ship a `Set-Cookie` header on every fragment
-  swap. This also avoids racing against `/api/auth/password`: the
-  handler rotates `session_secret` and sets a new cookie itself; if
-  the middleware then reissues with the pre-rotation snapshot it
-  would shadow that new cookie. The middleware re-reads
-  `app.state.auth_block` and skips the reissue when the secret no
-  longer matches.
+- The theme bridge model — themes set `--app-*`, the bridge maps to
+  Shoelace's `--sl-*` — is a deliberate seam. It means swapping
+  Shoelace for another component library would only rewrite
+  `_bridge.css`; the 17 theme files would not need to touch their
+  per-component overrides. If a Shoelace component looks off in one
+  theme, the answer is to override the specific `--sl-color-*-NNN`
+  in that theme's file, not to expand the bridge.
+
+- `window.__applyTheme(slug)` is the only client-side seam. Because
+  per-theme CSS is loaded as `<link rel="stylesheet"
+  href="/static/themes/{{slug}}.css">`, switching is a `<link>` swap
+  on the existing element, not adding/removing rules. This avoids
+  flash-of-unstyled-content.
+
+- The settings shot script (`/tmp/shot-themes.sh` on mbair) drives
+  visual QA across all 17 themes. The default 1280x800 viewport
+  shows everything down to the whitelist; the appearance card itself
+  lives below the fold and needs `scrollIntoView` or a taller
+  viewport — captured in `/tmp/cw-shots/appearance-*.png` for the
+  0.6.0 ship review.
 
 ## 3. Active follow-ups (carried forward)
 
@@ -90,14 +84,22 @@ Implementation notes worth remembering:
   imports. Entry-point seam already in place — see
   `integrations/base.py` + the `0002_integration_split` migration.
   Bigger architectural item; needs a decision on monorepo-with-
-  packages/ vs separate-repo before starting. Likely v0.6.0 or v1.0.
-- **Themes pipeline (Phase 2/3 of redesign).** Still skipped. The
-  `--app-*` plumbing is in place; adding a theme is a drop-in (new
-  file in `web/static/themes/`, register in `THEMES.md`,
-  schema-migrated `web.theme` config). Not blocking anything; pick
-  up if there's appetite.
-- **Auth hardening (remaining).** The two items 0.5.1 left on the
-  shelf:
+  packages/ vs separate-repo before starting. Likely v0.7.0 or v1.0.
+
+- **Theme catalog pickups.** All originals are ported; sibling
+  variants are easy follow-ups when there's appetite — `gruvbox-light`,
+  `rose-pine-moon`, `rose-pine-dawn`. THEMES.md tracks the list. Each
+  is a drop-in file in `web/static/themes/` + a row in the catalog +
+  a registration in `web/themes.py`.
+
+- **`prefers-color-scheme` system theme.** The wizard currently picks
+  one explicit theme; a future "system" option could pair a light and
+  a dark theme and flip on `prefers-color-scheme`. Noted but not
+  scoped — themes today are deliberate explicit choices for easier
+  reasoning. See the bottom of THEMES.md for the rationale.
+
+- **Auth hardening (remaining from 0.5.1).** The two items 0.5.1 left
+  on the shelf are unchanged:
   - **CSRF on `/login` POST and `/api/auth/password`.** SameSite=Lax
     on the session cookie blocks the standard cross-site-form vector
     on modern browsers, so this is defense-in-depth rather than a
@@ -133,8 +135,8 @@ If `~/backups/` is empty after that, also `rmdir ~/backups`.
 ```
 Continuing chatwire. Read docs/HANDOFF.md first.
 
-v0.5.1 is fully shipped — login rate limit + sliding session refresh
-on top of 0.5.0's optional password. Pick from §3 (Telegram → external
-plugin, themes pipeline, remaining auth hardening) or §4 (backup
-prune scheduled for ~2026-06-06).
+v0.6.0 is fully shipped — UI themes (17 ports) + in-app switcher on
+top of 0.5.1's auth hardening. Pick from §3 (Telegram → external
+plugin, theme catalog pickups, prefers-color-scheme, remaining auth
+hardening) or §4 (backup prune scheduled for ~2026-06-06).
 ```
