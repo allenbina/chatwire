@@ -1,58 +1,69 @@
-# Handoff after chatwire config test coverage (post-0.6.2)
+# Handoff after telegram helper extraction (post-0.6.2)
 
 > Transient priming. v0.6.2 on mbair. No version bump this session.
 
-## 1. State as of 2026-05-07 (post-config-tests)
+## 1. State as of 2026-05-07 (post-telegram-helpers)
 
 - **PyPI / mbair / brew tap**: unchanged at 0.6.2. No version bump this session.
-- **Tests**: 106 tests total, all green. `python3 -m pytest` from repo root.
+- **Tests**: 164 tests total, all green. `python3 -m pytest` from repo root.
   - `tests/test_prefix.py` (23): relay prefix format/parse roundtrip.
   - `tests/test_themes.py` (30): theme label resolution, discovery, selection.
-  - `tests/test_config.py` (53): `_flatten_v2_to_env` (34 cases), `_read_legacy_env`
-    (9 cases), `save_config`/`load_config` (10 cases).
+  - `tests/test_config.py` (53): `_flatten_v2_to_env`, `_read_legacy_env`,
+    `save_config`/`load_config`.
+  - `tests/test_telegram_helpers.py` (58): pure helper functions extracted
+    from the Telegram integration.
 - Infrastructure: `conftest.py` at project root; `[tool.pytest.ini_options]` in
   `pyproject.toml` (`testpaths = ["tests"]`, `addopts = "-v"`).
 
-**Side-finding from this session:** `_flatten_v2_to_env` always emits
-`TELEGRAM_ALLOWED_USER_IDS = ""` when the key is absent in the telegram block
-(`tg.get("allowed_user_ids") or []` yields `[]` → empty join). This is likely
-intentional (downstream readers get an empty string rather than KeyError), but
-worth knowing if you ever add a guard for "no IDs configured" downstream.
+**Note on test import pattern:** `tests/test_telegram_helpers.py` uses
+`importlib.util.spec_from_file_location` to load `_helpers.py` directly,
+bypassing `integrations/telegram/__init__.py` (which imports python-telegram-bot).
+This is the pattern to follow for any future tests of modules inside
+`integrations/telegram/` that don't need the bot library.
 
 ## 2. What this session ships
 
-**`tests/test_config.py`** — 53 new tests for `config.py` pure functions.
+**`integrations/telegram/_helpers.py`** — pure helper extraction.
 
-- `TestFlattenV2ToEnv` (34 tests): self_handles list joining, null/empty/non-list
-  edge cases; telegram enabled/disabled/no-token/user-ids; webhook
-  enabled/disabled/secret/timeout; web port; VAPID public/private/contact; debug
-  mirror_file; passthrough root scalar (str/int/float/bool); root list/dict skipped;
-  consumed-key exclusion; passthrough doesn't overwrite mapped key.
-- `TestReadLegacyEnv` (9 tests): absent file → empty; basic parse; multiple keys;
-  comments skipped; blank lines skipped; no-equals lines skipped; whitespace
-  stripping; value-with-equals (partition on first `=`); empty file.
-- `TestSaveConfig` (6 tests): creates dir; valid JSON; stamps CURRENT_VERSION;
-  overrides caller version; chmod 600; round-trip preserves nested data.
-- `TestLoadConfig` (4 tests): default when no config; reads saved config; full
-  round-trip; falls back to legacy .env.
+Moved from `integrations/telegram/__init__.py` to the new file:
+- `TELEGRAM_CHUNK` (constant, 4000)
+- `_chunk_for_telegram` — split long text into Telegram-safe chunks
+- `_slug` — contact name → command slug (a-z0-9_, max 28 chars)
+- `_looks_like_group_guid` — detect AppleScript group GUIDs
+- `_parse_duration` — parse "1h"/"30m"/"2d"/"120s"/bare-int → seconds
+- `_fmt_capability` — iMessage/SMS reachability label from chat.db data
+
+`__init__.py` re-imports all five functions + constant; behaviour unchanged.
+
+**`tests/test_telegram_helpers.py`** — 58 new tests (164 total, all green).
+
+- `TestChunkForTelegram` (9): empty, short, exact-n, hard-split, newline-split,
+  early-newline fallback, leading-newline stripping, three chunks, default-n.
+- `TestSlug` (11): lowercase, spaces, uppercase, special chars, dots, leading/
+  trailing underscores, 28-char truncation, empty, all-special, numbers, unicode.
+- `TestLooksLikeGroupGuid` (8): iMessage/SMS group GUIDs, 1:1 GUID, phone,
+  email, random, whitespace, SMS without chat segment.
+- `TestParseDuration` (14): h/m/d/s suffixes, bare int, empty, whitespace,
+  fractional, uppercase, invalid suffix, non-numeric, zero, large value.
+- `TestFmtCapability` (16): no services, SMS-only variants, iMessage untested,
+  iMessage with deliveries, iMessage deregistered (err=22), unknown services,
+  outcomes=None.
 
 ## 3. Active follow-ups (carried forward)
-
-- **Telegram pure helpers** — next natural test target. The functions
-  `_chunk_for_telegram`, `_slug`, `_parse_duration`, `_fmt_capability` live inside
-  `integrations/telegram/` but are blocked by `from telegram import …` at module
-  top. Two paths:
-  1. Extract to `integrations/telegram/_helpers.py` (no heavy import) and test
-     directly. Clean, ~1 session.
-  2. Use `unittest.mock.patch` / `sys.modules` gymnastics to skip the
-     python-telegram-bot import. Messier but no file moves needed.
-  Path 1 is preferred.
 
 - **Telegram → external plugin.** Still pending. Goal: extract
   `integrations/telegram/` into its own pip-installable package
   (`chatwire-telegram`?) via the `chatwire.integrations` entry-point group.
   Bigger architectural item; needs a monorepo-with-packages/ vs separate-repo
   decision before starting. Likely v0.7.0 or v1.0.
+
+- **`_chat_tag` and `_format_send_reply` test coverage.** Both functions
+  remain in `__init__.py` (they depend on `InboundMessage` / `SendTarget` /
+  `SendOutcome` from `integrations.base`, which itself requires `chat_db`).
+  `integrations/base.py` has no heavy imports itself, but `chat_db.py` may
+  import platform-specific modules. Worth checking: if `chat_db.py` is
+  importable without Messages.app present, these helpers could move to
+  `_helpers.py` too, or get light tests via dataclass stubs.
 
 - **`prefers-color-scheme` system theme.** Noted but not scoped.
 
@@ -88,16 +99,16 @@ If `~/backups/` is empty after that, also `rmdir ~/backups`.
 ```
 Continuing chatwire. Read docs/HANDOFF.md first.
 
-v0.6.2 is on mbair (unchanged). Test suite now has 106 tests:
-test_prefix.py (23), test_themes.py (30), test_config.py (53).
-All green.
+v0.6.2 is on mbair (unchanged). Test suite now has 164 tests:
+test_prefix.py (23), test_themes.py (30), test_config.py (53),
+test_telegram_helpers.py (58). All green.
 
 Check §3 for follow-ups. Good next options:
 
-1. **Telegram pure helper extraction** — extract _chunk_for_telegram,
-   _slug, _parse_duration, _fmt_capability from integrations/telegram/
-   into integrations/telegram/_helpers.py (no heavy import), then add
-   tests/test_telegram_helpers.py. ~1 session, no version bump needed.
+1. **_chat_tag / _format_send_reply testability** — check if chat_db.py
+   can be imported without Messages.app (look for platform-specific imports).
+   If yes, move those two helpers to _helpers.py and add tests. If no,
+   add light tests using dataclass stubs in test_telegram_helpers.py.
 
 2. **Telegram → external plugin extraction** — larger architectural
    change, v0.7.0 scope. Sketch the package layout and entry-point
