@@ -1,57 +1,55 @@
-# Handoff after _chat_tag / _format_send_reply extraction (post-0.6.2)
+# Handoff after System theme / prefers-color-scheme (post-0.6.2)
 
 > Transient priming. v0.6.2 on mbair. No version bump this session.
 
-## 1. State as of 2026-05-07 (post-chat-tag-helpers)
+## 1. State as of 2026-05-07 (post-system-theme)
 
 - **PyPI / mbair / brew tap**: unchanged at 0.6.2. No version bump this session.
-- **Tests**: 183 tests total, all green. `python3 -m pytest` from repo root.
+- **Tests**: 188 tests total, all green. `python3 -m pytest` from repo root.
   - `tests/test_prefix.py` (23): relay prefix format/parse roundtrip.
-  - `tests/test_themes.py` (30): theme label resolution, discovery, selection.
+  - `tests/test_themes.py` (35): theme label resolution, discovery, selection.
   - `tests/test_config.py` (53): `_flatten_v2_to_env`, `_read_legacy_env`,
     `save_config`/`load_config`.
   - `tests/test_telegram_helpers.py` (77): pure helper functions extracted
-    from the Telegram integration (was 58, +19 this session).
+    from the Telegram integration.
 - Infrastructure: `conftest.py` at project root; `[tool.pytest.ini_options]` in
   `pyproject.toml` (`testpaths = ["tests"]`, `addopts = "-v"`).
 
-**Note on test import pattern:** `tests/test_telegram_helpers.py` uses
-`importlib.util.spec_from_file_location` to load `_helpers.py` directly,
-bypassing `integrations/telegram/__init__.py` (which imports python-telegram-bot).
-This is the pattern to follow for any future tests of modules inside
-`integrations/telegram/` that don't need the bot library.
-
-`chat_db` and `integrations.base` are safely importable from the test env
-(confirmed this session) — they use only stdlib at import time. The `chat.db`
-path is just a constant; no file I/O happens at import. This means any future
-helpers that type-hint against `InboundMessage`, `SendTarget`, or `SendOutcome`
-can live in `_helpers.py` and be tested the same way.
+**Theme system summary:**
+- `web/static/themes/` has 21 selectable CSS files (no underscore prefix).
+- `_bridge.css` maps `--app-*` tokens onto Shoelace's `--sl-*` tokens.
+- Picker order: "system" first, "default" second, rest alphabetical.
+- `selected_theme()` still falls back to "default" when no value is configured
+  (existing installs are unaffected by the new "system" option).
 
 ## 2. What this session ships
 
-**`integrations/telegram/_helpers.py`** — two more helpers moved in.
+**`web/static/themes/system.css`** — new OS-adaptive theme.
 
-- `_chat_tag(msg: InboundMessage) -> str` — stable user-visible label for a
-  group chat. Named groups use display_name (brackets replaced); unnamed groups
-  fall back to last 6 chars of chat_identifier tail.
-- `_format_send_reply(verb, target, r) -> str` — human-readable reply for
-  /send, slug sends, and photo sends.
+- Light side: Default palette (clean neutral light, blue accent).
+- Dark side (via `@media (prefers-color-scheme: dark)`): One Dark palette
+  (Atom One Dark, MIT — same values as `one-dark.css`).
+- Uses `[data-theme="system"]` selectors, so the existing JS
+  `__applyTheme(slug)` function in `index.html` works without modification.
+- Appears as "System" at the top of the Appearance picker.
 
-Also fixed `_chat_tag` to use a slice instead of `str.removeprefix` (Python
-3.9+), keeping the function compatible with the Python 3.8 test env on plinux.
+**`web/themes.py`** — two small additions.
 
-`__init__.py` re-imports both; behaviour unchanged.
+- `SYSTEM_THEME = "system"` constant.
+- `_PINNED_THEMES = [SYSTEM_THEME, DEFAULT_THEME]` — drives ordering.
+- `available_themes()` now returns pinned themes first (system, default), then
+  the rest alphabetically.
+- `THEME_LABELS` gains `"system": "System"`.
 
-**`tests/test_telegram_helpers.py`** — +19 tests (183 total, all green).
+**`tests/test_themes.py`** — +5 tests (188 total, all green).
 
-- `TestChatTag` (9): named group verbatim, open-bracket replaced, square
-  bracket pair, multiple bracket pairs, long identifier (last-6 chars of tail),
-  short identifier, empty identifier → `"?"`, None/default identifier → `"?"`,
-  named takes precedence over identifier.
-- `TestFormatSendReply` (10): delivered no SMS, delivered via SMS, sent
-  awaiting receipt, sent-photo awaiting, sent via SMS, pending with hint,
-  failed with hint, failed empty hint → default message, label with spaces
-  preserved, group target label.
+- `test_system` in `TestThemeLabel`: label resolves to "System".
+- `test_system_is_first`, `test_default_is_second` in `TestAvailableThemesReal`.
+- `test_total_count` updated: 20 → 21.
+- `test_all_known_slugs_present` updated: "system" added to expected set.
+- `test_system_theme_selectable` in `TestSelectedTheme`.
+- `test_system_first`, `test_default_second`, `test_system_label` in
+  `TestThemesForPicker` (replaced the old `test_default_first`).
 
 ## 3. Active follow-ups (carried forward)
 
@@ -61,18 +59,24 @@ Also fixed `_chat_tag` to use a slice instead of `str.removeprefix` (Python
   Bigger architectural item; needs a monorepo-with-packages/ vs separate-repo
   decision before starting. Likely v0.7.0 or v1.0.
 
-- **`_helpers.py` is now fully covered.** All 8 public helpers have tests.
-  The next natural target is the `TelegramIntegration` class itself — but that
-  requires mocking the `telegram.ext.Application` lifecycle, which is a bigger
-  harness investment. Skip unless there's a clear regression risk.
-
-- **`prefers-color-scheme` system theme.** Noted but not scoped.
+- **`TelegramIntegration` class tests.** All 8 `_helpers.py` helpers are now
+  covered. The next natural target is the class itself — requires mocking the
+  `telegram.ext.Application` lifecycle. Skip unless there's a clear regression
+  risk.
 
 - **Auth hardening (remaining from 0.5.1).**
-  - **CSRF on `/login` POST and `/api/auth/password`.** SameSite=Lax blocks the
-    standard cross-site-form vector on modern browsers. Defense-in-depth, not a
-    real gap currently.
+  - **CSRF on `/login` POST and `/api/auth/password`.** SameSite=Lax blocks
+    the standard cross-site-form vector on modern browsers. Defense-in-depth,
+    not a real gap currently.
   - **`Secure` cookie flag.** Off so LAN-over-http installs work.
+
+- **Shoelace dark-mode base stylesheet.** `index.html` and `wizard/index.html`
+  both load Shoelace's `light.css` unconditionally. When the system theme
+  selects dark mode, Shoelace components (buttons, inputs, etc.) use light
+  palette variables but get their colors overridden via the bridge mapping onto
+  `--sl-color-*` tokens — this works, but a more correct fix would conditionally
+  load `shoelace/dark.css` when dark mode is active. This is a CSS/JS
+  enhancement that does not affect functionality.
 
 ## 4. Pending: prune the backup folder (~1 month from now)
 
@@ -100,24 +104,25 @@ If `~/backups/` is empty after that, also `rmdir ~/backups`.
 ```
 Continuing chatwire. Read docs/HANDOFF.md first.
 
-v0.6.2 is on mbair (unchanged). Test suite now has 183 tests:
-test_prefix.py (23), test_themes.py (30), test_config.py (53),
+v0.6.2 is on mbair (unchanged). Test suite now has 188 tests:
+test_prefix.py (23), test_themes.py (35), test_config.py (53),
 test_telegram_helpers.py (77). All green.
 
-_helpers.py is now fully covered (all 8 helpers tested). Check §3 for
-follow-ups. Good next options:
+This session shipped the "System" theme (prefers-color-scheme). Check §3
+for follow-ups. Good next options:
 
-1. **Telegram → external plugin sketch** — v0.7.0 scope. Write a scratch
-   doc (docs/plugin-arch.md) outlining the package layout and entry-point
-   wiring. No code changes — just the design so the next session has a
-   starting point.
+1. **Shoelace dark-mode base sheet** — index.html always loads Shoelace's
+   light.css. When the system theme is dark the components still look
+   fine (bridge overrides --sl-color-* tokens) but conditionally loading
+   dark.css would be more correct. Scope: detect prefers-color-scheme
+   in a <script> before the Shoelace load and pick light.css vs dark.css.
 
-2. **`prefers-color-scheme` system theme** — web UI picks up the OS
-   light/dark preference automatically when no theme is set. Look at
-   web/themes.py and the CSS to scope the work.
+2. **Auth hardening** — CSRF tokens on /login and /api/auth/password.
+   See §3 for context. Relatively self-contained.
 
-3. **Auth hardening** — CSRF tokens on /login and /api/auth/password.
-   Relatively self-contained; see §3 for context.
+3. **Telegram → external plugin sketch** — write docs/plugin-arch.md
+   outlining the package layout and entry-point wiring. No code changes
+   — just the design so the next session has a starting point.
 
 If no big items feel right, look for small polish or rough edges in §3.
 ```
