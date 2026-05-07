@@ -86,11 +86,13 @@ Implementation notes worth remembering:
   Bigger architectural item; needs a decision on monorepo-with-
   packages/ vs separate-repo before starting. Likely v0.7.0 or v1.0.
 
-- **Theme catalog pickups.** All originals are ported; sibling
-  variants are easy follow-ups when there's appetite — `gruvbox-light`,
-  `rose-pine-moon`, `rose-pine-dawn`. THEMES.md tracks the list. Each
-  is a drop-in file in `web/static/themes/` + a row in the catalog +
-  a registration in `web/themes.py`.
+- **Theme catalog pickups.** `gruvbox-light` is coded (CSS +
+  themes.py + THEMES.md) but not yet shipped — needs version bump to
+  0.6.1, commit, tag, push (triggers PyPI via GH Actions), mbair
+  upgrade + launchd restart, brew tap bump. Remaining siblings:
+  `rose-pine-moon`, `rose-pine-dawn`. Each is a drop-in file in
+  `web/static/themes/` + a row in the catalog + a registration in
+  `web/themes.py`.
 
 - **`prefers-color-scheme` system theme.** The wizard currently picks
   one explicit theme; a future "system" option could pair a light and
@@ -135,8 +137,10 @@ If `~/backups/` is empty after that, also `rmdir ~/backups`.
 ```
 Continuing chatwire. Read docs/HANDOFF.md first.
 
-v0.6.0 is fully shipped — UI themes (17 ports) + in-app switcher on
-top of 0.5.1's auth hardening. Pick from §3 (Telegram → external
-plugin, theme catalog pickups, prefers-color-scheme, remaining auth
-hardening) or §4 (backup prune scheduled for ~2026-06-06).
+gruvbox-light theme is coded but not shipped. Finish the ship cycle:
+bump _version.py to 0.6.1, commit, tag v0.6.1, push tag (triggers
+PyPI publish via GH Actions), wait for PyPI CDN (~2min), ssh mbair
+to upgrade chatwire + restart launchd agents, bump brew tap formula.
+Then pick the next item from §3 (rose-pine-moon/dawn, or another
+follow-up) and continue.
 ```

@@ -31,6 +31,7 @@ will surface this without hand-editing config.
 | `solarized-dark` | <https://ethanschoonover.com/solarized/> | MIT | Schoonover's dark variant, blue primary. |
 | `solarized-light` | <https://ethanschoonover.com/solarized/> | MIT | Schoonover's light variant. |
 | `gruvbox` | <https://github.com/morhetz/gruvbox> | MIT | Dark variant; warm orange primary. |
+| `gruvbox-light` | <https://github.com/morhetz/gruvbox> | MIT | Light variant; warm orange primary. |
 | `github-light` | <https://primer.style/foundations/color> | MIT | Primer Light defaults. |
 | `github-dark` | <https://primer.style/foundations/color> | MIT | Primer Dark defaults. |
 | `catppuccin-latte` | <https://catppuccin.com/> | MIT | Light flavor, mauve primary. |
@@ -44,7 +45,6 @@ will surface this without hand-editing config.
 The original OPEN_SOURCE_PLAN catalog is fully ported. Easy wins that
 fit the same drop-in pattern if there's appetite later:
 
-- `gruvbox-light` — Gruvbox's light sibling.
 - `rose-pine-moon`, `rose-pine-dawn` — Rosé Pine's siblings.
 
 ## Adding a new theme

@@ -30,6 +30,7 @@ THEME_LABELS: dict[str, str] = {
     "solarized-dark": "Solarized Dark",
     "solarized-light": "Solarized Light",
     "gruvbox": "Gruvbox",
+    "gruvbox-light": "Gruvbox Light",
     "github-light": "GitHub Light",
     "github-dark": "GitHub Dark",
     "catppuccin-latte": "Catppuccin Latte",
