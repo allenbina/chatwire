@@ -1,83 +1,85 @@
-# Handoff after chatwire v0.5.0 ship (optional web-UI password)
+# Handoff after chatwire v0.5.1 ship (auth hardening)
 
-> Transient priming. v0.5.0 deployed to mbair on 2026-05-06.
+> Transient priming. v0.5.1 deployed to mbair on 2026-05-06.
 
-## 1. State as of 2026-05-06 (post-0.5.0)
+## 1. State as of 2026-05-06 (post-0.5.1)
 
-- **PyPI**: chatwire 0.5.0 published via OIDC trusted publisher
-  (run `25469938534`). CDN lag hit again — first install attempt
-  failed with "no matching distribution"; an ~8s retry loop got it
-  on the second try. The
+- **PyPI**: chatwire 0.5.1 published via OIDC trusted publisher
+  (run `25471935711`). CDN lag bit again — first install on mbair
+  failed with "no matching distribution"; the ~5s retry loop got it
+  on the second try. Same pattern as 0.5.0; the
   `--no-cache-dir --index-url https://pypi.org/simple/` install
   pattern still doesn't bypass that lag (see
-  `reference_pipx_upgrade_cache.md`); just retry.
-- **GitHub Release**: `v0.5.0` auto-created with generated notes by
+  `reference_pipx_upgrade_cache.md`).
+- **GitHub Release**: `v0.5.1` auto-created with generated notes by
   the publish workflow.
-- **mbair**: upgraded to 0.5.0 via the usual recipe:
+- **mbair**: upgraded to 0.5.1 via the usual recipe:
   `~/.local/pipx/venvs/chatwire/bin/python -m pip install
   --no-cache-dir --index-url https://pypi.org/simple/
-  'chatwire==0.5.0'`. All three launchd agents
+  'chatwire==0.5.1'`. All three launchd agents
   (`dev.chatwire.{bridge,web,keepawake}`) restarted via
-  `launchctl kickstart -k`. `/healthz` reports `release: 0.5.0`;
-  unauth'd `/login` 302s to `/` (auth defaulted off, as expected);
-  htmx GET `/conversations` returns 200. Auth left **off** on
-  mbair after the smoke-test (no `web.auth` block in config) —
-  turning it on is a per-deployment choice, not the default.
-- **Brew tap**: formula bumped to v0.5.0 and pushed
-  (`allenbina/homebrew-tap` `main` at commit `f351f48`). sha256
-  `e5e121f3efbe050547433e742a2fc7f1b016deaa2e8781409eab392f36a30b13`.
+  `launchctl kickstart -k`. `/healthz` reports `release: 0.5.1`;
+  unauth'd `/login` 302s to `/` (auth still off on mbair, as in 0.5.0).
+- **Brew tap**: formula bumped to v0.5.1 and pushed
+  (`allenbina/homebrew-tap` `main` at commit `5d4ec90`). sha256
+  `68cf4398916a756cc5eb7b6ac470c432af07463df9c1061b7cf6c045ada32f71`.
+- **Auth still off on mbair.** The 0.5.1 changes are no-ops when
+  `web.auth` is absent, so production behaviour is unchanged. The
+  rate-limit and sliding-refresh paths were exercised end-to-end
+  locally via the FastAPI TestClient (forged old cookies, secret
+  rotation race, 11-attempt lockout, /api/auth/password 429).
 
-## 2. What 0.5.0 ships
+## 2. What 0.5.1 ships
 
-**Optional cookie-session password for the web UI.** The historical
-posture — "auth is whoever can reach the box; gate at the network
-layer" — still applies by default. For deployments that drift past the
-network boundary (Tailscale-then-public, CF Access on a flaky
-hostname, sharing the URL with a friend) there's now a built-in
-password.
+**Defense-in-depth on top of 0.5.0's optional password.** Two of the
+four items the 0.5.0 handoff listed under "Auth hardening (deferred)"
+landed; the other two (CSRF, Secure cookie flag) stayed deferred for
+the same reasons noted there.
+
+- **Login rate limit.** `web/auth.py` adds `LoginRateLimiter`: per-key
+  sliding-window failure counter, default 10 fails / 15 min. Keyed on
+  `request.client.host`. On hit, both `/login` POST and the
+  `current_password` verification path inside `/api/auth/password`
+  refuse to call PBKDF2 and return a "Too many attempts. Try again in
+  N minutes." error (303 for /login, 429 for the API). Successful
+  verification clears the bucket. In-memory only; resets on
+  web-agent restart so a stuck lockout can't survive the owner's
+  recovery hatch (stop agent → edit config → restart).
+
+- **Sliding session refresh.** `cookie_age()` (new) returns the age
+  of a valid signed cookie; `verify_cookie()` is now a thin bool
+  wrapper. The auth middleware reissues a fresh cookie when the
+  current one is past `SESSION_REFRESH_S = SESSION_TTL_S // 2`
+  (≈15 days). Active users get a rolling 30-day session; idle users
+  still expire at TTL. The middleware deliberately skips the rewrite
+  when the `session_secret` rotated mid-request (e.g. user changed
+  their password) — the handler has already set a cookie under the
+  new secret, and the middleware's pre-call snapshot would shadow it.
 
 Implementation notes worth remembering:
 
-- New module `web/auth.py`. Pure stdlib: PBKDF2-HMAC-SHA256 (200k
-  rounds, 16-byte salt) for the password, HMAC-SHA256 of
-  `issued_at_ns` for the session cookie, signed with a 32-byte
-  `session_secret` per install. No external dep added.
-- Config shape is `web.auth: {password_hash, session_secret}` — both
-  fields required for auth to be considered enabled. Absence means
-  off. No schema-version bump; v3 cfg gains the block additively when
-  the user opts in.
-- Cookie format `{ts}.{sig}`; rotating `session_secret` invalidates
-  every existing session at once. Done automatically on every
-  password change in settings (it's the natural "log out everywhere"
-  hook). Done on first-set in the wizard too, but the wizard mints a
-  fresh cookie on the response so the in-flight setup session
-  doesn't get redirected to /login mid-flow.
-- Middleware is a single `@app.middleware("http")` in `web/main.py`,
-  reading from `app.state.auth_block` (refreshed on startup and on
-  every password set/clear). Public-paths whitelist:
-  `{/login, /logout, /healthz, /version, /favicon.*}` plus `/static/*`
-  prefix. Everything else is gated.
-- htmx fragment requests (identified by `HX-Request: true`) get
-  `401 + HX-Redirect: /login` instead of a 302, because htmx-following
-  a redirect would swap the login form into a `#main` div. Plain HTML
-  requests get a 302 to `/login?next=<path>`.
-- Lockout escape hatch: stop the web agent, edit
-  `~/.chatwire/config.json` (already `chmod 600`), delete the
-  `web.auth` block, restart. Documented in the wizard step, the
-  settings card, and the README.
-- Settings UI gets a "Web UI password" card under whitelist. Same
-  endpoint (`/api/auth/password`) for set/change/clear; change
-  requires `current_password`, clear requires it too iff auth is
-  already on (so a stolen-cookie attacker can read messages but
-  can't lock you out).
-- Wizard gains a new step: `permissions → identity → telegram →
-  whitelist → security → done`. Step numbers in the existing
-  templates didn't shift because security slots in *before* done.
-  When auth is already on, the security step renders a "protected,
-  change in Settings" panel instead of re-prompting.
-- `/setup` itself is gated when auth is on — runs through the same
-  middleware. The wizard's HTML step links are htmx fragments, so
-  re-running setup after enabling auth bounces through /login first.
+- The rate limiter trades persistence for owner-friendliness. A
+  persistent store (dbm, json on disk) would survive restart but
+  also let an attacker pre-lock the owner before they wake up. The
+  in-memory choice means the owner's existing recovery hatch (stop
+  the web agent, edit `~/.chatwire/config.json`, restart) also clears
+  any stuck lockout for free.
+- The bucket key is `request.client.host`, *not* `X-Forwarded-For`.
+  Behind a reverse proxy this collapses every source onto one bucket
+  — that's still useful (caps aggregate guess rate from any single
+  transit) but means a single attacker can lock the owner out. The
+  README's deployment posture (LAN / Tailscale / CF Access) keeps
+  that risk narrow; the lockout window is short enough (15 min) to
+  be tolerable if it bites. Trusting `X-Forwarded-For` would let an
+  attacker forge a fresh bucket per attempt, defeating the throttle.
+- Sliding refresh is skipped on fresh cookies (age < refresh
+  threshold) so we don't ship a `Set-Cookie` header on every fragment
+  swap. This also avoids racing against `/api/auth/password`: the
+  handler rotates `session_secret` and sets a new cookie itself; if
+  the middleware then reissues with the pre-rotation snapshot it
+  would shadow that new cookie. The middleware re-reads
+  `app.state.auth_block` and skips the reissue when the secret no
+  longer matches.
 
 ## 3. Active follow-ups (carried forward)
 
@@ -85,23 +87,25 @@ Implementation notes worth remembering:
   `integrations/telegram/` into its own pip-installable package
   (`chatwire-telegram`?) and discover plugins via the
   `chatwire.integrations` entry-point group instead of hardcoded
-  imports. Entry-point seam partially in place — see
+  imports. Entry-point seam already in place — see
   `integrations/base.py` + the `0002_integration_split` migration.
-  Likely v0.6.0 or v1.0.
+  Bigger architectural item; needs a decision on monorepo-with-
+  packages/ vs separate-repo before starting. Likely v0.6.0 or v1.0.
 - **Themes pipeline (Phase 2/3 of redesign).** Still skipped. The
   `--app-*` plumbing is in place; adding a theme is a drop-in (new
   file in `web/static/themes/`, register in `THEMES.md`,
   schema-migrated `web.theme` config). Not blocking anything; pick
   up if there's appetite.
-- **Auth hardening (deferred).** Things that would matter if this
-  ever ships behind a real adversary, none of which v0.5.0 does:
-  rate-limit on /login (currently no throttle on guesses);
-  CSRF token on /login POST and /api/auth/password (currently
-  cookie-auth only — same-site=lax cookie helps but isn't ironclad);
-  `Secure` cookie flag (currently off so LAN-over-http still works);
-  per-request session refresh (currently a fixed 30-day cookie).
-  None of these are pressing for the home-Mac use case but listing
-  them so they're not surprises later.
+- **Auth hardening (remaining).** The two items 0.5.1 left on the
+  shelf:
+  - **CSRF on `/login` POST and `/api/auth/password`.** SameSite=Lax
+    on the session cookie blocks the standard cross-site-form vector
+    on modern browsers, so this is defense-in-depth rather than a
+    real gap. Adding it means a token route (or per-form token
+    minting) plus htmx-side wiring on every form that already works.
+  - **`Secure` cookie flag.** Still off so LAN-over-http installs
+    keep working. Flipping it on requires either gating the LAN
+    pattern out of the README or adding a config knob. Not pressing.
 
 ## 4. Pending: prune the backup folder (~1 month from now)
 
@@ -129,7 +133,8 @@ If `~/backups/` is empty after that, also `rmdir ~/backups`.
 ```
 Continuing chatwire. Read docs/HANDOFF.md first.
 
-v0.5.0 is fully shipped — optional cookie-session password for the
-web UI. Pick from §3 (Telegram → external plugin, themes pipeline,
-auth hardening) or §4 (backup prune scheduled for ~2026-06-06).
+v0.5.1 is fully shipped — login rate limit + sliding session refresh
+on top of 0.5.0's optional password. Pick from §3 (Telegram → external
+plugin, themes pipeline, remaining auth hardening) or §4 (backup
+prune scheduled for ~2026-06-06).
 ```
