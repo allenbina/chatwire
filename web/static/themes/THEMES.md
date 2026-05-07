@@ -22,6 +22,12 @@ will surface this without hand-editing config.
 | Slug | Source | License | Notes |
 |------|--------|---------|-------|
 | `default` | (chatwire-internal) | — | Current look. Pre-redesign placeholder. |
+| `dracula` | <https://draculatheme.com/> | MIT | Dark, purple primary. |
+| `nord` | <https://www.nordtheme.com/> | MIT | Dark, frost-blue primary. |
+| `tokyo-night` | <https://github.com/folke/tokyonight.nvim> | MIT | Dark (night variant), blue primary. |
+| `one-dark` | <https://github.com/atom/atom/tree/master/packages/one-dark-ui> | MIT | Atom's One Dark. |
+| `one-light` | <https://github.com/atom/atom/tree/master/packages/one-dark-ui> | MIT | Atom's One Light sibling. |
+| `night-owl` | <https://github.com/sdras/night-owl-vscode-theme> | MIT | Deep-blue dark. |
 
 ## Roadmap (per OPEN_SOURCE_PLAN.md)
 
@@ -29,14 +35,9 @@ All ports below are MIT-licensed and will be added under their
 upstream names. Attribution links go in the table above as each
 ports lands.
 
-- Dracula — <https://draculatheme.com/>
-- Nord — <https://www.nordtheme.com/>
 - Solarized Light, Solarized Dark — <https://ethanschoonover.com/solarized/>
-- Tokyo Night — <https://github.com/folke/tokyonight.nvim>
-- One Dark, One Light — <https://github.com/atom/atom/tree/master/packages/one-dark-ui>
 - Gruvbox — <https://github.com/morhetz/gruvbox>
 - GitHub Light, GitHub Dark — <https://primer.style/foundations/color>
-- Night Owl — <https://github.com/sdras/night-owl-vscode-theme>
 - Catppuccin (Latte / Frappé / Macchiato / Mocha) — <https://catppuccin.com/>
 - Rosé Pine — <https://rosepinetheme.com/>
 
