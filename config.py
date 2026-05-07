@@ -182,6 +182,8 @@ def _flatten_v2_to_env(cfg: dict) -> dict[str, str]:
     web = cfg.get("web") or {}
     if "port" in web:
         out["WEB_PORT"] = str(web["port"])
+    if web.get("secure_cookie"):
+        out["WEB_SECURE_COOKIE"] = "true"
     vapid = web.get("vapid") or {}
     if vapid.get("public"):
         out["VAPID_PUBLIC_KEY"] = str(vapid["public"])

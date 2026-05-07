@@ -156,6 +156,18 @@ class TestFlattenV2ToEnv:
         out = _flatten_v2_to_env({"web": {"vapid": {}}})
         assert "VAPID_PUBLIC_KEY" not in out
 
+    def test_secure_cookie_true_forwarded(self):
+        out = _flatten_v2_to_env({"web": {"secure_cookie": True}})
+        assert out["WEB_SECURE_COOKIE"] == "true"
+
+    def test_secure_cookie_false_key_absent(self):
+        out = _flatten_v2_to_env({"web": {"secure_cookie": False}})
+        assert "WEB_SECURE_COOKIE" not in out
+
+    def test_secure_cookie_absent_key_absent(self):
+        out = _flatten_v2_to_env({"web": {}})
+        assert "WEB_SECURE_COOKIE" not in out
+
     # Debug
     def test_debug_mirror_file_forwarded(self):
         out = _flatten_v2_to_env({"debug": {"mirror_file": "/tmp/mirror.jsonl"}})

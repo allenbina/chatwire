@@ -61,6 +61,7 @@ def relay_handles() -> set[str]:
 MIRROR_FILE = Path(os.environ.get("DEBUG_MIRROR_FILE", str(STATE_DIR / "mirror.jsonl")))
 
 WEB_PORT = int(os.environ.get("WEB_PORT", "8723"))
+WEB_SECURE_COOKIE = os.environ.get("WEB_SECURE_COOKIE", "").lower() in ("1", "true", "yes")
 HISTORY_LIMIT = 100
 CONVO_LIMIT = 50
 
@@ -212,10 +213,10 @@ def _set_session_cookie(response: Response, secret: str) -> None:
         max_age=_auth.SESSION_TTL_S,
         httponly=True,
         samesite="lax",
-        # `secure` would be ideal but breaks the LAN-over-http use case;
-        # leave it off and rely on the deployment (Tailscale, CF Access,
-        # or LAN) to police transport. The README already warns that the
-        # bridge isn't an internet-exposed service.
+        # `secure` is off by default so LAN-over-http installs work.
+        # Set `web.secure_cookie: true` in config.json for deployments
+        # behind a TLS-terminating proxy (Tailscale, Caddy, CF Access).
+        secure=WEB_SECURE_COOKIE,
     )
 
 
