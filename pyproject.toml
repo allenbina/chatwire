@@ -108,3 +108,9 @@ templates = ["launchd/*.template"]
 
 [tool.setuptools.dynamic]
 version = { attr = "_version.__version__" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Flat layout: conftest.py at root inserts the project dir into sys.path so
+# top-level modules are importable without an editable install.
+addopts = "-v"
