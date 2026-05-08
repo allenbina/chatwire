@@ -3,7 +3,7 @@
 > Plugin security, marketplace, update system, transform pipeline, doctor
 > check, wizard cleanup, and uninstall script.
 
-## 1. State as of 2026-05-08
+## 1. State as of 2026-05-08 (updated after chunk 1)
 
 - **PyPI**: chatwire 1.1.0 live.
 - **mbair**: running 1.1.0, healthz green (port 8723). All services restarted.
@@ -24,6 +24,9 @@
 - **Attachment preview**: shipped (0458cf7). Thumbnail + cancel button.
 - **Plugin settings UX**: fields hidden when disabled (9aebe7f).
 - **Loop watchdog**: shipped (123ca6c). Timeout + doctor recovery.
+- **Wizard cleanup** (chunk 1): Telegram step removed from setup wizard (0223ab8).
+  Flow is now: permissions → identity → whitelist → security → done.
+  Telegram onboarding lives in the plugin's Settings accordion.
 
 ## 2. Architecture decisions (locked in)
 
@@ -40,7 +43,7 @@
 
 ## 3. Task list
 
-1. [ ] Remove Telegram from setup wizard — move to plugin settings
+1. [x] Remove Telegram from setup wizard — move to plugin settings (0223ab8)
 2. [ ] Pre-flight system check (`chatwire doctor`) — verify FDA, Python,
    sips, pipx before wizard runs
 3. [ ] Plugin signature verification — Ed25519 signing, baked-in public key,
@@ -272,23 +275,67 @@ remove. Tests pass.
 ## 6. Next prompt
 
 ```
-Read docs/HANDOFF.md. You are starting wave 2. Pick up chunk 1: Remove
-Telegram from the setup wizard. The wizard step flow is in
-web/setup_wizard.py. Remove the telegram step so the flow is:
-permissions -> identity -> whitelist -> security -> done. Remove or
-archive telegram wizard templates. Update step numbering/navigation.
-Run pytest. Commit. Then update HANDOFF.md: mark chunk 1 done in §3,
-write §6 with the prompt for chunk 2 (chatwire doctor), and commit.
+Read docs/HANDOFF.md. You are in wave 2. Chunk 1 is done. Pick up
+chunk 2: implement the `chatwire doctor` CLI subcommand.
+
+The CLI entry point is chatwire_cli.py. Add a `doctor` subcommand that
+runs the following checks and prints colored output (green ✓ / red ✗):
+
+1. macOS version — read platform.mac_ver(); warn if not on macOS at all
+2. Python version — sys.version_info >= (3, 10) (check pyproject.toml
+   for the actual floor)
+3. Full Disk Access — probe ~/Library/Messages/chat.db readability
+   (reuse or call web/setup_wizard.py:probe_fda())
+4. Automation → Messages — osascript probe
+   (reuse or call web/setup_wizard.py:probe_automation())
+5. pipx installed — shutil.which("pipx")
+6. sips available — shutil.which("sips")
+
+For each check: print a line like "  ✓ Full Disk Access — 42,000 messages
+readable" or "  ✗ Full Disk Access — chat.db open denied: ...". Exit
+code 0 if all critical checks pass (FDA + Automation), 1 if any critical
+check fails. Non-critical failures (pipx, sips, Python version) print a
+warning but don't affect exit code.
+
+Also call doctor() checks from setup_wizard.py before rendering step 1
+(permissions) so that a doctor failure blocks the wizard — or at
+minimum shows a pre-flight warning banner above the permission probes.
+
+Run pytest. Commit. Then update HANDOFF.md: mark chunk 2 done in §3,
+write §6 with the prompt for chunk 3 (plugin signature verification),
+and commit.
 ```
 
 ## 7. Verbatim opening prompt for next session
 
 ```
-Read docs/HANDOFF.md. You are starting wave 2. Pick up chunk 1: Remove
-Telegram from the setup wizard. The wizard step flow is in
-web/setup_wizard.py. Remove the telegram step so the flow is:
-permissions -> identity -> whitelist -> security -> done. Remove or
-archive telegram wizard templates. Update step numbering/navigation.
-Run pytest. Commit. Then update HANDOFF.md: mark chunk 1 done in §3,
-write §6 with the prompt for chunk 2 (chatwire doctor), and commit.
+Read docs/HANDOFF.md. You are in wave 2. Chunk 1 is done. Pick up
+chunk 2: implement the `chatwire doctor` CLI subcommand.
+
+The CLI entry point is chatwire_cli.py. Add a `doctor` subcommand that
+runs the following checks and prints colored output (green ✓ / red ✗):
+
+1. macOS version — read platform.mac_ver(); warn if not on macOS at all
+2. Python version — sys.version_info >= (3, 10) (check pyproject.toml
+   for the actual floor)
+3. Full Disk Access — probe ~/Library/Messages/chat.db readability
+   (reuse or call web/setup_wizard.py:probe_fda())
+4. Automation → Messages — osascript probe
+   (reuse or call web/setup_wizard.py:probe_automation())
+5. pipx installed — shutil.which("pipx")
+6. sips available — shutil.which("sips")
+
+For each check: print a line like "  ✓ Full Disk Access — 42,000 messages
+readable" or "  ✗ Full Disk Access — chat.db open denied: ...". Exit
+code 0 if all critical checks pass (FDA + Automation), 1 if any critical
+check fails. Non-critical failures (pipx, sips, Python version) print a
+warning but don't affect exit code.
+
+Also call doctor() checks from setup_wizard.py before rendering step 1
+(permissions) so that a doctor failure blocks the wizard — or at
+minimum shows a pre-flight warning banner above the permission probes.
+
+Run pytest. Commit. Then update HANDOFF.md: mark chunk 2 done in §3,
+write §6 with the prompt for chunk 3 (plugin signature verification),
+and commit.
 ```
