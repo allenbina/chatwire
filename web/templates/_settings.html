@@ -1,7 +1,7 @@
 <div class="settings flex flex-col overflow-y-auto h-full"
      hx-on::load="document.getElementById('main').dataset.handle = '__settings__'">
   <header class="flex items-center gap-2 px-4 py-3 border-b border-app-border bg-app-surface flex-shrink-0">
-    <button type="button" class="back-btn p-2 rounded-lg text-app-text-muted hover:bg-app-surface-hover"
+    <button type="button" class="back-btn p-2 rounded-lg text-app-text-muted hover:bg-app-surface-hover md:hidden"
             aria-label="back to conversations"
             onclick="window.__showSidebar && window.__showSidebar()">
       <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2"

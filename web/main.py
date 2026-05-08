@@ -616,8 +616,8 @@ def list_conversations() -> list[dict]:
             seen[key]["all_handles"].append(h)
             continue
         raw_preview = r["preview"] or ""
-        has_media = "￼" in raw_preview
-        clean_preview = raw_preview.replace("￼", "").strip()
+        has_media = "￼" in raw_preview or "\ufffd" in raw_preview
+        clean_preview = raw_preview.replace("￼", "").replace("\ufffd", "").strip()
         seen[key] = {
             "kind": "handle",
             "handle": h,
@@ -676,8 +676,8 @@ def _list_group_convos() -> list[dict]:
         fallback = (r["chat_identifier"] or "").removeprefix("chat")[-6:]
         name = r["name"] or (f"Group {fallback}" if fallback else "(unnamed group)")
         raw_preview = r["preview"] or ""
-        has_media = "￼" in raw_preview
-        clean_preview = raw_preview.replace("￼", "").strip()
+        has_media = "￼" in raw_preview or "\ufffd" in raw_preview
+        clean_preview = raw_preview.replace("￼", "").replace("\ufffd", "").strip()
         out.append({
             "kind": "group",
             "guid": r["guid"],
@@ -840,7 +840,7 @@ def history_for_group(
         conn.close()
     out: list[dict] = []
     for r in reversed(rows):
-        body = (r["text"] or "").replace("￼", "").strip()
+        body = (r["text"] or "").replace("￼", "").replace("\ufffd", "").strip()
         sender = r["sender_handle"] or ""
         entry = {
             "rowid": r["rowid"],

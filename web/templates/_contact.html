@@ -33,7 +33,7 @@
       {% else %}
       <img class="w-16 h-16 rounded-full object-cover mb-3 contact-avatar"
            src="/avatar?handle={{ handle | urlencode }}"
-           onerror="this.replaceWith(Object.assign(document.createElement('div'), {className:'w-16 h-16 rounded-full bg-app-surface-alt flex items-center justify-center text-2xl font-semibold text-app-text-muted mb-3 contact-avatar', textContent: '{{ (name[:1] or \"?\") | upper }}'}))"
+           onerror="this.replaceWith(Object.assign(document.createElement('div'), {className:'w-16 h-16 rounded-full bg-app-surface-alt flex items-center justify-center text-2xl font-semibold text-app-text-muted mb-3 contact-avatar', textContent: '{{ (name[:1] or "?") | upper }}'}))"
            alt="">
       {% endif %}
       <div class="contact-name text-base font-semibold text-app-text">{{ name }}</div>
