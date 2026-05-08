@@ -13,6 +13,9 @@
   `SETTINGS_SCHEMA` validation, `BridgeContext` Protocol. Discovery in
   `bridge.py:_discover_integration_classes()`. Three built-ins: web, webhook,
   telegram (extracted to chatwire-telegram).
+- **ntfy plugin**: `chatwire-ntfy` 0.1.0 at github.com/allenbina/chatwire-ntfy.
+  Installed in mbair's chatwire venv. Entry point verified. Supports ntfy.sh +
+  self-hosted, notify_mode filter (all/whitelist_only), auth_token, include_body.
 - **Web UI plugin support**: NONE. Settings page is static HTML. No dynamic
   sections, no plugin discovery in web routes, no plugin API routes.
 - **GitHub Sponsors**: `.github/FUNDING.yml` + `pyproject.toml` Sponsor URL
@@ -42,7 +45,8 @@
    render template, add API routes (toggle, settings, browse)
 2. ☑ Browse plugins page + settings footer (version, bug report, sponsor)
    (Done as part of chunk 1: footer in _settings.html, browse page created)
-3. ☐ ntfy plugin (new repo `chatwire-ntfy`, entry point, on_inbound)
+3. ☑ ntfy plugin — `chatwire-ntfy` repo created, pushed to GitHub, entry point
+   `ntfy = "chatwire_ntfy:NtfyIntegration"` verified on mbair. 168 tests pass.
 4. ☐ Favorites (config list, sidebar sort, star badge, settings UI)
 5. ☐ Stats plugin (built-in, SQL queries, HTML report, settings section)
 6. ☐ Deploy + version bump
@@ -243,22 +247,44 @@ Favorites pin. Stats generates. 168+ tests pass.
 ## 6. Next prompt
 
 ```
-Start chunk 3: ntfy plugin. Create a new directory ~/git/chatwire-ntfy/
-with a Python package chatwire_ntfy containing NtfyIntegration. The class
-needs NAME="ntfy", DISPLAY_NAME="ntfy notifications",
-DESCRIPTION="Push notifications via ntfy.sh or self-hosted ntfy",
-ICON="🔔", and a SETTINGS_SCHEMA with: enabled (bool), server_url (string),
-topic (string), auth_token (string, x-ui-type=password), notify_mode
-(enum: all/whitelist_only), include_body (bool). Implement on_inbound()
-to POST to {server_url}/{topic} using httpx. Skip is_from_me messages.
-Check notify_mode filter against ctx.relay_scope(). Create pyproject.toml
-with entry point ntfy = "chatwire_ntfy:NtfyIntegration" under
-chatwire.integrations group. Depend on chatwire>=0.7.0 and httpx.
-Test by installing into chatwire pipx venv on mbair
-(/Users/allen/.local/pipx/venvs/chatwire/bin/python -m pip install).
-Run pytest on the core repo (should still pass — 168 tests). Commit
-the ntfy repo, push. Then update HANDOFF.md: mark chunk 3 done in §3,
-write chunk 4 (favorites) prompt in §6 inside a fenced code block.
+Start chunk 4: Favorites. Pin contacts to the top of the sidebar with a
+gold star badge.
+
+Files to modify in /home/mediafront/git/chatwire:
+
+1. web/main.py
+   - Read config key "web.favorites" (list of handle strings, default []).
+   - In the conversation list route (GET / or GET /conversations), after
+     building the conversation list, sort favorites first (preserve recency
+     ordering within the favorites group and within the non-favorites group).
+     Add is_favorite: True/False to each conversation dict.
+   - POST /api/favorites/add  — body: {"handle": "..."}. Append to
+     config["web"]["favorites"], write config.json. Return the updated
+     conversation list partial (same as the SSE update path).
+   - POST /api/favorites/remove — body: {"handle": "..."}. Remove from list,
+     write config.json. Return updated conversation list partial.
+
+2. web/templates/_conversations.html
+   - Wrap each avatar <img> in <div class="relative inline-block"> so the
+     star can be absolutely positioned.
+   - If is_favorite, overlay a gold star SVG inside that wrapper:
+     <svg class="absolute -bottom-0.5 -right-0.5 w-4 h-4 text-yellow-400
+     fill-current" ...> (use a simple 5-point star path or heroicons star).
+
+3. web/templates/_settings.html
+   - Add a "Favorites" accordion section (after Self handles, before Plugins).
+   - Inside: a text input + "Add" button that POSTs to /api/favorites/add.
+   - Below the input: list of current favorites, each with a "Remove" button
+     that POSTs to /api/favorites/remove.
+   - Both buttons use htmx (hx-post, hx-target="#conversations-list" or
+     similar) to update the sidebar without a full reload.
+   - Reuse the contact autocomplete datalist already present on the whitelist
+     section (same <datalist id="contacts-list"> or equivalent).
+
+Run pytest — 168 tests must still pass. Commit to main and push. Then:
+- Update HANDOFF.md §1 (favorites shipped), §3 (mark chunk 4 done), §6
+  (write chunk 5 stats prompt inside a fenced code block).
+- Commit and push the updated HANDOFF.md.
 ```
 
 ## 7. Verbatim opening prompt for next session
