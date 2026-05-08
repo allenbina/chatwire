@@ -9,7 +9,7 @@
 - **mbair**: running 0.9.1, healthz green (port 8723).
 - **Tests**: 135, all green.
 - **Current UI stack**: Tailwind CSS CDN + Flowbite 4.0.1.
-  Shoelace + Open Props removed. Login page done, sidebar done — rebuild in progress (chunk 4/10 next).
+  Shoelace + Open Props removed. Login page, sidebar, conversation header + composer done — rebuild in progress (chunk 5/10 next).
 
 ## 2. What stays vs what goes
 
@@ -65,7 +65,7 @@ See Flowbite docs: forms, buttons, alerts.
 Flowbite list group with avatars, names, previews, timestamps, badges.
 Gear icon as Flowbite icon button. Avatar fallbacks with Tailwind.
 
-### Chunk 4: Conversation header + composer ☐
+### Chunk 4: Conversation header + composer ☑
 
 Header: flex with back button (SVG chevron), name, info button.
 Composer: Flowbite input + primary button + icon buttons for attach/emoji.
@@ -127,67 +127,68 @@ deploy to mbair, brew tap.
 ```
 Continuing chatwire. Read docs/HANDOFF.md first.
 
-Flowbite UI rewrite chunk 4/10: Conversation header + composer.
+Flowbite UI rewrite chunk 5/10: Message bubbles.
 
-Chunks 1–3 are done (scaffold, login, sidebar). Now port the conversation
-view header and message composer. File: web/templates/_conversation.html.
+Chunks 1–4 are done (scaffold, login, sidebar, header+composer). Now port the
+message bubbles. Files: web/templates/_messages.html and web/static/style.css
+(bubble-related rules).
 
-Chunk 4 tasks:
+Chunk 5 tasks:
 
-1. Header (<header> element, currently uses custom classes back-btn,
-   header-text, header-info and a Shoelace <sl-icon name="info-circle">):
+1. Message bubbles — file: web/templates/_messages.html
 
-   Replace with Tailwind:
-   - Header wrapper: flex items-center gap-2 px-4 py-3 border-b border-gray-200
-     bg-white flex-shrink-0
-   - Back button (mobile only): p-2 rounded-lg text-gray-500 hover:bg-gray-100
-     class="back-btn" (keep class name — JS uses window.__showSidebar via onclick).
-     Use a left-chevron SVG inline (e.g. stroke-width 2, w-5 h-5).
-   - Name/subtitle block (flex-1 min-w-0):
-     h2: text-sm font-semibold text-gray-900 truncate
-     small: text-xs text-gray-500 truncate block
-   - Info button (the <a class="header-info">): p-2 rounded-lg text-gray-400
-     hover:bg-gray-100 hover:text-gray-600. Replace <sl-icon name="info-circle">
-     with an inline SVG info-circle (circle + "i" stroke, w-5 h-5).
-     Keep all hx-get, hx-target, hx-swap, aria-label attributes unchanged.
+   Read the file first to see the current structure. The template renders a
+   list of message rows. Each row is a <div class="msg me"> or <div class="msg them">.
+   Inside: a .bubble > .text for body text, .ts for timestamp, .attach for
+   attachments, .delivery badge (sl-badge), and a .load-older spinner (sl-spinner).
 
-2. Composer (<form class="composer">):
+   Replace with Flowbite/Tailwind:
 
-   Replace with Tailwind — keep class="composer" on the form (CSS may still
-   reference it but we'll migrate). Layout:
-   - Form: flex items-end gap-2 px-4 py-3 border-t border-gray-200 bg-white
-     flex-shrink-0
-   - Attach label (class="attach-btn", for="attach-input"): p-2 rounded-lg
-     text-gray-500 hover:bg-gray-100 cursor-pointer. Text: keep "+" or use
-     a paperclip SVG (w-5 h-5). Keep the <label> tag and for= attribute.
-   - Emoji button (id="emoji-btn", class="emoji-btn"): p-2 rounded-lg
-     text-gray-500 hover:bg-gray-100. Keep existing SVG emoji face icon.
-     Keep id="emoji-btn" — JS wires to it by id.
-   - Attach filename span (id="attach-name", class="attach-name"): text-xs
-     text-gray-500 truncate max-w-24 (hidden when empty is fine via CSS/JS).
-   - Text input (name="body", id="composer-body"): Flowbite input style —
-     flex-1 block py-2.5 px-4 text-sm text-gray-900 bg-white border
-     border-gray-300 rounded-full focus:ring-blue-500 focus:border-blue-500.
-     Keep all existing attributes (placeholder, autofocus, name, id).
-   - Send button (class="send-btn", type="submit"): Flowbite primary button —
-     p-2 rounded-full bg-blue-600 text-white hover:bg-blue-700
-     focus:ring-4 focus:ring-blue-300. Use a send/arrow SVG inline (w-5 h-5)
-     instead of the text "send". Keep class="send-btn".
-   - Hidden file input (id="attach-input"): keep exactly as-is (display:none).
-   - Emoji popover (id="emoji-popover"): keep exactly as-is.
+   a) Row wrapper:
+      - "me" (outgoing): flex flex-col items-end mb-3
+      - "them" (incoming): flex flex-col items-start mb-3
 
-3. Keep everything else in _conversation.html completely unchanged:
-   - The messages div, load-older div (sl-spinner stays for chunk 5)
-   - The send-banner div
-   - All hidden inputs (chat/handle)
-   - The sl-dialog (stays for chunk 6)
-   - ALL <script> blocks — do not touch any JS
-   - All hx-* attributes, data-* attributes, Jinja blocks
+   b) Bubble div:
+      - "me": max-w-xs lg:max-w-md px-4 py-2 rounded-2xl rounded-br-sm
+               bg-blue-600 text-white text-sm
+      - "them": max-w-xs lg:max-w-md px-4 py-2 rounded-2xl rounded-bl-sm
+                bg-gray-100 text-gray-900 text-sm
 
-4. Verify the back button still calls window.__showSidebar() on click (check
-   the onclick attribute is preserved).
+   c) Timestamp (.ts): text-xs text-gray-400 mt-1
+
+   d) Delivery badge: replace <sl-badge variant="neutral" pill pulse> with a
+      Flowbite inline badge — <span class="bg-gray-100 text-gray-500 text-xs
+      font-medium px-2 py-0.5 rounded-full delivery ghost-status">. Keep the
+      class names "delivery" and "ghost-status" — JS reads/writes them.
+
+   e) Load-older div (class="load-older"): replace <sl-spinner> with Flowbite
+      spinner SVG:
+        <svg aria-hidden="true" class="w-6 h-6 text-gray-200 animate-spin
+             fill-blue-600" viewBox="0 0 100 101" fill="none"
+             xmlns="http://www.w3.org/2000/svg">
+          <path d="M100 50.6C100 78.2 77.6 100.6 50 100.6S0 78.2 0 50.6
+                   S22.4 0.6 50 0.6s50 22.4 50 50z" fill="currentColor"/>
+          <path d="M93.9 39.0c2.9 0.8 4.8 3.8 4.1 6.7A48 48 0 0 1
+                   11.8 82.6c-2.5-2-2.7-5.7-0.7-8.0s5.7-2.6 8.1-0.7
+                   A35 35 0 0 0 82.7 46.9c0.7-2.9 3.7-4.8 6.7-4.1z-2.9
+                   3.8-4.8 6.8-4.1z" fill="currentFill"/>
+        </svg>
+      Center it: load-older div gets class="flex justify-center py-4".
+
+   f) Keep ALL hx-* attributes, data-* attrs, Jinja blocks, media <a> links,
+      image/video/audio elements, and the ghost message JS class references
+      (.msg.me.ghost, .bubble, .text, .ts, .ghost-status) exactly as-is —
+      the JS in _conversation.html creates DOM nodes with these class names.
+
+2. Style cleanup for bubbles in web/static/style.css:
+   Remove old .msg, .bubble, .text, .ts, .delivery, .attach CSS rules that
+   are now replaced by Tailwind. Keep any CSS that is NOT covered by Tailwind
+   (e.g. media query breakpoints for layout, the #messages scroll container
+   height/overflow rules, the ghost animation if any).
+
+3. Do NOT change _conversation.html, the <script> blocks, or any other templates.
 
 After: run pytest (135 must pass), commit, push to origin main.
 Do NOT bump version or deploy.
-Update HANDOFF.md: mark chunk 4 done (☐ → ☑), write chunk 5 prompt in §6.
+Update HANDOFF.md: mark chunk 5 done (☐ → ☑), write chunk 6 prompt in §6.
 ```
