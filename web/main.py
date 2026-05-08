@@ -2040,6 +2040,19 @@ def _schema_fields(schema: dict) -> list[dict]:
     return fields
 
 
+def _spam_whitelist_text() -> str:
+    """Return spam_whitelist as newline-separated text for the settings textarea."""
+    names = _bridge_config.load_config().get("web", {}).get("spam_whitelist", [])
+    if isinstance(names, list):
+        return "\n".join(n for n in names if n.strip())
+    return ""
+
+
+def _ntfy_topic() -> str:
+    """Return the configured ntfy topic (empty string if not set)."""
+    return str(_bridge_config.load_config().get("web", {}).get("ntfy_topic", "") or "")
+
+
 @app.get("/settings", response_class=HTMLResponse)
 async def settings(request: Request):
     plugins = _installed_plugins()
@@ -2058,6 +2071,8 @@ async def settings(request: Request):
         "themes": themes_for_picker(),
         "time_format": _selected_time_format(),
         "history_limit": _selected_history_limit(),
+        "spam_whitelist_text": _spam_whitelist_text(),
+        "ntfy_topic": _ntfy_topic(),
         "plugins": plugins,
         "app_version": _version.__version__,
         "chatwire_latest": chatwire_latest,
@@ -2114,6 +2129,30 @@ async def api_settings_history_limit(request: Request, history_limit: int = Form
         "time_format": _selected_time_format(),
         "history_limit": history_limit,
     })
+
+
+@app.post("/api/settings/spam_whitelist")
+async def api_settings_spam_whitelist(
+    request: Request, spam_whitelist: str = Form(""),
+):
+    """Persist the broadcast-detection name whitelist to web.spam_whitelist."""
+    names = [n.strip() for n in spam_whitelist.splitlines() if n.strip()]
+    cfg = _bridge_config.load_config()
+    cfg.setdefault("web", {})["spam_whitelist"] = names
+    _bridge_config.save_config(cfg)
+    return {"ok": True, "count": len(names)}
+
+
+@app.post("/api/settings/ntfy_topic")
+async def api_settings_ntfy_topic(
+    request: Request, ntfy_topic: str = Form(""),
+):
+    """Persist the ntfy topic for spam-alert notifications to web.ntfy_topic."""
+    topic = ntfy_topic.strip()
+    cfg = _bridge_config.load_config()
+    cfg.setdefault("web", {})["ntfy_topic"] = topic
+    _bridge_config.save_config(cfg)
+    return {"ok": True}
 
 
 @app.post("/api/plugins/{name}/toggle", response_class=HTMLResponse)
