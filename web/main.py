@@ -58,6 +58,15 @@ SELF_HANDLES = {h.strip().lower() for h in os.environ.get("SELF_HANDLES", "").sp
 from web.registry import fetch_registry as _fetch_registry, PLUGIN_REGISTRY_URL  # noqa: E402
 _REGISTRY_CACHE_FILE = STATE_DIR / "plugin_registry_cache.json"
 
+# Plugin / core version checks
+from web.version_check import (  # noqa: E402
+    check_updates as _vc_check_updates,
+    fetch_pypi_version as _vc_fetch_pypi_version,
+    load_version_cache as _vc_load_cache,
+    save_version_cache as _vc_save_cache,
+)
+_VERSION_CACHE_FILE = STATE_DIR / "plugin_version_cache.json"
+
 
 def _fetch_registry_blocking() -> list[dict]:
     """Thin wrapper: calls web.registry.fetch_registry with the app cache path."""
@@ -1933,7 +1942,11 @@ def _installed_plugins() -> list[dict]:
     cfg = _bridge_config.load_config()
     int_cfg = cfg.get("integrations", {})
 
-    def _register(cls: type) -> None:
+    def _register(
+        cls: type,
+        dist_name: str | None = None,
+        installed_version: str | None = None,
+    ) -> None:
         name = getattr(cls, "NAME", None)
         if not name or name in seen:
             return
@@ -1948,6 +1961,9 @@ def _installed_plugins() -> list[dict]:
             "schema": schema,
             "config": plugin_cfg,
             "enabled": plugin_cfg.get("enabled", False),
+            # Third-party EP plugins carry dist metadata; built-ins don't.
+            "dist_name": dist_name,
+            "installed_version": installed_version,
         }
 
     # Built-in integrations
@@ -1974,7 +1990,10 @@ def _installed_plugins() -> list[dict]:
         try:
             cls = ep.load()
             if hasattr(cls, "NAME") and hasattr(cls, "SETTINGS_SCHEMA"):
-                _register(cls)
+                dist = getattr(ep, "dist", None)
+                dist_name = dist.name if dist else None
+                installed_version = dist.version if dist else None
+                _register(cls, dist_name=dist_name, installed_version=installed_version)
         except Exception:
             pass
 
@@ -2015,6 +2034,9 @@ async def settings(request: Request):
     plugins = _installed_plugins()
     for p in plugins:
         p["fields"] = _schema_fields(p["schema"])
+    # Check PyPI for plugin + core updates (uses 24h cache — usually instant).
+    update_available = await asyncio.to_thread(_plugin_update_available, plugins)
+    chatwire_latest = await asyncio.to_thread(_chatwire_latest_version)
     return templates.TemplateResponse(request, "_settings.html", {
         "rows": _whitelist_rows(),
         "self_handles": sorted(SELF_HANDLES),
@@ -2026,6 +2048,8 @@ async def settings(request: Request):
         "time_format": _selected_time_format(),
         "plugins": plugins,
         "app_version": _version.__version__,
+        "chatwire_latest": chatwire_latest,
+        "update_available": update_available,
         "favorites": _favorites(),
     })
 
@@ -2073,8 +2097,10 @@ async def api_plugin_toggle(request: Request, name: str):
     plugins = _installed_plugins()
     for p in plugins:
         p["fields"] = _schema_fields(p["schema"])
+    update_available = await asyncio.to_thread(_plugin_update_available, plugins)
     return templates.TemplateResponse(request, "_plugin_sections.html", {
         "plugins": plugins,
+        "update_available": update_available,
     })
 
 
@@ -2112,8 +2138,10 @@ async def api_plugin_settings(request: Request, name: str):
     plugins = _installed_plugins()
     for p in plugins:
         p["fields"] = _schema_fields(p["schema"])
+    update_available = await asyncio.to_thread(_plugin_update_available, plugins)
     return templates.TemplateResponse(request, "_plugin_sections.html", {
         "plugins": plugins,
+        "update_available": update_available,
     })
 
 
@@ -2189,6 +2217,133 @@ async def api_plugins_install(request: Request):
     if signed:
         return {"ok": True, "signed": True}
     return {"ok": True, "signed": False, "warning": "unsigned"}
+
+
+# ---------------------------------------------------------------------------
+# Plugin + core version-check helpers
+# ---------------------------------------------------------------------------
+
+def _plugin_update_available(plugins: list[dict]) -> dict[str, dict]:
+    """Return update info for third-party EP plugins that have a newer PyPI version.
+
+    Only considers plugins that have both *dist_name* and *installed_version*
+    (i.e. those that came from importlib entry-points, not built-ins).
+
+    Returns::
+
+        {plugin_name: {"current": "0.1.0", "latest": "0.2.0", "dist": "chatwire-ntfy"}}
+    """
+    dist_map = {
+        p["dist_name"]: p["installed_version"]
+        for p in plugins
+        if p.get("dist_name") and p.get("installed_version")
+    }
+    if not dist_map:
+        return {}
+
+    updates_by_dist = _vc_check_updates(dist_map, _VERSION_CACHE_FILE)
+
+    result: dict[str, dict] = {}
+    for p in plugins:
+        dist = p.get("dist_name")
+        if dist and dist in updates_by_dist:
+            result[p["name"]] = {
+                "current": p["installed_version"],
+                "latest": updates_by_dist[dist],
+                "dist": dist,
+            }
+    return result
+
+
+def _chatwire_latest_version() -> str | None:
+    """Return the latest chatwire version from PyPI (cached 24h), or None."""
+    import time as _time
+    mem_cache = _vc_load_cache(_VERSION_CACHE_FILE)
+    version = _vc_fetch_pypi_version("chatwire", mem_cache, _time.time())
+    _vc_save_cache(_VERSION_CACHE_FILE, mem_cache)
+    return version
+
+
+# ---------------------------------------------------------------------------
+# Plugin version-check and update routes
+# ---------------------------------------------------------------------------
+
+@app.get("/api/plugins/version-check")
+async def api_plugins_version_check():
+    """Return available updates for installed third-party plugins.
+
+    Response: ``{plugin_name: {"current": "x.y.z", "latest": "a.b.c", "dist": "pkg"}}``
+    """
+    plugins = _installed_plugins()
+    updates = await asyncio.to_thread(_plugin_update_available, plugins)
+    return updates
+
+
+@app.post("/api/plugins/update")
+async def api_plugins_update(request: Request):
+    """Update a plugin package via ``pipx inject --force chatwire <package>``.
+
+    Request body: ``{"package": "chatwire-ntfy"}``
+
+    Returns JSON:
+      ``{"ok": true, "signed": true}``
+      ``{"ok": false, "error": "..."}``
+      ``{"ok": true, "signed": false, "warning": "unsigned"}``
+    """
+    body = await request.json()
+    package: str = body.get("package", "").strip()
+
+    if not package:
+        raise HTTPException(400, "package is required")
+
+    import re as _re
+    if not _re.fullmatch(r"[A-Za-z0-9_.\-]+(?:==[\w.]+)?", package):
+        raise HTTPException(400, f"Invalid package name: {package!r}")
+
+    def _do_inject_force(pkg: str) -> tuple[bool, str]:
+        result = subprocess.run(
+            ["pipx", "inject", "--force", "chatwire", pkg],
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode != 0:
+            return False, (result.stderr or result.stdout).strip()
+        return True, ""
+
+    ok, err = await asyncio.to_thread(_do_inject_force, package)
+    if not ok:
+        return {"ok": False, "error": err}
+
+    dist_name = package.split("==")[0]
+
+    try:
+        verify_plugin(dist_name)
+        signed = True
+    except PluginNotTrusted:
+        signed = False
+
+    if signed:
+        return {"ok": True, "signed": True}
+    return {"ok": True, "signed": False, "warning": "unsigned"}
+
+
+@app.get("/api/chatwire/version-check")
+async def api_chatwire_version_check():
+    """Return chatwire core version info from PyPI (cached 24h).
+
+    Response::
+
+        {"current": "1.1.0", "latest": "1.2.0", "update_available": true}
+        {"current": "1.1.0", "latest": "1.1.0", "update_available": false}
+        {"current": "1.1.0", "latest": null,     "update_available": false}
+    """
+    current = _version.__version__
+    latest = await asyncio.to_thread(_chatwire_latest_version)
+    return {
+        "current": current,
+        "latest": latest,
+        "update_available": bool(latest and latest != current),
+    }
 
 
 @app.get("/plugins/stats/report", response_class=HTMLResponse)

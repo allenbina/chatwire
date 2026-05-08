@@ -187,7 +187,12 @@
 
     <!-- Settings footer -->
     <div class="mt-3 flex items-center justify-center gap-3 text-xs text-app-text-faint">
-      <span>chatwire v{{ app_version }}</span>
+      <span>
+        chatwire v{{ app_version }}
+        {%- if chatwire_latest is defined and chatwire_latest and chatwire_latest != app_version %}
+        <span class="ml-1 text-amber-600">(v{{ chatwire_latest }} available)</span>
+        {%- endif %}
+      </span>
       <span>&middot;</span>
       <a href="https://github.com/allenbina/chatwire/issues" target="_blank" rel="noopener"
          class="hover:text-app-text-muted">Report a bug</a>

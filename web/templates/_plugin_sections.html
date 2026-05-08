@@ -2,6 +2,8 @@
    and as HTMX swap target when a plugin is toggled or settings change. #}
 <div id="plugin-sections">
 {% for p in plugins %}
+  {# update_available is a dict: {name: {current, latest, dist}} — may be absent #}
+  {% set upd = (update_available or {})[p.name] if update_available is defined else None %}
   <h3 id="acc-head-plugin-{{ p.name }}">
     <button type="button"
             class="acc-toggle flex items-center justify-between w-full px-5 py-4 font-medium text-sm text-app-text bg-app-surface-alt hover:bg-app-surface-hover border-b border-app-border gap-3"
@@ -14,11 +16,38 @@
         {% else %}
         <span class="text-xs font-medium px-2 py-0.5 rounded-full bg-app-surface text-app-text-muted">OFF</span>
         {% endif %}
+        {% if upd %}
+        <span class="plugin-upd-badge-{{ p.name }} text-xs font-medium px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">Update</span>
+        {% endif %}
       </span>
       <svg class="acc-arrow w-3 h-3 shrink-0 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 10 6"><path d="M1 1 5 5 9 1"/></svg>
     </button>
   </h3>
   <div id="acc-body-plugin-{{ p.name }}" class="hidden" aria-labelledby="acc-head-plugin-{{ p.name }}">
+    {% if upd %}
+    {# Update banner — hidden by JS if this version was dismissed via localStorage #}
+    <div class="plugin-update-banner flex items-center justify-between px-5 py-2 bg-amber-50 border-b border-amber-200"
+         id="update-banner-{{ p.name }}"
+         data-plugin="{{ p.name }}"
+         data-latest="{{ upd.latest }}"
+         data-dist="{{ upd.dist }}">
+      <span class="text-xs text-amber-800">
+        Update available: v{{ upd.current }} &rarr; v{{ upd.latest }}
+      </span>
+      <span class="flex items-center gap-2">
+        <button type="button"
+                class="px-2 py-1 text-xs font-medium bg-amber-600 text-white rounded hover:bg-amber-700 focus:outline-none"
+                onclick="cwUpdatePlugin('{{ p.name }}', '{{ upd.dist }}', '{{ upd.latest }}', this)">
+          Update now
+        </button>
+        <button type="button"
+                class="px-2 py-1 text-xs text-amber-700 hover:text-amber-900 focus:outline-none"
+                onclick="cwDismissUpdate('{{ p.name }}', '{{ upd.latest }}')">
+          Dismiss
+        </button>
+      </span>
+    </div>
+    {% endif %}
     <div class="px-5 py-4 bg-app-surface border-b border-app-border">
       {% if p.description %}
       <p class="text-xs text-app-text-muted mb-3">{{ p.description }}</p>
@@ -98,3 +127,58 @@
   </div>
 {% endfor %}
 </div>
+
+<script>
+(function () {
+  // Hide update banners for versions the user already dismissed.
+  document.querySelectorAll('.plugin-update-banner').forEach(function (el) {
+    var name = el.dataset.plugin;
+    var latest = el.dataset.latest;
+    if (localStorage.getItem('cw_upd_dismiss_' + name) === latest) {
+      el.style.display = 'none';
+      document.querySelectorAll('.plugin-upd-badge-' + name).forEach(function (b) {
+        b.style.display = 'none';
+      });
+    }
+  });
+})();
+
+function cwDismissUpdate(name, latest) {
+  localStorage.setItem('cw_upd_dismiss_' + name, latest);
+  var banner = document.getElementById('update-banner-' + name);
+  if (banner) banner.style.display = 'none';
+  document.querySelectorAll('.plugin-upd-badge-' + name).forEach(function (b) {
+    b.style.display = 'none';
+  });
+}
+
+function cwUpdatePlugin(name, dist, latest, btn) {
+  btn.disabled = true;
+  btn.textContent = 'Updating\u2026';
+  fetch('/api/plugins/update', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({package: dist}),
+  })
+    .then(function (r) { return r.json(); })
+    .then(function (data) {
+      if (data.ok) {
+        var banner = document.getElementById('update-banner-' + name);
+        if (banner) banner.style.display = 'none';
+        document.querySelectorAll('.plugin-upd-badge-' + name).forEach(function (b) {
+          b.style.display = 'none';
+        });
+        btn.textContent = 'Updated!';
+      } else {
+        btn.disabled = false;
+        btn.textContent = 'Retry';
+        alert('Update failed: ' + (data.error || 'unknown error'));
+      }
+    })
+    .catch(function () {
+      btn.disabled = false;
+      btn.textContent = 'Retry';
+      alert('Update request failed. Check your connection.');
+    });
+}
+</script>
