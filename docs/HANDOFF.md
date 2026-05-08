@@ -8,12 +8,13 @@
 
 - **PyPI**: chatwire 1.4.0 (wave 4 shipped: custom CSS, smart notifications,
   export, Home Assistant, media improvements, XMPP relay).
-- **mbair**: running latest, healthz green.
-- **Tests**: all green.
+- **mbair**: running 1.4.0, healthz green.
+- **Tests**: 770 passing (all green after chunk 1).
+- **Wave 5 progress**: chunk 1 done (toolbar — ab546db, pushed to main).
 - **Full feature set**: web UI, Telegram, XMPP, ntfy, REST API, MCP,
   stats, favorites, export, content filter, tinfoil hat, HA integration,
   smart notifications, gallery/lightbox, PWA, popout, custom CSS,
-  advanced settings, anti-spam guardrails.
+  advanced settings, anti-spam guardrails, macOS toolbar icon.
 
 ## 2. Architecture decisions
 
@@ -22,7 +23,7 @@ polish and documentation.
 
 ## 3. Task list
 
-1. [ ] Mac toolbar icon — rumps library, macOS menu bar app
+1. [x] Mac toolbar icon — rumps library, macOS menu bar app (shipped ab546db)
 2. [ ] Onboarding docs — full walkthrough with screenshot placeholders
 3. [ ] Plugin READMEs — each plugin gets install + config + troubleshooting
 
@@ -135,25 +136,35 @@ Settings field descriptions match actual schemas. Tests pass.
 ## 6. Next prompt
 
 ```
-Read docs/HANDOFF.md. You are starting wave 5 (final wave). Pick up
-chunk 1: Mac toolbar icon using rumps. Create chatwire_toolbar.py with
-a rumps menu bar app showing: status, open web UI, services submenu
-(bridge/web/keepawake with status + restart), plugins list, settings
-link, quit. Add rumps to pyproject.toml dependencies and a
-chatwire-toolbar console script entry point. Run pytest. Commit. Then
-update HANDOFF.md: mark chunk 1 done in §3, write §6 with the prompt
-for chunk 2 (onboarding docs), and commit.
+Read docs/HANDOFF.md. You are continuing wave 5 (final wave). Chunk 1
+(toolbar) is done. Pick up chunk 2: onboarding docs. Create
+docs/onboarding.md — a full step-by-step installation and setup guide
+matching the design in §5 Chunk 2 (prerequisites, doctor, install via
+pipx, install-agents, setup wizard, first login, first message, plugin
+install, settings, mobile PWA). Each step gets a screenshot placeholder:
+![Step N: description](img/onboarding-N.png). Also create
+docs/img/.gitkeep so the img/ directory exists in the repo. Verify the
+Markdown is well-formed and all step descriptions are accurate against
+the current codebase (read chatwire_cli.py and web/ as needed). Run
+pytest to confirm no regressions. Commit. Then update HANDOFF.md: mark
+chunk 2 done in §3, write §6 with the prompt for chunk 3 (plugin
+READMEs), and commit.
 ```
 
 ## 7. Verbatim opening prompt for next session
 
 ```
-Read docs/HANDOFF.md. You are starting wave 5 (final wave). Pick up
-chunk 1: Mac toolbar icon using rumps. Create chatwire_toolbar.py with
-a rumps menu bar app showing: status, open web UI, services submenu
-(bridge/web/keepawake with status + restart), plugins list, settings
-link, quit. Add rumps to pyproject.toml dependencies and a
-chatwire-toolbar console script entry point. Run pytest. Commit. Then
-update HANDOFF.md: mark chunk 1 done in §3, write §6 with the prompt
-for chunk 2 (onboarding docs), and commit.
+Read docs/HANDOFF.md. You are continuing wave 5 (final wave). Chunk 1
+(toolbar) is done. Pick up chunk 2: onboarding docs. Create
+docs/onboarding.md — a full step-by-step installation and setup guide
+matching the design in §5 Chunk 2 (prerequisites, doctor, install via
+pipx, install-agents, setup wizard, first login, first message, plugin
+install, settings, mobile PWA). Each step gets a screenshot placeholder:
+![Step N: description](img/onboarding-N.png). Also create
+docs/img/.gitkeep so the img/ directory exists in the repo. Verify the
+Markdown is well-formed and all step descriptions are accurate against
+the current codebase (read chatwire_cli.py and web/ as needed). Run
+pytest to confirm no regressions. Commit. Then update HANDOFF.md: mark
+chunk 2 done in §3, write §6 with the prompt for chunk 3 (plugin
+READMEs), and commit.
 ```
