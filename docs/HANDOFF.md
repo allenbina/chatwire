@@ -6,8 +6,8 @@
 
 ## 1. State as of 2026-05-08
 
-- **PyPI**: chatwire 1.0.0 live.
-- **mbair**: running 1.0.0, healthz green (port 8723).
+- **PyPI**: chatwire 1.1.0 live.
+- **mbair**: running 1.1.0, healthz green (port 8723). All services restarted.
 - **Tests**: 168, all green.
 - **Backend plugin system**: solid — `chatwire.integrations` entry points,
   `SETTINGS_SCHEMA` validation, `BridgeContext` Protocol. Discovery in
@@ -59,7 +59,7 @@
    `ntfy = "chatwire_ntfy:NtfyIntegration"` verified on mbair. 168 tests pass.
 4. ☑ Favorites (config list, sidebar sort, star badge, settings UI)
 5. ☑ Stats plugin (built-in, SQL queries, HTML report, settings section)
-6. ☐ Deploy + version bump
+6. ☑ Deploy + version bump
 
 ## 4. Follow-ups (future, not this handoff)
 
@@ -256,59 +256,16 @@ Favorites pin. Stats generates. 168+ tests pass.
 
 ## 6. Next prompt
 
-```
-Start chunk 6: Deploy + version bump.
+All chunks complete. No follow-up session needed.
 
-All code changes are done and pushed to origin main. mbair is currently
-running chatwire 1.0.0. The goal is to bump to 1.1.0, ship to PyPI, deploy
-to mbair, and verify.
-
-Steps to perform in /home/mediafront/git/chatwire:
-
-1. Bump version
-   - Edit _version.py: change __version__ = "1.0.0" → __version__ = "1.1.0"
-   - Commit: git add _version.py && git commit -m "chore: bump version to 1.1.0"
-   - Tag: git tag v1.1.0
-   - Push commit + tag: git push origin main && git push origin v1.1.0
-   - GitHub Actions will build and publish to PyPI automatically on the tag push.
-
-2. Wait for PyPI
-   - Poll until the package is available:
-     curl -sf "https://pypi.org/pypi/chatwire/1.1.0/json" | python3 -c "import sys,json; print(json.load(sys.stdin)['info']['version'])"
-   - Retry every 30s, up to ~3 minutes. If not live after 3 min, check GH Actions.
-
-3. Deploy to mbair
-   - Upgrade core:
-     ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install --no-cache-dir --index-url https://pypi.org/simple/ chatwire==1.1.0"
-   - Verify installed version:
-     ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -c 'import _version; print(_version.__version__)'"
-   - Restart all three services:
-     ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.bridge && /bin/launchctl kickstart -k gui/501/dev.chatwire.web && /bin/launchctl kickstart -k gui/501/dev.chatwire.keepawake"
-   - Health check (retry up to 3×, 5s apart):
-     ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
-   - Verify release version matches:
-     ssh mbair "/usr/bin/curl -sf localhost:8723/version"
-
-4. Brew tap update
-   - On plinux, clone or pull github.com/allenbina/homebrew-tap
-   - Edit the chatwire formula: update version string and sha256
-     (get sha256 from: curl -sL https://files.pythonhosted.org/packages/... | sha256sum
-      or from the PyPI JSON: .urls[].digests.sha256 where packagetype=="sdist")
-   - Commit and push the tap formula.
-
-5. Update HANDOFF.md
-   - §1: mark mbair on 1.1.0, all chunks complete
-   - §3: mark chunk 6 done (☑)
-   - §6: write "All chunks complete. No follow-up session needed."
-   - Commit and push.
-
-Visual QA (screenshots) requires mbair GUI — skip and note as skipped in HANDOFF.md.
-```
+Shipped in chunk 6 (2026-05-08):
+- Bumped `_version.py` → 1.1.0, tagged v1.1.0, pushed to origin main
+- GH Actions published chatwire 1.1.0 to PyPI
+- Deployed 1.1.0 to mbair via pip; all three services restarted
+- healthz confirmed: `{"ok":true,"release":"1.1.0"}`
+- Brew tap allenbina/homebrew-tap updated: Formula/chatwire.rb → v1.1.0
+- Visual QA (screenshots) skipped — requires mbair GUI tools not available headless
 
 ## 7. Verbatim opening prompt for next session
 
-Read docs/HANDOFF.md. Pick the task from §6. Implement it fully. Run
-`python3 -m pytest` — all tests must pass. Commit and push to main. Then
-rewrite §6 with the next chunk's prompt (so the loop chains). If all tasks
-in §3 are done, write "All chunks complete. No follow-up session needed."
-in §6 and §7.
+All chunks complete. No follow-up session needed.
