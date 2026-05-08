@@ -3,11 +3,11 @@
 > Plugin security, marketplace, update system, transform pipeline, doctor
 > check, wizard cleanup, and uninstall script.
 
-## 1. State as of 2026-05-08 (updated after chunk 4)
+## 1. State as of 2026-05-08 (updated after chunk 5)
 
 - **PyPI**: chatwire 1.1.0 live.
 - **mbair**: running 1.1.0, healthz green (port 8723). All services restarted.
-- **Tests**: 168, all green.
+- **Tests**: 281, all green.
 - **Backend plugin system**: solid — `chatwire.integrations` entry points,
   `SETTINGS_SCHEMA` validation, `BridgeContext` Protocol. Discovery in
   `bridge.py:_discover_integration_classes()`. Three built-ins: web, webhook,
@@ -56,6 +56,20 @@
   <package>` then calls `verify_plugin()` — returns `signed` flag for UI
   warning. Package-name regex guards against shell injection. 28 new tests;
   239 total, all green.
+- **Plugin update system** (chunk 5): In-app version check and update shipped
+  (1d04331). New `web/version_check.py` module: `fetch_pypi_version()` with
+  24h in-memory+disk cache at `STATE_DIR/plugin_version_cache.json`.
+  `check_updates(dist_map, cache_path)` returns `{dist: latest}` for outdated
+  packages. `_installed_plugins()` now captures `dist_name` and
+  `installed_version` from `ep.dist` for entry-point plugins. Settings page
+  checks PyPI on load (cache → fast) and passes `update_available` +
+  `chatwire_latest` to templates. `_plugin_sections.html` shows an amber update
+  banner per plugin with "Update now" (calls POST `/api/plugins/update` which
+  runs `pipx inject --force`) and "Dismiss" (persists skipped version to
+  localStorage key `cw_upd_dismiss_<name>`). `_settings.html` footer shows
+  "(v1.2.0 available)" in amber when `chatwire_latest` differs from current.
+  Three new routes: `GET /api/plugins/version-check`, `POST /api/plugins/update`,
+  `GET /api/chatwire/version-check`. 42 new tests; 281 total, all green.
 
 ## 2. Architecture decisions (locked in)
 
@@ -80,8 +94,9 @@
 4. [x] Plugin marketplace — community registry (`plugins.json` in
    `chatwire-plugins` repo), custom install (URL/PyPI name), browse page
    sections (Official / Community / Custom). Depends on #3. (191dcfd)
-5. [ ] Plugin update system — PyPI version check (cached 24h), update
+5. [x] Plugin update system — PyPI version check (cached 24h), update
    banner on plugin accordion, in-app `pipx inject --force`. Depends on #3.
+   (1d04331)
 6. [ ] Message transform pipeline — `transform_inbound()` /
    `transform_outbound()` optional methods on Integration Protocol,
    `TRANSFORM_SCOPE` control, called in bridge relay loop
@@ -220,18 +235,19 @@ Unsigned warning appears for community plugins. Tests pass.
   plugin (async, cached 24h).
 - If newer version exists: show banner on plugin accordion section:
   "Update available: v0.1.0 -> v0.2.0"
-- Banner actions: Update now / Remind later / Dismiss
+- Banner actions: Update now / Dismiss
 - "Update now" triggers `pipx inject --force chatwire <package>` via POST.
 - Core chatwire updates: show in settings footer:
   "chatwire v1.1.0 (v1.2.0 available)"
 
 **Files**:
-- `web/main.py` — version check route (GET PyPI JSON API), update route
-- `web/templates/_settings.html` or plugin template — update banner markup
-- JS for dismiss/remind-later (localStorage)
+- `web/version_check.py` — PyPI fetch + 24h disk cache
+- `web/main.py` — version check routes + update route
+- `web/templates/_plugin_sections.html` — update banner markup + JS
+- `web/templates/_settings.html` — footer version hint
 
 **Verify**: Plugin with outdated version shows update banner. Update button
-works. Core version check works. Tests pass.
+works. Core version check works. Tests pass. ✓ DONE (1d04331)
 
 ---
 
@@ -304,89 +320,81 @@ remove. Tests pass.
 ## 6. Next prompt
 
 ```
-Read docs/HANDOFF.md. You are in wave 2. Chunks 1–4 are done. Pick up
-chunk 5: plugin update system.
+Read docs/HANDOFF.md. You are in wave 2. Chunks 1–5 are done. Pick up
+chunk 6: message transform pipeline.
 
-Goal: show update-available banners on plugin accordion sections, and let
-the user update in-app via a "Update now" button.
+Goal: add first-class support for plugins that modify message text before
+rendering or sending.
 
-Design from §5 Chunk 5:
-- On settings page load: for each installed third-party plugin (entry
-  points only — built-ins don't live on PyPI), check PyPI JSON API for
-  the latest version. Cache results 24h in
-  STATE_DIR/plugin_version_cache.json  (same pattern as the registry
-  cache in web/registry.py).
-  PyPI JSON API: https://pypi.org/pypi/<package>/json  → .info.version
-- If newer version exists, pass update_available={name: new_version} dict
-  to _plugin_sections.html so each accordion header can show a banner:
-  "Update available: v0.1.0 → v0.2.0  [Update now] [Dismiss]"
-- "Update now" triggers POST /api/plugins/update  body: {"package": "..."}
-  runs: pipx inject --force chatwire <package>  (same pattern as install)
-  Re-runs verify_plugin() after update.
-- "Dismiss" stores the skipped version in localStorage so the banner
-  doesn't reappear until a newer version exists.
-- Core chatwire update check: GET /api/chatwire/version-check
-  fetches https://pypi.org/pypi/chatwire/json → .info.version
-  Compare against importlib.metadata.version("chatwire").
-  Show in settings footer: "chatwire v1.1.0 (v1.2.0 available)" if stale.
+Design from §5 Chunk 6:
+- Add two optional methods to the Integration Protocol in
+  integrations/base.py:
+    transform_inbound(self, text: str, context: dict) -> str
+    transform_outbound(self, text: str, target: SendTarget) -> str
+- Add optional class variable TRANSFORM_SCOPE (default "all"; can be
+  "web", a list, etc.) to gate which surfaces a transform applies to.
+- In bridge.py relay loop (inbound path): after reading a message from
+  chat.db, run all transform_inbound() hooks in plugin load order before
+  dispatching to on_inbound(). Only apply transforms whose TRANSFORM_SCOPE
+  includes "bridge" (or is "all").
+- In BridgeContext.send_text / send_file (outbound path): before calling
+  AppleScript, run all transform_outbound() hooks.
+- Built-in transforms ship as zero—don't add any real transforms now;
+  the pipeline is the deliverable.
 
 Files to touch:
-  web/registry.py (or new web/version_check.py) — PyPI version fetch + cache
-  web/main.py — GET /api/plugins/version-check, POST /api/plugins/update,
-                GET /api/chatwire/version-check
-  web/templates/_plugin_sections.html — update banner markup per plugin
-  web/templates/_settings.html — footer version check display
+  integrations/base.py — add transform_inbound / transform_outbound
+                          stubs + TRANSFORM_SCOPE class var doc
+  bridge.py             — call transform pipeline in relay loop + send path
+  tests/                — new test_transform_pipeline.py:
+    - Plugin with transform_inbound that uppercases text is called.
+    - Plugin without the method is skipped without error.
+    - TRANSFORM_SCOPE filtering works (scope="web" skips bridge calls).
+    - transform_outbound is called on outbound path.
+    - Multiple plugins chain in load order.
 
 Verify:
-  - Plugin with an outdated version shows update banner in accordion.
-  - Update button runs pipx inject --force (mock subprocess in tests).
-  - Core version check works (mock PyPI HTTP call in tests).
-  - Dismiss stores to localStorage (JS test or template assertion).
-  - Run pytest. All 239+ tests green. Commit. Update HANDOFF.md (chunk 5
-    done, chunk 6 prompt).
+  - Run pytest. All 281+ tests green. Commit. Update HANDOFF.md (chunk 6
+    done, chunk 7 prompt).
 ```
 
 ## 7. Verbatim opening prompt for next session
 
 ```
-Read docs/HANDOFF.md. You are in wave 2. Chunks 1–4 are done. Pick up
-chunk 5: plugin update system.
+Read docs/HANDOFF.md. You are in wave 2. Chunks 1–5 are done. Pick up
+chunk 6: message transform pipeline.
 
-Goal: show update-available banners on plugin accordion sections, and let
-the user update in-app via a "Update now" button.
+Goal: add first-class support for plugins that modify message text before
+rendering or sending.
 
-Design from §5 Chunk 5:
-- On settings page load: for each installed third-party plugin (entry
-  points only — built-ins don't live on PyPI), check PyPI JSON API for
-  the latest version. Cache results 24h in
-  STATE_DIR/plugin_version_cache.json  (same pattern as the registry
-  cache in web/registry.py).
-  PyPI JSON API: https://pypi.org/pypi/<package>/json  → .info.version
-- If newer version exists, pass update_available={name: new_version} dict
-  to _plugin_sections.html so each accordion header can show a banner:
-  "Update available: v0.1.0 → v0.2.0  [Update now] [Dismiss]"
-- "Update now" triggers POST /api/plugins/update  body: {"package": "..."}
-  runs: pipx inject --force chatwire <package>  (same pattern as install)
-  Re-runs verify_plugin() after update.
-- "Dismiss" stores the skipped version in localStorage so the banner
-  doesn't reappear until a newer version exists.
-- Core chatwire update check: GET /api/chatwire/version-check
-  fetches https://pypi.org/pypi/chatwire/json → .info.version
-  Compare against importlib.metadata.version("chatwire").
-  Show in settings footer: "chatwire v1.1.0 (v1.2.0 available)" if stale.
+Design from §5 Chunk 6:
+- Add two optional methods to the Integration Protocol in
+  integrations/base.py:
+    transform_inbound(self, text: str, context: dict) -> str
+    transform_outbound(self, text: str, target: SendTarget) -> str
+- Add optional class variable TRANSFORM_SCOPE (default "all"; can be
+  "web", a list, etc.) to gate which surfaces a transform applies to.
+- In bridge.py relay loop (inbound path): after reading a message from
+  chat.db, run all transform_inbound() hooks in plugin load order before
+  dispatching to on_inbound(). Only apply transforms whose TRANSFORM_SCOPE
+  includes "bridge" (or is "all").
+- In BridgeContext.send_text / send_file (outbound path): before calling
+  AppleScript, run all transform_outbound() hooks.
+- Built-in transforms ship as zero—don't add any real transforms now;
+  the pipeline is the deliverable.
 
 Files to touch:
-  web/registry.py (or new web/version_check.py) — PyPI version fetch + cache
-  web/main.py — GET /api/plugins/version-check, POST /api/plugins/update,
-                GET /api/chatwire/version-check
-  web/templates/_plugin_sections.html — update banner markup per plugin
-  web/templates/_settings.html — footer version check display
+  integrations/base.py — add transform_inbound / transform_outbound
+                          stubs + TRANSFORM_SCOPE class var doc
+  bridge.py             — call transform pipeline in relay loop + send path
+  tests/                — new test_transform_pipeline.py:
+    - Plugin with transform_inbound that uppercases text is called.
+    - Plugin without the method is skipped without error.
+    - TRANSFORM_SCOPE filtering works (scope="web" skips bridge calls).
+    - transform_outbound is called on outbound path.
+    - Multiple plugins chain in load order.
 
 Verify:
-  - Plugin with an outdated version shows update banner in accordion.
-  - Update button runs pipx inject --force (mock subprocess in tests).
-  - Core version check works (mock PyPI HTTP call in tests).
-  - Dismiss stores to localStorage (JS test or template assertion).
-  - Run pytest. All 239+ tests green. Commit. Update HANDOFF.md (chunk 5
-    done, chunk 6 prompt).
+  - Run pytest. All 281+ tests green. Commit. Update HANDOFF.md (chunk 6
+    done, chunk 7 prompt).
 ```
