@@ -57,6 +57,26 @@
 
   <hr class="my-4 border-app-border">
 
+  <form class="thumbnail-size-form"
+        hx-post="/api/settings/thumbnail_max_size"
+        hx-trigger="change from:select[name=thumbnail_max_size]"
+        hx-target="#appearance-card"
+        hx-swap="outerHTML">
+    <label class="flex flex-col gap-1.5 text-sm text-app-text-subtle">
+      <span class="font-medium">Photo size in chat</span>
+      <select name="thumbnail_max_size"
+              class="block py-2 px-3 text-sm text-app-text bg-app-surface-alt border border-app-border rounded-lg focus:ring-blue-500 focus:border-blue-500">
+        <option value="360"  {% if thumbnail_max_size == '360'  or not thumbnail_max_size %}selected{% endif %}>Small (360 px)</option>
+        <option value="720"  {% if thumbnail_max_size == '720'  %}selected{% endif %}>Medium (720 px)</option>
+        <option value="1080" {% if thumbnail_max_size == '1080' %}selected{% endif %}>Large (1080 px)</option>
+        <option value="full" {% if thumbnail_max_size == 'full' %}selected{% endif %}>Full (no limit)</option>
+      </select>
+    </label>
+  </form>
+  <p class="mt-2 text-xs text-app-text-muted">Max-width applied to photos in the message feed. Takes effect immediately.</p>
+
+  <hr class="my-4 border-app-border">
+
   <label class="flex flex-col gap-1.5 text-sm text-app-text-subtle">
     <span class="font-medium">Custom CSS</span>
     <textarea id="custom-css-input"

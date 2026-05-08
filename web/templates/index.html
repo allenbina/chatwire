@@ -57,6 +57,11 @@
   <link rel="stylesheet" href="/static/themes/_bridge.css?v={{ version }}">
   <link rel="stylesheet" href="/static/themes/{{ web_theme }}.css?v={{ version }}">
   <link rel="stylesheet" href="/static/style.css?v={{ version }}">
+  {% if thumbnail_max_size == 'full' %}
+  <style>:root { --gallery-max-width: none; }</style>
+  {% elif thumbnail_max_size %}
+  <style>:root { --gallery-max-width: {{ thumbnail_max_size }}px; }</style>
+  {% endif %}
   {% if custom_css %}
   <style>{{ custom_css | safe }}</style>
   {% endif %}

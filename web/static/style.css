@@ -95,7 +95,7 @@ body {
 .gallery-grid {
   display: grid;
   gap: 2px;
-  max-width: 320px;
+  max-width: var(--gallery-max-width, 320px);
   overflow: hidden;
   border-radius: 1rem;
 }

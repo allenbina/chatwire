@@ -718,6 +718,20 @@ def _selected_custom_css() -> str:
     return cfg.get("web", {}).get("custom_css", "")
 
 
+_VALID_THUMBNAIL_SIZES = ("360", "720", "1080", "full")
+
+
+def _selected_thumbnail_max_size() -> str:
+    """Return the configured thumbnail max size from web.thumbnail_max_size config.
+
+    Valid values: '360', '720', '1080', 'full'.  Empty string means use the
+    CSS default (320 px, set in style.css).
+    """
+    cfg = _bridge_config.load_config()
+    val = cfg.get("web", {}).get("thumbnail_max_size", "")
+    return val if val in _VALID_THUMBNAIL_SIZES else ""
+
+
 def _ts(apple_date: int) -> str:
     if not apple_date:
         return ""
@@ -1335,6 +1349,7 @@ async def index(request: Request):
         "update_check_repo": UPDATE_CHECK_REPO,
         "web_theme": selected_theme(_bridge_config.load_config()),
         "custom_css": _selected_custom_css(),
+        "thumbnail_max_size": _selected_thumbnail_max_size(),
     })
 
 
@@ -2431,6 +2446,7 @@ async def settings(request: Request):
         "web_bind": _bridge_config.load_config().get("web", {}).get("bind", "127.0.0.1"),
         "web_proxy_headers": _bridge_config.load_config().get("web", {}).get("proxy_headers", False),
         "custom_css": _selected_custom_css(),
+        "thumbnail_max_size": _selected_thumbnail_max_size(),
     })
 
 
@@ -2450,6 +2466,7 @@ async def api_settings_theme(request: Request, theme: str = Form("")):
         "time_format": _selected_time_format(),
         "history_limit": _selected_history_limit(),
         "custom_css": _selected_custom_css(),
+        "thumbnail_max_size": _selected_thumbnail_max_size(),
     })
 
 
@@ -2467,6 +2484,7 @@ async def api_settings_time_format(request: Request, time_format: str = Form("")
         "time_format": time_format,
         "history_limit": _selected_history_limit(),
         "custom_css": _selected_custom_css(),
+        "thumbnail_max_size": _selected_thumbnail_max_size(),
     })
 
 
@@ -2484,6 +2502,27 @@ async def api_settings_history_limit(request: Request, history_limit: int = Form
         "time_format": _selected_time_format(),
         "history_limit": history_limit,
         "custom_css": _selected_custom_css(),
+        "thumbnail_max_size": _selected_thumbnail_max_size(),
+    })
+
+
+@app.post("/api/settings/thumbnail_max_size", response_class=HTMLResponse)
+async def api_settings_thumbnail_max_size(
+    request: Request, thumbnail_max_size: str = Form("")
+):
+    """Persist thumbnail max-width to web.thumbnail_max_size in config."""
+    if thumbnail_max_size not in _VALID_THUMBNAIL_SIZES:
+        raise HTTPException(400, f"Invalid thumbnail size: {thumbnail_max_size!r}")
+    cfg = _bridge_config.load_config()
+    cfg.setdefault("web", {})["thumbnail_max_size"] = thumbnail_max_size
+    _bridge_config.save_config(cfg)
+    return templates.TemplateResponse(request, "_appearance_card.html", {
+        "web_theme": selected_theme(cfg),
+        "themes": themes_for_picker(),
+        "time_format": _selected_time_format(),
+        "history_limit": _selected_history_limit(),
+        "custom_css": _selected_custom_css(),
+        "thumbnail_max_size": thumbnail_max_size,
     })
 
 
