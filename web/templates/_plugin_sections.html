@@ -24,8 +24,8 @@
       <p class="text-xs text-app-text-muted mb-3">{{ p.description }}</p>
       {% endif %}
 
-      {# Enable/disable toggle #}
-      <div class="flex items-center justify-between mb-4">
+      {# Enable/disable toggle — always shown #}
+      <div class="flex items-center justify-between {{ 'mb-4' if p.enabled else '' }}">
         <label class="text-sm font-medium text-app-text-subtle">Enabled</label>
         <button type="button"
                 class="relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-200 {{ 'bg-app-primary' if p.enabled else 'bg-app-surface-alt border border-app-border' }}"
@@ -36,61 +36,63 @@
         </button>
       </div>
 
-      {# Auto-generated fields from schema #}
-      {% if p.fields %}
-      <form class="space-y-3"
-            hx-post="/api/plugins/{{ p.name }}/settings"
-            hx-target="#plugin-sections"
-            hx-swap="outerHTML"
-            hx-trigger="change">
-        {% for f in p.fields %}
-          <div>
-            <label class="block text-sm font-medium text-app-text-subtle mb-1">{{ f.title }}</label>
-            {% if f.type == 'boolean' %}
-              <label class="relative inline-flex items-center cursor-pointer">
-                <input type="hidden" name="{{ f.key }}" value="false">
-                <input type="checkbox" name="{{ f.key }}" value="true"
-                       class="sr-only peer"
-                       {{ 'checked' if p.config.get(f.key, f.default) }}>
-                <div class="w-9 h-5 bg-app-surface-alt border border-app-border rounded-full peer peer-checked:bg-app-primary after:content-[''] after:absolute after:top-0.5 after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-full"></div>
-              </label>
-            {% elif f.enum %}
-              <select name="{{ f.key }}"
-                      class="block w-full py-2 px-3 text-sm text-app-text bg-app-surface-alt border border-app-border rounded-lg focus:ring-blue-500 focus:border-blue-500">
-                {% for opt in f.enum %}
-                <option value="{{ opt }}" {{ 'selected' if p.config.get(f.key, f.default) == opt }}>{{ opt }}</option>
-                {% endfor %}
-              </select>
-            {% elif f.type in ('integer', 'number') %}
-              <input type="number" name="{{ f.key }}"
-                     value="{{ p.config.get(f.key, f.default or '') }}"
-                     {% if f.minimum is not none %}min="{{ f.minimum }}"{% endif %}
-                     {% if f.maximum is not none %}max="{{ f.maximum }}"{% endif %}
-                     class="block w-full py-2 px-3 text-sm text-app-text bg-app-surface-alt border border-app-border rounded-lg focus:ring-blue-500 focus:border-blue-500">
-            {% elif f.ui_type == 'password' %}
-              <input type="password" name="{{ f.key }}"
-                     value="{{ p.config.get(f.key, '') }}"
-                     placeholder="{{ f.placeholder }}"
-                     class="block w-full py-2 px-3 text-sm text-app-text bg-app-surface-alt border border-app-border rounded-lg focus:ring-blue-500 focus:border-blue-500">
-            {% else %}
-              <input type="text" name="{{ f.key }}"
-                     value="{{ p.config.get(f.key, f.default or '') }}"
-                     placeholder="{{ f.placeholder }}"
-                     class="block w-full py-2 px-3 text-sm text-app-text bg-app-surface-alt border border-app-border rounded-lg focus:ring-blue-500 focus:border-blue-500">
-            {% endif %}
-            {% if f.description %}
-            <p class="mt-1 text-xs text-app-text-muted">{{ f.description }}</p>
-            {% endif %}
-          </div>
-        {% endfor %}
-      </form>
-      {% endif %}
-      {% if p.name == 'stats' %}
-      <div class="mt-3">
-        <a hx-get="/plugins/stats/report" hx-target="body" hx-swap="innerHTML"
-           href="/plugins/stats/report"
-           class="text-sm text-app-primary hover:underline">View stats →</a>
-      </div>
+      {# Settings fields + action buttons — only shown when enabled #}
+      {% if p.enabled %}
+        {% if p.fields %}
+        <form class="space-y-3"
+              hx-post="/api/plugins/{{ p.name }}/settings"
+              hx-target="#plugin-sections"
+              hx-swap="outerHTML"
+              hx-trigger="change">
+          {% for f in p.fields %}
+            <div>
+              <label class="block text-sm font-medium text-app-text-subtle mb-1">{{ f.title }}</label>
+              {% if f.type == 'boolean' %}
+                <label class="relative inline-flex items-center cursor-pointer">
+                  <input type="hidden" name="{{ f.key }}" value="false">
+                  <input type="checkbox" name="{{ f.key }}" value="true"
+                         class="sr-only peer"
+                         {{ 'checked' if p.config.get(f.key, f.default) }}>
+                  <div class="w-9 h-5 bg-app-surface-alt border border-app-border rounded-full peer peer-checked:bg-app-primary after:content-[''] after:absolute after:top-0.5 after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-full"></div>
+                </label>
+              {% elif f.enum %}
+                <select name="{{ f.key }}"
+                        class="block w-full py-2 px-3 text-sm text-app-text bg-app-surface-alt border border-app-border rounded-lg focus:ring-blue-500 focus:border-blue-500">
+                  {% for opt in f.enum %}
+                  <option value="{{ opt }}" {{ 'selected' if p.config.get(f.key, f.default) == opt }}>{{ opt }}</option>
+                  {% endfor %}
+                </select>
+              {% elif f.type in ('integer', 'number') %}
+                <input type="number" name="{{ f.key }}"
+                       value="{{ p.config.get(f.key, f.default or '') }}"
+                       {% if f.minimum is not none %}min="{{ f.minimum }}"{% endif %}
+                       {% if f.maximum is not none %}max="{{ f.maximum }}"{% endif %}
+                       class="block w-full py-2 px-3 text-sm text-app-text bg-app-surface-alt border border-app-border rounded-lg focus:ring-blue-500 focus:border-blue-500">
+              {% elif f.ui_type == 'password' %}
+                <input type="password" name="{{ f.key }}"
+                       value="{{ p.config.get(f.key, '') }}"
+                       placeholder="{{ f.placeholder }}"
+                       class="block w-full py-2 px-3 text-sm text-app-text bg-app-surface-alt border border-app-border rounded-lg focus:ring-blue-500 focus:border-blue-500">
+              {% else %}
+                <input type="text" name="{{ f.key }}"
+                       value="{{ p.config.get(f.key, f.default or '') }}"
+                       placeholder="{{ f.placeholder }}"
+                       class="block w-full py-2 px-3 text-sm text-app-text bg-app-surface-alt border border-app-border rounded-lg focus:ring-blue-500 focus:border-blue-500">
+              {% endif %}
+              {% if f.description %}
+              <p class="mt-1 text-xs text-app-text-muted">{{ f.description }}</p>
+              {% endif %}
+            </div>
+          {% endfor %}
+        </form>
+        {% endif %}
+        {% if p.name == 'stats' %}
+        <div class="mt-3">
+          <a hx-get="/plugins/stats/report" hx-target="body" hx-swap="innerHTML"
+             href="/plugins/stats/report"
+             class="text-sm text-app-primary hover:underline">View stats &rarr;</a>
+        </div>
+        {% endif %}
       {% endif %}
     </div>
   </div>
