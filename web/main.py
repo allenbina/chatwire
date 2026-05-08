@@ -1513,16 +1513,11 @@ async def refresh_contacts(request: Request):
     global CONTACTS, IMAGE_INDEX
     CONTACTS = await asyncio.to_thread(load_contacts)
     IMAGE_INDEX = await asyncio.to_thread(load_image_index)
-    resp = templates.TemplateResponse(request, "_settings.html", {
-        "rows": _whitelist_rows(),
-        "self_handles": sorted(SELF_HANDLES),
-        "contact_names": _contact_names(),
-        "has_password": getattr(app.state, "auth_block", None) is not None,
-        "csrf_token": _csrf_token(),
-        "web_theme": selected_theme(_bridge_config.load_config()),
-        "themes": themes_for_picker(),
-        "time_format": _selected_time_format(),
-    })
+    # Return only the datalist via OOB swap — doesn't disturb accordion state.
+    names = _contact_names()
+    options = "\n".join(f'<option value="{n}"></option>' for n in names)
+    html = f'<datalist id="contact-names" hx-swap-oob="true">{options}</datalist>'
+    resp = HTMLResponse(html)
     resp.headers["HX-Trigger"] = json.dumps({
         "contacts-synced": {"loaded": len(CONTACTS), "with_image": len(IMAGE_INDEX)}
     })

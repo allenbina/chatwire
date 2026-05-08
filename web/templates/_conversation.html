@@ -243,7 +243,29 @@
   // Auto-scroll messages to bottom on render + wire up the emoji popover.
   (function() {
     const m = document.getElementById('messages');
-    if (m) m.scrollTop = m.scrollHeight;
+
+    // Robust scroll-to-bottom: run immediately, then again after a short
+    // delay (images/media may still be loading, increasing scrollHeight).
+    // A ResizeObserver keeps us pinned at the bottom while content loads
+    // (only if we were already near the bottom — avoids hijacking scroll
+    // when the user has scrolled up to read history).
+    function scrollToBottom() {
+      if (m) m.scrollTop = m.scrollHeight;
+    }
+    scrollToBottom();
+    setTimeout(scrollToBottom, 150);
+    setTimeout(scrollToBottom, 500);
+
+    if (m && typeof ResizeObserver !== 'undefined') {
+      let pinned = true;
+      m.addEventListener('scroll', () => {
+        // "Near bottom" = within 80px of the end.
+        pinned = (m.scrollHeight - m.scrollTop - m.clientHeight) < 80;
+      });
+      new ResizeObserver(() => {
+        if (pinned) scrollToBottom();
+      }).observe(m);
+    }
 
     // Scroll-anchor preservation around load-older swaps. When the trigger
     // is replaced with a page of older bubbles + a fresh trigger, content

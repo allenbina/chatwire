@@ -78,8 +78,7 @@
                     class="sync-btn inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-app-text-subtle bg-app-surface border border-app-border rounded-lg hover:bg-app-surface-hover"
                     title="reload Contacts lookup for autocomplete"
                     hx-post="/refresh_contacts"
-                    hx-target=".settings"
-                    hx-swap="outerHTML">
+                    hx-swap="none">
               <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" aria-hidden="true">
                 <path fill="currentColor" d="M12 4V1L7 6l5 5V7a5 5 0 0 1 5 5 5 5 0 0 1-.55 2.27l1.46 1.46A7 7 0 0 0 19 12a7 7 0 0 0-7-7zm-5.45 4.27L5.09 6.81A7 7 0 0 0 5 12a7 7 0 0 0 7 7v3l5-5-5-5v3a5 5 0 0 1-5-5 5 5 0 0 1 .55-2.73z"/>
               </svg>
@@ -162,20 +161,7 @@
 
     var isOpen = !body.classList.contains('hidden');
 
-    // In "collapse" mode, close all other sections first.
-    container.querySelectorAll('.acc-toggle').forEach(function(otherBtn) {
-      if (otherBtn === btn) return;
-      var otherSel = otherBtn.getAttribute('data-target');
-      var otherBody = container.querySelector(otherSel);
-      if (otherBody && !otherBody.classList.contains('hidden')) {
-        otherBody.classList.add('hidden');
-        otherBtn.setAttribute('aria-expanded', 'false');
-        var otherArrow = otherBtn.querySelector('.acc-arrow');
-        if (otherArrow) otherArrow.style.transform = '';
-      }
-    });
-
-    // Toggle the clicked section.
+    // Toggle the clicked section (independent — other sections stay as-is).
     if (isOpen) {
       body.classList.add('hidden');
       btn.setAttribute('aria-expanded', 'false');
