@@ -65,10 +65,27 @@
   --app-font-family: system-ui, sans-serif;
   --app-font-size-base: 14px;
 
-  /* Radii / spacing */
-  --app-radius-sm: 4px;
-  --app-radius-md: 6px;
-  --app-radius-lg: 12px;
+  /* Spacing scale — aliases for Open Props --size-* with px fallbacks. */
+  --app-space-1: var(--size-1, 0.25rem);   /* ~4px  */
+  --app-space-2: var(--size-2, 0.5rem);    /* ~8px  */
+  --app-space-3: var(--size-3, 1rem);      /* ~16px */
+  --app-space-4: var(--size-4, 1.25rem);   /* ~20px */
+  --app-space-5: var(--size-5, 1.5rem);    /* ~24px */
+  --app-space-6: var(--size-6, 2.25rem);   /* ~36px */
+  --app-space-7: var(--size-7, 3rem);      /* ~48px */
+
+  /* Font-size scale — aliases for Open Props --font-size-* with rem fallbacks. */
+  --app-font-size-xxs: var(--font-size-00, 0.625rem);  /* ~10px */
+  --app-font-size-xs:  var(--font-size-0, 0.75rem);    /* ~12px */
+  --app-font-size-sm:  var(--font-size-1, 0.875rem);   /* ~14px */
+  --app-font-size-md:  var(--font-size-2, 1rem);       /* ~16px */
+  --app-font-size-lg:  var(--font-size-3, 1.25rem);    /* ~20px */
+  --app-font-size-xl:  var(--font-size-5, 2rem);       /* ~32px */
+
+  /* Radii — now aliased to Open Props --radius-* with px fallbacks. */
+  --app-radius-sm: var(--radius-2, 4px);
+  --app-radius-md: var(--radius-2, 4px);
+  --app-radius-lg: var(--radius-3, 8px);
 }
 
 /*
