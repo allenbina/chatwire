@@ -282,6 +282,61 @@
             </div>
           </form>
 
+          <!-- Notify mode: all vs. selected contacts -->
+          {% if contacts %}
+          <div>
+            <label class="block text-xs font-semibold text-app-text-muted uppercase tracking-wider mb-1">
+              Who can notify you
+            </label>
+            <p class="text-xs text-app-text-muted mb-2">
+              Notify from all contacts, or only hand-picked ones.
+            </p>
+            <div class="flex gap-4 mb-2">
+              <label class="flex items-center gap-2 cursor-pointer text-sm">
+                <input type="radio" name="notify_mode_radio" value="all"
+                       {% if notify_mode != "selected" %}checked{% endif %}
+                       class="w-4 h-4 text-app-primary"
+                       hx-post="/api/settings/notify_mode"
+                       hx-vals='{"notify_mode": "all"}'
+                       hx-swap="none"
+                       hx-trigger="change"
+                       hx-on::after-request="document.getElementById('notify-selected-panel').classList.add('hidden')">
+                All contacts
+              </label>
+              <label class="flex items-center gap-2 cursor-pointer text-sm">
+                <input type="radio" name="notify_mode_radio" value="selected"
+                       {% if notify_mode == "selected" %}checked{% endif %}
+                       class="w-4 h-4 text-app-primary"
+                       hx-post="/api/settings/notify_mode"
+                       hx-vals='{"notify_mode": "selected"}'
+                       hx-swap="none"
+                       hx-trigger="change"
+                       hx-on::after-request="document.getElementById('notify-selected-panel').classList.remove('hidden')">
+                Selected contacts only
+              </label>
+            </div>
+            <div id="notify-selected-panel" {% if notify_mode != "selected" %}class="hidden"{% endif %}>
+              <p class="text-xs text-app-text-muted mb-1">Checked contacts will trigger notifications.</p>
+              <ul class="space-y-1 max-h-48 overflow-y-auto border border-app-border rounded-lg p-2">
+                {% for handle, name in contacts.items() | sort(attribute='1') %}
+                <li class="flex items-center text-sm py-0.5">
+                  <label class="flex items-center gap-2 cursor-pointer flex-1 min-w-0">
+                    <input type="checkbox"
+                           class="w-4 h-4 rounded border-app-border text-app-primary focus:ring-blue-400"
+                           {% if handle in notification_selected_contacts %}checked{% endif %}
+                           hx-post="/api/settings/notification_select_toggle"
+                           hx-vals='{"handle": "{{ handle }}", "selected": "{% if handle in notification_selected_contacts %}false{% else %}true{% endif %}"}'
+                           hx-swap="none"
+                           hx-trigger="change">
+                    <span class="text-app-text truncate">{{ name or handle }}</span>
+                  </label>
+                </li>
+                {% endfor %}
+              </ul>
+            </div>
+          </div>
+          {% endif %}
+
           <!-- Per-contact mute list -->
           {% if contacts %}
           <div>
@@ -312,6 +367,72 @@
             </ul>
           </div>
           {% endif %}
+
+          <!-- Hiatus mode -->
+          <form hx-post="/api/settings/hiatus_settings"
+                hx-swap="none"
+                hx-on::after-request="if(event.detail.successful) this.querySelector('.save-ok').classList.remove('hidden'); setTimeout(()=>this.querySelector('.save-ok').classList.add('hidden'),2000)">
+            <label class="block text-xs font-semibold text-app-text-muted uppercase tracking-wider mb-1">
+              Hiatus mode
+            </label>
+            <p class="text-xs text-app-text-muted mb-2">
+              Suppress notifications while you're actively chatting — no buzz if you just sent a message to that contact within the last N minutes.
+            </p>
+            <div class="flex items-center gap-3 mb-2">
+              <label class="flex items-center gap-2 cursor-pointer text-sm">
+                <input type="checkbox" name="hiatus_enabled" value="true"
+                       {% if hiatus_enabled %}checked{% endif %}
+                       class="w-4 h-4 rounded border-app-border text-app-primary focus:ring-blue-400">
+                Enable hiatus mode
+              </label>
+            </div>
+            <div class="flex items-center gap-2">
+              <label class="text-xs text-app-text-muted whitespace-nowrap" for="hiatus-mins">Silence window (minutes):</label>
+              <input type="number" id="hiatus-mins" name="hiatus_duration_minutes"
+                     value="{{ hiatus_duration_minutes }}" min="1" max="1440"
+                     class="w-20 py-1.5 px-2 text-sm text-app-text bg-app-bg border border-app-border rounded-lg focus:ring-2 focus:ring-blue-300">
+            </div>
+            <div class="flex items-center gap-2 mt-2">
+              <button type="submit"
+                      class="px-4 py-2 text-sm font-medium text-app-on-primary bg-app-primary rounded-lg hover:bg-app-primary-hover focus:ring-4 focus:ring-blue-300">
+                Save
+              </button>
+              <span class="save-ok hidden text-xs text-green-600">Saved</span>
+            </div>
+          </form>
+
+          <!-- Reminder timers -->
+          <form hx-post="/api/settings/reminder_settings"
+                hx-swap="none"
+                hx-on::after-request="if(event.detail.successful) this.querySelector('.save-ok').classList.remove('hidden'); setTimeout(()=>this.querySelector('.save-ok').classList.add('hidden'),2000)">
+            <label class="block text-xs font-semibold text-app-text-muted uppercase tracking-wider mb-1">
+              Reminder timers
+            </label>
+            <p class="text-xs text-app-text-muted mb-2">
+              Push a daily reminder when you haven't heard from someone in N days. Checks once per day.
+            </p>
+            <div class="flex items-center gap-3 mb-2">
+              <label class="flex items-center gap-2 cursor-pointer text-sm">
+                <input type="checkbox" name="reminder_enabled" value="true"
+                       {% if reminder_enabled %}checked{% endif %}
+                       class="w-4 h-4 rounded border-app-border text-app-primary focus:ring-blue-400">
+                Enable reminders
+              </label>
+            </div>
+            <div class="flex items-center gap-2">
+              <label class="text-xs text-app-text-muted whitespace-nowrap" for="reminder-days">Remind after (days):</label>
+              <input type="number" id="reminder-days" name="reminder_days"
+                     value="{{ reminder_days }}" min="1" max="365"
+                     class="w-20 py-1.5 px-2 text-sm text-app-text bg-app-bg border border-app-border rounded-lg focus:ring-2 focus:ring-blue-300">
+            </div>
+            <div class="flex items-center gap-2 mt-2">
+              <button type="submit"
+                      class="px-4 py-2 text-sm font-medium text-app-on-primary bg-app-primary rounded-lg hover:bg-app-primary-hover focus:ring-4 focus:ring-blue-300">
+                Save
+              </button>
+              <span class="save-ok hidden text-xs text-green-600">Saved</span>
+            </div>
+          </form>
 
         </div>
       </div>

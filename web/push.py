@@ -15,17 +15,21 @@ def build_push_payload(
     detail: str,
     muted: list,
     name_fn=None,
+    notify_mode: str = "all",
+    selected_contacts: "list | None" = None,
 ) -> "str | None":
     """Build a JSON push payload string from a mirror event.
 
     Returns None if the event should be suppressed — wrong event type,
-    self-sent message, or muted contact.
+    self-sent message, muted contact, or not in the selected-contacts list.
 
     Args:
-        evt:     A decoded mirror.jsonl event dict.
-        detail:  One of 'rich', 'sender_only', 'private'.
-        muted:   List of handle strings that should produce no push.
-        name_fn: Callable(handle) -> display name.  Defaults to identity.
+        evt:               A decoded mirror.jsonl event dict.
+        detail:            One of 'rich', 'sender_only', 'private'.
+        muted:             List of handle strings that should produce no push.
+        name_fn:           Callable(handle) -> display name.  Defaults to identity.
+        notify_mode:       'all' (default) or 'selected'.
+        selected_contacts: List of handles to notify when mode='selected'.
     """
     if evt.get("event") != "inbound" or evt.get("is_from_me"):
         return None
@@ -39,6 +43,12 @@ def build_push_payload(
     # Mute check (case-insensitive).
     if handle and any(handle.lower() == m.lower() for m in muted):
         return None
+
+    # Selected-contacts mode: only notify for explicitly chosen contacts.
+    if notify_mode == "selected" and selected_contacts is not None:
+        sel_lower = {s.lower() for s in selected_contacts}
+        if handle and handle.lower() not in sel_lower:
+            return None
 
     text_raw = (evt.get("text") or "").replace("\ufffc", "").strip() or "(photo)"
 

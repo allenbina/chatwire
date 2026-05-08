@@ -1650,11 +1650,33 @@ async def _push_tailer():
                 evt = json.loads(line)
             except Exception:
                 continue
+
+            # Track outbound sends for hiatus mode suppression.
+            if evt.get("event") == "outbound":
+                h = evt.get("handle", "").lower()
+                if h:
+                    _hiatus_outbound[h] = time.time()
+
             detail = _notification_detail()
             muted = _notification_muted_contacts()
-            payload = _build_push_payload(evt, detail, muted)
+            mode = _notify_mode()
+            selected = _notification_selected_contacts()
+            payload = _build_push_payload(
+                evt, detail, muted,
+                notify_mode=mode,
+                selected_contacts=selected,
+            )
             if payload is None:
                 continue
+
+            # Hiatus suppression: skip if we sent a message to this contact recently.
+            hiatus = _hiatus_settings()
+            if hiatus["enabled"]:
+                h = evt.get("handle", "").lower()
+                last_out = _hiatus_outbound.get(h, 0)
+                if time.time() - last_out < hiatus["duration_minutes"] * 60:
+                    continue
+
             with _push_lock:
                 subs = list(_load_subs())
             dead: list[str] = []
@@ -1684,9 +1706,79 @@ async def _push_tailer():
         f.close()
 
 
+async def _reminder_checker():
+    """Daily background task: push 'Haven't heard from X in N days' reminders."""
+    await asyncio.sleep(60)  # brief startup delay
+    while True:
+        reminder = _reminder_settings()
+        if reminder["enabled"] and (VAPID_PRIVATE_KEY and VAPID_PUBLIC_KEY):
+            try:
+                await _fire_reminder_pushes(reminder)
+            except Exception as e:
+                log.warning("reminder checker error: %s", e)
+        await asyncio.sleep(86400)  # once per day
+
+
+async def _fire_reminder_pushes(reminder: dict) -> None:
+    """Query chat.db for overdue contacts and push reminder notifications."""
+    from pywebpush import webpush, WebPushException
+
+    days = reminder["days"]
+    contacts_filter = {h.lower() for h in reminder["contacts"]} if reminder["contacts"] else None
+    cutoff_apple = (time.time() - days * 86400 - APPLE_EPOCH_OFFSET) * 1_000_000_000
+
+    db = _snapshot()
+    rows = db.execute(
+        """
+        SELECT h.id AS handle, MAX(m.date) AS last_date
+        FROM message m
+        JOIN handle h ON m.handle_id = h.rowid
+        WHERE m.is_from_me = 0
+        GROUP BY h.id
+        HAVING last_date < ?
+        """,
+        (cutoff_apple,),
+    ).fetchall()
+
+    with _push_lock:
+        subs = list(_load_subs())
+    if not subs:
+        return
+
+    for row in rows:
+        handle = row["handle"]
+        if contacts_filter and handle.lower() not in contacts_filter:
+            continue
+        last_unix = (row["last_date"] / 1_000_000_000) + APPLE_EPOCH_OFFSET
+        days_since = max(1, int((time.time() - last_unix) / 86400))
+        name = CONTACTS.get(handle.lower()) or CONTACTS.get(handle) or handle
+        payload = json.dumps({
+            "title": "iMessage Reminder",
+            "body": f"Haven't heard from {name} in {days_since} day{'s' if days_since != 1 else ''}",
+            "handle": handle,
+            "tag": f"reminder-{handle}",
+        })
+        for sub in subs:
+            try:
+                await asyncio.to_thread(
+                    webpush,
+                    subscription_info=sub,
+                    data=payload,
+                    vapid_private_key=VAPID_PRIVATE_KEY,
+                    vapid_claims={"sub": VAPID_CONTACT},
+                )
+            except WebPushException as e:
+                code = getattr(e.response, "status_code", None)
+                if code not in (404, 410):
+                    log.warning("reminder push error (%s): %s", code, e)
+            except Exception as e:
+                log.warning("reminder push unexpected: %s", e)
+
+
 @app.on_event("startup")
 async def _start_push_tailer():
     asyncio.create_task(_push_tailer())
+    asyncio.create_task(_reminder_checker())
     asyncio.create_task(_thumb_cache_evictor())
 
 
@@ -2103,6 +2195,42 @@ def _notification_muted_contacts() -> list:
     return val if isinstance(val, list) else []
 
 
+def _notify_mode() -> str:
+    """Return 'all' or 'selected' notification mode."""
+    val = _bridge_config.load_config().get("web", {}).get("notify_mode", "all")
+    return val if val in ("all", "selected") else "all"
+
+
+def _notification_selected_contacts() -> list:
+    """Return handles that should produce push when mode='selected'."""
+    val = _bridge_config.load_config().get("web", {}).get("notification_selected_contacts", [])
+    return val if isinstance(val, list) else []
+
+
+def _hiatus_settings() -> dict:
+    """Return hiatus mode config: enabled + duration_minutes."""
+    web = _bridge_config.load_config().get("web", {})
+    return {
+        "enabled": bool(web.get("hiatus_enabled", False)),
+        "duration_minutes": max(1, int(web.get("hiatus_duration_minutes", 30))),
+    }
+
+
+def _reminder_settings() -> dict:
+    """Return reminder config: enabled, days, contacts list."""
+    web = _bridge_config.load_config().get("web", {})
+    contacts = web.get("reminder_contacts", [])
+    return {
+        "enabled": bool(web.get("reminder_enabled", False)),
+        "days": max(1, int(web.get("reminder_days", 7))),
+        "contacts": contacts if isinstance(contacts, list) else [],
+    }
+
+
+# In-memory hiatus tracker: {handle_lower: last_outbound_epoch_float}
+_hiatus_outbound: dict[str, float] = {}
+
+
 from push import build_push_payload as _push_build_payload_raw  # noqa: E402
 
 
@@ -2148,6 +2276,13 @@ async def settings(request: Request):
         "ntfy_topic": _ntfy_topic(),
         "notification_detail": _notification_detail(),
         "notification_muted_contacts": _notification_muted_contacts(),
+        "notify_mode": _notify_mode(),
+        "notification_selected_contacts": _notification_selected_contacts(),
+        "hiatus_enabled": _hiatus_settings()["enabled"],
+        "hiatus_duration_minutes": _hiatus_settings()["duration_minutes"],
+        "reminder_enabled": _reminder_settings()["enabled"],
+        "reminder_days": _reminder_settings()["days"],
+        "reminder_contacts": _reminder_settings()["contacts"],
         "contacts": CONTACTS,
         "api_key_hint": _api_key_hint(),
         "plugins": plugins,
@@ -2288,6 +2423,88 @@ async def api_settings_notification_mute_toggle(
     web_cfg["notification_muted_contacts"] = current
     _bridge_config.save_config(cfg)
     return {"ok": True, "muted": mute_flag}
+
+
+@app.post("/api/settings/notify_mode")
+async def api_settings_notify_mode(
+    request: Request, notify_mode: str = Form("all"),
+):
+    """Persist notification mode: 'all' or 'selected'."""
+    if notify_mode not in ("all", "selected"):
+        raise HTTPException(400, f"Invalid notify_mode: {notify_mode!r}")
+    cfg = _bridge_config.load_config()
+    cfg.setdefault("web", {})["notify_mode"] = notify_mode
+    _bridge_config.save_config(cfg)
+    return {"ok": True}
+
+
+@app.post("/api/settings/notification_select_toggle")
+async def api_settings_notification_select_toggle(
+    request: Request, handle: str = Form(""), selected: str = Form("true"),
+):
+    """Toggle a contact in the selected-contacts notification list."""
+    h = handle.strip()
+    if not h:
+        raise HTTPException(400, "handle required")
+    sel_flag = selected.lower() in ("true", "1", "yes", "on")
+    cfg = _bridge_config.load_config()
+    web_cfg = cfg.setdefault("web", {})
+    current: list = web_cfg.get("notification_selected_contacts", [])
+    if isinstance(current, list):
+        lowered = [x.lower() for x in current]
+        if sel_flag and h.lower() not in lowered:
+            current = list(current) + [h]
+        elif not sel_flag:
+            current = [x for x in current if x.lower() != h.lower()]
+    else:
+        current = [h] if sel_flag else []
+    web_cfg["notification_selected_contacts"] = current
+    _bridge_config.save_config(cfg)
+    return {"ok": True, "selected": sel_flag}
+
+
+@app.post("/api/settings/hiatus_settings")
+async def api_settings_hiatus_settings(
+    request: Request,
+    hiatus_enabled: str = Form("false"),
+    hiatus_duration_minutes: str = Form("30"),
+):
+    """Persist hiatus mode settings."""
+    enabled = hiatus_enabled.lower() in ("true", "1", "on", "yes")
+    try:
+        mins = int(hiatus_duration_minutes)
+        if not (1 <= mins <= 1440):
+            raise ValueError
+    except (ValueError, TypeError):
+        raise HTTPException(400, "hiatus_duration_minutes must be 1–1440")
+    cfg = _bridge_config.load_config()
+    web = cfg.setdefault("web", {})
+    web["hiatus_enabled"] = enabled
+    web["hiatus_duration_minutes"] = mins
+    _bridge_config.save_config(cfg)
+    return {"ok": True}
+
+
+@app.post("/api/settings/reminder_settings")
+async def api_settings_reminder_settings(
+    request: Request,
+    reminder_enabled: str = Form("false"),
+    reminder_days: str = Form("7"),
+):
+    """Persist reminder timer settings."""
+    enabled = reminder_enabled.lower() in ("true", "1", "on", "yes")
+    try:
+        days = int(reminder_days)
+        if not (1 <= days <= 365):
+            raise ValueError
+    except (ValueError, TypeError):
+        raise HTTPException(400, "reminder_days must be 1–365")
+    cfg = _bridge_config.load_config()
+    web = cfg.setdefault("web", {})
+    web["reminder_enabled"] = enabled
+    web["reminder_days"] = days
+    _bridge_config.save_config(cfg)
+    return {"ok": True}
 
 
 @app.post("/api/settings/api_key/generate")

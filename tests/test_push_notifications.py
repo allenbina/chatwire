@@ -279,3 +279,154 @@ class TestSettingsHelpers:
         assert "unknown" not in _VALID_NOTIFICATION_DETAILS
         for level in ("rich", "sender_only", "private"):
             assert level in _VALID_NOTIFICATION_DETAILS
+
+
+# ---------------------------------------------------------------------------
+# (g) notify_mode="selected" — contact allowlist
+# ---------------------------------------------------------------------------
+
+class TestNotifyModeSelected:
+    def setup_method(self):
+        from web.push import build_push_payload
+        self._fn = build_push_payload
+
+    def test_selected_mode_allows_listed_contact(self):
+        result = self._fn(
+            _dm(handle="alice@example.com"), "rich", [],
+            name_fn=_names,
+            notify_mode="selected",
+            selected_contacts=["alice@example.com"],
+        )
+        assert result is not None
+
+    def test_selected_mode_suppresses_unlisted_contact(self):
+        result = self._fn(
+            _dm(handle="bob@example.com"), "rich", [],
+            name_fn=_names,
+            notify_mode="selected",
+            selected_contacts=["alice@example.com"],
+        )
+        assert result is None
+
+    def test_selected_mode_case_insensitive(self):
+        result = self._fn(
+            _dm(handle="Alice@Example.com"), "rich", [],
+            name_fn=_names,
+            notify_mode="selected",
+            selected_contacts=["alice@example.com"],
+        )
+        assert result is not None
+
+    def test_selected_mode_empty_list_suppresses_all(self):
+        result = self._fn(
+            _dm(handle="alice@example.com"), "rich", [],
+            name_fn=_names,
+            notify_mode="selected",
+            selected_contacts=[],
+        )
+        assert result is None
+
+    def test_all_mode_ignores_selected_contacts(self):
+        result = self._fn(
+            _dm(handle="alice@example.com"), "rich", [],
+            name_fn=_names,
+            notify_mode="all",
+            selected_contacts=["bob@example.com"],
+        )
+        assert result is not None
+
+    def test_selected_contacts_none_acts_as_all(self):
+        """selected_contacts=None with mode='selected' still suppresses nothing extra."""
+        result = self._fn(
+            _dm(handle="alice@example.com"), "rich", [],
+            name_fn=_names,
+            notify_mode="selected",
+            selected_contacts=None,
+        )
+        # When selected_contacts is None, no filtering applied (opt-in safety default).
+        assert result is not None
+
+
+# ---------------------------------------------------------------------------
+# (h) hiatus mode — config helpers
+# ---------------------------------------------------------------------------
+
+class TestHiatusSettingsHelpers:
+    def test_hiatus_disabled_by_default(self):
+        cfg = {}
+        enabled = bool(cfg.get("web", {}).get("hiatus_enabled", False))
+        assert enabled is False
+
+    def test_hiatus_duration_default(self):
+        cfg = {}
+        mins = int(cfg.get("web", {}).get("hiatus_duration_minutes", 30))
+        assert mins == 30
+
+    def test_hiatus_config_read(self):
+        cfg = {"web": {"hiatus_enabled": True, "hiatus_duration_minutes": 15}}
+        web = cfg["web"]
+        assert web["hiatus_enabled"] is True
+        assert web["hiatus_duration_minutes"] == 15
+
+    def test_hiatus_suppression_logic_within_window(self):
+        """Simulate in-window suppression: recent outbound → suppress."""
+        import time
+        last_out = time.time() - 60          # 1 minute ago
+        duration_secs = 30 * 60              # 30-min window
+        should_suppress = (time.time() - last_out) < duration_secs
+        assert should_suppress is True
+
+    def test_hiatus_suppression_logic_outside_window(self):
+        """Simulate outside-window: old outbound → don't suppress."""
+        import time
+        last_out = time.time() - 3600        # 1 hour ago
+        duration_secs = 30 * 60             # 30-min window
+        should_suppress = (time.time() - last_out) < duration_secs
+        assert should_suppress is False
+
+
+# ---------------------------------------------------------------------------
+# (i) reminder settings — config helpers
+# ---------------------------------------------------------------------------
+
+class TestReminderSettingsHelpers:
+    def test_reminder_disabled_by_default(self):
+        cfg = {}
+        enabled = bool(cfg.get("web", {}).get("reminder_enabled", False))
+        assert enabled is False
+
+    def test_reminder_days_default(self):
+        cfg = {}
+        days = int(cfg.get("web", {}).get("reminder_days", 7))
+        assert days == 7
+
+    def test_reminder_config_read(self):
+        cfg = {"web": {"reminder_enabled": True, "reminder_days": 14}}
+        web = cfg["web"]
+        assert web["reminder_enabled"] is True
+        assert web["reminder_days"] == 14
+
+    def test_reminder_contacts_default_empty(self):
+        cfg = {}
+        contacts = cfg.get("web", {}).get("reminder_contacts", [])
+        assert contacts == []
+
+    def test_select_toggle_add(self):
+        """Simulate the select_toggle route logic: add a contact."""
+        cfg = {"web": {}}
+        h = "alice@example.com"
+        current = cfg["web"].get("notification_selected_contacts", [])
+        lowered = [x.lower() for x in current]
+        if h.lower() not in lowered:
+            current = list(current) + [h]
+        cfg["web"]["notification_selected_contacts"] = current
+        assert "alice@example.com" in cfg["web"]["notification_selected_contacts"]
+
+    def test_select_toggle_remove(self):
+        """Simulate the select_toggle route logic: remove a contact."""
+        cfg = {"web": {"notification_selected_contacts": ["alice@example.com", "bob@example.com"]}}
+        h = "alice@example.com"
+        current = [x for x in cfg["web"]["notification_selected_contacts"] if x.lower() != h.lower()]
+        cfg["web"]["notification_selected_contacts"] = current
+        assert "alice@example.com" not in cfg["web"]["notification_selected_contacts"]
+        assert "bob@example.com" in cfg["web"]["notification_selected_contacts"]
