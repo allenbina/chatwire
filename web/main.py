@@ -710,10 +710,12 @@ def list_conversations() -> list[dict]:
     merged = list(seen.values()) + _list_group_convos()
 
     # Mark favorites and sort: favorites first (recency within each group).
+    # Favorites can be stored as contact names or raw handles, so check both.
     favs = {h.lower() for h in _favorites()}
     for c in merged:
-        h = (c.get("handle") or "").lower()
-        c["is_favorite"] = bool(h) and h in favs
+        name = (c.get("name") or "").lower()
+        handle = (c.get("handle") or "").lower()
+        c["is_favorite"] = (bool(name) and name in favs) or (bool(handle) and handle in favs)
     merged.sort(key=lambda c: (not c["is_favorite"], -c["last_dt"]))
 
     merged = merged[:CONVO_LIMIT]
@@ -2284,20 +2286,26 @@ def _render_favorites_response(request: Request, convos: list[dict]) -> str:
 
 @app.post("/api/favorites/add", response_class=HTMLResponse)
 async def api_favorites_add(request: Request, handle: str = Form("")):
-    """Add a handle (or contact name) to favorites. Resolves contact names to
-    raw handles so the sidebar's is_favorite lookup always works."""
+    """Add a contact to favorites. Accepts a contact name, handle, or group.
+    Stores the conversation key (contact name if known, raw handle otherwise)
+    so one person = one favorite entry regardless of how many handles they have."""
     handle = handle.strip()
     if not handle:
         raise HTTPException(400, "missing handle")
+    # If the input is a known contact name, store the name directly.
+    # If it's a raw handle, resolve to the contact name if one exists.
     resolved = _resolve_handles(handle)
-    if not resolved:
-        resolved = [handle]
+    if resolved:
+        # Use the contact name if the handle maps to one, otherwise the handle.
+        primary = resolved[0]
+        fav_key = CONTACTS.get(primary.lower()) or primary
+    else:
+        # Input might already be a contact name or a group — use as-is.
+        fav_key = handle
     favs = _favorites()
     fav_set = {h.lower() for h in favs}
-    for h in resolved:
-        if h.lower() not in fav_set:
-            favs.append(h)
-            fav_set.add(h.lower())
+    if fav_key.lower() not in fav_set:
+        favs.append(fav_key)
     _save_favorites(favs)
     convos = await asyncio.to_thread(list_conversations)
     return HTMLResponse(_render_favorites_response(request, convos))

@@ -1,7 +1,7 @@
 <ul id="fav-rows" class="space-y-1">
   {% for h in favorites %}
   <li class="flex items-center justify-between gap-2 px-2 py-1 bg-app-surface-alt rounded text-sm">
-    <span class="text-app-text font-mono truncate">{{ h }}</span>
+    <span class="text-app-text truncate">{{ h }}</span>
     <form hx-post="/api/favorites/remove"
           hx-target="#sidebar"
           hx-swap="innerHTML"
