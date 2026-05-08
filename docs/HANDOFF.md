@@ -3,13 +3,13 @@
 > Rip out Shoelace + Open Props. Rebuild UI with Tailwind CSS + Flowbite.
 > Goal: look like the Flowbite chat room screenshot — polished, modern, designed.
 
-## 1. State as of 2026-05-08
+## 1. State as of 2026-05-07
 
 - **PyPI**: chatwire 0.9.1 live (send bug hotfix).
 - **mbair**: running 0.9.1, healthz green (port 8723).
 - **Tests**: 135, all green.
 - **Current UI stack**: Tailwind CSS CDN + Flowbite 4.0.1.
-  Shoelace + Open Props removed. App is unstyled — rebuild in progress (chunk 2/10 next).
+  Shoelace + Open Props removed. Login page done — rebuild in progress (chunk 3/10 next).
 
 ## 2. What stays vs what goes
 
@@ -55,7 +55,7 @@ vars. In index.html: replace sl-icon-button (dismiss) with Flowbite button,
 rewrite showToast() to create Flowbite toast HTML instead of sl-alert.
 App will look broken after this — expected.
 
-### Chunk 2: Login page ☐
+### Chunk 2: Login page ☑
 
 Flowbite card + form input + button + alert. Replace all login CSS.
 See Flowbite docs: forms, buttons, alerts.
@@ -127,45 +127,48 @@ deploy to mbair, brew tap.
 ```
 Continuing chatwire. Read docs/HANDOFF.md first.
 
-Flowbite UI rewrite chunk 2/10: Login page.
+Flowbite UI rewrite chunk 3/10: Sidebar — conversation list.
 
-Chunk 1 (scaffold) is done — Shoelace/Open Props gone, Tailwind+Flowbite in place,
-style.css gutted, _bridge.css stripped to color vars only.
+Chunks 1 (scaffold) and 2 (login page) are done. Tailwind+Flowbite in place,
+login page is clean Tailwind. Now port the sidebar/conversation list.
 
-Chunk 2 tasks — file: web/templates/_login.html
+Chunk 3 tasks — files: web/templates/index.html and any sidebar partials
+(check web/templates/ for _sidebar* or _conv* partials).
 
-The login page currently has hand-rolled CSS classes (login-body, login-shell,
-login-card, login-field, login-error, login-foot). Replace the entire page with
-a Flowbite card + form layout. Use only Tailwind utility classes — no custom CSS.
+The sidebar currently uses custom CSS classes. Replace with Flowbite + Tailwind:
 
-1. Body: center the card vertically and horizontally on a neutral-50 background.
-   Use: <body class="bg-gray-50 min-h-screen flex items-center justify-content-center">
+1. Sidebar container: fixed or flex column, full height, w-80 (desktop), bg-white
+   border-r border-gray-200. On mobile: hidden by default, shown when toggled.
 
-2. Card: Flowbite card style — white bg, rounded-lg, shadow-md, max-w-sm, w-full,
-   p-6, mx-auto.
+2. Sidebar header: flex items-center justify-between px-4 py-3 border-b border-gray-200.
+   Title: text-lg font-semibold text-gray-900.
+   Gear/settings icon: Flowbite icon button — p-2 rounded-lg text-gray-500
+   hover:bg-gray-100.
 
-3. Heading: text-2xl font-bold text-gray-900 mb-1. Subtitle: text-sm text-gray-500 mb-5.
+3. Conversation list: <ul> with divide-y divide-gray-100. Each item is a <li>
+   with an <a> tag: flex items-center gap-3 px-4 py-3 hover:bg-gray-50 cursor-pointer.
+   Active conversation: bg-blue-50.
 
-4. Error banner (if error): Flowbite danger alert — bg-red-50 border border-red-300
-   text-red-800 text-sm rounded-lg p-3 mb-4.
+4. Each conversation item layout:
+   - Avatar (left): relative flex-shrink-0. 40×40 rounded-full bg-gray-200.
+     If no image: initials in text-sm font-medium text-gray-600.
+     Online badge: absolute bottom-0 right-0 w-3 h-3 bg-green-400 rounded-full
+     border-2 border-white.
+   - Text (flex-1 min-w-0):
+     Top row: flex justify-between items-baseline.
+       Name: text-sm font-semibold text-gray-900 truncate.
+       Timestamp: text-xs text-gray-400 flex-shrink-0 ml-1.
+     Bottom row: flex justify-between items-center.
+       Preview: text-xs text-gray-500 truncate.
+       Unread badge (if > 0): Flowbite badge — inline-flex items-center
+       justify-center w-5 h-5 text-xs font-bold text-white bg-blue-600 rounded-full.
 
-5. Password label + input: Flowbite form field.
-   Label: block mb-2 text-sm font-medium text-gray-900.
-   Input: bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg
-          focus:ring-blue-500 focus:border-blue-500 block w-full p-2.5.
+5. Keep all: hx-* attributes, data-* attributes, JS event handlers, HTMX targets,
+   Jinja {{ }} variables and {% %} blocks. Do not remove any HTMX or JS.
 
-6. Submit button (already replaced in chunk 1 — verify it looks correct):
-   w-full text-white bg-blue-600 hover:bg-blue-700 font-medium rounded-lg text-sm px-5 py-2.5
-
-7. Version footer: text-center text-xs text-gray-500 mt-4.
-
-8. Keep all: form action/method, hidden inputs (next, csrf_token), autofocus,
-   autocomplete, required, Jinja {{ }} variables.
-
-9. Remove from style.css: any remaining .login-* rules (there should be none
-   since style.css was gutted in chunk 1 — just verify).
+6. Verify style.css has no sidebar-specific custom classes that conflict.
 
 After: run pytest (135 must pass), commit, push to origin main.
 Do NOT bump version or deploy.
-Update HANDOFF.md: mark chunk 2 done (☐ → ☑), write chunk 3 prompt in §6.
+Update HANDOFF.md: mark chunk 3 done (☐ → ☑), write chunk 4 prompt in §6.
 ```
