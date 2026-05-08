@@ -9,11 +9,12 @@
 - **mbair**: running 0.9.1, healthz green (port 8723).
 - **Tests**: 135, all green.
 - **Current UI stack**: Tailwind CSS CDN + Flowbite 4.0.1.
-  Shoelace + Open Props removed. Login page, sidebar, header+composer, message bubbles, media viewer + spinners, settings page done — rebuild in progress (chunk 8/10 next).
-- **Note**: No remaining sl-* component references in _conversation.html, _history_page.html, or settings templates. Wizard templates (chunk 9) still use sl-button and sl-input. Contact/group info page (chunk 8) still needs porting.
+  Shoelace + Open Props removed. Login page, sidebar, header+composer, message bubbles, media viewer + spinners, settings page, contact/group-info page done — rebuild in progress (chunk 9/10 next).
+- **Note**: No remaining sl-* component references in _conversation.html, _history_page.html, settings templates, or _contact.html. Wizard templates (chunk 9) still use sl-button and sl-input.
 
 ## 2. What shipped
 
+- **Chunk 8** (555afcc): Contact/group-info page ported to Tailwind/Flowbite. `_contact.html`: flex-col outer wrapper, Tailwind header with SVG back chevron `<a>`, centered hero contact card with rounded avatar + fallback JS, Flowbite card for handles/members (divide-y rows, wl-cap badges), Flowbite card for media gallery (grid-cols-3, rounded-lg thumbnails, video play overlay badge).
 - **Chunk 7** (a75f519): Settings page ported to Tailwind/Flowbite. `_settings.html`: Tailwind header, Flowbite card wrappers, SVG sync button, flex wl-add form. `_appearance_card.html`: native `<select>` replaces `sl-select`, hx-trigger updated. `_password_card.html`: inline SVG lock/unlock icons, plain `<button>` elements, Tailwind-styled inputs. `_whitelist_rows.html`: divide-y list, flex item rows, SVG × remove button.
 - **Chunk 6** (d61bd62): Media viewer `sl-dialog` → Tailwind overlay div with backdrop-click-to-close; `sl-spinner` → Flowbite SVG spinner in both `_conversation.html` and `_history_page.html`; ghost delivery badge `sl-badge` → `<span>` with Tailwind classes.
 
@@ -95,7 +96,7 @@ Flowbite cards for each section. Flowbite inputs, buttons, list groups.
 Replace sl-select/sl-option with native select + Flowbite classes. Update
 hx-trigger from "change from:sl-select" to "change from:select".
 
-### Chunk 8: Contact/group info page ☐
+### Chunk 8: Contact/group info page ☑
 
 Large avatar, Flowbite list group for handles, CSS grid gallery with
 rounded-lg thumbnails, Flowbite badges for capabilities.
@@ -133,137 +134,243 @@ deploy to mbair, brew tap.
 ```
 Continuing chatwire. Read docs/HANDOFF.md first.
 
-Flowbite UI rewrite chunk 8/10: Contact / group-info page.
+Flowbite UI rewrite chunk 9/10: Setup wizard.
 
-Chunks 1–7 are done. Now port web/templates/_contact.html from legacy CSS
-classes to Tailwind/Flowbite. Read the file first, then apply the changes
-below.
+Chunks 1–8 are done. Now port the 7 wizard templates from legacy CSS/Shoelace
+to Tailwind/Flowbite. Read each file first, then apply the changes below.
+
+FILES TO EDIT (read each before editing):
+  web/templates/wizard/index.html
+  web/templates/wizard/_permissions.html
+  web/templates/wizard/_identity.html
+  web/templates/wizard/_telegram.html
+  web/templates/wizard/_whitelist.html
+  web/templates/wizard/_security.html
+  web/templates/wizard/_done.html
 
 ─────────────────────────────────────────────
-FILE: web/templates/_contact.html
+GLOBAL SUBSTITUTION RULES (apply to all 7 files)
 ─────────────────────────────────────────────
 
-8a. Outer wrapper — keep the hx-on::load JS exactly, add flex column layout:
-      <div class="contact flex flex-col overflow-y-auto"
-           hx-on::load="
-             const m = document.getElementById('main');
-             delete m.dataset.handle;
-             delete m.dataset.chat;
-           ">
+sl-button replacements — use these exact class strings:
 
-8b. Header — replace <header>…</header> with the same Tailwind header pattern
-    used in _settings.html and _conversation.html. The back button is an <a>
-    tag here (not a plain button) because it fires an hx-get — keep all hx-*
-    attrs exactly:
-      <header class="flex items-center gap-2 px-4 py-3 border-b border-gray-200 bg-white flex-shrink-0">
-        <a class="back-btn p-2 rounded-lg text-gray-500 hover:bg-gray-100"
-           aria-label="back to conversation"
-           href="#"
-           hx-get="{{ back_url }}"
-           hx-target="#main"
-           hx-swap="innerHTML">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2"
-               viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M15 18l-6-6 6-6"/>
-          </svg>
-        </a>
-        <div class="flex-1 min-w-0">
-          <h2 class="text-sm font-semibold text-gray-900 truncate">{{ name }}</h2>
-          {% if subtitle %}<small class="text-xs text-gray-500 truncate block">{{ subtitle }}</small>{% endif %}
-        </div>
-      </header>
+  Default (back/cancel) button with hx-* attrs:
+    <button type="button"
+            class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50"
+            hx-...>LABEL</button>
 
-8c. Contact body wrapper:
-      <div class="contact-body flex-1 overflow-y-auto">
+  Primary button with hx-* attrs:
+    <button type="button"
+            class="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700"
+            hx-...>LABEL</button>
 
-8d. Contact card (avatar + name + subtitle) — centered hero block:
-      <div class="contact-card flex flex-col items-center py-6 px-4">
-        {% if kind == 'group' %}
-        <div class="w-16 h-16 rounded-full bg-gray-100 flex items-center justify-center text-2xl mb-3 contact-avatar">👥</div>
-        {% else %}
-        <img class="w-16 h-16 rounded-full object-cover mb-3 contact-avatar"
-             src="/avatar?handle={{ handle | urlencode }}"
-             onerror="this.replaceWith(Object.assign(document.createElement('div'), {className:'w-16 h-16 rounded-full bg-gray-200 flex items-center justify-center text-2xl font-semibold text-gray-600 mb-3 contact-avatar', textContent: '{{ (name[:1] or \"?\") | upper }}'}))"
-             alt="">
-        {% endif %}
-        <div class="contact-name text-base font-semibold text-gray-900">{{ name }}</div>
-        {% if subtitle %}<div class="contact-sub text-sm text-gray-500 mt-0.5">{{ subtitle }}</div>{% endif %}
-      </div>
+  Primary submit button (type="submit"):
+    <button type="submit"
+            class="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700">
+      LABEL</button>
 
-8e. Handles / members section — Flowbite card:
-      <div class="p-4 bg-white border border-gray-200 rounded-lg shadow-sm mb-4 mx-4">
-        <h3 class="text-base font-semibold text-gray-900 mb-3">{{ 'Members' if kind == 'group' else 'Handles' }}</h3>
-        <ul class="contact-handles divide-y divide-gray-100">
-          {% if kind == 'group' %}
-            {% for m in members %}
-            <li class="flex items-center gap-2 py-2 text-sm">
-              <div class="flex-1 min-w-0">
-                {% if m.name %}<span class="contact-handle-name font-medium text-gray-900 block truncate">{{ m.name }}</span>{% endif %}
-                <span class="contact-handle-id text-xs text-gray-500 font-mono truncate block">{{ m.handle }}</span>
-              </div>
-              <span class="wl-cap {{ m.cap_class }} text-xs px-1.5 py-0.5 rounded font-medium">{{ m.capability }}</span>
-            </li>
-            {% else %}
-            <li class="empty py-4 text-sm text-gray-400 text-center">no members listed</li>
-            {% endfor %}
-          {% else %}
-            {% for h in handles %}
-            <li class="flex items-center gap-2 py-2 text-sm">
-              <span class="contact-handle-id font-mono text-gray-700 flex-1 truncate">{{ h.handle }}</span>
-              <span class="wl-cap {{ h.cap_class }} text-xs px-1.5 py-0.5 rounded font-medium">{{ h.capability }}</span>
-            </li>
-            {% endfor %}
-          {% endif %}
-        </ul>
-      </div>
+  Disabled primary button (permissions step Next →):
+    <button type="button"
+            class="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
+            {% if fda.status != "ok" or automation.status != "ok" %}disabled{% endif %}
+            hx-...>LABEL</button>
 
-8f. Photos & videos section — Flowbite card with CSS grid gallery:
-      <div class="p-4 bg-white border border-gray-200 rounded-lg shadow-sm mb-4 mx-4">
-        <h3 class="text-base font-semibold text-gray-900 mb-3">
-          Photos &amp; videos
-          {% if media %}<span class="contact-count ml-1 text-xs font-medium text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded">{{ media | length }}</span>{% endif %}
-        </h3>
-        {% if media %}
-        <div class="contact-gallery grid grid-cols-3 gap-1.5">
-          {% for a in media %}
-            {% if a.kind == 'video' %}
-            <a class="contact-gallery-item relative block rounded-lg overflow-hidden bg-black aspect-square"
-               href="/attachment?path={{ a.path | urlencode }}"
-               target="_blank"
-               title="{{ a.name }}">
-              <video class="w-full h-full object-cover"
-                     src="/attachment?path={{ a.path | urlencode }}#t=0.1"
-                     preload="metadata" muted playsinline></video>
-              <span class="contact-gallery-badge absolute inset-0 flex items-center justify-center text-white text-lg bg-black/20">▶</span>
+  sl-button with href= (no hx-*, acts as a link — _permissions.html "Open Settings"
+  and _done.html "Open the bridge →"):
+    <a href="THE_HREF"
+       class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 inline-flex items-center">
+      LABEL</a>
+    (For _done.html's primary "Open the bridge →" use bg-blue-600 text-white no border.)
+
+sl-input replacement:
+    <input name="NAME" type="TYPE_OR_TEXT" placeholder="..." value="..."
+           autocomplete="..." spellcheck="false"
+           class="block w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 bg-white">
+  Keep all existing name=, placeholder=, value=, autocomplete=, id= attrs exactly.
+  For _security.html's password input, type="password".
+
+─────────────────────────────────────────────
+FILE: web/templates/wizard/index.html
+─────────────────────────────────────────────
+
+9a. Keep the entire <head> exactly as-is (CDN links are already Tailwind/Flowbite).
+
+9b. Replace <body class="wizard-body"> with:
+      <body class="min-h-screen bg-gray-50">
+
+9c. Replace <div class="wizard-shell"> with:
+      <div class="flex h-screen overflow-hidden">
+
+9d. Replace <aside class="wizard-nav"> block (keep all Jinja/hx-* logic, just
+    restyle — the <ol> inner markup changes too):
+      <aside class="w-56 flex-shrink-0 bg-white border-r border-gray-200 flex flex-col p-6 overflow-y-auto">
+        <h1 class="text-lg font-bold text-gray-900 mb-6">Setup</h1>
+        <ol class="space-y-1 flex-1">
+          {% for s in steps %}
+          <li>
+            <a href="/setup?step={{ s }}"
+               hx-get="/setup/step/{{ s }}"
+               hx-target="#wizard"
+               hx-swap="innerHTML"
+               class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm
+                      {% if s == step %}bg-blue-50 text-blue-700 font-semibold
+                      {% elif loop.index0 < step_index %}text-green-700 hover:bg-gray-100
+                      {% else %}text-gray-600 hover:bg-gray-100{% endif %}">
+              <span class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0
+                           {% if loop.index0 < step_index %}bg-green-100 text-green-700
+                           {% elif s == step %}bg-blue-100 text-blue-700
+                           {% else %}bg-gray-100 text-gray-500{% endif %}">
+                {% if loop.index0 < step_index %}✓{% else %}{{ loop.index }}{% endif %}
+              </span>
+              <span class="truncate">{{ step_titles[s] }}</span>
             </a>
-            {% else %}
-            <a class="contact-gallery-item block rounded-lg overflow-hidden bg-gray-100 aspect-square"
-               href="/attachment?path={{ a.path | urlencode }}"
-               target="_blank"
-               title="{{ a.name }}">
-              <img class="w-full h-full object-cover"
-                   src="/attachment?path={{ a.path | urlencode }}&size=thumb"
-                   alt="{{ a.name }}" loading="lazy">
-            </a>
-            {% endif %}
+          </li>
           {% endfor %}
-        </div>
-        {% else %}
-        <p class="contact-empty py-4 text-sm text-gray-400 text-center">No photos or videos exchanged yet.</p>
-        {% endif %}
-      </div>
-    </div><!-- contact-body -->
-  </div><!-- contact -->
+        </ol>
+        <p class="text-xs text-gray-400 mt-6">
+          Once configured, the main UI is at <a href="/" class="text-blue-600 hover:underline">/</a>.
+        </p>
+      </aside>
 
-(Remove the old </div> lines for contact-body and contact — they are now
- emitted inline above. Make sure the final file has exactly one root div.contact.)
+9e. Replace <main id="wizard" class="wizard-main"> with:
+      <main id="wizard" class="flex-1 overflow-y-auto p-8">
+
+─────────────────────────────────────────────
+FILE: web/templates/wizard/_permissions.html
+─────────────────────────────────────────────
+
+9f. Replace <section class="wizard-step"> with:
+      <section class="max-w-xl">
+
+9g. Replace <h2>…</h2> with:
+      <h2 class="text-xl font-bold text-gray-900 mb-2">Step 1 — macOS permissions</h2>
+
+9h. Replace <p class="lead">…</p> with:
+      <p class="text-sm text-gray-600 mb-6">…same text…</p>
+
+9i. Replace each <div class="probe-row"> with a flex row:
+      <div class="flex items-start gap-4 py-4 border-b border-gray-100">
+        <div class="flex-1 min-w-0">
+          <div class="probe-name">…keep inner strong + small exactly…</div>
+          <div class="probe-status probe-{{ X.status }} mt-1 text-sm
+                      {% if X.status == 'ok' %}text-green-600{% else %}text-red-600{% endif %}">
+            …keep the if/else text…
+          </div>
+        </div>
+        <div class="probe-action flex-shrink-0">
+          …sl-button with href → <a> per global rule…
+        </div>
+      </div>
+
+9j. Replace <div class="wizard-actions"> with:
+      <div class="flex gap-3 mt-6">
+    (Apply same wrapper to ALL wizard-actions divs in all files.)
+
+9k. Replace <p class="wizard-hint">…</p> with:
+      <p class="mt-4 text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3">…same text…</p>
+
+─────────────────────────────────────────────
+FILE: web/templates/wizard/_identity.html
+─────────────────────────────────────────────
+
+9l. <section class="wizard-step"> → <section class="max-w-xl">
+    <h2> → <h2 class="text-xl font-bold text-gray-900 mb-2">
+    <p class="lead"> → <p class="text-sm text-gray-600 mb-6">
+
+9m. Replace <ul class="self-picks"> with:
+      <ul class="space-y-2 mb-6">
+    Replace each <li> in the self-picks list with:
+      <li class="flex items-center gap-3">
+        <label class="flex items-center gap-3 text-sm cursor-pointer">
+          <input type="checkbox" name="self" value="{{ h }}"
+                 {% if h in configured %}checked{% endif %}
+                 class="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500">
+          <code class="font-mono text-gray-800">{{ h }}</code>
+          …keep small tags exactly…
+        </label>
+      </li>
+
+9n. Replace <p class="wizard-hint"> (the "No accounts detected" hint) with the
+    same amber hint style from 9k.
+
+9o. Replace <label class="wizard-field"> with:
+      <label class="block mb-6">
+        <span class="block text-sm font-medium text-gray-700 mb-1">Add another handle</span>
+        …sl-input → <input> per global rule…
+        <small class="block text-xs text-gray-500 mt-1">…same text…</small>
+      </label>
+
+─────────────────────────────────────────────
+FILE: web/templates/wizard/_telegram.html
+─────────────────────────────────────────────
+
+9p. Same section/h2/lead replacements as above.
+
+9q. Replace <details class="wizard-howto"> with:
+      <details class="mb-6 border border-gray-200 rounded-lg overflow-hidden">
+        <summary class="px-4 py-3 text-sm font-medium text-gray-700 bg-gray-50 cursor-pointer hover:bg-gray-100">
+          How to get a bot token</summary>
+        <div class="px-4 py-3 text-sm text-gray-600">
+          <ol class="list-decimal list-inside space-y-1">
+            …keep all <li> content exactly, keep <a> and <code> tags…
+          </ol>
+        </div>
+      </details>
+
+9r. Replace each <label class="wizard-field"> with the block label pattern from 9o.
+    Apply global sl-input → <input> rule.
+
+9s. Replace <div class="probe-row"> (the "Test token" row) with:
+      <div class="flex items-center gap-3 mb-6">
+        …sl-button → <button> per global rule (default style), keep hx-include attr…
+        <span id="tg-test-result" class="text-sm"></span>
+      </div>
+
+─────────────────────────────────────────────
+FILE: web/templates/wizard/_whitelist.html
+─────────────────────────────────────────────
+
+9t. Same section/h2/lead replacements.
+    The hx-get="/settings" div stays exactly as-is (it loads the settings
+    whitelist fragment via HTMX — do not touch it).
+    Replace <p class="loading"> with:
+      <p class="text-sm text-gray-400 animate-pulse">loading whitelist…</p>
+
+─────────────────────────────────────────────
+FILE: web/templates/wizard/_security.html
+─────────────────────────────────────────────
+
+9u. Same section/h2/lead replacements.
+
+9v. Replace <div class="wizard-hint"> (the "Password protection is on" block) with:
+      <div class="mb-6 p-4 bg-blue-50 border border-blue-200 rounded-lg text-sm text-blue-800">
+        …keep inner <p> content exactly, keep the <a> tag…
+      </div>
+
+9w. Replace <div class="login-error" …> with:
+      <div class="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700" role="alert">
+        {{ error }}</div>
+
+9x. Apply label/input pattern from 9o for the password field.
+
+─────────────────────────────────────────────
+FILE: web/templates/wizard/_done.html
+─────────────────────────────────────────────
+
+9y. Same section/h2 replacements (no lead paragraph here, just the wizard-restart divs).
+
+9z. Replace each <div class="wizard-restart"> with:
+      <div class="mb-6 p-4 bg-white border border-gray-200 rounded-lg shadow-sm">
+        <h3 class="text-base font-semibold text-gray-900 mb-2">…same h3 text…</h3>
+        …keep inner content (p, pre, code, ul, li, a) exactly…
+      </div>
 
 ─────────────────────────────────────────────
 RULES
 ─────────────────────────────────────────────
 - Do NOT change any Python files, test files, or any template not listed above.
-- Preserve all hx-* attrs, href, and Jinja expressions exactly.
+- Preserve all hx-* attrs, href, name=, id=, value=, and Jinja expressions exactly.
 - After edits: run pytest (135 must pass), commit, push to origin main.
 - Do NOT bump version or deploy.
-- Update HANDOFF.md: mark chunk 8 done (☐ → ☑), write chunk 9 prompt in §7.
+- Update HANDOFF.md: mark chunk 9 done (☐ → ☑), write chunk 10 prompt in §7.
 ```
