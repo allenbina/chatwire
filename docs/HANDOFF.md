@@ -9,11 +9,12 @@
 - **mbair**: running 0.9.1, healthz green (port 8723).
 - **Tests**: 135, all green.
 - **Current UI stack**: Tailwind CSS CDN + Flowbite 4.0.1.
-  Shoelace + Open Props removed. Login page, sidebar, header+composer, message bubbles, media viewer + spinners, settings page, contact/group-info page done — rebuild in progress (chunk 9/10 next).
-- **Note**: No remaining sl-* component references in _conversation.html, _history_page.html, settings templates, or _contact.html. Wizard templates (chunk 9) still use sl-button and sl-input.
+  Shoelace + Open Props removed. All 9 of 10 UI chunks done — only cleanup/dark mode/release (chunk 10) remains.
+- **Note**: No remaining sl-* component references anywhere in the template tree. All wizard templates ported in chunk 9.
 
 ## 2. What shipped
 
+- **Chunk 9** (4899d38): Setup wizard ported to Tailwind/Flowbite. `index.html`: flex h-screen layout, aside nav with numbered/checked step indicators (blue=active, green=done, gray=future). `_permissions.html`: flex probe rows, green/red status text, `<a>` link buttons for Open Settings, disabled Next → conditional, amber hint box. `_identity.html`: checkbox list, amber no-accounts hint, block label/input for extra handle. `_telegram.html`: styled details/summary accordion, block label inputs, inline test-token flex row. `_whitelist.html`: animate-pulse loading text. `_security.html`: blue info box for has_password state, red error alert, password input. `_done.html`: white card panels for restart + what's-next, primary `<a>` for Open the bridge →. All `sl-button` and `sl-input` removed.
 - **Chunk 8** (555afcc): Contact/group-info page ported to Tailwind/Flowbite. `_contact.html`: flex-col outer wrapper, Tailwind header with SVG back chevron `<a>`, centered hero contact card with rounded avatar + fallback JS, Flowbite card for handles/members (divide-y rows, wl-cap badges), Flowbite card for media gallery (grid-cols-3, rounded-lg thumbnails, video play overlay badge).
 - **Chunk 7** (a75f519): Settings page ported to Tailwind/Flowbite. `_settings.html`: Tailwind header, Flowbite card wrappers, SVG sync button, flex wl-add form. `_appearance_card.html`: native `<select>` replaces `sl-select`, hx-trigger updated. `_password_card.html`: inline SVG lock/unlock icons, plain `<button>` elements, Tailwind-styled inputs. `_whitelist_rows.html`: divide-y list, flex item rows, SVG × remove button.
 - **Chunk 6** (d61bd62): Media viewer `sl-dialog` → Tailwind overlay div with backdrop-click-to-close; `sl-spinner` → Flowbite SVG spinner in both `_conversation.html` and `_history_page.html`; ghost delivery badge `sl-badge` → `<span>` with Tailwind classes.
@@ -101,7 +102,7 @@ hx-trigger from "change from:sl-select" to "change from:select".
 Large avatar, Flowbite list group for handles, CSS grid gallery with
 rounded-lg thumbnails, Flowbite badges for capabilities.
 
-### Chunk 9: Setup wizard ☐
+### Chunk 9: Setup wizard ☑
 
 Flowbite stepper for navigation, Flowbite forms for each step. Replace
 sl-input with Flowbite inputs, sl-button with Flowbite buttons. Flowbite
@@ -134,243 +135,101 @@ deploy to mbair, brew tap.
 ```
 Continuing chatwire. Read docs/HANDOFF.md first.
 
-Flowbite UI rewrite chunk 9/10: Setup wizard.
+Flowbite UI rewrite chunk 10/10: Cleanup + dark mode + release.
 
-Chunks 1–8 are done. Now port the 7 wizard templates from legacy CSS/Shoelace
-to Tailwind/Flowbite. Read each file first, then apply the changes below.
-
-FILES TO EDIT (read each before editing):
-  web/templates/wizard/index.html
-  web/templates/wizard/_permissions.html
-  web/templates/wizard/_identity.html
-  web/templates/wizard/_telegram.html
-  web/templates/wizard/_whitelist.html
-  web/templates/wizard/_security.html
-  web/templates/wizard/_done.html
+Chunks 1–9 are done. This is the final chunk. Steps:
 
 ─────────────────────────────────────────────
-GLOBAL SUBSTITUTION RULES (apply to all 7 files)
+STEP A: CSS CLEANUP
 ─────────────────────────────────────────────
 
-sl-button replacements — use these exact class strings:
+Read web/static/style.css and web/static/themes/_bridge.css first.
 
-  Default (back/cancel) button with hx-* attrs:
-    <button type="button"
-            class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50"
-            hx-...>LABEL</button>
+A1. In style.css, delete any rule that references a class that no longer
+    exists in the templates (wizard-body, wizard-shell, wizard-nav,
+    wizard-main, wizard-step, wizard-actions, wizard-hint, wizard-field,
+    wizard-howto, wizard-restart, wizard-foot, probe-row, probe-name,
+    probe-action, probe-status, self-picks, lead, login-error, etc.).
+    Keep only rules that are still genuinely used (e.g. body layout grid,
+    mobile breakpoints, .ghost class used by JS, any utility not covered
+    by Tailwind).
 
-  Primary button with hx-* attrs:
-    <button type="button"
-            class="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700"
-            hx-...>LABEL</button>
+A2. In _bridge.css, delete any --sl-* token overrides (Shoelace is gone).
+    Keep only --app-color-* vars and any other custom properties still
+    referenced in the remaining CSS or templates.
 
-  Primary submit button (type="submit"):
-    <button type="submit"
-            class="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700">
-      LABEL</button>
-
-  Disabled primary button (permissions step Next →):
-    <button type="button"
-            class="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
-            {% if fda.status != "ok" or automation.status != "ok" %}disabled{% endif %}
-            hx-...>LABEL</button>
-
-  sl-button with href= (no hx-*, acts as a link — _permissions.html "Open Settings"
-  and _done.html "Open the bridge →"):
-    <a href="THE_HREF"
-       class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 inline-flex items-center">
-      LABEL</a>
-    (For _done.html's primary "Open the bridge →" use bg-blue-600 text-white no border.)
-
-sl-input replacement:
-    <input name="NAME" type="TYPE_OR_TEXT" placeholder="..." value="..."
-           autocomplete="..." spellcheck="false"
-           class="block w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 bg-white">
-  Keep all existing name=, placeholder=, value=, autocomplete=, id= attrs exactly.
-  For _security.html's password input, type="password".
+A3. Run: grep -r "sl-" web/templates/ web/static/
+    Output should be empty (no sl-* anywhere). If any remain, fix them.
 
 ─────────────────────────────────────────────
-FILE: web/templates/wizard/index.html
+STEP B: DARK MODE
 ─────────────────────────────────────────────
 
-9a. Keep the entire <head> exactly as-is (CDN links are already Tailwind/Flowbite).
+B1. In web/static/style.css, add at the bottom:
 
-9b. Replace <body class="wizard-body"> with:
-      <body class="min-h-screen bg-gray-50">
+    @media (prefers-color-scheme: dark) {
+      body { background-color: #111827; color: #f9fafb; }
+      /* sidebar */
+      #sidebar { background-color: #1f2937; border-color: #374151; }
+      /* composer */
+      #composer { background-color: #1f2937; border-color: #374151; }
+      /* inputs */
+      input, textarea, select {
+        background-color: #374151 !important;
+        border-color: #4b5563 !important;
+        color: #f9fafb !important;
+      }
+    }
 
-9c. Replace <div class="wizard-shell"> with:
-      <div class="flex h-screen overflow-hidden">
-
-9d. Replace <aside class="wizard-nav"> block (keep all Jinja/hx-* logic, just
-    restyle — the <ol> inner markup changes too):
-      <aside class="w-56 flex-shrink-0 bg-white border-r border-gray-200 flex flex-col p-6 overflow-y-auto">
-        <h1 class="text-lg font-bold text-gray-900 mb-6">Setup</h1>
-        <ol class="space-y-1 flex-1">
-          {% for s in steps %}
-          <li>
-            <a href="/setup?step={{ s }}"
-               hx-get="/setup/step/{{ s }}"
-               hx-target="#wizard"
-               hx-swap="innerHTML"
-               class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm
-                      {% if s == step %}bg-blue-50 text-blue-700 font-semibold
-                      {% elif loop.index0 < step_index %}text-green-700 hover:bg-gray-100
-                      {% else %}text-gray-600 hover:bg-gray-100{% endif %}">
-              <span class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0
-                           {% if loop.index0 < step_index %}bg-green-100 text-green-700
-                           {% elif s == step %}bg-blue-100 text-blue-700
-                           {% else %}bg-gray-100 text-gray-500{% endif %}">
-                {% if loop.index0 < step_index %}✓{% else %}{{ loop.index }}{% endif %}
-              </span>
-              <span class="truncate">{{ step_titles[s] }}</span>
-            </a>
-          </li>
-          {% endfor %}
-        </ol>
-        <p class="text-xs text-gray-400 mt-6">
-          Once configured, the main UI is at <a href="/" class="text-blue-600 hover:underline">/</a>.
-        </p>
-      </aside>
-
-9e. Replace <main id="wizard" class="wizard-main"> with:
-      <main id="wizard" class="flex-1 overflow-y-auto p-8">
+    These are coarse fallbacks — Tailwind dark: classes in templates take
+    precedence where they exist. Do NOT add dark: prefixes to every
+    template class; the media-query approach is enough for now.
 
 ─────────────────────────────────────────────
-FILE: web/templates/wizard/_permissions.html
+STEP C: VERSION BUMP + RELEASE
 ─────────────────────────────────────────────
 
-9f. Replace <section class="wizard-step"> with:
-      <section class="max-w-xl">
+C1. Bump version in chatwire/_version.py from 0.9.1 → 1.0.0.
 
-9g. Replace <h2>…</h2> with:
-      <h2 class="text-xl font-bold text-gray-900 mb-2">Step 1 — macOS permissions</h2>
+C2. Run pytest (135 must pass).
 
-9h. Replace <p class="lead">…</p> with:
-      <p class="text-sm text-gray-600 mb-6">…same text…</p>
+C3. Commit all changes (CSS cleanup, _bridge.css, _version.py) with:
+      feat(release): chunk 10 — CSS cleanup, dark mode, bump to 1.0.0
 
-9i. Replace each <div class="probe-row"> with a flex row:
-      <div class="flex items-start gap-4 py-4 border-b border-gray-100">
-        <div class="flex-1 min-w-0">
-          <div class="probe-name">…keep inner strong + small exactly…</div>
-          <div class="probe-status probe-{{ X.status }} mt-1 text-sm
-                      {% if X.status == 'ok' %}text-green-600{% else %}text-red-600{% endif %}">
-            …keep the if/else text…
-          </div>
-        </div>
-        <div class="probe-action flex-shrink-0">
-          …sl-button with href → <a> per global rule…
-        </div>
-      </div>
+C4. Tag and push:
+      git tag v1.0.0
+      git push origin main
+      git push origin v1.0.0
+    (GitHub Actions will publish to PyPI automatically.)
 
-9j. Replace <div class="wizard-actions"> with:
-      <div class="flex gap-3 mt-6">
-    (Apply same wrapper to ALL wizard-actions divs in all files.)
+C5. Wait ~2 min for PyPI CDN, then deploy to mbair:
+      ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install \
+        --no-cache-dir --index-url https://pypi.org/simple/ chatwire==1.0.0"
+      ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.bridge && \
+                 /bin/launchctl kickstart -k gui/501/dev.chatwire.web && \
+                 /bin/launchctl kickstart -k gui/501/dev.chatwire.keepawake"
+      ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
-9k. Replace <p class="wizard-hint">…</p> with:
-      <p class="mt-4 text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3">…same text…</p>
+C6. Brew tap update:
+    - Clone or pull github.com/allenbina/homebrew-tap on plinux.
+    - Edit the formula: bump version to 1.0.0, update sha256 (get from
+      PyPI release page or `pip download chatwire==1.0.0` + sha256sum).
+    - Commit and push the tap.
 
 ─────────────────────────────────────────────
-FILE: web/templates/wizard/_identity.html
+STEP D: HANDOFF UPDATE
 ─────────────────────────────────────────────
 
-9l. <section class="wizard-step"> → <section class="max-w-xl">
-    <h2> → <h2 class="text-xl font-bold text-gray-900 mb-2">
-    <p class="lead"> → <p class="text-sm text-gray-600 mb-6">
-
-9m. Replace <ul class="self-picks"> with:
-      <ul class="space-y-2 mb-6">
-    Replace each <li> in the self-picks list with:
-      <li class="flex items-center gap-3">
-        <label class="flex items-center gap-3 text-sm cursor-pointer">
-          <input type="checkbox" name="self" value="{{ h }}"
-                 {% if h in configured %}checked{% endif %}
-                 class="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500">
-          <code class="font-mono text-gray-800">{{ h }}</code>
-          …keep small tags exactly…
-        </label>
-      </li>
-
-9n. Replace <p class="wizard-hint"> (the "No accounts detected" hint) with the
-    same amber hint style from 9k.
-
-9o. Replace <label class="wizard-field"> with:
-      <label class="block mb-6">
-        <span class="block text-sm font-medium text-gray-700 mb-1">Add another handle</span>
-        …sl-input → <input> per global rule…
-        <small class="block text-xs text-gray-500 mt-1">…same text…</small>
-      </label>
-
-─────────────────────────────────────────────
-FILE: web/templates/wizard/_telegram.html
-─────────────────────────────────────────────
-
-9p. Same section/h2/lead replacements as above.
-
-9q. Replace <details class="wizard-howto"> with:
-      <details class="mb-6 border border-gray-200 rounded-lg overflow-hidden">
-        <summary class="px-4 py-3 text-sm font-medium text-gray-700 bg-gray-50 cursor-pointer hover:bg-gray-100">
-          How to get a bot token</summary>
-        <div class="px-4 py-3 text-sm text-gray-600">
-          <ol class="list-decimal list-inside space-y-1">
-            …keep all <li> content exactly, keep <a> and <code> tags…
-          </ol>
-        </div>
-      </details>
-
-9r. Replace each <label class="wizard-field"> with the block label pattern from 9o.
-    Apply global sl-input → <input> rule.
-
-9s. Replace <div class="probe-row"> (the "Test token" row) with:
-      <div class="flex items-center gap-3 mb-6">
-        …sl-button → <button> per global rule (default style), keep hx-include attr…
-        <span id="tg-test-result" class="text-sm"></span>
-      </div>
-
-─────────────────────────────────────────────
-FILE: web/templates/wizard/_whitelist.html
-─────────────────────────────────────────────
-
-9t. Same section/h2/lead replacements.
-    The hx-get="/settings" div stays exactly as-is (it loads the settings
-    whitelist fragment via HTMX — do not touch it).
-    Replace <p class="loading"> with:
-      <p class="text-sm text-gray-400 animate-pulse">loading whitelist…</p>
-
-─────────────────────────────────────────────
-FILE: web/templates/wizard/_security.html
-─────────────────────────────────────────────
-
-9u. Same section/h2/lead replacements.
-
-9v. Replace <div class="wizard-hint"> (the "Password protection is on" block) with:
-      <div class="mb-6 p-4 bg-blue-50 border border-blue-200 rounded-lg text-sm text-blue-800">
-        …keep inner <p> content exactly, keep the <a> tag…
-      </div>
-
-9w. Replace <div class="login-error" …> with:
-      <div class="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700" role="alert">
-        {{ error }}</div>
-
-9x. Apply label/input pattern from 9o for the password field.
-
-─────────────────────────────────────────────
-FILE: web/templates/wizard/_done.html
-─────────────────────────────────────────────
-
-9y. Same section/h2 replacements (no lead paragraph here, just the wizard-restart divs).
-
-9z. Replace each <div class="wizard-restart"> with:
-      <div class="mb-6 p-4 bg-white border border-gray-200 rounded-lg shadow-sm">
-        <h3 class="text-base font-semibold text-gray-900 mb-2">…same h3 text…</h3>
-        …keep inner content (p, pre, code, ul, li, a) exactly…
-      </div>
+D1. Update HANDOFF.md: mark chunk 10 done (☐ → ☑), update §1 to reflect
+    v1.0.0 on PyPI and mbair, §2 to describe what shipped, clear §7
+    (no next session needed — rewrite is complete).
 
 ─────────────────────────────────────────────
 RULES
 ─────────────────────────────────────────────
-- Do NOT change any Python files, test files, or any template not listed above.
-- Preserve all hx-* attrs, href, name=, id=, value=, and Jinja expressions exactly.
-- After edits: run pytest (135 must pass), commit, push to origin main.
-- Do NOT bump version or deploy.
-- Update HANDOFF.md: mark chunk 9 done (☐ → ☑), write chunk 10 prompt in §7.
+- Do NOT change any Python files other than _version.py.
+- Do NOT change any test files.
+- Preserve all hx-* attrs and Jinja expressions in templates.
+- Visual QA (screenshots) requires mbair GUI — skip, note in HANDOFF.md.
+- If PyPI publish fails or mbair deploy fails, send ntfy alert and stop.
 ```
