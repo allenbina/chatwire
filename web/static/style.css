@@ -51,3 +51,18 @@ body { display: grid; grid-template-columns: 320px 1fr; }
   body[data-view="main"] #sidebar { display: none; }
   body[data-view="main"] #main { display: flex; }
 }
+
+/* --- Dark mode: coarse fallbacks; Tailwind dark: classes take precedence --- */
+@media (prefers-color-scheme: dark) {
+  body { background-color: #111827; color: #f9fafb; }
+  /* sidebar */
+  #sidebar { background-color: #1f2937; border-color: #374151; }
+  /* composer */
+  #composer { background-color: #1f2937; border-color: #374151; }
+  /* inputs */
+  input, textarea, select {
+    background-color: #374151 !important;
+    border-color: #4b5563 !important;
+    color: #f9fafb !important;
+  }
+}
