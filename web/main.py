@@ -2108,6 +2108,9 @@ async def settings(request: Request):
         "chatwire_latest": chatwire_latest,
         "update_available": update_available,
         "favorites": _favorites(),
+        "web_port": _bridge_config.load_config().get("web", {}).get("port", 8723),
+        "web_bind": _bridge_config.load_config().get("web", {}).get("bind", "127.0.0.1"),
+        "web_proxy_headers": _bridge_config.load_config().get("web", {}).get("proxy_headers", False),
     })
 
 
@@ -2720,6 +2723,104 @@ async def api_favorites_remove(request: Request, handle: str = Form("")):
     _save_favorites(favs)
     convos = await asyncio.to_thread(list_conversations)
     return HTMLResponse(_render_favorites_response(request, convos))
+
+
+# ---------------------------------------------------------------------------
+# Advanced settings routes (chunk 9)
+# ---------------------------------------------------------------------------
+
+from web.service_control import LAUNCHD_SERVICES as _LAUNCHD_SERVICES, parse_service_status as _parse_service_status
+
+
+@app.post("/api/settings/port")
+async def api_settings_port(request: Request, port: int = Form(8723)):
+    """Validate and persist web.port (1024–65535).  Requires restart."""
+    if not (1024 <= port <= 65535):
+        raise HTTPException(400, f"Port must be between 1024 and 65535, got {port}")
+    cfg = _bridge_config.load_config()
+    cfg.setdefault("web", {})["port"] = port
+    _bridge_config.save_config(cfg)
+    return {"ok": True, "port": port, "restart_required": True}
+
+
+@app.post("/api/settings/bind")
+async def api_settings_bind(request: Request, bind: str = Form("127.0.0.1")):
+    """Persist web.bind address (localhost, 0.0.0.0, or custom non-empty string)."""
+    b = bind.strip()
+    if not b:
+        raise HTTPException(400, "bind address cannot be empty")
+    cfg = _bridge_config.load_config()
+    cfg.setdefault("web", {})["bind"] = b
+    _bridge_config.save_config(cfg)
+    return {"ok": True, "bind": b}
+
+
+@app.post("/api/settings/proxy_headers")
+async def api_settings_proxy_headers(
+    request: Request, proxy_headers: str = Form("false"),
+):
+    """Persist web.proxy_headers bool (trust X-Forwarded-* headers)."""
+    enabled = proxy_headers.lower() in ("true", "1", "yes", "on")
+    cfg = _bridge_config.load_config()
+    cfg.setdefault("web", {})["proxy_headers"] = enabled
+    _bridge_config.save_config(cfg)
+    return {"ok": True, "proxy_headers": enabled}
+
+
+@app.get("/api/service/status")
+async def api_service_status():
+    """Return running state of each chatwire launchd agent.
+
+    Runs `launchctl list | grep chatwire` via subprocess and parses the
+    output into a JSON dict: {bridge: bool, web: bool, keepawake: bool}.
+    On platforms without launchctl (e.g. Linux dev boxes) all values are
+    false rather than raising.
+    """
+    import subprocess
+    try:
+        out = subprocess.check_output(
+            ["/bin/launchctl", "list"],
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+        ).decode(errors="replace")
+        # Filter to chatwire lines only
+        filtered = "\n".join(l for l in out.splitlines() if "chatwire" in l)
+    except (FileNotFoundError, subprocess.TimeoutExpired, subprocess.CalledProcessError):
+        filtered = ""
+    return _parse_service_status(filtered)
+
+
+@app.post("/api/service/toggle")
+async def api_service_toggle(request: Request):
+    """Start or stop a chatwire launchd agent.
+
+    Body: {service: "bridge"|"web"|"keepawake", action: "start"|"stop"}.
+    Calls launchctl bootstrap / bootout via subprocess.
+    """
+    import subprocess
+    data = await request.json()
+    service = data.get("service", "")
+    action = data.get("action", "")
+    if service not in _LAUNCHD_SERVICES:
+        raise HTTPException(400, f"Unknown service: {service!r}")
+    if action not in ("start", "stop"):
+        raise HTTPException(400, f"action must be 'start' or 'stop', got {action!r}")
+    label = _LAUNCHD_SERVICES[service]
+    plist_path = f"{os.path.expanduser('~')}/Library/LaunchAgents/{label}.plist"
+    try:
+        if action == "start":
+            subprocess.check_call(
+                ["/bin/launchctl", "bootstrap", f"gui/{os.getuid()}", plist_path],
+                timeout=10,
+            )
+        else:
+            subprocess.check_call(
+                ["/bin/launchctl", "bootout", f"gui/{os.getuid()}", plist_path],
+                timeout=10,
+            )
+    except (FileNotFoundError, subprocess.TimeoutExpired, subprocess.CalledProcessError) as exc:
+        raise HTTPException(500, f"launchctl failed: {exc}") from exc
+    return {"ok": True, "service": service, "action": action}
 
 
 def main():

@@ -26,6 +26,54 @@
       <h2 class="text-base font-semibold text-app-text truncate">{{ name }}</h2>
       <small class="text-sm text-app-text-muted truncate block">{{ subtitle }}</small>
     </a>
+    <!-- keepawake indicator: coffee = active, moon = inactive -->
+    <span id="keepawake-indicator"
+          title="keepawake inactive"
+          class="p-1 text-app-text-faint hidden"
+          aria-label="keepawake status">
+      <!-- moon (inactive) -->
+      <svg id="keepawake-moon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2"
+           viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+      </svg>
+      <!-- coffee cup (active) -->
+      <svg id="keepawake-coffee" class="w-4 h-4 hidden" fill="none" stroke="currentColor" stroke-width="2"
+           viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/>
+        <line x1="6" y1="1" x2="6" y2="4"/><line x1="10" y1="1" x2="10" y2="4"/><line x1="14" y1="1" x2="14" y2="4"/>
+      </svg>
+    </span>
+    <script>
+      (function(){
+        function updateKeepalive(){
+          fetch('/api/service/status')
+            .then(function(r){ return r.json(); })
+            .then(function(d){
+              var el = document.getElementById('keepawake-indicator');
+              if(!el) return;
+              el.classList.remove('hidden');
+              var moon   = document.getElementById('keepawake-moon');
+              var coffee = document.getElementById('keepawake-coffee');
+              if(d.keepawake){
+                moon.classList.add('hidden');
+                coffee.classList.remove('hidden');
+                el.title = 'keepawake active';
+                el.classList.add('text-amber-500');
+                el.classList.remove('text-app-text-faint');
+              } else {
+                coffee.classList.add('hidden');
+                moon.classList.remove('hidden');
+                el.title = 'keepawake inactive';
+                el.classList.remove('text-amber-500');
+                el.classList.add('text-app-text-faint');
+              }
+            })
+            .catch(function(){});
+        }
+        updateKeepalive();
+        setInterval(updateKeepalive, 30000);
+      })();
+    </script>
     <a class="header-info p-2 rounded-lg text-app-text-faint hover:bg-app-surface-hover hover:text-app-text-subtle"
        aria-label="contact info" title="contact info"
        href="#"
