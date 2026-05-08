@@ -11,7 +11,7 @@
 - **mbair**: running latest, healthz green.
 - **Plugin system**: mature — sig verification, marketplace browse page,
   update banners, transform pipeline all in place.
-- **Tests**: 462 all green.
+- **Tests**: 494 all green.
 - **Wave 3 progress**: chunk 1 done (HISTORY_LIMIT dropdown in Appearance,
   persisted to web.history_limit, defaults to 100). Chunk 2 done (About
   accordion at bottom of settings: version, MIT license, deps table, GitHub
@@ -37,7 +37,13 @@
   ContentFilterIntegration with transform_inbound() replacing matched words with
   random emoji, exact/loose modes, l33tspeak normalisation, custom_words,
   emoji_pool, TRANSFORM_SCOPE from scope config, SETTINGS_SCHEMA with all 12
-  category bool keys; 46 new tests, 462 total green).
+  category bool keys; 46 new tests, 462 total green). Chunk 8 done
+  (web notification improvements: web/push.py with pure build_push_payload()
+  helper — rich/sender_only/private detail levels, per-contact mute suppression;
+  web/main.py _notification_detail() + _notification_muted_contacts() config
+  helpers, _push_tailer() reads detail+muted per event, two new settings routes;
+  Notifications accordion in _settings.html with detail select + per-contact
+  mute checkbox list; 32 new tests, 494 total green).
 
 ## 2. Architecture decisions (locked in from prior waves)
 
@@ -70,7 +76,7 @@
    read_messages, list_conversations, search_messages)
 7. [x] Bad word filter + category filtering — uses transform pipeline,
    category word lists as JSON, checkbox grid in settings
-8. [ ] Web notification improvements — rich/sender-only/private detail
+8. [x] Web notification improvements — rich/sender-only/private detail
    levels, per-contact follow/mute
 9. [ ] Advanced settings — port, bind address, reverse proxy support,
    service control (launchd status + toggle), keepawake indicator
@@ -398,73 +404,91 @@ applies. Clear it, verify reset. Tests pass.
 ## 6. Next prompt
 
 ```
-Read docs/HANDOFF.md. You are continuing wave 3. Pick up chunk 8:
-Web notification improvements. Design is fully specified in §5 Chunk 8.
+Read docs/HANDOFF.md. You are continuing wave 3. Pick up chunk 9:
+Advanced settings. Design is fully specified in §5 Chunk 9.
 Steps:
-1. Add web.notification_detail setting with three levels:
-   - "rich": full message text + sender name (existing behaviour)
-   - "sender_only": "Message from {contact}" — no message text
-   - "private": "New iMessage received" — no name, no text
-   Persist as web.notification_detail in config.json; default "rich".
-2. Per-contact mute list:
-   - Add web.notification_muted_contacts as a JSON array of handles in
-     config.json (default []).
-   - Muted contacts produce no web push at all.
-   - Settings UI: in the notification settings accordion, list all contacts
-     with a toggle/checkbox per row to mute/unmute. Contacts are fetched
-     from the bridge context's contacts dict.
-3. Apply in the push dispatch path:
-   - In web/main.py (or wherever push notifications are assembled), check
-     the detail level before building the push payload.
-   - Check muted_contacts before dispatching.
-4. Service worker: the push event handler in the service worker JS should
-   respect the detail level included in the push payload. The server sends
-   the resolved payload (title + body already filtered); the SW just renders
-   what it receives.
-5. Write tests covering:
-   a. detail="rich" passes sender name and text through.
-   b. detail="sender_only" strips the message text.
-   c. detail="private" strips both name and text.
-   d. muted contact produces no push call.
-   e. unmuted contact produces a push call.
-   f. Settings persist to config.json correctly.
-Run pytest. Commit. Then update HANDOFF.md: mark chunk 8 done in §3,
-write §6 with the prompt for chunk 9 (advanced settings), and commit.
+1. Add an "Advanced" accordion to the settings panel (between Notifications
+   and API accordions in _settings.html):
+   - Port: number input, persisted to web.port (default 8723). Show a
+     toast/info note that a restart is required for port changes to take
+     effect.
+   - Listen on: select with options "localhost" / "all interfaces" / custom
+     text input. Persisted to web.bind. Show a security warning when
+     "all interfaces" is selected.
+   - Reverse proxy: checkbox. When enabled, sets web.proxy_headers=true
+     in config.json. Displays a note explaining what this does
+     (trust X-Forwarded-For, X-Forwarded-Proto headers).
+   - Service status: show a small status table for the three launchd
+     agents (dev.chatwire.bridge, dev.chatwire.web, dev.chatwire.keepawake).
+     Poll GET /api/service/status for status (running/stopped).
+     Each row has a Start / Stop toggle button.
+2. Backend routes in web/main.py:
+   - POST /api/settings/port — validates integer in 1024–65535, saves
+     web.port to config.json.
+   - POST /api/settings/bind — validates "localhost", "0.0.0.0", or any
+     non-empty string, saves web.bind.
+   - POST /api/settings/proxy_headers — saves web.proxy_headers bool.
+   - GET /api/service/status — runs `launchctl list | grep chatwire` via
+     subprocess, returns JSON {bridge: bool, web: bool, keepawake: bool}.
+   - POST /api/service/toggle — body: {service: "bridge"|"web"|"keepawake",
+     action: "start"|"stop"}. Calls launchctl bootout/bootstrap via
+     subprocess. Returns {ok: true}.
+3. Keepawake indicator: small icon (moon = inactive, coffee = active) in
+   the top-right of the settings header or conversation header. Read from
+   GET /api/service/status keepawake field. Update every 30s via hx-trigger
+   or a simple setInterval fetch.
+4. Write tests covering:
+   a. Port validation rejects out-of-range values.
+   b. Port validation accepts valid values.
+   c. bind validation.
+   d. proxy_headers bool toggle.
+   e. Service status parsing from mock launchctl output.
+Run pytest. Commit. Then update HANDOFF.md: mark chunk 9 done in §3,
+write §6 with the prompt for chunk 10 (popout messages), and commit.
 ```
 
 ## 7. Verbatim opening prompt for next session
 
 ```
-Read docs/HANDOFF.md. You are continuing wave 3. Pick up chunk 8:
-Web notification improvements. Design is fully specified in §5 Chunk 8.
+Read docs/HANDOFF.md. You are continuing wave 3. Pick up chunk 9:
+Advanced settings. Design is fully specified in §5 Chunk 9.
 Steps:
-1. Add web.notification_detail setting with three levels:
-   - "rich": full message text + sender name (existing behaviour)
-   - "sender_only": "Message from {contact}" — no message text
-   - "private": "New iMessage received" — no name, no text
-   Persist as web.notification_detail in config.json; default "rich".
-2. Per-contact mute list:
-   - Add web.notification_muted_contacts as a JSON array of handles in
-     config.json (default []).
-   - Muted contacts produce no web push at all.
-   - Settings UI: in the notification settings accordion, list all contacts
-     with a toggle/checkbox per row to mute/unmute. Contacts are fetched
-     from the bridge context's contacts dict.
-3. Apply in the push dispatch path:
-   - In web/main.py (or wherever push notifications are assembled), check
-     the detail level before building the push payload.
-   - Check muted_contacts before dispatching.
-4. Service worker: the push event handler in the service worker JS should
-   respect the detail level included in the push payload. The server sends
-   the resolved payload (title + body already filtered); the SW just renders
-   what it receives.
-5. Write tests covering:
-   a. detail="rich" passes sender name and text through.
-   b. detail="sender_only" strips the message text.
-   c. detail="private" strips both name and text.
-   d. muted contact produces no push call.
-   e. unmuted contact produces a push call.
-   f. Settings persist to config.json correctly.
-Run pytest. Commit. Then update HANDOFF.md: mark chunk 8 done in §3,
-write §6 with the prompt for chunk 9 (advanced settings), and commit.
+1. Add an "Advanced" accordion to the settings panel (between Notifications
+   and API accordions in _settings.html):
+   - Port: number input, persisted to web.port (default 8723). Show a
+     toast/info note that a restart is required for port changes to take
+     effect.
+   - Listen on: select with options "localhost" / "all interfaces" / custom
+     text input. Persisted to web.bind. Show a security warning when
+     "all interfaces" is selected.
+   - Reverse proxy: checkbox. When enabled, sets web.proxy_headers=true
+     in config.json. Displays a note explaining what this does
+     (trust X-Forwarded-For, X-Forwarded-Proto headers).
+   - Service status: show a small status table for the three launchd
+     agents (dev.chatwire.bridge, dev.chatwire.web, dev.chatwire.keepawake).
+     Poll GET /api/service/status for status (running/stopped).
+     Each row has a Start / Stop toggle button.
+2. Backend routes in web/main.py:
+   - POST /api/settings/port — validates integer in 1024–65535, saves
+     web.port to config.json.
+   - POST /api/settings/bind — validates "localhost", "0.0.0.0", or any
+     non-empty string, saves web.bind.
+   - POST /api/settings/proxy_headers — saves web.proxy_headers bool.
+   - GET /api/service/status — runs `launchctl list | grep chatwire` via
+     subprocess, returns JSON {bridge: bool, web: bool, keepawake: bool}.
+   - POST /api/service/toggle — body: {service: "bridge"|"web"|"keepawake",
+     action: "start"|"stop"}. Calls launchctl bootout/bootstrap via
+     subprocess. Returns {ok: true}.
+3. Keepawake indicator: small icon (moon = inactive, coffee = active) in
+   the top-right of the settings header or conversation header. Read from
+   GET /api/service/status keepawake field. Update every 30s via hx-trigger
+   or a simple setInterval fetch.
+4. Write tests covering:
+   a. Port validation rejects out-of-range values.
+   b. Port validation accepts valid values.
+   c. bind validation.
+   d. proxy_headers bool toggle.
+   e. Service status parsing from mock launchctl output.
+Run pytest. Commit. Then update HANDOFF.md: mark chunk 9 done in §3,
+write §6 with the prompt for chunk 10 (popout messages), and commit.
 ```
