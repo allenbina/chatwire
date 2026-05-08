@@ -11,7 +11,7 @@
 - **mbair**: running latest, healthz green.
 - **Plugin system**: mature — sig verification, marketplace browse page,
   update banners, transform pipeline all in place.
-- **Tests**: 416 all green.
+- **Tests**: 462 all green.
 - **Wave 3 progress**: chunk 1 done (HISTORY_LIMIT dropdown in Appearance,
   persisted to web.history_limit, defaults to 100). Chunk 2 done (About
   accordion at bottom of settings: version, MIT license, deps table, GitHub
@@ -31,7 +31,13 @@
   four MCP tools — send_message/read_messages/list_conversations/search_messages,
   module-level wrapper functions for testability, run_stdio_server() with lazy
   mcp import guarded by ImportError, TOOL_DEFINITIONS list, TOOL_DISPATCH dict,
-  `chatwire mcp` CLI subcommand; 32 new tests, 416 total green).
+  `chatwire mcp` CLI subcommand; 32 new tests, 416 total green). Chunk 7 done
+  (content filter integration: integrations/content_filter/__init__.py +
+  12 JSON category word lists under integrations/content_filter/data/,
+  ContentFilterIntegration with transform_inbound() replacing matched words with
+  random emoji, exact/loose modes, l33tspeak normalisation, custom_words,
+  emoji_pool, TRANSFORM_SCOPE from scope config, SETTINGS_SCHEMA with all 12
+  category bool keys; 46 new tests, 462 total green).
 
 ## 2. Architecture decisions (locked in from prior waves)
 
@@ -62,7 +68,7 @@
    send/read/list/events endpoints. Depends on #4.
 6. [x] MCP plugin — expose chatwire as MCP tools (send_message,
    read_messages, list_conversations, search_messages)
-7. [ ] Bad word filter + category filtering — uses transform pipeline,
+7. [x] Bad word filter + category filtering — uses transform pipeline,
    category word lists as JSON, checkbox grid in settings
 8. [ ] Web notification improvements — rich/sender-only/private detail
    levels, per-contact follow/mute
@@ -392,97 +398,73 @@ applies. Clear it, verify reset. Tests pass.
 ## 6. Next prompt
 
 ```
-Read docs/HANDOFF.md. You are continuing wave 3. Pick up chunk 7:
-Bad word filter + category filtering. Design is fully specified in §5 Chunk 7.
+Read docs/HANDOFF.md. You are continuing wave 3. Pick up chunk 8:
+Web notification improvements. Design is fully specified in §5 Chunk 8.
 Steps:
-1. Create integrations/content_filter/__init__.py — a built-in chatwire
-   integration that filters inbound message text via the transform pipeline.
-   - NAME = "content_filter"
-   - Uses transform_inbound() to replace filtered words with random emoji.
-   - Original messages in chat.db are untouched (display-only transform).
-   - Ships with category word lists as JSON files under
-     integrations/content_filter/data/:
-       profanity.json, politics.json, religion.json, sex.json,
-       money.json, body.json, drugs.json, gossip.json, gambling.json,
-       social_media.json, gaming.json, dietary.json
-     Each file is a JSON array of strings (word/phrase patterns).
-     Keep the lists short but representative (5–15 entries per category
-     is enough for tests to be meaningful).
-   - Settings schema (SETTINGS_SCHEMA):
-       categories: object — one boolean key per category, all default false
-       custom_words: string — newline-separated custom word list
-       emoji_pool: string — space-separated emoji to sample from
-                            (default: "😤 🤬 💢 🙈 🚫 ⚠️ 🤐")
-       mode: string — enum ["exact", "loose"], default "exact"
-             loose mode also catches l33tspeak substitutions (e.g. a→@, e→3)
-       scope: string — enum ["all", "web"], default "all"
-              (maps to TRANSFORM_SCOPE)
-2. Implement transform_inbound(text, context) method:
-   - Build active word set from enabled categories + custom_words.
-   - In "exact" mode: whole-word case-insensitive match using regex \b.
-   - In "loose" mode: additionally normalise the text by substituting
-     common l33t chars (@ → a, 3 → e, 1 → i/l, 0 → o, $ → s, 5 → s)
-     before matching, then replace in the original text.
-   - Replace each match with a single randomly-chosen emoji from emoji_pool.
-   - Return the (possibly modified) text.
-   Set TRANSFORM_SCOPE = self._scope from config.
-3. Write tests covering:
-   a. transform_inbound replaces a word from an enabled category.
-   b. transform_inbound leaves text unchanged when category is disabled.
-   c. custom_words entries are respected.
-   d. loose mode catches a l33t-substituted word.
-   e. replacement is drawn from emoji_pool.
-   f. SETTINGS_SCHEMA has all 12 category keys.
-   g. ContentFilterIntegration satisfies NAME, SETTINGS_SCHEMA, start/stop/on_inbound.
-Run pytest. Commit. Then update HANDOFF.md: mark chunk 7 done in §3,
-write §6 with the prompt for chunk 8 (web notification improvements), and commit.
+1. Add web.notification_detail setting with three levels:
+   - "rich": full message text + sender name (existing behaviour)
+   - "sender_only": "Message from {contact}" — no message text
+   - "private": "New iMessage received" — no name, no text
+   Persist as web.notification_detail in config.json; default "rich".
+2. Per-contact mute list:
+   - Add web.notification_muted_contacts as a JSON array of handles in
+     config.json (default []).
+   - Muted contacts produce no web push at all.
+   - Settings UI: in the notification settings accordion, list all contacts
+     with a toggle/checkbox per row to mute/unmute. Contacts are fetched
+     from the bridge context's contacts dict.
+3. Apply in the push dispatch path:
+   - In web/main.py (or wherever push notifications are assembled), check
+     the detail level before building the push payload.
+   - Check muted_contacts before dispatching.
+4. Service worker: the push event handler in the service worker JS should
+   respect the detail level included in the push payload. The server sends
+   the resolved payload (title + body already filtered); the SW just renders
+   what it receives.
+5. Write tests covering:
+   a. detail="rich" passes sender name and text through.
+   b. detail="sender_only" strips the message text.
+   c. detail="private" strips both name and text.
+   d. muted contact produces no push call.
+   e. unmuted contact produces a push call.
+   f. Settings persist to config.json correctly.
+Run pytest. Commit. Then update HANDOFF.md: mark chunk 8 done in §3,
+write §6 with the prompt for chunk 9 (advanced settings), and commit.
 ```
 
 ## 7. Verbatim opening prompt for next session
 
 ```
-Read docs/HANDOFF.md. You are continuing wave 3. Pick up chunk 7:
-Bad word filter + category filtering. Design is fully specified in §5 Chunk 7.
+Read docs/HANDOFF.md. You are continuing wave 3. Pick up chunk 8:
+Web notification improvements. Design is fully specified in §5 Chunk 8.
 Steps:
-1. Create integrations/content_filter/__init__.py — a built-in chatwire
-   integration that filters inbound message text via the transform pipeline.
-   - NAME = "content_filter"
-   - Uses transform_inbound() to replace filtered words with random emoji.
-   - Original messages in chat.db are untouched (display-only transform).
-   - Ships with category word lists as JSON files under
-     integrations/content_filter/data/:
-       profanity.json, politics.json, religion.json, sex.json,
-       money.json, body.json, drugs.json, gossip.json, gambling.json,
-       social_media.json, gaming.json, dietary.json
-     Each file is a JSON array of strings (word/phrase patterns).
-     Keep the lists short but representative (5–15 entries per category
-     is enough for tests to be meaningful).
-   - Settings schema (SETTINGS_SCHEMA):
-       categories: object — one boolean key per category, all default false
-       custom_words: string — newline-separated custom word list
-       emoji_pool: string — space-separated emoji to sample from
-                            (default: "😤 🤬 💢 🙈 🚫 ⚠️ 🤐")
-       mode: string — enum ["exact", "loose"], default "exact"
-             loose mode also catches l33tspeak substitutions (e.g. a→@, e→3)
-       scope: string — enum ["all", "web"], default "all"
-              (maps to TRANSFORM_SCOPE)
-2. Implement transform_inbound(text, context) method:
-   - Build active word set from enabled categories + custom_words.
-   - In "exact" mode: whole-word case-insensitive match using regex \b.
-   - In "loose" mode: additionally normalise the text by substituting
-     common l33t chars (@ → a, 3 → e, 1 → i/l, 0 → o, $ → s, 5 → s)
-     before matching, then replace in the original text.
-   - Replace each match with a single randomly-chosen emoji from emoji_pool.
-   - Return the (possibly modified) text.
-   Set TRANSFORM_SCOPE = self._scope from config.
-3. Write tests covering:
-   a. transform_inbound replaces a word from an enabled category.
-   b. transform_inbound leaves text unchanged when category is disabled.
-   c. custom_words entries are respected.
-   d. loose mode catches a l33t-substituted word.
-   e. replacement is drawn from emoji_pool.
-   f. SETTINGS_SCHEMA has all 12 category keys.
-   g. ContentFilterIntegration satisfies NAME, SETTINGS_SCHEMA, start/stop/on_inbound.
-Run pytest. Commit. Then update HANDOFF.md: mark chunk 7 done in §3,
-write §6 with the prompt for chunk 8 (web notification improvements), and commit.
+1. Add web.notification_detail setting with three levels:
+   - "rich": full message text + sender name (existing behaviour)
+   - "sender_only": "Message from {contact}" — no message text
+   - "private": "New iMessage received" — no name, no text
+   Persist as web.notification_detail in config.json; default "rich".
+2. Per-contact mute list:
+   - Add web.notification_muted_contacts as a JSON array of handles in
+     config.json (default []).
+   - Muted contacts produce no web push at all.
+   - Settings UI: in the notification settings accordion, list all contacts
+     with a toggle/checkbox per row to mute/unmute. Contacts are fetched
+     from the bridge context's contacts dict.
+3. Apply in the push dispatch path:
+   - In web/main.py (or wherever push notifications are assembled), check
+     the detail level before building the push payload.
+   - Check muted_contacts before dispatching.
+4. Service worker: the push event handler in the service worker JS should
+   respect the detail level included in the push payload. The server sends
+   the resolved payload (title + body already filtered); the SW just renders
+   what it receives.
+5. Write tests covering:
+   a. detail="rich" passes sender name and text through.
+   b. detail="sender_only" strips the message text.
+   c. detail="private" strips both name and text.
+   d. muted contact produces no push call.
+   e. unmuted contact produces a push call.
+   f. Settings persist to config.json correctly.
+Run pytest. Commit. Then update HANDOFF.md: mark chunk 8 done in §3,
+write §6 with the prompt for chunk 9 (advanced settings), and commit.
 ```
