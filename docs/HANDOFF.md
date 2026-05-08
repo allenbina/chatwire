@@ -15,7 +15,9 @@
 - **Wave 3 progress**: chunk 1 done (HISTORY_LIMIT dropdown in Appearance,
   persisted to web.history_limit, defaults to 100). Chunk 2 done (About
   accordion at bottom of settings: version, MIT license, deps table, GitHub
-  link, "Made by Allen Bina").
+  link, "Made by Allen Bina"). Chunk 3 done (PWA manifest.json, icon-192.png
+  + icon-512.png, manifest link + apple meta tags in index.html, badge API
+  calls in unread JS).
 
 ## 2. Architecture decisions (locked in from prior waves)
 
@@ -39,7 +41,7 @@
 
 1. [x] Message load count setting — configurable HISTORY_LIMIT in Appearance
 2. [x] Licensing/attribution — About section at bottom of settings accordion
-3. [ ] Android PWA manifest + badge — manifest.json, app icons, badge API
+3. [x] Android PWA manifest + badge — manifest.json, app icons, badge API
 4. [ ] Anti-spam / send guardrails — normalized hash broadcast detection,
    escalating timeouts, immutable whitelist, global rate limit, audit log
 5. [ ] REST API plugin — FastAPI sub-app at /api/v1/, API key auth,
@@ -376,45 +378,71 @@ applies. Clear it, verify reset. Tests pass.
 ## 6. Next prompt
 
 ```
-Read docs/HANDOFF.md. You are continuing wave 3. Pick up chunk 3:
-Android PWA manifest + badge. Steps:
-1. Create web/static/manifest.json with name "chatwire", short_name
-   "chatwire", display "standalone", start_url "/", theme_color and
-   background_color matching the default dark theme (#1c1c1e / #000000),
-   and icons entries for 192x192 and 512x512.
-2. Generate simple app icon PNGs (192x192 and 512x512) — a solid colored
-   square with "cw" text is fine. Save to web/static/icons/.
-3. Add <link rel="manifest" href="/static/manifest.json"> and
-   <meta name="apple-mobile-web-app-capable" content="yes"> to the <head>
-   in web/templates/index.html.
-4. In the existing unread-count JS (wherever title unread count is updated),
-   also call navigator.setAppBadge(count) if available. On focus / count=0
-   call navigator.clearAppBadge().
-5. Serve manifest.json and icons via FastAPI static files (already mounted
-   at /static, so no new route needed).
-Run pytest. Commit. Then update HANDOFF.md: mark chunk 3 done in §3,
-write §6 with the prompt for chunk 4 (anti-spam guardrails), and commit.
+Read docs/HANDOFF.md. You are continuing wave 3. Pick up chunk 4:
+Anti-spam / send guardrails. Design is fully specified in §5 Chunk 4.
+Steps:
+1. In chat_send.py (create it if it doesn't exist yet as the single send
+   gateway; if outbound sending already lives elsewhere, locate it first
+   with grep), add:
+   a. Global token-bucket rate limiter: 20 messages/minute. Track state
+      in a module-level object. When exhausted, raise/return an error to
+      the caller.
+   b. Normalized-hash broadcast detector: lowercase the text, strip
+      punctuation and whitespace, strip any names in the whitelist, then
+      SHA-256 hash. Maintain an in-memory dict {hash: set(recipients)}
+      with a 1-hour rolling window. At 3 unique recipients send an ntfy
+      warning (use the topic from config). At 5 unique recipients start
+      escalating timeouts: 5min → 15min → 60min → 6h → disable. Persist
+      timeout state to ~/.chatwire/rate_limit_state.json so restarts
+      don't reset escalation.
+   c. Append-only send audit log at ~/.chatwire/send_audit.log. Each
+      line: ISO timestamp, recipient, source (plugin name or "web"),
+      message hash.
+2. In BridgeContext (bridge.py or wherever it lives), make the whitelist
+   accessor return a frozenset or a read-only view. Remove any add/remove
+   methods that plugins could call. Only the web settings route should
+   modify the whitelist in config.json.
+3. Add a "spam_whitelist" key to config handling and a UI control in
+   Settings (simple textarea, one entry per line) so Allen can manage it.
+4. Write tests covering: rate limit blocks after 20 msgs/min, broadcast
+   warning at 3 recipients, timeout escalation at 5, whitelist is
+   read-only from plugin context, audit log entries are written.
+Run pytest. Commit. Then update HANDOFF.md: mark chunk 4 done in §3,
+write §6 with the prompt for chunk 5 (REST API plugin), and commit.
 ```
 
 ## 7. Verbatim opening prompt for next session
 
 ```
-Read docs/HANDOFF.md. You are continuing wave 3. Pick up chunk 3:
-Android PWA manifest + badge. Steps:
-1. Create web/static/manifest.json with name "chatwire", short_name
-   "chatwire", display "standalone", start_url "/", theme_color and
-   background_color matching the default dark theme (#1c1c1e / #000000),
-   and icons entries for 192x192 and 512x512.
-2. Generate simple app icon PNGs (192x192 and 512x512) — a solid colored
-   square with "cw" text is fine. Save to web/static/icons/.
-3. Add <link rel="manifest" href="/static/manifest.json"> and
-   <meta name="apple-mobile-web-app-capable" content="yes"> to the <head>
-   in web/templates/index.html.
-4. In the existing unread-count JS (wherever title unread count is updated),
-   also call navigator.setAppBadge(count) if available. On focus / count=0
-   call navigator.clearAppBadge().
-5. Serve manifest.json and icons via FastAPI static files (already mounted
-   at /static, so no new route needed).
-Run pytest. Commit. Then update HANDOFF.md: mark chunk 3 done in §3,
-write §6 with the prompt for chunk 4 (anti-spam guardrails), and commit.
+Read docs/HANDOFF.md. You are continuing wave 3. Pick up chunk 4:
+Anti-spam / send guardrails. Design is fully specified in §5 Chunk 4.
+Steps:
+1. In chat_send.py (create it if it doesn't exist yet as the single send
+   gateway; if outbound sending already lives elsewhere, locate it first
+   with grep), add:
+   a. Global token-bucket rate limiter: 20 messages/minute. Track state
+      in a module-level object. When exhausted, raise/return an error to
+      the caller.
+   b. Normalized-hash broadcast detector: lowercase the text, strip
+      punctuation and whitespace, strip any names in the whitelist, then
+      SHA-256 hash. Maintain an in-memory dict {hash: set(recipients)}
+      with a 1-hour rolling window. At 3 unique recipients send an ntfy
+      warning (use the topic from config). At 5 unique recipients start
+      escalating timeouts: 5min → 15min → 60min → 6h → disable. Persist
+      timeout state to ~/.chatwire/rate_limit_state.json so restarts
+      don't reset escalation.
+   c. Append-only send audit log at ~/.chatwire/send_audit.log. Each
+      line: ISO timestamp, recipient, source (plugin name or "web"),
+      message hash.
+2. In BridgeContext (bridge.py or wherever it lives), make the whitelist
+   accessor return a frozenset or a read-only view. Remove any add/remove
+   methods that plugins could call. Only the web settings route should
+   modify the whitelist in config.json.
+3. Add a "spam_whitelist" key to config handling and a UI control in
+   Settings (simple textarea, one entry per line) so Allen can manage it.
+4. Write tests covering: rate limit blocks after 20 msgs/min, broadcast
+   warning at 3 recipients, timeout escalation at 5, whitelist is
+   read-only from plugin context, audit log entries are written.
+Run pytest. Commit. Then update HANDOFF.md: mark chunk 4 done in §3,
+write §6 with the prompt for chunk 5 (REST API plugin), and commit.
 ```
