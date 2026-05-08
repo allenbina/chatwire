@@ -26,7 +26,8 @@ HTMX 1.9.10 works with Shoelace form elements via FormData/ElementInternals —
 confirmed by the existing sl-input in the composer. No compatibility issues.
 
 Each chunk: edit templates + style.css, run pytest (135 must pass), commit,
-push, ssh mbair to upgrade + restart + healthz.
+push to main. Do NOT bump _version.py or deploy to mbair per chunk — save
+that for one 0.8.0 release after all 6 chunks land.
 
 ### Chunk 1: Password inputs → sl-input ☐
 
@@ -152,10 +153,8 @@ Shoelace handles its own styling — the theme bridge already maps --app-*
 to --sl-* tokens. Keep the label/wrapper structure, just swap the element.
 
 After: run pytest (135 must pass), commit, push to origin main.
-Then deploy to mbair:
-  ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install --no-cache-dir --index-url https://pypi.org/simple/ chatwire==0.7.0"
-  ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.bridge && /bin/launchctl kickstart -k gui/501/dev.chatwire.web && /bin/launchctl kickstart -k gui/501/dev.chatwire.keepawake"
-  ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
+Do NOT bump version or deploy to mbair — save for one 0.8.0 release after
+all 6 chunks land.
 
 Update HANDOFF.md: mark chunk 1 done (☐ → ☑), write chunk 2 prompt in §6.
 ```
