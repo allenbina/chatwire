@@ -1422,7 +1422,8 @@ async def events():
 
 
 @app.get("/attachment")
-async def attachment(path: str, size: str = ""):
+async def attachment(path: str, size: str = "", dl: str = ""):
+    """Serve an attachment file. Optional `dl` sets the download filename."""
     p = Path(path).expanduser().resolve()
     try:
         p.relative_to(ATTACHMENTS_BASE)
@@ -1458,22 +1459,27 @@ async def attachment(path: str, size: str = ""):
                                check=True, capture_output=True, timeout=30)
             except Exception:
                 return FileResponse(p)
-        return FileResponse(cached, media_type="image/jpeg")
+        fname = (Path(dl).stem + ".jpg") if dl else cached.name
+        return FileResponse(cached, media_type="image/jpeg", filename=fname)
     # iPhone .mov: relabel as video/mp4 so Chrome/Safari will play inline.
     # Firefox often still rejects (HEVC / QT container), falls back to the
     # download link in the template. See README "Firefox-compatible video
     # playback" for the transcode path if it's ever needed.
     if p.suffix.lower() == ".mov":
-        return FileResponse(p, media_type="video/mp4")
+        fname = (Path(dl).stem + ".mp4") if dl else p.stem + ".mp4"
+        return FileResponse(p, media_type="video/mp4", filename=fname)
     # pluginPayloadAttachment files have no extension — sniff magic bytes.
     if "pluginPayloadAttachment" in p.name:
         mt = _sniff_image_type(p)
         if mt:
+            ext = {"image/jpeg": ".jpg", "image/png": ".png",
+                   "image/webp": ".webp", "image/gif": ".gif"}.get(mt, "")
+            fname = (dl + ext) if dl else p.name
             return FileResponse(
-                p, media_type=mt,
+                p, media_type=mt, filename=fname,
                 headers={"Cache-Control": "public, max-age=2592000"},
             )
-    return FileResponse(p)
+    return FileResponse(p, filename=dl or p.name)
 
 
 @app.get("/avatar")

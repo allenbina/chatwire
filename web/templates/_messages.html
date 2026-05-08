@@ -27,17 +27,17 @@
         <span>syncing attachment…</span>
       </div>
     {% elif a.kind == 'image' %}
-      <a class="media block" href="/attachment?path={{ a.path | urlencode }}" target="_blank">
+      <a class="media block" href="/attachment?path={{ a.path | urlencode }}&dl={{ a.name | urlencode }}" target="_blank" download="{{ a.name }}">
         <img class="w-full" src="/attachment?path={{ a.path | urlencode }}&size=thumb" alt="{{ a.name }}" loading="lazy">
       </a>
     {% elif a.kind == 'video' %}
       <video class="media w-full" controls preload="metadata"
-             src="/attachment?path={{ a.path | urlencode }}"
-             onerror="this.outerHTML = '<a class=&quot;bubble file-link text-sm text-app-text px-4 py-2&quot; href=&quot;/attachment?path={{ a.path | urlencode }}&quot; target=&quot;_blank&quot;><svg class=&quot;w-4 h-4 inline mr-1&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;2&quot; viewBox=&quot;0 0 24 24&quot;><polygon points=&quot;23 7 16 12 23 17 23 7&quot;/><rect x=&quot;1&quot; y=&quot;5&quot; width=&quot;15&quot; height=&quot;14&quot; rx=&quot;2&quot;/></svg>{{ a.name }}</a>'"></video>
+             src="/attachment?path={{ a.path | urlencode }}&dl={{ a.name | urlencode }}"
+             onerror="this.outerHTML = '<a class=&quot;bubble file-link text-sm text-app-text px-4 py-2&quot; href=&quot;/attachment?path={{ a.path | urlencode }}&amp;dl={{ a.name | urlencode }}&quot; target=&quot;_blank&quot;><svg class=&quot;w-4 h-4 inline mr-1&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;2&quot; viewBox=&quot;0 0 24 24&quot;><polygon points=&quot;23 7 16 12 23 17 23 7&quot;/><rect x=&quot;1&quot; y=&quot;5&quot; width=&quot;15&quot; height=&quot;14&quot; rx=&quot;2&quot;/></svg>{{ a.name }}</a>'"></video>
     {% elif a.kind == 'audio' %}
-      <audio class="media w-full px-2 py-2" controls preload="none" src="/attachment?path={{ a.path | urlencode }}"></audio>
+      <audio class="media w-full px-2 py-2" controls preload="none" src="/attachment?path={{ a.path | urlencode }}&dl={{ a.name | urlencode }}"></audio>
     {% else %}
-      <a class="bubble file-link text-sm text-app-text px-4 py-2" href="/attachment?path={{ a.path | urlencode }}" target="_blank">
+      <a class="bubble file-link text-sm text-app-text px-4 py-2" href="/attachment?path={{ a.path | urlencode }}&dl={{ a.name | urlencode }}" target="_blank" download="{{ a.name }}">
         <svg class="w-4 h-4 inline mr-1 text-app-text-muted" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>{{ a.name }}
       </a>
     {% endif %}
