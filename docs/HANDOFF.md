@@ -13,7 +13,9 @@
   update banners, transform pipeline all in place.
 - **Tests**: 338 all green.
 - **Wave 3 progress**: chunk 1 done (HISTORY_LIMIT dropdown in Appearance,
-  persisted to web.history_limit, defaults to 100).
+  persisted to web.history_limit, defaults to 100). Chunk 2 done (About
+  accordion at bottom of settings: version, MIT license, deps table, GitHub
+  link, "Made by Allen Bina").
 
 ## 2. Architecture decisions (locked in from prior waves)
 
@@ -36,7 +38,7 @@
 ## 3. Task list
 
 1. [x] Message load count setting — configurable HISTORY_LIMIT in Appearance
-2. [ ] Licensing/attribution — About section at bottom of settings accordion
+2. [x] Licensing/attribution — About section at bottom of settings accordion
 3. [ ] Android PWA manifest + badge — manifest.json, app icons, badge API
 4. [ ] Anti-spam / send guardrails — normalized hash broadcast detection,
    escalating timeouts, immutable whitelist, global rate limit, audit log
@@ -374,27 +376,45 @@ applies. Clear it, verify reset. Tests pass.
 ## 6. Next prompt
 
 ```
-Read docs/HANDOFF.md. You are continuing wave 3. Pick up chunk 2:
-Licensing/attribution. Add an "About" accordion section at the bottom of
-the settings page (web/templates/_settings.html). Content: chatwire
-version (from _version.py), MIT license notice, key dependencies with
-their licenses, "Made by Allen Bina", and a link to the GitHub repo
-(https://github.com/allenbina/chatwire). Style it consistently with other
-accordion sections. Run pytest. Commit. Then update HANDOFF.md: mark
-chunk 2 done in §3, write §6 with the prompt for chunk 3 (Android PWA
-manifest + badge), and commit.
+Read docs/HANDOFF.md. You are continuing wave 3. Pick up chunk 3:
+Android PWA manifest + badge. Steps:
+1. Create web/static/manifest.json with name "chatwire", short_name
+   "chatwire", display "standalone", start_url "/", theme_color and
+   background_color matching the default dark theme (#1c1c1e / #000000),
+   and icons entries for 192x192 and 512x512.
+2. Generate simple app icon PNGs (192x192 and 512x512) — a solid colored
+   square with "cw" text is fine. Save to web/static/icons/.
+3. Add <link rel="manifest" href="/static/manifest.json"> and
+   <meta name="apple-mobile-web-app-capable" content="yes"> to the <head>
+   in web/templates/index.html.
+4. In the existing unread-count JS (wherever title unread count is updated),
+   also call navigator.setAppBadge(count) if available. On focus / count=0
+   call navigator.clearAppBadge().
+5. Serve manifest.json and icons via FastAPI static files (already mounted
+   at /static, so no new route needed).
+Run pytest. Commit. Then update HANDOFF.md: mark chunk 3 done in §3,
+write §6 with the prompt for chunk 4 (anti-spam guardrails), and commit.
 ```
 
 ## 7. Verbatim opening prompt for next session
 
 ```
-Read docs/HANDOFF.md. You are continuing wave 3. Pick up chunk 2:
-Licensing/attribution. Add an "About" accordion section at the bottom of
-the settings page (web/templates/_settings.html). Content: chatwire
-version (from _version.py), MIT license notice, key dependencies with
-their licenses, "Made by Allen Bina", and a link to the GitHub repo
-(https://github.com/allenbina/chatwire). Style it consistently with other
-accordion sections. Run pytest. Commit. Then update HANDOFF.md: mark
-chunk 2 done in §3, write §6 with the prompt for chunk 3 (Android PWA
-manifest + badge), and commit.
+Read docs/HANDOFF.md. You are continuing wave 3. Pick up chunk 3:
+Android PWA manifest + badge. Steps:
+1. Create web/static/manifest.json with name "chatwire", short_name
+   "chatwire", display "standalone", start_url "/", theme_color and
+   background_color matching the default dark theme (#1c1c1e / #000000),
+   and icons entries for 192x192 and 512x512.
+2. Generate simple app icon PNGs (192x192 and 512x512) — a solid colored
+   square with "cw" text is fine. Save to web/static/icons/.
+3. Add <link rel="manifest" href="/static/manifest.json"> and
+   <meta name="apple-mobile-web-app-capable" content="yes"> to the <head>
+   in web/templates/index.html.
+4. In the existing unread-count JS (wherever title unread count is updated),
+   also call navigator.setAppBadge(count) if available. On focus / count=0
+   call navigator.clearAppBadge().
+5. Serve manifest.json and icons via FastAPI static files (already mounted
+   at /static, so no new route needed).
+Run pytest. Commit. Then update HANDOFF.md: mark chunk 3 done in §3,
+write §6 with the prompt for chunk 4 (anti-spam guardrails), and commit.
 ```
