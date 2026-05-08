@@ -12,12 +12,9 @@ Mounted by `web/main.py` via `register_setup_routes(app, templates)`.
 """
 from __future__ import annotations
 
-import json
 import os
 import sqlite3
 import subprocess
-import urllib.request
-import urllib.error
 from pathlib import Path
 from typing import Any
 
@@ -27,11 +24,10 @@ from fastapi.templating import Jinja2Templates
 
 import config as _bridge_config
 
-STEPS = ("permissions", "identity", "telegram", "whitelist", "security", "done")
+STEPS = ("permissions", "identity", "whitelist", "security", "done")
 STEP_TITLES = {
     "permissions": "Permissions",
     "identity": "Identity",
-    "telegram": "Telegram",
     "whitelist": "Whitelist",
     "security": "Security",
     "done": "Done",
@@ -129,31 +125,6 @@ def _save_self_handles(picks: list[str]) -> None:
     _bridge_config.save_config(cfg)
 
 
-def _save_telegram(token: str, allowed_user_ids_csv: str) -> None:
-    """Write the Telegram integration block to v2 config and persist.
-
-    Empty token disables the integration entirely (drops the block) so
-    `chatwire --version` and the bridge core don't trip over a half-
-    configured Telegram entry.
-    """
-    cfg = _bridge_config.load_config()
-    integrations = cfg.setdefault("integrations", {})
-    if not token.strip():
-        integrations.pop("telegram", None)
-    else:
-        ids: list[int] = []
-        for piece in allowed_user_ids_csv.replace(",", " ").split():
-            if piece.lstrip("-").isdigit():
-                ids.append(int(piece))
-        integrations["telegram"] = {
-            "enabled": True,
-            "bot_token": token.strip(),
-            "allowed_user_ids": ids,
-        }
-    _ensure_vapid(cfg)
-    _bridge_config.save_config(cfg)
-
-
 def _ensure_vapid(cfg: dict) -> None:
     """Generate a VAPID keypair on first save if absent.
 
@@ -235,13 +206,6 @@ def _step_extras(step: str, cfg: dict) -> dict:
             "detected": detected,
             "all_candidates": sorted(set(detected) | set(configured)),
         }
-    if step == "telegram":
-        tg = (cfg.get("integrations") or {}).get("telegram") or {}
-        ids = tg.get("allowed_user_ids") or []
-        return {
-            "token": tg.get("bot_token", ""),
-            "allowed_user_ids": ",".join(str(i) for i in ids),
-        }
     if step == "security":
         from web import auth as _auth
         return {"has_password": _auth.has_password(cfg)}
@@ -287,49 +251,9 @@ def register_setup_routes(app: FastAPI, templates: Jinja2Templates) -> None:
                 if h not in picks:
                     picks.append(h)
         _save_self_handles(picks)
-        resp = render_step(request, "telegram")
-        resp.headers["HX-Push-Url"] = "/setup?step=telegram"
-        return resp
-
-    @app.post("/setup/save/telegram", response_class=HTMLResponse)
-    async def setup_save_telegram(
-        request: Request,
-        token: str = Form(""),
-        allowed_user_ids: str = Form(""),
-    ):
-        _save_telegram(token, allowed_user_ids)
         resp = render_step(request, "whitelist")
         resp.headers["HX-Push-Url"] = "/setup?step=whitelist"
         return resp
-
-    @app.post("/setup/test/telegram", response_class=HTMLResponse)
-    async def setup_test_telegram(request: Request, token: str = Form("")):
-        token = token.strip()
-        if not token:
-            return HTMLResponse('<span class="probe-fail">Enter a token first.</span>')
-        url = f"https://api.telegram.org/bot{token}/getMe"
-        try:
-            with urllib.request.urlopen(url, timeout=10) as r:
-                data = json.loads(r.read().decode())
-        except urllib.error.HTTPError as e:
-            try:
-                body = json.loads(e.read().decode())
-                msg = body.get("description") or str(e)
-            except Exception:
-                msg = str(e)
-            return HTMLResponse(f'<span class="probe-fail">{msg}</span>')
-        except Exception as e:
-            return HTMLResponse(f'<span class="probe-fail">{type(e).__name__}: {e}</span>')
-        if not data.get("ok"):
-            return HTMLResponse(
-                f'<span class="probe-fail">{data.get("description", "unknown error")}</span>'
-            )
-        u = data.get("result", {})
-        username = u.get("username", "?")
-        first = u.get("first_name", "")
-        return HTMLResponse(
-            f'<span class="probe-ok">Connected to @{username} ({first}).</span>'
-        )
 
     @app.post("/setup/save/security", response_class=HTMLResponse)
     async def setup_save_security(
