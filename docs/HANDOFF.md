@@ -9,11 +9,12 @@
 - **mbair**: running 0.9.1, healthz green (port 8723).
 - **Tests**: 135, all green.
 - **Current UI stack**: Tailwind CSS CDN + Flowbite 4.0.1.
-  Shoelace + Open Props removed. Login page, sidebar, header+composer, message bubbles, media viewer + spinners done — rebuild in progress (chunk 7/10 next).
-- **Note**: No remaining sl-* component references in _conversation.html or _history_page.html. Settings page (chunk 7) still uses sl-select and sl-input.
+  Shoelace + Open Props removed. Login page, sidebar, header+composer, message bubbles, media viewer + spinners, settings page done — rebuild in progress (chunk 8/10 next).
+- **Note**: No remaining sl-* component references in _conversation.html, _history_page.html, or settings templates. Wizard templates (chunk 9) still use sl-button and sl-input. Contact/group info page (chunk 8) still needs porting.
 
 ## 2. What shipped
 
+- **Chunk 7** (a75f519): Settings page ported to Tailwind/Flowbite. `_settings.html`: Tailwind header, Flowbite card wrappers, SVG sync button, flex wl-add form. `_appearance_card.html`: native `<select>` replaces `sl-select`, hx-trigger updated. `_password_card.html`: inline SVG lock/unlock icons, plain `<button>` elements, Tailwind-styled inputs. `_whitelist_rows.html`: divide-y list, flex item rows, SVG × remove button.
 - **Chunk 6** (d61bd62): Media viewer `sl-dialog` → Tailwind overlay div with backdrop-click-to-close; `sl-spinner` → Flowbite SVG spinner in both `_conversation.html` and `_history_page.html`; ghost delivery badge `sl-badge` → `<span>` with Tailwind classes.
 
 ## 3. Scope
@@ -88,7 +89,7 @@ Replace sl-dialog with Flowbite modal or custom overlay div. Fullscreen
 overlay with bg-black/80. Update media viewer JS to show/hide div instead
 of dialog.show()/dialog.hide().
 
-### Chunk 7: Settings page ☐
+### Chunk 7: Settings page ☑
 
 Flowbite cards for each section. Flowbite inputs, buttons, list groups.
 Replace sl-select/sl-option with native select + Flowbite classes. Update
@@ -132,179 +133,137 @@ deploy to mbair, brew tap.
 ```
 Continuing chatwire. Read docs/HANDOFF.md first.
 
-Flowbite UI rewrite chunk 7/10: Settings page.
+Flowbite UI rewrite chunk 8/10: Contact / group-info page.
 
-Chunks 1–6 are done. Now port the settings page templates from Shoelace to
-Tailwind/Flowbite. Four files to touch — read each one first:
-
-  web/templates/_settings.html
-  web/templates/_appearance_card.html
-  web/templates/_password_card.html
-  web/templates/_whitelist_rows.html
+Chunks 1–7 are done. Now port web/templates/_contact.html from legacy CSS
+classes to Tailwind/Flowbite. Read the file first, then apply the changes
+below.
 
 ─────────────────────────────────────────────
-FILE 1: web/templates/_settings.html
+FILE: web/templates/_contact.html
 ─────────────────────────────────────────────
 
-1a. Replace the back-button + header with Tailwind (same pattern as
-    _conversation.html):
+8a. Outer wrapper — keep the hx-on::load JS exactly, add flex column layout:
+      <div class="contact flex flex-col overflow-y-auto"
+           hx-on::load="
+             const m = document.getElementById('main');
+             delete m.dataset.handle;
+             delete m.dataset.chat;
+           ">
+
+8b. Header — replace <header>…</header> with the same Tailwind header pattern
+    used in _settings.html and _conversation.html. The back button is an <a>
+    tag here (not a plain button) because it fires an hx-get — keep all hx-*
+    attrs exactly:
       <header class="flex items-center gap-2 px-4 py-3 border-b border-gray-200 bg-white flex-shrink-0">
-        <button type="button" class="back-btn p-2 rounded-lg text-gray-500 hover:bg-gray-100"
-                aria-label="back to conversations"
-                onclick="window.__showSidebar && window.__showSidebar()">
+        <a class="back-btn p-2 rounded-lg text-gray-500 hover:bg-gray-100"
+           aria-label="back to conversation"
+           href="#"
+           hx-get="{{ back_url }}"
+           hx-target="#main"
+           hx-swap="innerHTML">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2"
                viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
             <path d="M15 18l-6-6 6-6"/>
           </svg>
-        </button>
+        </a>
         <div class="flex-1 min-w-0">
-          <h2 class="text-sm font-semibold text-gray-900 truncate">Settings</h2>
-          <small class="text-xs text-gray-500 truncate block">whitelist: who the bridge will relay</small>
+          <h2 class="text-sm font-semibold text-gray-900 truncate">{{ name }}</h2>
+          {% if subtitle %}<small class="text-xs text-gray-500 truncate block">{{ subtitle }}</small>{% endif %}
         </div>
       </header>
 
-1b. Replace the outer <div class="settings" ...> wrapper with:
-      <div class="settings flex flex-col overflow-y-auto"
-           hx-on::load="document.getElementById('main').dataset.handle = '__settings__'">
+8c. Contact body wrapper:
+      <div class="contact-body flex-1 overflow-y-auto">
 
-1c. Replace <section class="settings-block"> wrappers with Flowbite card divs:
+8d. Contact card (avatar + name + subtitle) — centered hero block:
+      <div class="contact-card flex flex-col items-center py-6 px-4">
+        {% if kind == 'group' %}
+        <div class="w-16 h-16 rounded-full bg-gray-100 flex items-center justify-center text-2xl mb-3 contact-avatar">👥</div>
+        {% else %}
+        <img class="w-16 h-16 rounded-full object-cover mb-3 contact-avatar"
+             src="/avatar?handle={{ handle | urlencode }}"
+             onerror="this.replaceWith(Object.assign(document.createElement('div'), {className:'w-16 h-16 rounded-full bg-gray-200 flex items-center justify-center text-2xl font-semibold text-gray-600 mb-3 contact-avatar', textContent: '{{ (name[:1] or \"?\") | upper }}'}))"
+             alt="">
+        {% endif %}
+        <div class="contact-name text-base font-semibold text-gray-900">{{ name }}</div>
+        {% if subtitle %}<div class="contact-sub text-sm text-gray-500 mt-0.5">{{ subtitle }}</div>{% endif %}
+      </div>
+
+8e. Handles / members section — Flowbite card:
       <div class="p-4 bg-white border border-gray-200 rounded-lg shadow-sm mb-4 mx-4">
-    and close with </div>. Replace <h3> inside with:
-      <h3 class="text-base font-semibold text-gray-900 mb-3">…</h3>
-
-1d. Self handles list — replace <ul class="self-list"> with:
-      <ul class="space-y-1 text-sm text-gray-700 font-mono mb-2">
-    and each <li> with <li class="px-2 py-1 bg-gray-50 rounded">{{ h }}</li>
-
-1e. Sync button — replace the sl-button.sync-btn with a Flowbite secondary
-    button, keeping all hx-* attrs exactly:
-      <button type="button"
-              class="sync-btn inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 focus:ring-2 focus:ring-gray-200"
-              title="reload Contacts lookup for autocomplete"
-              hx-post="/refresh_contacts"
-              hx-target=".settings"
-              hx-swap="outerHTML">
-        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" aria-hidden="true">
-          <path fill="currentColor" d="M12 4V1L7 6l5 5V7a5 5 0 0 1 5 5 5 5 0 0 1-.55 2.27l1.46 1.46A7 7 0 0 0 19 12a7 7 0 0 0-7-7zm-5.45 4.27L5.09 6.81A7 7 0 0 0 5 12a7 7 0 0 0 7 7v3l5-5-5-5v3a5 5 0 0 1-5-5 5 5 0 0 1 .55-2.73z"/>
-        </svg>
-        Sync
-      </button>
-
-1f. Whitelist add form — replace the sl-button[type=submit] with:
-      <button type="submit"
-              class="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 focus:ring-4 focus:ring-blue-300">
-        add
-      </button>
-    Style the text input:
-      class="flex-1 block py-2 px-3 text-sm text-gray-900 bg-white border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500"
-    Wrap the form in a flex row: class="wl-add flex gap-2 mb-2"
-
-─────────────────────────────────────────────
-FILE 2: web/templates/_appearance_card.html
-─────────────────────────────────────────────
-
-2a. Replace <section class="settings-block" id="appearance-card"> with:
-      <div class="p-4 bg-white border border-gray-200 rounded-lg shadow-sm mb-4 mx-4" id="appearance-card">
-
-2b. Replace <h3> with:
-      <h3 class="text-base font-semibold text-gray-900 mb-3">Appearance</h3>
-
-2c. Replace sl-select + sl-option with a native <select>. The hx-trigger must
-    change from "change from:sl-select" to "change from:select". The JS
-    onchange must read the native select value. Replace the entire <form> with:
-      <form class="appearance-form"
-            hx-post="/api/settings/theme"
-            hx-trigger="change from:select"
-            hx-target="#appearance-card"
-            hx-swap="outerHTML"
-            hx-on::after-request="if(event.detail.successful){window.__applyTheme(this.querySelector('select[name=theme]').value)}">
-        <label class="flex flex-col gap-1 text-sm text-gray-700 mb-2">
-          <span class="font-medium">Theme</span>
-          <select name="theme"
-                  class="block py-2 px-3 text-sm text-gray-900 bg-white border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500">
-            {% for t in themes %}
-            <option value="{{ t.slug }}" {% if t.slug == web_theme %}selected{% endif %}>{{ t.label }}</option>
+        <h3 class="text-base font-semibold text-gray-900 mb-3">{{ 'Members' if kind == 'group' else 'Handles' }}</h3>
+        <ul class="contact-handles divide-y divide-gray-100">
+          {% if kind == 'group' %}
+            {% for m in members %}
+            <li class="flex items-center gap-2 py-2 text-sm">
+              <div class="flex-1 min-w-0">
+                {% if m.name %}<span class="contact-handle-name font-medium text-gray-900 block truncate">{{ m.name }}</span>{% endif %}
+                <span class="contact-handle-id text-xs text-gray-500 font-mono truncate block">{{ m.handle }}</span>
+              </div>
+              <span class="wl-cap {{ m.cap_class }} text-xs px-1.5 py-0.5 rounded font-medium">{{ m.capability }}</span>
+            </li>
+            {% else %}
+            <li class="empty py-4 text-sm text-gray-400 text-center">no members listed</li>
             {% endfor %}
-          </select>
-        </label>
-      </form>
+          {% else %}
+            {% for h in handles %}
+            <li class="flex items-center gap-2 py-2 text-sm">
+              <span class="contact-handle-id font-mono text-gray-700 flex-1 truncate">{{ h.handle }}</span>
+              <span class="wl-cap {{ h.cap_class }} text-xs px-1.5 py-0.5 rounded font-medium">{{ h.capability }}</span>
+            </li>
+            {% endfor %}
+          {% endif %}
+        </ul>
+      </div>
 
-2d. Close with </div> instead of </section>.
+8f. Photos & videos section — Flowbite card with CSS grid gallery:
+      <div class="p-4 bg-white border border-gray-200 rounded-lg shadow-sm mb-4 mx-4">
+        <h3 class="text-base font-semibold text-gray-900 mb-3">
+          Photos &amp; videos
+          {% if media %}<span class="contact-count ml-1 text-xs font-medium text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded">{{ media | length }}</span>{% endif %}
+        </h3>
+        {% if media %}
+        <div class="contact-gallery grid grid-cols-3 gap-1.5">
+          {% for a in media %}
+            {% if a.kind == 'video' %}
+            <a class="contact-gallery-item relative block rounded-lg overflow-hidden bg-black aspect-square"
+               href="/attachment?path={{ a.path | urlencode }}"
+               target="_blank"
+               title="{{ a.name }}">
+              <video class="w-full h-full object-cover"
+                     src="/attachment?path={{ a.path | urlencode }}#t=0.1"
+                     preload="metadata" muted playsinline></video>
+              <span class="contact-gallery-badge absolute inset-0 flex items-center justify-center text-white text-lg bg-black/20">▶</span>
+            </a>
+            {% else %}
+            <a class="contact-gallery-item block rounded-lg overflow-hidden bg-gray-100 aspect-square"
+               href="/attachment?path={{ a.path | urlencode }}"
+               target="_blank"
+               title="{{ a.name }}">
+              <img class="w-full h-full object-cover"
+                   src="/attachment?path={{ a.path | urlencode }}&size=thumb"
+                   alt="{{ a.name }}" loading="lazy">
+            </a>
+            {% endif %}
+          {% endfor %}
+        </div>
+        {% else %}
+        <p class="contact-empty py-4 text-sm text-gray-400 text-center">No photos or videos exchanged yet.</p>
+        {% endif %}
+      </div>
+    </div><!-- contact-body -->
+  </div><!-- contact -->
 
-─────────────────────────────────────────────
-FILE 3: web/templates/_password_card.html
-─────────────────────────────────────────────
-
-3a. Replace <section class="settings-block" id="password-card"> with:
-      <div class="p-4 bg-white border border-gray-200 rounded-lg shadow-sm mb-4 mx-4" id="password-card">
-
-3b. Replace <h3> with:
-      <h3 class="text-base font-semibold text-gray-900 mb-3">Web UI password</h3>
-
-3c. Replace the two <sl-icon name="lock-fill"> and <sl-icon name="unlock">
-    with inline SVG icons. For lock (has_password = true):
-      <svg class="w-4 h-4 inline mr-1" fill="currentColor" viewBox="0 0 24 24">
-        <path d="M12 1a5 5 0 0 0-5 5v3H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V11a2 2 0 0 0-2-2h-2V6a5 5 0 0 0-5-5zm0 2a3 3 0 0 1 3 3v3H9V6a3 3 0 0 1 3-3zm0 9a2 2 0 1 1 0 4 2 2 0 0 1 0-4z"/>
-      </svg>
-    For unlock (has_password = false):
-      <svg class="w-4 h-4 inline mr-1" fill="currentColor" viewBox="0 0 24 24">
-        <path d="M12 1a5 5 0 0 0-5 5h2a3 3 0 0 1 6 0v3H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V11a2 2 0 0 0-2-2H9V6a5 5 0 0 0-5-5z"/>
-      </svg>
-
-3d. Replace all sl-button elements with plain <button> elements:
-    - Primary button:
-        <button type="submit"
-                class="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 focus:ring-4 focus:ring-blue-300">
-          Change password
-        </button>
-    - Danger button (remove password):
-        <button type="submit" name="clear" value="1"
-                class="px-4 py-2 text-sm font-medium text-white bg-red-600 rounded-lg hover:bg-red-700 focus:ring-4 focus:ring-red-300">
-          Remove password
-        </button>
-    - Set password (primary, no name/value):
-        <button type="submit"
-                class="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 focus:ring-4 focus:ring-blue-300">
-          Set password
-        </button>
-
-3e. Style wizard-field labels: class="flex flex-col gap-1 text-sm text-gray-700 mb-3"
-    Style password inputs: class="block py-2 px-3 text-sm text-gray-900 bg-white border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500"
-
-3f. Close with </div> instead of </section>.
-
-─────────────────────────────────────────────
-FILE 4: web/templates/_whitelist_rows.html
-─────────────────────────────────────────────
-
-4a. Replace <ul id="wl-rows" class="wl-rows"> with:
-      <ul id="wl-rows" class="wl-rows divide-y divide-gray-100">
-
-4b. Empty state: class="empty py-4 text-sm text-gray-400 text-center"
-
-4c. Each <li> (non-group and group) — keep existing span structure but use
-    flex layout: class="flex items-center gap-2 py-2 text-sm"
-    - wl-name: class="wl-name font-medium text-gray-900 truncate flex-1"
-    - wl-handle: class="wl-handle text-xs text-gray-500 font-mono truncate"
-    - wl-cap: keep existing class (backend sets cap_class) + add "text-xs px-1.5 py-0.5 rounded font-medium"
-    - Replace the sl-button remove buttons with:
-        <button type="submit"
-                class="wl-remove-btn ml-auto p-1 text-gray-400 hover:text-red-500 rounded"
-                title="remove">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2"
-               viewBox="0 0 24 24">
-            <line x1="18" y1="6" x2="6" y2="18"/>
-            <line x1="6" y1="6" x2="18" y2="18"/>
-          </svg>
-        </button>
-      (Keep the surrounding <form> with all hx-* attrs and hidden inputs exactly.)
+(Remove the old </div> lines for contact-body and contact — they are now
+ emitted inline above. Make sure the final file has exactly one root div.contact.)
 
 ─────────────────────────────────────────────
 RULES
 ─────────────────────────────────────────────
 - Do NOT change any Python files, test files, or any template not listed above.
-- Preserve all hx-* attrs, csrf_token inputs, and form names exactly.
+- Preserve all hx-* attrs, href, and Jinja expressions exactly.
 - After edits: run pytest (135 must pass), commit, push to origin main.
 - Do NOT bump version or deploy.
-- Update HANDOFF.md: mark chunk 7 done (☐ → ☑), write chunk 8 prompt in §6.
+- Update HANDOFF.md: mark chunk 8 done (☐ → ☑), write chunk 9 prompt in §7.
 ```
