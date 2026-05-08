@@ -3,11 +3,11 @@
         hx-post="/api/settings/theme"
         hx-trigger="change from:select"
         hx-target="#appearance-card"
-        hx-swap="outerHTML"
-        hx-on::after-request="if(event.detail.successful){window.__applyTheme(this.querySelector('select[name=theme]').value)}">
+        hx-swap="outerHTML">
     <label class="flex flex-col gap-1.5 text-sm text-app-text-subtle">
       <span class="font-medium">Theme</span>
       <select name="theme"
+              onchange="window.__applyTheme && window.__applyTheme(this.value)"
               class="block py-2 px-3 text-sm text-app-text bg-app-surface-alt border border-app-border rounded-lg focus:ring-blue-500 focus:border-blue-500">
         {% for t in themes %}
         <option value="{{ t.slug }}" {% if t.slug == web_theme %}selected{% endif %}>{{ t.label }}</option>
