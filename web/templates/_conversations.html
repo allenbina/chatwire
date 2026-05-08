@@ -61,6 +61,12 @@
              src="/avatar?handle={{ c.handle | urlencode }}"
              onerror="this.replaceWith(Object.assign(document.createElement('div'), {className:'w-10 h-10 rounded-full bg-app-surface-alt flex items-center justify-center text-sm font-medium text-app-text-muted', textContent: '{{ (c.name[:1] or '?') | upper }}'}))"
              alt="">
+        {% if c.is_favorite %}
+        <svg class="absolute -bottom-0.5 -right-0.5 w-4 h-4 text-yellow-400 fill-current drop-shadow"
+             viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
+        </svg>
+        {% endif %}
       </div>
       <!-- Text content -->
       <div class="flex-1 min-w-0">

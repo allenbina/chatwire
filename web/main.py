@@ -661,6 +661,18 @@ def _handles_for_canonical(canonical: str) -> list[str]:
     return same or [canonical]
 
 
+def _favorites() -> list[str]:
+    """Return the ordered list of favorited handles from config."""
+    cfg = _bridge_config.load_config()
+    return list(cfg.get("web", {}).get("favorites", []))
+
+
+def _save_favorites(handles: list[str]) -> None:
+    cfg = _bridge_config.load_config()
+    cfg.setdefault("web", {})["favorites"] = handles
+    _bridge_config.save_config(cfg)
+
+
 def list_conversations() -> list[dict]:
     conn = _snapshot()
     try:
@@ -696,7 +708,14 @@ def list_conversations() -> list[dict]:
         }
 
     merged = list(seen.values()) + _list_group_convos()
-    merged.sort(key=lambda c: c["last_dt"], reverse=True)
+
+    # Mark favorites and sort: favorites first (recency within each group).
+    favs = {h.lower() for h in _favorites()}
+    for c in merged:
+        h = (c.get("handle") or "").lower()
+        c["is_favorite"] = bool(h) and h in favs
+    merged.sort(key=lambda c: (not c["is_favorite"], -c["last_dt"]))
+
     merged = merged[:CONVO_LIMIT]
     for c in merged:
         c["last"] = _short_ts(c["last_dt"])
@@ -1989,6 +2008,7 @@ async def settings(request: Request):
         "time_format": _selected_time_format(),
         "plugins": plugins,
         "app_version": _version.__version__,
+        "favorites": _favorites(),
     })
 
 
@@ -2120,6 +2140,54 @@ async def whitelist_remove_route(
     return templates.TemplateResponse(request, "_whitelist_rows.html", {
         "rows": _whitelist_rows(),
     })
+
+
+# ------- favorites management -------
+
+def _render_favorites_response(request: Request, convos: list[dict]) -> str:
+    """Render _conversations.html + OOB _favorites_rows.html for htmx.
+
+    The primary response updates #sidebar (innerHTML swap).
+    The OOB fragment updates #fav-rows inside the settings panel (if open).
+    """
+    convos_html = templates.get_template("_conversations.html").render({
+        "convos": convos, "request": request,
+    })
+    fav_rows_html = templates.get_template("_favorites_rows.html").render({
+        "favorites": _favorites(), "request": request,
+    })
+    return convos_html + fav_rows_html
+
+
+@app.post("/api/favorites/add", response_class=HTMLResponse)
+async def api_favorites_add(request: Request, handle: str = Form("")):
+    """Add a handle (or contact name) to favorites. Resolves contact names to
+    raw handles so the sidebar's is_favorite lookup always works."""
+    handle = handle.strip()
+    if not handle:
+        raise HTTPException(400, "missing handle")
+    resolved = _resolve_handles(handle)
+    if not resolved:
+        resolved = [handle]
+    favs = _favorites()
+    fav_set = {h.lower() for h in favs}
+    for h in resolved:
+        if h.lower() not in fav_set:
+            favs.append(h)
+            fav_set.add(h.lower())
+    _save_favorites(favs)
+    convos = await asyncio.to_thread(list_conversations)
+    return HTMLResponse(_render_favorites_response(request, convos))
+
+
+@app.post("/api/favorites/remove", response_class=HTMLResponse)
+async def api_favorites_remove(request: Request, handle: str = Form("")):
+    """Remove a handle from favorites."""
+    handle = handle.strip()
+    favs = [h for h in _favorites() if h.lower() != handle.lower()]
+    _save_favorites(favs)
+    convos = await asyncio.to_thread(list_conversations)
+    return HTMLResponse(_render_favorites_response(request, convos))
 
 
 def main():
