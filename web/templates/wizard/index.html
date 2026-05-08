@@ -13,30 +13,38 @@
   <script src="https://unpkg.com/htmx.org@1.9.10" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/flowbite@4.0.1/dist/flowbite.min.js" defer></script>
 </head>
-<body class="wizard-body">
-  <div class="wizard-shell">
-    <aside class="wizard-nav">
-      <h1>Setup</h1>
-      <ol>
+<body class="min-h-screen bg-gray-50">
+  <div class="flex h-screen overflow-hidden">
+    <aside class="w-56 flex-shrink-0 bg-white border-r border-gray-200 flex flex-col p-6 overflow-y-auto">
+      <h1 class="text-lg font-bold text-gray-900 mb-6">Setup</h1>
+      <ol class="space-y-1 flex-1">
         {% for s in steps %}
-        <li class="{% if s == step %}active{% endif %} {% if loop.index0 < step_index %}done{% endif %}">
+        <li>
           <a href="/setup?step={{ s }}"
              hx-get="/setup/step/{{ s }}"
              hx-target="#wizard"
-             hx-swap="innerHTML">
-            <span class="num">{% if loop.index0 < step_index %}✓{% else %}{{ loop.index }}{% endif %}</span>
-            <span class="label">{{ step_titles[s] }}</span>
+             hx-swap="innerHTML"
+             class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm
+                    {% if s == step %}bg-blue-50 text-blue-700 font-semibold
+                    {% elif loop.index0 < step_index %}text-green-700 hover:bg-gray-100
+                    {% else %}text-gray-600 hover:bg-gray-100{% endif %}">
+            <span class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0
+                         {% if loop.index0 < step_index %}bg-green-100 text-green-700
+                         {% elif s == step %}bg-blue-100 text-blue-700
+                         {% else %}bg-gray-100 text-gray-500{% endif %}">
+              {% if loop.index0 < step_index %}✓{% else %}{{ loop.index }}{% endif %}
+            </span>
+            <span class="truncate">{{ step_titles[s] }}</span>
           </a>
         </li>
         {% endfor %}
       </ol>
-      <p class="wizard-foot">
-        Once configured, the main UI is at
-        <a href="/">/</a>.
+      <p class="text-xs text-gray-400 mt-6">
+        Once configured, the main UI is at <a href="/" class="text-blue-600 hover:underline">/</a>.
       </p>
     </aside>
 
-    <main id="wizard" class="wizard-main">
+    <main id="wizard" class="flex-1 overflow-y-auto p-8">
       {% include "wizard/_" + step + ".html" %}
     </main>
   </div>
