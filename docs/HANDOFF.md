@@ -5,11 +5,10 @@
 
 ## 1. State
 
-- **PyPI**: chatwire 1.3.0 (wave 3 shipped: anti-spam guardrails, REST API,
-  MCP plugin, bad word filter, tinfoil hat, PWA, web notification
-  improvements, advanced settings, popout, custom CSS, licensing).
-- **mbair**: running latest, healthz green.
-- **Tests**: all green.
+- **PyPI**: chatwire 1.3.0 (wave 4 in progress — not bumped yet).
+- **In-progress**: wave 4 chunks 1+2 shipped in main; 4 chunks remain.
+- **mbair**: running 1.3.0, healthz green.
+- **Tests**: 600 green.
 
 ## 2. Architecture decisions (locked in)
 
@@ -23,9 +22,8 @@
 
 ## 3. Task list
 
-1. [ ] Custom CSS textarea — textarea in Appearance, `<style>` injection
-2. [ ] Smart notifications — per-contact picker (bookmark icons), hiatus
-   mode (only notify after silence), reminder timers
+1. [x] Custom CSS textarea — textarea in Appearance, `<style>` injection
+2. [x] Smart notifications — per-contact picker, hiatus mode, reminder timers
 3. [ ] Export plugin — contact page Export button, JSON/TXT/CSV messages,
    ZIP for photos
 4. [ ] Home Assistant plugin — keyword → HA service call, long-lived access
@@ -219,21 +217,49 @@ a test server, send/receive messages. Tests pass.
 ## 6. Next prompt
 
 ```
-Read docs/HANDOFF.md. You are starting wave 4. Pick up chunk 1: Custom
-CSS textarea. Add a textarea to Appearance settings. Content saved to
-web.custom_css in config.json. Injected as a <style> block after theme
-CSS in the base template <head>. No validation needed. Run pytest. Commit.
-Then update HANDOFF.md: mark chunk 1 done in §3, write §6 with the prompt
-for chunk 2 (smart notifications), and commit.
+Read docs/HANDOFF.md. You are in wave 4. Chunks 1 (Custom CSS) and 2
+(Smart notifications) are done. Pick up chunk 3: Export plugin.
+
+Goal: export conversation data from the contact page.
+
+Steps:
+- Add "Export" button to the conversation header (next to popout icon).
+- Clicking opens a small dropdown: JSON | TXT | CSV | Photos (ZIP).
+- Implement export routes:
+    GET /api/export/messages?handle=...&format=json|txt|csv&since=...
+    GET /api/export/photos?handle=...&since=...  (returns ZIP)
+- Messages export fields: timestamp (ISO), sender name, handle, text,
+  attachment filenames.
+- Photos export: ZIP of attachment files, organized into date folders.
+- Built as a self-contained module in integrations/export/__init__.py
+  (or inline in web/main.py if cleaner). No external deps beyond stdlib.
+- since= is optional ISO date string (YYYY-MM-DD); absent = all history.
+
+Run pytest. Commit. Update HANDOFF.md: mark chunk 3 done, write §6
+with the prompt for chunk 4 (Home Assistant plugin), and commit.
 ```
 
 ## 7. Verbatim opening prompt for next session
 
 ```
-Read docs/HANDOFF.md. You are starting wave 4. Pick up chunk 1: Custom
-CSS textarea. Add a textarea to Appearance settings. Content saved to
-web.custom_css in config.json. Injected as a <style> block after theme
-CSS in the base template <head>. No validation needed. Run pytest. Commit.
-Then update HANDOFF.md: mark chunk 1 done in §3, write §6 with the prompt
-for chunk 2 (smart notifications), and commit.
+Read docs/HANDOFF.md. You are in wave 4. Chunks 1 (Custom CSS) and 2
+(Smart notifications) are done. Pick up chunk 3: Export plugin.
+
+Goal: export conversation data from the contact page.
+
+Steps:
+- Add "Export" button to the conversation header (next to popout icon).
+- Clicking opens a small dropdown: JSON | TXT | CSV | Photos (ZIP).
+- Implement export routes:
+    GET /api/export/messages?handle=...&format=json|txt|csv&since=...
+    GET /api/export/photos?handle=...&since=...  (returns ZIP)
+- Messages export fields: timestamp (ISO), sender name, handle, text,
+  attachment filenames.
+- Photos export: ZIP of attachment files, organized into date folders.
+- Built as a self-contained module in integrations/export/__init__.py
+  (or inline in web/main.py if cleaner). No external deps beyond stdlib.
+- since= is optional ISO date string (YYYY-MM-DD); absent = all history.
+
+Run pytest. Commit. Update HANDOFF.md: mark chunk 3 done, write §6
+with the prompt for chunk 4 (Home Assistant plugin), and commit.
 ```
