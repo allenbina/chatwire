@@ -1,79 +1,159 @@
-# Handoff — Wave 5: Toolbar, Onboarding & Plugin Polish
+# Handoff — Wave 5: Polish & Documentation (3 chunks)
 
-> Mac toolbar icon, onboarding docs, plugin READMEs, minor UX wins.
-> Ship as v1.5.0.
+> Mac toolbar icon, onboarding docs, plugin READMEs. Ship as v1.5.0.
+> Allen will do a fresh install on a clean Mac and capture screenshots
+> for onboarding docs during this wave.
 
 ## 1. State
 
-- **PyPI**: chatwire 1.4.0 (wave 4 complete, shipped).
-- **In-progress**: wave 5 not started.
-- **mbair**: running 1.3.0 → upgrade to 1.4.0 pending (see §3).
-- **Tests**: 746 green.
+- **PyPI**: chatwire 1.4.0 (wave 4 shipped: custom CSS, smart notifications,
+  export, Home Assistant, media improvements, XMPP relay).
+- **mbair**: running latest, healthz green.
+- **Tests**: all green.
+- **Full feature set**: web UI, Telegram, XMPP, ntfy, REST API, MCP,
+  stats, favorites, export, content filter, tinfoil hat, HA integration,
+  smart notifications, gallery/lightbox, PWA, popout, custom CSS,
+  advanced settings, anti-spam guardrails.
 
-## 2. Architecture decisions (locked in)
+## 2. Architecture decisions
 
-- All prior decisions carry forward.
-- **Anti-spam**: normalized hash broadcast detection + escalating timeouts
-  in `chat_send.py`. Whitelist immutable from plugins.
-- **Transform pipeline**: `transform_inbound()` / `transform_outbound()`
-  in place. Content filter plugin uses it.
-- **REST API**: FastAPI sub-app at `/api/v1/`, API key auth.
-- **MCP**: stdio + SSE transports, same API key for SSE.
-- **Gallery grouping**: `_bundle_galleries()` in `web/main.py` — merges
-  consecutive all-image messages from same sender within 3 s into a single
-  gallery entry. Called from both `history_for()` and `history_for_group()`.
-- **Thumbnail size**: CSS var `--gallery-max-width` injected via `<style>`
-  in `index.html` head. Stored as `web.thumbnail_max_size` (360/720/1080/full).
-- **XMPP relay**: `chatwire-plugins/chatwire-xmpp/`, slixmpp, 1:1 relay
-  with bidirectional contact_mappings. slixmpp runs on a daemon thread.
+All prior decisions carry forward. No new architecture in this wave — it's
+polish and documentation.
 
-## 3. Immediate follow-up (do first in wave 5)
+## 3. Task list
 
-**Finish mbair deploy** (was skipped because this is headless — GUI tools
-required for visual QA):
-1. `ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install --no-cache-dir --index-url https://pypi.org/simple/ chatwire==1.4.0"`
-2. `ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.bridge && /bin/launchctl kickstart -k gui/501/dev.chatwire.web && /bin/launchctl kickstart -k gui/501/dev.chatwire.keepawake"`
-3. `ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"` — expect `{"ok":true,...}`
-4. Update brew tap: `chatwire 1.4.0` in allenbina/homebrew-tap formula.
-5. Visual QA: verify thumbnail dropdown and gallery in the browser.
+1. [ ] Mac toolbar icon — rumps library, macOS menu bar app
+2. [ ] Onboarding docs — full walkthrough with screenshot placeholders
+3. [ ] Plugin READMEs — each plugin gets install + config + troubleshooting
 
-## 4. Task list
+## 4. Follow-ups
 
-1. [ ] mbair 1.4.0 deploy + health check (see §3 — blocked on GUI/visual QA,
-       do from mbair GUI session)
-2. [ ] Mac toolbar icon — `rumps` tray app, show/hide web window, quit
-3. [ ] Onboarding docs — Allen does fresh install + screencaps, writes SETUP.md
-4. [ ] Plugin READMEs — chatwire-ha, chatwire-xmpp (brief, install + config)
-5. [ ] Outgoing photo thumbnail investigation — may show full-size on mbair;
-       reproduce after 1.4.0 deploy (tracked in memory: project_outgoing_thumb_bug.md)
-6. [ ] Link preview phase 1 — pluginPayloadAttachment cards (tracked in
-       memory: project_link_previews.md, phase 1)
+None planned. This is the final wave of the current roadmap.
 
-## 5. What shipped in wave 4
+## 5. Chunks
 
-| Chunk | Feature | Commit |
-|-------|---------|--------|
-| 1 | Custom CSS textarea | (git log) |
-| 2 | Smart notifications — per-contact, hiatus, reminders | (git log) |
-| 3 | Export plugin — JSON/TXT/CSV + ZIP for photos | (git log) |
-| 4 | Home Assistant plugin — keyword → HA service call | 3411028 |
-| 5 | Media gallery grid + lightbox thumbnail strip | 9b37bb5 |
-| 6 | Thumbnail size setting (CSS var) + XMPP relay plugin | 65a762d |
+### Chunk 1: Mac toolbar icon
+
+**Goal**: macOS menu bar icon for quick access and status.
+
+**Design**:
+- Uses `rumps` library (lightweight macOS menu bar apps in Python).
+- Menu items:
+  - Status line: "chatwire v1.5.0 — running" or "stopped"
+  - Separator
+  - "Open web UI" → opens browser to localhost:8723
+  - "Services" submenu:
+    - Bridge: running/stopped + restart button
+    - Web: running/stopped + restart button
+    - Keepawake: running/stopped + toggle
+  - "Plugins" submenu: list installed plugins
+  - Separator
+  - "Settings" → opens browser to settings page
+  - "Quit" → stops menu bar app (not services)
+- Icon: small wire/chat icon in menu bar (SF Symbols or bundled PNG).
+- Runs as a separate process, optional. Not a launchd agent by default
+  but can be added with `chatwire install-agents --toolbar`.
+- Checks service status via launchctl list and healthz endpoint.
+
+**Files**: `chatwire_toolbar.py` (new, rumps app), `pyproject.toml`
+(add rumps dependency, add `chatwire-toolbar` console script entry point),
+optionally a launchd plist template
+
+**Verify**: Run `chatwire-toolbar`. Icon appears in menu bar. Menu items
+work. Status reflects actual service state. Tests pass (unit tests for
+status checking logic, not the GUI).
+
+---
+
+### Chunk 2: Onboarding docs
+
+**Goal**: Full installation + setup walkthrough with screenshot placeholders.
+
+**Design**:
+- `docs/onboarding.md` — step-by-step guide:
+  1. Prerequisites (macOS version, Python)
+  2. Run `chatwire doctor` — pre-flight checks
+  3. Install: `pipx install chatwire`
+  4. `chatwire install-agents` — set up launchd services
+  5. `chatwire setup` — wizard walkthrough:
+     - Permissions step (FDA + Automation grants)
+     - Identity step (your phone number / email)
+     - Whitelist step (add contacts)
+     - Security step (optional password)
+  6. First web login
+  7. Sending your first message
+  8. Installing a plugin: `pipx inject chatwire chatwire-ntfy`
+  9. Configuring a plugin in Settings
+  10. Mobile setup (PWA add-to-homescreen)
+- Each step has a screenshot placeholder: `![Step N: description](img/onboarding-N.png)`
+- Allen will take the actual screenshots during a fresh install and
+  replace the placeholders.
+- `docs/img/` directory for screenshot files.
+
+**Files**: `docs/onboarding.md` (new), `docs/img/.gitkeep` (new)
+
+**Verify**: Markdown renders correctly. All steps are accurate against
+current codebase. No broken links. Tests pass.
+
+---
+
+### Chunk 3: Plugin READMEs
+
+**Goal**: Each plugin gets documentation.
+
+**Plugins to document**:
+
+**Built-in plugins** (in main repo under `docs/plugins/`):
+- `docs/plugins/stats.md` — what stats are shown, how to generate
+- `docs/plugins/favorites.md` — how to add/remove favorites
+- `docs/plugins/content-filter.md` — categories, custom words, modes
+- `docs/plugins/export.md` — formats, options, how to use
+- `docs/plugins/mcp.md` — setup for Claude Code, available tools
+- `docs/plugins/tinfoil.md` — how E2E works, key setup, limitations
+- `docs/plugins/smart-notifications.md` — hiatus, reminders, contact picker
+- `docs/plugins/popout.md` — how to use popout view
+
+**Separate repos** (README.md in each):
+- `chatwire-ntfy` — ntfy.sh setup, topic creation, auth
+- `chatwire-telegram` — BotFather setup, user ID, group support
+- `chatwire-xmpp` — server setup, JID config, MUC mapping
+- `chatwire-ha` — HA access token, command mapping examples
+
+Each README follows the same structure:
+1. What it does (one paragraph)
+2. Install command
+3. Configuration walkthrough
+4. Plugin-specific setup guide
+5. Settings reference (all fields explained)
+6. Troubleshooting / FAQ
+
+**Files**: `docs/plugins/*.md` (new), README.md in each plugin repo
+
+**Verify**: All docs render correctly. Install commands are accurate.
+Settings field descriptions match actual schemas. Tests pass.
 
 ## 6. Next prompt
 
 ```
-Read docs/HANDOFF.md. You are starting wave 5.
+Read docs/HANDOFF.md. You are starting wave 5 (final wave). Pick up
+chunk 1: Mac toolbar icon using rumps. Create chatwire_toolbar.py with
+a rumps menu bar app showing: status, open web UI, services submenu
+(bridge/web/keepawake with status + restart), plugins list, settings
+link, quit. Add rumps to pyproject.toml dependencies and a
+chatwire-toolbar console script entry point. Run pytest. Commit. Then
+update HANDOFF.md: mark chunk 1 done in §3, write §6 with the prompt
+for chunk 2 (onboarding docs), and commit.
+```
 
-First, finish the mbair 1.4.0 deploy (§3 of HANDOFF.md):
-  ssh mbair to upgrade chatwire to 1.4.0, restart services, health check.
-  Update brew tap formula to 1.4.0.
+## 7. Verbatim opening prompt for next session
 
-Then pick ONE task from §4. Recommended starting point:
-  - Plugin READMEs: write a concise README for chatwire-ha and chatwire-xmpp
-    (install section, config JSON example, how it works). Commit to each
-    plugin directory.
-
-Run pytest after any code changes. Commit. Update HANDOFF.md.
-If version bump is needed, bump to 1.5.0 and follow the full ship cycle.
+```
+Read docs/HANDOFF.md. You are starting wave 5 (final wave). Pick up
+chunk 1: Mac toolbar icon using rumps. Create chatwire_toolbar.py with
+a rumps menu bar app showing: status, open web UI, services submenu
+(bridge/web/keepawake with status + restart), plugins list, settings
+link, quit. Add rumps to pyproject.toml dependencies and a
+chatwire-toolbar console script entry point. Run pytest. Commit. Then
+update HANDOFF.md: mark chunk 1 done in §3, write §6 with the prompt
+for chunk 2 (onboarding docs), and commit.
 ```
