@@ -5,30 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>iMessage bridge — setup</title>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
-  <!-- Shoelace component library — pinned, see docs/THEME_REDESIGN_PLAN.md. -->
-  <!-- Load light or dark Shoelace base sheet before components render.
-       Runs synchronously so --sl-color-* vars are in place on first paint. -->
-  <script>
-    (function () {
-      var base = 'https://cdn.jsdelivr.net/npm/@shoelace-style/shoelace@2.18.0/cdn/themes/';
-      var mq = window.matchMedia('(prefers-color-scheme: dark)');
-      var link = document.createElement('link');
-      link.rel = 'stylesheet';
-      link.id = 'sl-theme-sheet';
-      link.href = base + (mq.matches ? 'dark' : 'light') + '.css';
-      document.head.appendChild(link);
-      mq.addEventListener('change', function (e) {
-        document.getElementById('sl-theme-sheet').href = base + (e.matches ? 'dark' : 'light') + '.css';
-      });
-    })();
-  </script>
-  <script type="module" src="https://cdn.jsdelivr.net/npm/@shoelace-style/shoelace@2.18.0/cdn/shoelace-autoloader.js"></script>
-  <!-- Open Props design tokens (spacing, type, radii, shadows, easing). -->
-  <link rel="stylesheet" href="https://unpkg.com/open-props">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://cdn.jsdelivr.net/npm/flowbite@4.0.1/dist/flowbite.min.css" rel="stylesheet">
   <link rel="stylesheet" href="/static/themes/_bridge.css">
   <link rel="stylesheet" href="/static/themes/{{ web_theme }}.css">
   <link rel="stylesheet" href="/static/style.css">
   <script src="https://unpkg.com/htmx.org@1.9.10" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/flowbite@4.0.1/dist/flowbite.min.js" defer></script>
 </head>
 <body class="wizard-body">
   <div class="wizard-shell">

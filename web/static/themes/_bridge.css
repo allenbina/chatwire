@@ -1,20 +1,4 @@
-/*
- * Theme bridge: app-level CSS variables + a thin mapping onto Shoelace's
- * own design tokens. Themes (default.css, dracula.css, etc.) only need
- * to set --app-* values; the bridge propagates them everywhere.
- *
- * Why a bridge, not direct --sl-* overrides?
- *   1. Themes stay framework-agnostic. If we ever swap Shoelace for
- *      Bootstrap or Material, we rewrite this file once — not every theme.
- *   2. Native CSS (style.css) and Shoelace components both pull from the
- *      same --app-* vocabulary, so a theme can't drift between them.
- *
- * The :root block below sets app-level defaults. A theme file
- * (default.css and friends) overrides these via :root + [data-theme="..."]
- * — so a missing theme still renders sensibly with the defaults here.
- */
-
-/* App-level vocabulary — what every theme sets. */
+/* App-level color vocabulary — themes override these via :root + [data-theme="..."]. */
 :root {
   /* Surfaces */
   --app-color-bg: #f7f7f8;
@@ -35,7 +19,7 @@
   --app-color-primary-hover: #2563eb;
   --app-color-on-primary: #ffffff;
 
-  /* Status — each has a primary text-shade and a soft callout (bg + border). */
+  /* Status */
   --app-color-success: #137333;
   --app-color-success-bg: #e6f4ea;
   --app-color-success-border: #ceead6;
@@ -46,110 +30,15 @@
   --app-color-danger-bg: #fdecea;
   --app-color-danger-border: #f5c2bc;
 
-  /* Message bubbles. "me" reuses --app-color-primary; SMS gets its own
-     slot because it's a functional distinction (green = SMS, primary =
-     iMessage) that themes are free to recolor. */
+  /* Message bubbles */
   --app-color-bubble-them-bg: #e5e5ea;
   --app-color-bubble-sms-bg: #22c55e;
 
-  /* Code / monospace surfaces (e.g. wizard restart command block). */
+  /* Code / monospace surfaces */
   --app-color-code-bg: #1e1e1e;
   --app-color-code-text: #f0f0f0;
 
-  /* Avatar fallback fills (when no contact photo). */
+  /* Avatar fallback fills */
   --app-color-avatar-fallback-bg: #8aa;
   --app-color-avatar-fallback-group-bg: #6c7d9e;
-
-  /* Typography. system-ui resolves to the platform's default UI face on
-     every modern browser, so no vendor-specific fallbacks are needed. */
-  --app-font-family: system-ui, sans-serif;
-  --app-font-size-base: 14px;
-
-  /* Spacing scale — aliases for Open Props --size-* with px fallbacks. */
-  --app-space-1: var(--size-1, 0.25rem);   /* ~4px  */
-  --app-space-2: var(--size-2, 0.5rem);    /* ~8px  */
-  --app-space-3: var(--size-3, 1rem);      /* ~16px */
-  --app-space-4: var(--size-4, 1.25rem);   /* ~20px */
-  --app-space-5: var(--size-5, 1.5rem);    /* ~24px */
-  --app-space-6: var(--size-6, 2.25rem);   /* ~36px */
-  --app-space-7: var(--size-7, 3rem);      /* ~48px */
-
-  /* Font-size scale — aliases for Open Props --font-size-* with rem fallbacks. */
-  --app-font-size-xxs: var(--font-size-00, 0.625rem);  /* ~10px */
-  --app-font-size-xs:  var(--font-size-0, 0.75rem);    /* ~12px */
-  --app-font-size-sm:  var(--font-size-1, 0.875rem);   /* ~14px */
-  --app-font-size-md:  var(--font-size-2, 1rem);       /* ~16px */
-  --app-font-size-lg:  var(--font-size-3, 1.25rem);    /* ~20px */
-  --app-font-size-xl:  var(--font-size-5, 2rem);       /* ~32px */
-
-  /* Radii — now aliased to Open Props --radius-* with px fallbacks. */
-  --app-radius-sm:   var(--radius-2, 4px);
-  --app-radius-md:   var(--radius-2, 4px);
-  --app-radius-lg:   var(--radius-3, 8px);
-  --app-radius-pill: 999px;
-
-  /* Shadow scale — aliases for Open Props --shadow-* */
-  --app-shadow-sm: var(--shadow-1);
-  --app-shadow-md: var(--shadow-2);
-  --app-shadow-lg: var(--shadow-3);
-
-  /* Easing — aliases for Open Props --ease-* */
-  --app-ease-out:    var(--ease-out-3);
-  --app-ease-in-out: var(--ease-in-out-3);
-}
-
-/*
- * Shoelace mapping. Shoelace uses Tailwind-style 50–950 color scales for
- * each role. We hand-assign the full ramp from a single accent color
- * using the same shade math Tailwind uses, so a theme only needs to
- * pick one --app-color-primary and Shoelace's components — buttons,
- * focus rings, hover states — all stay coherent.
- *
- * If Shoelace components start looking off in a specific theme, the
- * fix is to override individual --sl-color-primary-NNN in that theme's
- * file rather than expand the bridge.
- */
-:root {
-  /* Primary scale — most components key off these. */
-  --sl-color-primary-50:  color-mix(in oklch, var(--app-color-primary) 8%,  white);
-  --sl-color-primary-100: color-mix(in oklch, var(--app-color-primary) 15%, white);
-  --sl-color-primary-200: color-mix(in oklch, var(--app-color-primary) 30%, white);
-  --sl-color-primary-300: color-mix(in oklch, var(--app-color-primary) 50%, white);
-  --sl-color-primary-400: color-mix(in oklch, var(--app-color-primary) 75%, white);
-  --sl-color-primary-500: var(--app-color-primary);
-  --sl-color-primary-600: var(--app-color-primary-hover);
-  --sl-color-primary-700: color-mix(in oklch, var(--app-color-primary) 85%, black);
-  --sl-color-primary-800: color-mix(in oklch, var(--app-color-primary) 70%, black);
-  --sl-color-primary-900: color-mix(in oklch, var(--app-color-primary) 55%, black);
-  --sl-color-primary-950: color-mix(in oklch, var(--app-color-primary) 40%, black);
-
-  /* Surface / text neutrals. Shoelace exposes these as --sl-color-neutral-*. */
-  --sl-color-neutral-0:    var(--app-color-surface);
-  --sl-color-neutral-50:   var(--app-color-bg);
-  --sl-color-neutral-100:  var(--app-color-surface-hover);
-  --sl-color-neutral-200:  var(--app-color-border-subtle);
-  --sl-color-neutral-300:  var(--app-color-border);
-  --sl-color-neutral-500:  var(--app-color-text-muted);
-  --sl-color-neutral-700:  var(--app-color-text-subtle);
-  --sl-color-neutral-900:  var(--app-color-text);
-  --sl-color-neutral-1000: var(--app-color-text);
-
-  /* Status colors — only the "500" rung; expand if a component needs more. */
-  --sl-color-danger-500:  var(--app-color-danger);
-  --sl-color-success-500: var(--app-color-success);
-  --sl-color-warning-500: var(--app-color-warning);
-
-  /* Typography passthrough. */
-  --sl-font-sans: var(--app-font-family);
-
-  /* Border radii — Shoelace uses --sl-border-radius-{small,medium,large}. */
-  --sl-border-radius-small:  var(--app-radius-sm);
-  --sl-border-radius-medium: var(--app-radius-md);
-  --sl-border-radius-large:  var(--app-radius-lg);
-
-  /* Shadows. */
-  --sl-shadow-x-small: var(--app-shadow-sm);
-  --sl-shadow-small:   var(--app-shadow-sm);
-  --sl-shadow-medium:  var(--app-shadow-md);
-  --sl-shadow-large:   var(--app-shadow-lg);
 }

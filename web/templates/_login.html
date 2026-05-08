@@ -5,10 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>iMessage bridge — sign in</title>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@shoelace-style/shoelace@2.18.0/cdn/themes/light.css">
-  <script type="module" src="https://cdn.jsdelivr.net/npm/@shoelace-style/shoelace@2.18.0/cdn/shoelace-autoloader.js"></script>
-  <!-- Open Props design tokens (spacing, type, radii, shadows, easing). -->
-  <link rel="stylesheet" href="https://unpkg.com/open-props">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://cdn.jsdelivr.net/npm/flowbite@4.0.1/dist/flowbite.min.css" rel="stylesheet">
   <link rel="stylesheet" href="/static/themes/_bridge.css?v={{ version }}">
   <link rel="stylesheet" href="/static/themes/{{ web_theme }}.css?v={{ version }}">
   <link rel="stylesheet" href="/static/style.css?v={{ version }}">
@@ -29,10 +27,11 @@
           <input type="password" name="password" autocomplete="current-password"
                  autofocus required>
         </label>
-        <sl-button type="submit" variant="primary">Sign in</sl-button>
+        <button type="submit" class="w-full text-white bg-blue-600 hover:bg-blue-700 font-medium rounded-lg text-sm px-5 py-2.5">Sign in</button>
       </form>
       <p class="login-foot">v{{ release_version }}</p>
     </div>
   </main>
+  <script src="https://cdn.jsdelivr.net/npm/flowbite@4.0.1/dist/flowbite.min.js"></script>
 </body>
 </html>
