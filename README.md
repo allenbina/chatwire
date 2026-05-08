@@ -1,37 +1,44 @@
 # chatwire
 
-Relay iMessages from a macOS host to other places — currently a Telegram bot
-and a web UI, with more integrations planned.
+Access your iMessages from anywhere — your phone, your laptop, your browser,
+wherever you are. A lightweight bridge that runs on your Mac and gives you
+a web UI, a Telegram relay, push notifications, and a plugin system for
+extending it however you want.
 
-> Originally branded `chat-bridge`; renamed to `chatwire` for v0.2.0 because
-> PyPI's similarity check rejected `chat-bridge` (collides with an unrelated
-> `chatbridge` package).
+This is the product Apple should have come out with years ago. iMessage is
+the best messaging platform out there, but Apple locks it to their devices
+and offers no remote access, no API, no way to check your messages when
+you're away from your Mac. chatwire fixes that.
 
-> **Status:** alpha. The author runs this daily; nobody else has installed it
-> yet. Things will change. See [`docs/OPEN_SOURCE_PLAN.md`](docs/OPEN_SOURCE_PLAN.md)
-> for the roadmap.
+> **Status:** beta — actively looking for testers. The author runs this daily
+> and it's stable, but you'll be among the first to install it on a fresh
+> machine. If you hit a wall, [open an issue](https://github.com/allenbina/chatwire/issues).
+> See [`docs/OPEN_SOURCE_PLAN.md`](docs/OPEN_SOURCE_PLAN.md) for the roadmap.
 
 ## What it does
 
-- **Inbound.** A small Python service polls `~/Library/Messages/chat.db`,
+- **Inbound.** A lightweight Python service watches `~/Library/Messages/chat.db`,
   resolves senders against Contacts.app, and forwards messages (text, photos,
   videos, attachments) to your configured integrations.
-- **Outbound.** Reply from your phone, your laptop, anywhere — the service
-  drives Messages.app via AppleScript to send back as you.
-- **Group chats.** First-class. Replies route by chat GUID, not the sender's
-  1:1 handle, so you can keep a group conversation in Telegram or the web UI
-  and replies land back in the group.
+- **Outbound.** Reply from anywhere — your phone, a browser tab, a Telegram
+  chat. The service drives Messages.app via AppleScript to send back as you.
+- **Group chats.** First-class support. Replies route by chat GUID so group
+  conversations stay intact across surfaces.
+- **Plugins.** Extend chatwire with notification services (ntfy, Pushover),
+  messaging stats, favorites, and more. Plugins get auto-generated settings
+  sections in the web UI. [Build your own](docs/OPEN_SOURCE_PLAN.md) or
+  install community plugins with `pipx inject`.
 
-## Constraints
+## Requirements
 
-iMessage is Mac-only. The bridge has to live on a Mac with the user's Apple
-ID logged into Messages.app, granted Full Disk Access (to read `chat.db`)
-and Automation→Messages (to send). macOS gates both behind System Settings
-clicks that no installer can bypass — the setup wizard makes them as short
-as possible, but you will click through some prompts the first time.
+iMessage is Mac-only, so the bridge needs a Mac with your Apple ID logged
+into Messages.app. macOS requires two permission grants — Full Disk Access
+(to read `chat.db`) and Automation→Messages (to send). The setup wizard
+walks you through both, but you will click through a couple of system
+prompts on first run.
 
-Tested on macOS 12 Monterey. macOS 13–15 should work; not yet smoke-tested.
-See `docs/OPEN_SOURCE_PLAN.md` for the support matrix.
+Tested on macOS 12 Monterey. macOS 13-15 should work. Run `chatwire doctor`
+to verify your system is ready.
 
 ## Install
 
@@ -57,9 +64,9 @@ chatwire install-agents
 chatwire setup
 ```
 
-The setup wizard walks you through the Telegram bot token, the macOS
-permission grants (Full Disk Access + Automation→Messages), and writes
-`~/.chatwire/config.json`.
+The setup wizard walks you through the macOS permission grants (Full Disk
+Access + Automation→Messages), identity, contact whitelist, and optional
+web UI password. It writes `~/.chatwire/config.json`.
 
 ### Alternate install methods
 
@@ -79,9 +86,9 @@ Tap source: <https://github.com/allenbina/homebrew-tap>.
 curl -fsSL https://raw.githubusercontent.com/allenbina/chatwire/main/scripts/install.sh | bash
 ```
 
-Pin to a tag with `CHATWIRE_REF=v0.2.0`. The script refuses Xcode CLT's
-Python stub and warns on Homebrew Python (TCC identity protection). Same
-post-install steps (`chatwire install-agents` etc.).
+Pin to a specific version with `CHATWIRE_REF=v1.1.0`. The script refuses
+Xcode CLT's Python stub and warns on Homebrew Python (TCC identity
+protection). Same post-install steps (`chatwire install-agents` etc.).
 
 **Developer / git-clone path.** For hacking on the bridge itself:
 
@@ -94,26 +101,13 @@ python3 -m venv .venv
 # Render and load the launchd agents:
 .venv/bin/chatwire install-agents
 
-# (legacy installs only) one-shot migration from ~/.imessage-tg/.env:
-.venv/bin/chatwire migrate
-
 # Sanity check:
 .venv/bin/chatwire doctor
 ```
 
-Configure `~/.chatwire/config.json` (chmod 600). Schema:
-
-```json
-{
-  "version": 1,
-  "TELEGRAM_BOT_TOKEN": "...",
-  "TELEGRAM_ALLOWED_USER_IDS": "123456789",
-  "SELF_HANDLES": "+1XXXXXXXXXX,you@icloud.com",
-  "WEB_PORT": "8723"
-}
-```
-
-The setup wizard (Phase 2) will write this for you. Until then it's hand-edited.
+The setup wizard writes `~/.chatwire/config.json` (chmod 600) for you.
+For manual edits or headless installs, see
+[`docs/REFERENCE_INSTALL.md`](docs/REFERENCE_INSTALL.md).
 
 ## macOS permissions
 
@@ -143,15 +137,17 @@ It's a single password (not multi-user) stored as a PBKDF2-SHA256 hash in
 
 ## Privacy
 
-**No telemetry.** chatwire collects no analytics, sends no usage data, and
-includes no third-party SDKs that report back. Your messages, contacts,
-and `chat.db` stay on your Mac; outbound traffic only goes to integrations
-you configure (e.g. Telegram via your own bot token).
+**Zero telemetry. Period.** chatwire collects no analytics, sends no usage
+data, phones home to nobody, and includes no third-party SDKs that report
+back. You run this on your own hardware and your data stays on your hardware.
+Your messages, contacts, and `chat.db` never leave your Mac — outbound
+traffic only goes to integrations you explicitly configure (your Telegram
+bot, your ntfy server, etc.).
 
-Two narrow third-party requests the web UI does make, neither carrying any
-of your data:
+Two narrow third-party requests the web UI makes, neither carrying any of
+your data:
 
-- The update-check banner fetches `api.github.com/repos/<repo>/releases/latest`
+- An update-check fetches `api.github.com/repos/<repo>/releases/latest`
   once a day to surface new-version notices. Disable by setting
   `UPDATE_CHECK_REPO=""` in the launchd agent's environment.
 - Static assets (htmx, emoji-picker-element) load from `unpkg.com` and
@@ -160,21 +156,21 @@ of your data:
 ## Repo layout
 
 ```
-bridge.py             telegram bot + outbound (TG -> iMessage)
+bridge.py             message relay loop + integration dispatcher
 chat_db.py            reads chat.db, HEIC -> JPEG via sips
 chat_send.py          osascript wrappers (send_text, send_file)
-prefix.py             message prefix formatter + reply parser
-config.py             config.json loader (with .env fallback)
-chatwire_cli.py       setup / install-agents / logs / doctor / migrate
+config.py             config.json loader
+chatwire_cli.py       CLI: setup / install-agents / doctor / logs / migrate
 contacts.py           Contacts.app -> handle/name lookup
 echo_log.py           cross-process echo dedup
-whitelist.py          runtime-mutable allowlist
-_version.py           release-semver source of truth
-web/                  FastAPI web UI + first-run setup wizard
+whitelist.py          runtime-mutable contact allowlist
+_version.py           semver source of truth
+integrations/         built-in plugins (web, webhook, stats, favorites)
+web/                  FastAPI web UI + setup wizard + plugin settings
 migrations/           config-schema migration runner
 templates/launchd/    plist templates rendered by install-agents
-scripts/install.sh    curl-pipe-bash installer (alternative to brew)
-docs/                 OPEN_SOURCE_PLAN.md, REFERENCE_INSTALL.md
+scripts/              install.sh, chatwire-loop.sh (dev automation)
+docs/                 OPEN_SOURCE_PLAN.md, REFERENCE_INSTALL.md, HANDOFF.md
 ```
 
 ## Trademarks
@@ -186,9 +182,23 @@ endorsed by, or sponsored by Apple Inc.**
 
 ## License
 
-MIT — see [`LICENSE`](LICENSE).
+MIT — see [`LICENSE`](LICENSE). Copy it, fork it, put your thang down, flip
+it, and reverse it. Just follow the MIT requirements and give credit to the
+original project.
 
 ## Contributing
 
-Not accepting PRs yet — Phase 1 is mid-flight. Open an issue if you have
-questions or hit a wall installing.
+Pull requests are welcome. Whether it's a bug fix, a new feature, or a whole
+plugin — get involved. Check the [plugin system docs](docs/OPEN_SOURCE_PLAN.md)
+if you want to build an integration, or browse the
+[open issues](https://github.com/allenbina/chatwire/issues) to find something
+to pick up.
+
+**Looking for beta testers.** If you have a Mac with iMessage and want to
+try chatwire, [open an issue](https://github.com/allenbina/chatwire/issues)
+with your setup details and we'll get you running.
+
+## Sponsors
+
+If chatwire is useful to you, consider
+[sponsoring the project](https://github.com/sponsors/allenbina).
