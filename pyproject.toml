@@ -51,6 +51,9 @@ dependencies = [
     "httpx",
     "jsonschema>=4",  # validate integration SETTINGS_SCHEMA blocks at startup.
     "cryptography>=2.6",  # Ed25519 plugin signature verification.
+    # macOS menu bar app — only functional on macOS (PyObjC dependency).
+    # Listed here so `pipx install chatwire` pulls it in on Mac.
+    "rumps>=0.4.0; sys_platform == 'darwin'",
 ]
 dynamic = ["version"]
 
@@ -61,6 +64,7 @@ Sponsor = "https://github.com/sponsors/allenbina"
 
 [project.scripts]
 chatwire = "chatwire_cli:main"
+chatwire-toolbar = "chatwire_toolbar:main"
 
 # Third-party integrations register here. Built-in integrations under
 # integrations/<name>/ are discovered by directory walk and don't need
@@ -85,6 +89,7 @@ py-modules = [
     "_version",
     "bridge",
     "chatwire_cli",
+    "chatwire_toolbar",
     "chat_db",
     "chat_send",
     "config",
