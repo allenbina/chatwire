@@ -250,6 +250,33 @@
       if (path.includes('/refresh_contacts')) showToast('Sync failed', 'err');
     });
 
+    // --- Unread count in page title ---
+    var __unreadCount = 0;
+    var __baseTitle = document.title;
+    function __updateTitle() {
+      document.title = __unreadCount > 0
+        ? '(' + __unreadCount + ') ' + __baseTitle
+        : __baseTitle;
+    }
+    // Clear unread when user focuses the window or opens a conversation
+    window.addEventListener('focus', function() {
+      __unreadCount = 0;
+      __updateTitle();
+    });
+    document.addEventListener('htmx:afterSettle', function(e) {
+      // If the user just opened a conversation, clear unread
+      var target = e.detail && e.detail.target;
+      if (target && target.id === 'main') {
+        var main = document.getElementById('main');
+        if (main && (main.dataset.handle || main.dataset.chat) &&
+            main.dataset.handle !== '__settings__' &&
+            main.dataset.handle !== '__plugins__') {
+          __unreadCount = 0;
+          __updateTitle();
+        }
+      }
+    });
+
     function handleEvent(event) {
       let evt;
       try { evt = JSON.parse(event.detail.data); } catch(e) { return; }
@@ -268,6 +295,16 @@
         htmx.ajax('GET', '/conversation?chat=' + encodeURIComponent(openChat), '#main');
       } else if (!evtChat && evtHandle && openHandle && evtHandle === openHandle) {
         htmx.ajax('GET', '/conversation?handle=' + encodeURIComponent(openHandle), '#main');
+      }
+
+      // Track unread for non-open inbound messages
+      if (evt.event === 'inbound') {
+        var isOpen = (evtChat && evtChat === openChat) ||
+                     (!evtChat && evtHandle && evtHandle === openHandle);
+        if (!isOpen && !document.hasFocus()) {
+          __unreadCount++;
+          __updateTitle();
+        }
       }
 
       // Browser notification for inbound to a non-open conversation.
