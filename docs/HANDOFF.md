@@ -1,62 +1,40 @@
 # Handoff — Wave 4: Media, Integrations & UX (6 chunks)
 
-> Smart notifications, export, Home Assistant, media improvements, XMPP relay.
-> Ship as v1.4.0.
+> Custom CSS, smart notifications, export, Home Assistant, media
+> improvements, XMPP relay. Ship as v1.4.0.
 
 ## 1. State
 
-- **PyPI**: chatwire 1.3.0 (wave 3 fully shipped: anti-spam guardrails,
-  REST API, MCP plugin, bad word filter, tinfoil hat E2E encryption, PWA,
-  web notification improvements, advanced settings, popout messages, custom
-  CSS textarea, licensing/about section).
-- **mbair**: running 1.3.0, healthz green.
-- **Brew tap**: allenbina/homebrew-tap formula updated to v1.3.0.
-- **Tests**: 583 all green.
-- **Wave 4 progress**: chunk 1 (Custom CSS textarea) done — carried forward
-  from wave 3 chunk 12. POST /api/settings/custom_css, web.custom_css config
-  key, {% if custom_css %}<style> injection in index.html, textarea in
-  Appearance settings with monospace font hint and fetch-based Save button.
+- **PyPI**: chatwire 1.3.0 (wave 3 shipped: anti-spam guardrails, REST API,
+  MCP plugin, bad word filter, tinfoil hat, PWA, web notification
+  improvements, advanced settings, popout, custom CSS, licensing).
+- **mbair**: running latest, healthz green.
+- **Tests**: all green.
 
 ## 2. Architecture decisions (locked in)
 
-- **Plugin settings**: auto-generated from `SETTINGS_SCHEMA` JSON Schema.
-- **Plugin distribution**: 4 tiers (built-in, official, community, custom).
-  Signature verification gates community/custom installs.
+- All prior decisions carry forward.
+- **Anti-spam**: normalized hash broadcast detection + escalating timeouts
+  in `chat_send.py`. Whitelist immutable from plugins.
 - **Transform pipeline**: `transform_inbound()` / `transform_outbound()`
-  optional methods on Integration Protocol, `TRANSFORM_SCOPE` control.
-- **Anti-spam design** (wave 3):
-  - Normalized hash for broadcast detection: lowercase, strip
-    punctuation/whitespace, strip whitelisted contact names, then hash.
-  - Track hash → set of recipients.
-  - 3+ recipients on same hash = warning notification (ntfy).
-  - 5+ = timeout. Escalating: 5min → 15min → 60min → 6h → disable.
-  - Whitelist is immutable from plugin perspective (read-only via
-    BridgeContext, only web UI can modify).
-  - Global rate limit (20/min) in `chat_send.py`.
-  - Send audit log.
-- **REST API**: FastAPI sub-app at `/api/v1/`, API key auth (SHA-256 hash
-  in config), four endpoints: send/messages/conversations/events.
-- **MCP**: Built-in integration at `integrations/mcp/`. stdio + SSE
-  transports. Same API key for SSE. `chatwire mcp` CLI subcommand.
-- **Content filter**: Transform pipeline, JSON word lists, display-only
-  (chat.db untouched).
-- **Custom CSS**: web.custom_css config key. Injected as `<style>` block
-  after style.css in index.html `<head>`. Textarea in Appearance settings.
+  in place. Content filter plugin uses it.
+- **REST API**: FastAPI sub-app at `/api/v1/`, API key auth.
+- **MCP**: stdio + SSE transports, same API key for SSE.
 
 ## 3. Task list
 
-1. [x] Custom CSS textarea — textarea in Appearance, `<style>` injection,
-   web.custom_css config key
+1. [ ] Custom CSS textarea — textarea in Appearance, `<style>` injection
 2. [ ] Smart notifications — per-contact picker (bookmark icons), hiatus
    mode (only notify after silence), reminder timers
-3. [ ] Export plugin — conversation page Export button, JSON/TXT/CSV
-   messages, ZIP for photos, date range filter
+3. [ ] Export plugin — contact page Export button, JSON/TXT/CSV messages,
+   ZIP for photos
 4. [ ] Home Assistant plugin — keyword → HA service call, long-lived access
-   token, separate repo `chatwire-ha`
-5. [ ] Media improvements — gallery grid (1/2/3/4/5+ layouts), lightbox
-   with nav + thumbnail strip, thumbnail size setting
+   token auth, separate repo `chatwire-ha`
+5. [ ] Media improvements — gallery grid (2=side-by-side, 3=1+2, 4=2x2,
+   5+=2x2 with "+N" overlay), lightbox with nav + thumbnail strip,
+   thumbnail size setting, time-window grouping (~3s same sender = bundle)
 6. [ ] XMPP relay — slixmpp, same plugin structure as telegram, 1:1 relay
-   + MUC group chat + media (XEP-0363), separate repo `chatwire-xmpp`
+   + group chat (MUC) + media (HTTP upload XEP-0363)
 
 ## 4. Follow-ups (wave 5)
 
@@ -66,14 +44,22 @@
 
 ## 5. Chunks
 
-### Chunk 1: Custom CSS textarea ✓ (done in wave 3 chunk 12)
+### Chunk 1: Custom CSS textarea
 
 **Goal**: User-defined CSS injected after theme styles.
 
-**Shipped**: POST /api/settings/custom_css saves web.custom_css. index.html
-injects {% if custom_css %}<style>{{ custom_css | safe }}</style>{% endif %}
-after style.css. _appearance_card.html: textarea (rows=6, monospace), Save
-button via fetch, shows toast on success. 12 tests in test_custom_css.py.
+**Steps**:
+- Add textarea to Appearance settings section.
+- Content saved to `web.custom_css` in config.json via htmx POST.
+- Injected as `<style>` block after theme CSS in base template `<head>`.
+- No validation — broken CSS can be cleared by the user.
+
+**Files**: `web/main.py` (save route, pass custom_css to template context),
+`web/templates/index.html` (inject `<style>` block),
+Appearance settings template (add textarea with monospace font)
+
+**Verify**: Add CSS (e.g., `body { background: #1a1a2e !important; }`),
+verify it applies immediately. Clear textarea, verify reset. Tests pass.
 
 ---
 
@@ -165,7 +151,7 @@ via iMessage, verify HA API called, reply received. Tests pass.
 
 ---
 
-### Chunk 5: Media improvements (gallery grid + lightbox)
+### Chunk 5: Media improvements (session 1 — gallery grid + lightbox)
 
 **Goal**: Bundled photo display with grid layout and lightbox viewer.
 
@@ -198,7 +184,7 @@ correctly. Click thumbnail, lightbox opens. Nav works. Tests pass.
 
 ---
 
-### Chunk 6: Media improvements (thumbnail sizes) + XMPP relay
+### Chunk 6: Media improvements (session 2 — thumbnail sizes + XMPP relay)
 
 **Goal**: Thumbnail size setting + XMPP relay plugin.
 
@@ -233,73 +219,21 @@ a test server, send/receive messages. Tests pass.
 ## 6. Next prompt
 
 ```
-Read docs/HANDOFF.md. You are starting wave 4, chunk 2: Smart Notifications.
-Design is fully specified in §5 Chunk 2.
-
-Steps:
-1. Add notify_mode, selected_contacts, hiatus_enabled,
-   hiatus_duration_minutes, reminder_enabled, reminder_days,
-   reminder_contacts to the web notification config (web.notification_*
-   keys in config.json). Add _notification_mode() and related helpers
-   in web/main.py.
-2. Add POST /api/settings/notification_mode route: accepts
-   {notify_mode: "all"|"whitelist_only"|"selected"}, saves to config.
-3. Add POST /api/settings/notification_selected_contacts route: accepts
-   {handle: "...", selected: true|false}, toggles contact in
-   web.notification_selected_contacts list.
-4. Add POST /api/settings/notification_hiatus route: accepts
-   {enabled: bool, duration_minutes: int}, saves both fields.
-5. Add POST /api/settings/notification_reminder route: accepts
-   {enabled: bool, days: int, handles: [...]}, saves all fields.
-6. Update web/push.py build_push_payload() to accept the notify_mode
-   and selected_contacts so it can short-circuit when mode="selected"
-   and the sender is not in the list.
-7. Update _push_tailer() in web/main.py to pass mode + selected_contacts
-   to build_push_payload.
-8. Update the Notifications accordion in _settings.html:
-   - Mode radio/select: All / Whitelist Only / Selected contacts
-   - When Selected: contact list with bookmark-toggle buttons
-   - Hiatus: checkbox + duration input (minutes)
-   - Reminder: checkbox + days input + contact multi-select
-9. Write tests in tests/test_smart_notifications.py covering all new
-   route logic and the updated build_push_payload() filtering.
-Run pytest. Commit. Update HANDOFF.md: mark chunk 2 done, write §6 with
-the chunk 3 prompt.
+Read docs/HANDOFF.md. You are starting wave 4. Pick up chunk 1: Custom
+CSS textarea. Add a textarea to Appearance settings. Content saved to
+web.custom_css in config.json. Injected as a <style> block after theme
+CSS in the base template <head>. No validation needed. Run pytest. Commit.
+Then update HANDOFF.md: mark chunk 1 done in §3, write §6 with the prompt
+for chunk 2 (smart notifications), and commit.
 ```
 
 ## 7. Verbatim opening prompt for next session
 
 ```
-Read docs/HANDOFF.md. You are starting wave 4, chunk 2: Smart Notifications.
-Design is fully specified in §5 Chunk 2.
-
-Steps:
-1. Add notify_mode, selected_contacts, hiatus_enabled,
-   hiatus_duration_minutes, reminder_enabled, reminder_days,
-   reminder_contacts to the web notification config (web.notification_*
-   keys in config.json). Add _notification_mode() and related helpers
-   in web/main.py.
-2. Add POST /api/settings/notification_mode route: accepts
-   {notify_mode: "all"|"whitelist_only"|"selected"}, saves to config.
-3. Add POST /api/settings/notification_selected_contacts route: accepts
-   {handle: "...", selected: true|false}, toggles contact in
-   web.notification_selected_contacts list.
-4. Add POST /api/settings/notification_hiatus route: accepts
-   {enabled: bool, duration_minutes: int}, saves both fields.
-5. Add POST /api/settings/notification_reminder route: accepts
-   {enabled: bool, days: int, handles: [...]}, saves all fields.
-6. Update web/push.py build_push_payload() to accept the notify_mode
-   and selected_contacts so it can short-circuit when mode="selected"
-   and the sender is not in the list.
-7. Update _push_tailer() in web/main.py to pass mode + selected_contacts
-   to build_push_payload.
-8. Update the Notifications accordion in _settings.html:
-   - Mode radio/select: All / Whitelist Only / Selected contacts
-   - When Selected: contact list with bookmark-toggle buttons
-   - Hiatus: checkbox + duration input (minutes)
-   - Reminder: checkbox + days input + contact multi-select
-9. Write tests in tests/test_smart_notifications.py covering all new
-   route logic and the updated build_push_payload() filtering.
-Run pytest. Commit. Update HANDOFF.md: mark chunk 2 done, write §6 with
-the chunk 3 prompt.
+Read docs/HANDOFF.md. You are starting wave 4. Pick up chunk 1: Custom
+CSS textarea. Add a textarea to Appearance settings. Content saved to
+web.custom_css in config.json. Injected as a <style> block after theme
+CSS in the base template <head>. No validation needed. Run pytest. Commit.
+Then update HANDOFF.md: mark chunk 1 done in §3, write §6 with the prompt
+for chunk 2 (smart notifications), and commit.
 ```
