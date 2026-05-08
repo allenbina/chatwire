@@ -17,6 +17,7 @@ Usage:
     chatwire logs [--service bridge|web|all] [-f]
     chatwire doctor
     chatwire migrate
+    chatwire uninstall [--dry-run]
 """
 from __future__ import annotations
 
@@ -415,6 +416,135 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     return 0 if cf == 0 else 1
 
 
+def _list_installed_plugins() -> list[str]:
+    """Return dist names of pipx-injected plugins (best-effort, empty on error)."""
+    import importlib.metadata
+    plugins = []
+    try:
+        eps = importlib.metadata.entry_points(group="chatwire.integrations")
+        for ep in eps:
+            if ep.dist is None:
+                continue
+            dist_name = ep.dist.metadata.get("Name", "")
+            if dist_name and dist_name.lower() != "chatwire":
+                plugins.append(dist_name)
+    except Exception:
+        pass
+    return sorted(set(plugins))
+
+
+def _uninstall_paths() -> dict[str, Path]:
+    """Return the canonical set of paths that cmd_uninstall removes."""
+    return {
+        "chatwire_dir": Path.home() / ".chatwire",
+        "log_dir": Path.home() / "Library" / "Logs" / "chatwire",
+        "thumb_cache": Path.home() / ".chatwire" / "thumb_cache",
+    }
+
+
+def cmd_uninstall(args: argparse.Namespace) -> int:
+    """Stop services, remove data dirs, and uninstall the chatwire package.
+
+    Use --dry-run to see what would be removed without changing anything.
+    """
+    dry = args.dry_run
+    label_prefix = getattr(args, "label_prefix", DEFAULT_LABEL_PREFIX)
+    paths = _uninstall_paths()
+
+    def _say(msg: str) -> None:
+        print(msg)
+
+    def _act(description: str, *cmd: str) -> None:
+        if dry:
+            _say(f"  (dry-run) {description}")
+        else:
+            _say(f"  {description}")
+            subprocess.run(list(cmd), capture_output=True)
+
+    def _rm(path: Path) -> None:
+        if dry:
+            _say(f"  (dry-run) remove {path}")
+        elif path.exists():
+            shutil.rmtree(path) if path.is_dir() else path.unlink(missing_ok=True)
+            _say(f"  removed {path}")
+        else:
+            _say(f"  not found (skip): {path}")
+
+    if not dry:
+        _require_macos()
+        print()
+        print("WARNING: This will permanently remove chatwire and all its data.")
+        print()
+        confirm = input("Type YES to continue: ").strip()
+        if confirm != "YES":
+            print("Aborted.")
+            return 0
+        print()
+
+    # Step 1 — stop launchd agents
+    _say("==> Step 1: Stopping launchd agents")
+    if sys.platform == "darwin" or dry:
+        uid = os.getuid() if hasattr(os, "getuid") else 501
+        for name in PLIST_NAMES:
+            label = _label(label_prefix, name)
+            target = f"gui/{uid}/{label}"
+            _act(f"launchctl bootout {target}", "launchctl", "bootout", target)
+
+    # Step 2 — remove plist files
+    _say("==> Step 2: Removing plist files")
+    for name in PLIST_NAMES:
+        plist = _agent_path(label_prefix, name)
+        _rm(plist)
+
+    # Step 3 — pipx uninstall
+    _say("==> Step 3: Uninstalling via pipx")
+    pipx_bin = shutil.which("pipx") or str(Path.home() / ".local" / "bin" / "pipx")
+    _act(f"pipx uninstall chatwire", pipx_bin, "uninstall", "chatwire")
+
+    # Step 4 — remove ~/.chatwire/
+    _say(f"==> Step 4: Removing {paths['chatwire_dir']}/")
+    _rm(paths["chatwire_dir"])
+
+    # Step 5 — remove ~/Library/Logs/chatwire/
+    _say(f"==> Step 5: Removing {paths['log_dir']}/")
+    _rm(paths["log_dir"])
+
+    # Step 6 — thumb cache (inside ~/.chatwire/, noted explicitly)
+    _say(f"==> Step 6: Thumbnail cache — covered by step 4")
+    if dry:
+        _say(f"  (dry-run) would remove {paths['thumb_cache']} (with parent)")
+
+    # Report: what we cannot remove
+    print()
+    print("=" * 59)
+    print(" What chatwire CANNOT remove on your behalf:")
+    print("=" * 59)
+    print()
+    print("  ~/Library/Messages/      — Apple's database (we never write to it)")
+    print()
+    print("  Homebrew tap:")
+    print("    brew untap allenbina/homebrew-tap")
+    print()
+    print("  Browser saved passwords / cookies — managed by your browser")
+    print()
+    plugins = _list_installed_plugins()
+    if plugins:
+        print("  Third-party plugin packages (removed with the venv in step 3,")
+        print("  but if you want them elsewhere reinstall separately):")
+        for pkg in plugins:
+            print(f"    pipx uninject chatwire {pkg}")
+    else:
+        print("  Third-party plugin packages:")
+        print("    None detected (or already removed with the venv in step 3).")
+    print()
+    print("=" * 59)
+    print()
+
+    if not dry:
+        print("chatwire uninstall complete.")
+    return 0
+
+
 def cmd_migrate(args: argparse.Namespace) -> int:
     env_ran = config.migrate_legacy_env()
     if env_ran:
@@ -475,6 +605,12 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("doctor", help="check config + permissions + agent state")
     sp.add_argument("--label-prefix", default=DEFAULT_LABEL_PREFIX)
     sp.set_defaults(func=cmd_doctor)
+
+    sp = sub.add_parser("uninstall", help="stop services, remove data, uninstall package")
+    sp.add_argument("--dry-run", action="store_true",
+                    help="list what would be removed without changing anything")
+    sp.add_argument("--label-prefix", default=DEFAULT_LABEL_PREFIX)
+    sp.set_defaults(func=cmd_uninstall)
 
     sp = sub.add_parser("migrate", help="legacy .env → config.json (one-shot)")
     sp.set_defaults(func=cmd_migrate)
