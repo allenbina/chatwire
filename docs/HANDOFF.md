@@ -21,7 +21,12 @@
   limiter 20/min, broadcast hash detection with escalating timeouts persisted
   to rate_limit_state.json, send audit log, spam_whitelist + ntfy_topic in
   Settings, BridgeContextImpl.spam_whitelist as frozenset, relay_scope returns
-  frozensets; 27 new tests, 365 total green).
+  frozensets; 27 new tests, 365 total green). Chunk 5 done (REST API v1:
+  web/api_v1.py with APIRouter at /api/v1/, X-API-Key auth hashed SHA-256 in
+  config.json, four endpoints send/messages/conversations/events, asyncio.to_thread
+  polyfill for Python 3.8, API accordion in _settings.html with Generate/Revoke
+  buttons, api_key_prefix + api_key_hash stored in config; 19 new tests, 384
+  total green).
 
 ## 2. Architecture decisions (locked in from prior waves)
 
@@ -48,7 +53,7 @@
 3. [x] Android PWA manifest + badge — manifest.json, app icons, badge API
 4. [x] Anti-spam / send guardrails — normalized hash broadcast detection,
    escalating timeouts, immutable whitelist, global rate limit, audit log
-5. [ ] REST API plugin — FastAPI sub-app at /api/v1/, API key auth,
+5. [x] REST API plugin — FastAPI sub-app at /api/v1/, API key auth,
    send/read/list/events endpoints. Depends on #4.
 6. [ ] MCP plugin — expose chatwire as MCP tools (send_message,
    read_messages, list_conversations, search_messages)
@@ -382,77 +387,67 @@ applies. Clear it, verify reset. Tests pass.
 ## 6. Next prompt
 
 ```
-Read docs/HANDOFF.md. You are continuing wave 3. Pick up chunk 5:
-REST API plugin. Design is fully specified in §5 Chunk 5.
+Read docs/HANDOFF.md. You are continuing wave 3. Pick up chunk 6:
+MCP plugin. Design is fully specified in §5 Chunk 6.
 Steps:
-1. Create web/api_v1.py — a FastAPI APIRouter with these endpoints:
-   a. POST /api/v1/send — body: {handle: str, text: str}. Goes through
-      chat_send.check_send_guard() (source="api") then
-      send_text_confirm(). Returns {status, hint, service}.
-   b. GET /api/v1/messages?handle=<handle>&since=<rowid>&limit=<n> —
-      return recent messages in the same shape web/main.py uses for
-      the conversation view. Reuse chat_db helpers.
-   c. GET /api/v1/conversations — list conversations (same as sidebar):
-      each entry {handle, name, last_text, last_ts, unread_count}.
-   d. GET /api/v1/events — SSE stream of inbound events, same as the
-      existing /events endpoint but gated on the API key.
-2. Auth: X-API-Key header. Key stored hashed (SHA-256 hex) in
-   config.json under web.api_key_hash. Requests without a matching key
-   get 401. Implement a dependency: require_api_key(request).
-3. Mount the router in web/main.py: app.include_router(api_router,
-   prefix="/api/v1") (after existing routes).
-4. Settings UI: in _settings.html add an "API" accordion section.
-   - Show the current API key (masked: first 8 chars + "…") or
-     "Not set" if none exists.
-   - A "Generate" button (POST /api/settings/api_key/generate) that
-     creates a new random key, stores its hash in config, and returns
-     the plaintext key once in the response (show it in a read-only
-     input so Allen can copy it).
-   - A "Revoke" button (POST /api/settings/api_key/revoke) that clears
-     web.api_key_hash from config.
-5. Write tests covering: send endpoint calls check_send_guard; missing
-   API key returns 401; wrong key returns 401; valid key returns 200;
-   messages endpoint returns correct shape; conversations endpoint
-   returns list.
-Run pytest. Commit. Then update HANDOFF.md: mark chunk 5 done in §3,
-write §6 with the prompt for chunk 6 (MCP plugin), and commit.
+1. Create integrations/mcp/__init__.py — a built-in chatwire integration
+   that exposes chatwire as MCP tools using the `mcp` Python SDK.
+   Tools to implement:
+   a. send_message(handle: str, text: str) — send via chat_send.py
+      (check_send_guard source="mcp", then send_text_confirm).
+   b. read_messages(handle: str, since: int = 0, limit: int = 50) —
+      pull recent messages (reuse web.api_v1._history_for or call
+      history_for directly).
+   c. list_conversations(limit: int = 20) — active chats with last
+      message preview (reuse web.api_v1._list_conversations or call
+      list_conversations directly).
+   d. search_messages(query: str, handle: str = "") — full-text search
+      across chat.db using SQL LIKE on the message text column.
+   Transport: stdio only for now (SSE transport is wave 4).
+   The integration class should implement the Integration Protocol from
+   bridge.py (or a minimal subset) and register itself.
+2. Add a `chatwire mcp` subcommand to chatwire_cli.py (or however the
+   CLI is structured). Running it starts the MCP server in stdio mode,
+   reading JSON-RPC from stdin and writing to stdout.
+3. Settings schema: enabled toggle (default off), SETTINGS_SCHEMA with
+   a single boolean field "enabled".
+4. Write tests covering: send_message calls check_send_guard with
+   source="mcp"; search_messages returns matching rows; list_conversations
+   returns correct shape; tool definitions include all four tools.
+Run pytest. Commit. Then update HANDOFF.md: mark chunk 6 done in §3,
+write §6 with the prompt for chunk 7 (bad word filter), and commit.
 ```
 
 ## 7. Verbatim opening prompt for next session
 
 ```
-Read docs/HANDOFF.md. You are continuing wave 3. Pick up chunk 5:
-REST API plugin. Design is fully specified in §5 Chunk 5.
+Read docs/HANDOFF.md. You are continuing wave 3. Pick up chunk 6:
+MCP plugin. Design is fully specified in §5 Chunk 6.
 Steps:
-1. Create web/api_v1.py — a FastAPI APIRouter with these endpoints:
-   a. POST /api/v1/send — body: {handle: str, text: str}. Goes through
-      chat_send.check_send_guard() (source="api") then
-      send_text_confirm(). Returns {status, hint, service}.
-   b. GET /api/v1/messages?handle=<handle>&since=<rowid>&limit=<n> —
-      return recent messages in the same shape web/main.py uses for
-      the conversation view. Reuse chat_db helpers.
-   c. GET /api/v1/conversations — list conversations (same as sidebar):
-      each entry {handle, name, last_text, last_ts, unread_count}.
-   d. GET /api/v1/events — SSE stream of inbound events, same as the
-      existing /events endpoint but gated on the API key.
-2. Auth: X-API-Key header. Key stored hashed (SHA-256 hex) in
-   config.json under web.api_key_hash. Requests without a matching key
-   get 401. Implement a dependency: require_api_key(request).
-3. Mount the router in web/main.py: app.include_router(api_router,
-   prefix="/api/v1") (after existing routes).
-4. Settings UI: in _settings.html add an "API" accordion section.
-   - Show the current API key (masked: first 8 chars + "…") or
-     "Not set" if none exists.
-   - A "Generate" button (POST /api/settings/api_key/generate) that
-     creates a new random key, stores its hash in config, and returns
-     the plaintext key once in the response (show it in a read-only
-     input so Allen can copy it).
-   - A "Revoke" button (POST /api/settings/api_key/revoke) that clears
-     web.api_key_hash from config.
-5. Write tests covering: send endpoint calls check_send_guard; missing
-   API key returns 401; wrong key returns 401; valid key returns 200;
-   messages endpoint returns correct shape; conversations endpoint
-   returns list.
-Run pytest. Commit. Then update HANDOFF.md: mark chunk 5 done in §3,
-write §6 with the prompt for chunk 6 (MCP plugin), and commit.
+1. Create integrations/mcp/__init__.py — a built-in chatwire integration
+   that exposes chatwire as MCP tools using the `mcp` Python SDK.
+   Tools to implement:
+   a. send_message(handle: str, text: str) — send via chat_send.py
+      (check_send_guard source="mcp", then send_text_confirm).
+   b. read_messages(handle: str, since: int = 0, limit: int = 50) —
+      pull recent messages (reuse web.api_v1._history_for or call
+      history_for directly).
+   c. list_conversations(limit: int = 20) — active chats with last
+      message preview (reuse web.api_v1._list_conversations or call
+      list_conversations directly).
+   d. search_messages(query: str, handle: str = "") — full-text search
+      across chat.db using SQL LIKE on the message text column.
+   Transport: stdio only for now (SSE transport is wave 4).
+   The integration class should implement the Integration Protocol from
+   bridge.py (or a minimal subset) and register itself.
+2. Add a `chatwire mcp` subcommand to chatwire_cli.py (or however the
+   CLI is structured). Running it starts the MCP server in stdio mode,
+   reading JSON-RPC from stdin and writing to stdout.
+3. Settings schema: enabled toggle (default off), SETTINGS_SCHEMA with
+   a single boolean field "enabled".
+4. Write tests covering: send_message calls check_send_guard with
+   source="mcp"; search_messages returns matching rows; list_conversations
+   returns correct shape; tool definitions include all four tools.
+Run pytest. Commit. Then update HANDOFF.md: mark chunk 6 done in §3,
+write §6 with the prompt for chunk 7 (bad word filter), and commit.
 ```
