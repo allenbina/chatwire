@@ -56,6 +56,7 @@ dynamic = ["version"]
 [project.urls]
 Homepage = "https://github.com/allenbina/chatwire"
 Issues = "https://github.com/allenbina/chatwire/issues"
+Sponsor = "https://github.com/sponsors/allenbina"
 
 [project.scripts]
 chatwire = "chatwire_cli:main"
