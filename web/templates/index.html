@@ -4,7 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#ffffff">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="app-version" content="{{ release_version }}">
+  <link rel="manifest" href="/static/manifest.json">
   <meta name="update-check-repo" content="{{ update_check_repo }}">
   <title>iMessage bridge</title>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
@@ -257,6 +260,13 @@
       document.title = __unreadCount > 0
         ? '(' + __unreadCount + ') ' + __baseTitle
         : __baseTitle;
+      if ('setAppBadge' in navigator) {
+        if (__unreadCount > 0) {
+          navigator.setAppBadge(__unreadCount).catch(function() {});
+        } else {
+          navigator.clearAppBadge().catch(function() {});
+        }
+      }
     }
     // Clear unread when user focuses the window or opens a conversation
     window.addEventListener('focus', function() {
