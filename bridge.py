@@ -41,6 +41,7 @@ from chat_send import (
 )
 from whitelist import all_groups as wl_all_groups, all_handles as wl_all
 from integrations.base import BridgeContext, SendOutcome, SendTarget
+from verify import PluginNotTrusted, verify_plugin
 
 logging.basicConfig(
     format="%(asctime)s %(name)s %(levelname)s %(message)s",
@@ -351,6 +352,22 @@ def _discover_integration_classes() -> dict[str, type]:
     except Exception:
         eps = []
     for ep in eps:
+        # Verify the plugin's signature before loading any of its code.
+        # Built-ins (integrations/ directory) are trusted by construction;
+        # only pip-installed entry-point plugins need a signature check.
+        dist = getattr(ep, "dist", None)
+        dist_name = dist.metadata["Name"] if dist is not None else ep.name
+        try:
+            verify_plugin(dist_name)
+        except PluginNotTrusted as exc:
+            log.warning("Refusing to load plugin '%s': %s", dist_name, exc)
+            continue
+        except Exception:
+            log.exception(
+                "Unexpected error verifying plugin '%s'; skipping", dist_name
+            )
+            continue
+
         try:
             cls = ep.load()
         except Exception:

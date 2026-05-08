@@ -50,6 +50,7 @@ dependencies = [
     "pywebpush>=2.0",
     "httpx",
     "jsonschema>=4",  # validate integration SETTINGS_SCHEMA blocks at startup.
+    "cryptography>=2.6",  # Ed25519 plugin signature verification.
 ]
 dynamic = ["version"]
 
@@ -90,6 +91,7 @@ py-modules = [
     "contacts",
     "echo_log",
     "prefix",
+    "verify",
     "whitelist",
 ]
 
