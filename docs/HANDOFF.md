@@ -16,8 +16,12 @@
 - **ntfy plugin**: `chatwire-ntfy` 0.1.0 at github.com/allenbina/chatwire-ntfy.
   Installed in mbair's chatwire venv. Entry point verified. Supports ntfy.sh +
   self-hosted, notify_mode filter (all/whitelist_only), auth_token, include_body.
-- **Web UI plugin support**: NONE. Settings page is static HTML. No dynamic
-  sections, no plugin discovery in web routes, no plugin API routes.
+- **Web UI plugin support**: accordion sections auto-generated from installed
+  plugins' SETTINGS_SCHEMA. Toggle + per-field save routes working.
+- **Favorites**: shipped (c72f834). `web.favorites` list in config.json.
+  Favorites sorted to top of sidebar; gold star SVG badge on avatar.
+  Settings → Favorites accordion: add by handle/contact name, remove per item.
+  OOB htmx swap updates sidebar + favorites list simultaneously.
 - **GitHub Sponsors**: `.github/FUNDING.yml` + `pyproject.toml` Sponsor URL
   committed (42b5d36).
 
@@ -47,7 +51,7 @@
    (Done as part of chunk 1: footer in _settings.html, browse page created)
 3. ☑ ntfy plugin — `chatwire-ntfy` repo created, pushed to GitHub, entry point
    `ntfy = "chatwire_ntfy:NtfyIntegration"` verified on mbair. 168 tests pass.
-4. ☐ Favorites (config list, sidebar sort, star badge, settings UI)
+4. ☑ Favorites (config list, sidebar sort, star badge, settings UI)
 5. ☐ Stats plugin (built-in, SQL queries, HTML report, settings section)
 6. ☐ Deploy + version bump
 
@@ -247,43 +251,51 @@ Favorites pin. Stats generates. 168+ tests pass.
 ## 6. Next prompt
 
 ```
-Start chunk 4: Favorites. Pin contacts to the top of the sidebar with a
-gold star badge.
+Start chunk 5: Stats plugin. Built-in messaging analytics page.
 
-Files to modify in /home/mediafront/git/chatwire:
+Files to create/modify in /home/mediafront/git/chatwire:
 
-1. web/main.py
-   - Read config key "web.favorites" (list of handle strings, default []).
-   - In the conversation list route (GET / or GET /conversations), after
-     building the conversation list, sort favorites first (preserve recency
-     ordering within the favorites group and within the non-favorites group).
-     Add is_favorite: True/False to each conversation dict.
-   - POST /api/favorites/add  — body: {"handle": "..."}. Append to
-     config["web"]["favorites"], write config.json. Return the updated
-     conversation list partial (same as the SSE update path).
-   - POST /api/favorites/remove — body: {"handle": "..."}. Remove from list,
-     write config.json. Return updated conversation list partial.
+1. integrations/stats/__init__.py  (NEW)
+   - StatsIntegration class:
+     - NAME = "stats", DISPLAY_NAME = "Message statistics", ICON = "📊"
+     - SETTINGS_SCHEMA: enabled (bool), date_range (enum: "30d"/"90d"/"365d"/"all")
+     - start()/stop(): no-op (web-only plugin)
+     - on_inbound(): no-op
+   - The class must satisfy the Integration Protocol (integrations/base.py).
 
-2. web/templates/_conversations.html
-   - Wrap each avatar <img> in <div class="relative inline-block"> so the
-     star can be absolutely positioned.
-   - If is_favorite, overlay a gold star SVG inside that wrapper:
-     <svg class="absolute -bottom-0.5 -right-0.5 w-4 h-4 text-yellow-400
-     fill-current" ...> (use a simple 5-point star path or heroicons star).
+2. web/main.py
+   - Add GET /plugins/stats/report route:
+     - Reads date_range from integrations.stats config (default "30d")
+     - Computes cutoff Apple-epoch timestamp from date_range
+     - Runs SQL queries against _snapshot():
+       a. Top 10 contacts by message count (both directions)
+       b. Messages by hour-of-day (0–23) — for a simple bar chart
+       c. Messages by day-of-week (0=Mon … 6=Sun)
+       d. Sent vs received totals
+       e. (optional) Top 5 group chats by message count
+     - Passes results to _stats_report.html template
+     - Returns HTMLResponse (full standalone page, not an htmx fragment)
 
-3. web/templates/_settings.html
-   - Add a "Favorites" accordion section (after Self handles, before Plugins).
-   - Inside: a text input + "Add" button that POSTs to /api/favorites/add.
-   - Below the input: list of current favorites, each with a "Remove" button
-     that POSTs to /api/favorites/remove.
-   - Both buttons use htmx (hx-post, hx-target="#conversations-list" or
-     similar) to update the sidebar without a full reload.
-   - Reuse the contact autocomplete datalist already present on the whitelist
-     section (same <datalist id="contacts-list"> or equivalent).
+3. web/templates/_stats_report.html  (NEW)
+   - Standalone HTML page (includes <html>/<head>/<body>; loads Tailwind CDN)
+   - Privacy note at top: "All stats computed locally…"
+   - Each section: title + CSS-only bar/cell chart + summary sentence
+   - Bar chart: <div> widths as percentages of the max value
+   - Hour heatmap: 24 cells in a row, background opacity proportional to count
+   - Day-of-week: 7-cell row, same style
+   - "Back to settings" link: hx-get="/settings" hx-target="#main" hx-swap="innerHTML"
+     (requires htmx script tag; reuse the same CDN URL as index.html)
+
+4. web/templates/_settings.html
+   - In the auto-generated plugin sections loop, when plugin.name == "stats",
+     render an extra "View stats →" link below the standard fields:
+     <a hx-get="/plugins/stats/report" hx-target="body" hx-swap="innerHTML"
+        class="text-sm text-app-primary hover:underline">View stats →</a>
+     (targeting body so the full standalone page replaces the current UI)
 
 Run pytest — 168 tests must still pass. Commit to main and push. Then:
-- Update HANDOFF.md §1 (favorites shipped), §3 (mark chunk 4 done), §6
-  (write chunk 5 stats prompt inside a fenced code block).
+- Update HANDOFF.md §1 (stats shipped), §3 (mark chunk 5 done), §6
+  (write chunk 6 deploy prompt inside a fenced code block).
 - Commit and push the updated HANDOFF.md.
 ```
 
