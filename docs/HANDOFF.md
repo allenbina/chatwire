@@ -1,8 +1,7 @@
-# Handoff — Plugin System (6 chunks)
+# Handoff — Wave 2: Infrastructure + Security (7 chunks)
 
-> Add plugin settings framework to web UI. Ship ntfy, favorites, and stats
-> plugins. Plugins get auto-generated accordion sections in Settings from
-> their JSON Schema.
+> Plugin security, marketplace, update system, transform pipeline, doctor
+> check, wizard cleanup, and uninstall script.
 
 ## 1. State as of 2026-05-08
 
@@ -14,22 +13,17 @@
   `bridge.py:_discover_integration_classes()`. Three built-ins: web, webhook,
   telegram (extracted to chatwire-telegram).
 - **ntfy plugin**: `chatwire-ntfy` 0.1.0 at github.com/allenbina/chatwire-ntfy.
-  Installed in mbair's chatwire venv. Entry point verified. Supports ntfy.sh +
-  self-hosted, notify_mode filter (all/whitelist_only), auth_token, include_body.
+  Installed in mbair's chatwire venv. Entry point verified.
 - **Web UI plugin support**: accordion sections auto-generated from installed
   plugins' SETTINGS_SCHEMA. Toggle + per-field save routes working.
-- **Favorites**: shipped (c72f834). `web.favorites` list in config.json.
-  Favorites sorted to top of sidebar; gold star SVG badge on avatar.
-  Settings → Favorites accordion: add by handle/contact name, remove per item.
-  OOB htmx swap updates sidebar + favorites list simultaneously.
-- **GitHub Sponsors**: `.github/FUNDING.yml` + `pyproject.toml` Sponsor URL
-  committed (42b5d36).
-- **Stats plugin**: shipped (8a22e12). `integrations/stats/__init__.py` —
-  `StatsIntegration` (NAME="stats", web-only no-op). `GET /plugins/stats/report`
-  in `web/main.py` runs 5 SQL queries against chat.db snapshot (top contacts,
-  hour-of-day, day-of-week, sent/received, top groups) and renders a
-  self-contained Tailwind+htmx HTML page with CSS-only bar charts and heatmap
-  cells. Settings plugin section shows "View stats →" link. Privacy note at top.
+- **Favorites**: shipped. Gold star badge, sidebar sort, settings management.
+- **Stats plugin**: shipped. Built-in, SQL queries, CSS-only charts.
+- **Settings footer**: version + bug report + sponsor links.
+- **Link previews**: shipped (44cb60b). pluginPayloadAttachment cards.
+- **Unread count**: shipped (c42f7cc). Title badge on inbound.
+- **Attachment preview**: shipped (0458cf7). Thumbnail + cancel button.
+- **Plugin settings UX**: fields hidden when disabled (9aebe7f).
+- **Loop watchdog**: shipped (123ca6c). Timeout + doctor recovery.
 
 ## 2. Architecture decisions (locked in)
 
@@ -37,235 +31,264 @@
   Each schema property's `title`, `description`, `enum`, `default`, and
   `x-ui-*` extensions drive the form rendering.
 - **Plugin placement**: additional accordion sections in Settings, below
-  core sections (Self handles, Whitelist, Password, Appearance), separated
-  by a "Plugins" divider.
-- **Plugin discovery in web**: `importlib.metadata.entry_points` +
-  `integrations/` directory scan (same logic as `bridge.py` but in web
-  context).
-- **Favorites star**: gold star SVG overlaid on bottom-right of avatar in
-  sidebar.
-- **Stats**: built-in integration in `integrations/stats/`. All local, no
-  telemetry. CSS-only charts for v1.
-- **Settings footer**: version + "Report a bug" link + "Sponsor" link at
-  bottom of settings.
+  core sections, separated by a "Plugins" divider.
+- **Plugin discovery**: `importlib.metadata.entry_points` +
+  `integrations/` directory scan.
+- **Plugin distribution tiers**: built-in (ships with chatwire), official
+  (signed, our PyPI), community (registry-listed), custom (user's risk).
+  Signature verification gates community and custom installs.
 
 ## 3. Task list
 
-1. ☑ Plugin settings framework — extend base.py, add web discovery, auto-
-   render template, add API routes (toggle, settings, browse)
-2. ☑ Browse plugins page + settings footer (version, bug report, sponsor)
-   (Done as part of chunk 1: footer in _settings.html, browse page created)
-3. ☑ ntfy plugin — `chatwire-ntfy` repo created, pushed to GitHub, entry point
-   `ntfy = "chatwire_ntfy:NtfyIntegration"` verified on mbair. 168 tests pass.
-4. ☑ Favorites (config list, sidebar sort, star badge, settings UI)
-5. ☑ Stats plugin (built-in, SQL queries, HTML report, settings section)
-6. ☑ Deploy + version bump
+1. [ ] Remove Telegram from setup wizard — move to plugin settings
+2. [ ] Pre-flight system check (`chatwire doctor`) — verify FDA, Python,
+   sips, pipx before wizard runs
+3. [ ] Plugin signature verification — Ed25519 signing, baked-in public key,
+   refuse unsigned by default
+4. [ ] Plugin marketplace — community registry (`plugins.json` in
+   `chatwire-plugins` repo), custom install (URL/PyPI name), browse page
+   sections (Official / Community / Custom). Depends on #3.
+5. [ ] Plugin update system — PyPI version check (cached 24h), update
+   banner on plugin accordion, in-app `pipx inject --force`. Depends on #3.
+6. [ ] Message transform pipeline — `transform_inbound()` /
+   `transform_outbound()` optional methods on Integration Protocol,
+   `TRANSFORM_SCOPE` control, called in bridge relay loop
+7. [ ] Uninstall script — `scripts/uninstall.sh` and/or `chatwire uninstall`
+   CLI subcommand, stops services, removes files, lists what it can't remove
 
 ## 4. Follow-ups (future, not this handoff)
 
 - REST API plugin (FastAPI sub-app, API key auth, rate limiting)
 - Export plugin (JSON/TXT/CSV, photos as ZIP)
 - Custom CSS textarea in Appearance settings
-- Telegram onboarding via settings accordion (reuse wizard code)
 - Web notification improvements (rich/sender-only/private detail levels)
 - Notification contact picker (bookmark icons, hiatus timers)
 - MCP plugin (expose chatwire as MCP tools)
 - XMPP relay (similar to telegram)
 - Tinfoil hat (AES-256-GCM with shared passphrase)
-- Media improvements (gallery view, thumbnail size setting)
+- Autorespond (away message with aggressive safeguards)
+- Media improvements (gallery view, thumbnail size setting, lightbox)
+- Message load count setting (configurable HISTORY_LIMIT)
+- Advanced settings (port, bind, services, proxy headers, keepawake toggle)
+- Popout messages plugin (YouTube-style pop-out conversation window)
+- Home Assistant plugin MVP (keyword -> HA service call)
+- Android PWA manifest + badge
+- Bad word filter + category filtering (needs transform pipeline)
 - Mac toolbar icon (rumps library, negative priority)
+- Onboarding documentation (needs screenshots from Allen)
+- Plugin READMEs
+- Licensing / attribution (About section in settings)
+- Telegram onboarding via settings accordion
 
 ## 5. Chunks
 
-### Chunk 1: Plugin settings framework
+### Chunk 1: Remove Telegram from setup wizard
 
-**Goal**: Installed plugins automatically get accordion sections in Settings.
+**Goal**: The setup wizard should not include a Telegram step. Telegram
+onboarding belongs in the Telegram plugin's settings section.
 
-**Files to modify**:
-- `integrations/base.py` — add optional `DISPLAY_NAME`, `DESCRIPTION`, `ICON`
-  class vars to the Integration Protocol docstring/examples (NOT to the
-  Protocol itself — optional attrs can't be in runtime_checkable Protocols).
-  Add a helper `integration_ui_meta(cls)` that reads these with defaults.
-- `web/main.py` — add `_installed_plugins()` function that discovers plugins
-  via `importlib.metadata.entry_points(group="chatwire.integrations")` +
-  `integrations/` dir scan. Add routes:
-  - `POST /api/plugins/{name}/toggle` — flip `enabled` in config.json
-  - `POST /api/plugins/{name}/settings` — update field values
-  - `GET /plugins/browse` — render browse page (chunk 2)
-  Add `plugins` to the settings template context.
-- `web/templates/_settings.html` — after core accordion sections, add
-  "Plugins" divider + loop over `plugins` list, rendering accordion sections.
-  Each section: enable toggle + auto-generated form fields from schema.
-- `web/templates/_plugin_settings.html` — NEW partial. Receives a plugin
-  dict (name, schema, config). Iterates schema properties and renders:
-  - `boolean` → Flowbite toggle switch
-  - `string` → text input (or `type="password"` if `x-ui-type: password`)
-  - `string` + `enum` → `<select>` dropdown
-  - `integer`/`number` → number input with min/max from schema
-  - Each field: label from `title`, help text from `description`,
-    value from plugin config, placeholder from `x-ui-placeholder`
-  - All fields POST to `/api/plugins/{name}/settings` on change via htmx
+**Steps**:
+- Read `web/setup_wizard.py` to understand the wizard step flow.
+- Remove the telegram step from the wizard step list/routing.
+- Remove or archive the telegram wizard template(s).
+- Update any step numbering or "next"/"back" navigation affected.
+- Wizard flow after: permissions -> identity -> whitelist -> security -> done.
+- Run `pytest` to verify nothing breaks.
+- Commit with a clear message.
 
-**Schema field rendering rules**:
+**Verify**: Wizard runs start to finish without a Telegram step. Tests pass.
+
+---
+
+### Chunk 2: Pre-flight system check (`chatwire doctor`)
+
+**Goal**: `chatwire doctor` CLI subcommand that verifies the system is ready.
+
+**Checks**:
+- macOS version (whatever chat.db schema we depend on)
+- Python version (3.8+ floor or whatever pyproject.toml requires)
+- Full Disk Access (probe ~/Library/Messages/chat.db readability)
+- Automation permission (probe AppleScript Messages.app access)
+- `pipx` installed
+- `sips` available (thumbnail generation)
+
+**Output**: green checkmarks for passing, red X with "how to fix" for failures.
+Block wizard entry if critical checks fail.
+
+**Files**: `chatwire_cli.py` (new `doctor` subcommand), optionally call from
+`web/setup_wizard.py` before step 1.
+
+**Verify**: Run `chatwire doctor` on plinux (will fail macOS checks —
+that's expected). Tests pass.
+
+---
+
+### Chunk 3: Plugin signature verification
+
+**Goal**: Verify plugin package integrity before loading. Ed25519 signatures.
+
+**Design**:
+- Generate an Ed25519 keypair. Private key stays with Allen (used during
+  plugin publish). Public key ships baked into chatwire core.
+- At bridge startup: when loading entry points in
+  `bridge.py:_discover_integration_classes()`, verify each plugin package's
+  signature against the trusted public key.
+- Unsigned plugins: refuse to load by default. Clear error message:
+  "Plugin X is unsigned. Run with --trust-unsigned to override."
+- Uses `cryptography` library for Ed25519.
+
+**Files**:
+- NEW `verify.py` module — signature verification logic
+- `bridge.py` — call verify in `_discover_integration_classes()`
+- `pyproject.toml` — add `cryptography` dependency, embed public key
+  or store in a known location
+
+**Key generation**: Generate a keypair, store public key in the repo
+(e.g., `chatwire/signing_key.pub`). Private key instructions for Allen
+in a comment or README note.
+
+**Verify**: Bridge refuses to load an unsigned test plugin. Bridge loads
+a signed plugin. `--trust-unsigned` flag bypasses check. Tests pass.
+
+---
+
+### Chunk 4: Plugin marketplace
+
+**Goal**: Community registry + custom install in the browse page.
+
+**Depends on**: Chunk 3 (signature verification must be in place).
+
+**Design**:
+- Browse page gets three sections: Official / Community / Custom install.
+- Community registry: JSON file fetched from
+  `allenbina/chatwire-plugins` repo (`plugins.json`).
+- Custom install: text input for PyPI package name or GitHub URL.
+  POST triggers `pipx inject chatwire <package>`. Strongest warnings
+  for unsigned packages.
+- Community plugins show "Community" badge + warning if unsigned.
+
+**Files**:
+- `web/templates/_plugins_browse.html` — add sections
+- `web/main.py` — route for install, fetch registry JSON
+- Create `chatwire-plugins` registry repo with initial `plugins.json`
+
+**Verify**: Browse page shows sections. Install from PyPI works.
+Unsigned warning appears for community plugins. Tests pass.
+
+---
+
+### Chunk 5: Plugin update system
+
+**Goal**: Check for updates, show banners, in-app update.
+
+**Depends on**: Chunk 3 (signature verification).
+
+**Design**:
+- On settings page load: check PyPI for latest version of each installed
+  plugin (async, cached 24h).
+- If newer version exists: show banner on plugin accordion section:
+  "Update available: v0.1.0 -> v0.2.0"
+- Banner actions: Update now / Remind later / Dismiss
+- "Update now" triggers `pipx inject --force chatwire <package>` via POST.
+- Core chatwire updates: show in settings footer:
+  "chatwire v1.1.0 (v1.2.0 available)"
+
+**Files**:
+- `web/main.py` — version check route (GET PyPI JSON API), update route
+- `web/templates/_settings.html` or plugin template — update banner markup
+- JS for dismiss/remind-later (localStorage)
+
+**Verify**: Plugin with outdated version shows update banner. Update button
+works. Core version check works. Tests pass.
+
+---
+
+### Chunk 6: Message transform pipeline
+
+**Goal**: First-class support for plugins that modify messages before rendering.
+
+**Design**:
+New optional methods on Integration Protocol (`integrations/base.py`):
+
+```python
+def transform_inbound(self, text: str, context: dict) -> str:
+    """Modify inbound message text before integrations render it."""
+
+def transform_outbound(self, text: str, target: SendTarget) -> str:
+    """Modify outbound text before sending via iMessage."""
 ```
-type=boolean                    → toggle switch
-type=string                     → <input type="text">
-type=string + x-ui-type=password → <input type="password">
-type=string + enum=[...]        → <select> with options
-type=integer/number             → <input type="number" min= max=>
+
+Scope control via optional class variable:
+```python
+TRANSFORM_SCOPE = "all"     # default: all surfaces
+TRANSFORM_SCOPE = "web"     # web UI only
+TRANSFORM_SCOPE = ["web", "telegram"]  # specific surfaces
 ```
 
-**Verify**: `pytest` passes. The webhook integration (already installed)
-appears as an accordion section in Settings with its fields rendered. Toggle
-enable/disable works and persists to config.json.
+Execution order in `bridge.py`:
+1. Bridge reads inbound from chat.db
+2. Run all `transform_inbound()` hooks (ordered by plugin load order)
+3. Pass transformed message to each integration's `on_inbound()`
+
+For outbound:
+1. Integration calls `ctx.send_text(target, body)`
+2. BridgeContext runs all `transform_outbound()` hooks
+3. Send via AppleScript
+
+**Files**:
+- `integrations/base.py` — add optional methods + TRANSFORM_SCOPE
+- `bridge.py` — call transforms in relay loop + send path
+
+**Verify**: A test transform plugin that uppercases text works end-to-end.
+Original chat.db messages untouched. Tests pass.
 
 ---
 
-### Chunk 2: Browse plugins page + settings footer
+### Chunk 7: Uninstall script
 
-**Goal**: "Browse available plugins" link + version/bug-report/sponsor footer.
+**Goal**: Clean removal of chatwire from a system.
 
-**Files**:
-- `web/templates/_plugins_browse.html` — NEW. Page listing all known plugins:
-  ntfy, stats, favorites, telegram, webhook, REST API, export. For each:
-  name, icon/emoji, description, install command (`pipx inject chatwire
-  chatwire-<name>`), "Installed" badge if detected. Built-ins marked as
-  "Built-in (no install needed)".
-- `web/templates/_settings.html` — add footer below the accordion:
-  ```
-  chatwire v1.0.0 · Report a bug · ♡ Sponsor
-  ```
-  Version from `_version.py`, bug link to GitHub issues, sponsor to
-  `https://github.com/sponsors/allenbina`.
-- `web/main.py` — route `GET /plugins/browse` renders `_plugins_browse.html`
-  into `#main`. Pass installed plugin names set for badge logic.
+**Design** (`scripts/uninstall.sh` and/or `chatwire uninstall`):
+- Confirmation prompt
+- Steps:
+  1. `launchctl bootout` all three agents (bridge, web, keepawake)
+  2. Remove plist files from `~/Library/LaunchAgents/dev.chatwire.*`
+  3. `pipx uninstall chatwire`
+  4. Remove `~/.chatwire/` (config, state, echo log, mirror, push subs)
+  5. Remove `~/Library/Logs/chatwire/`
+  6. Remove thumb cache
+- Print what it CAN'T remove:
+  - `~/Library/Messages/` — Apple's, we never wrote to it
+  - Brew tap: `brew untap allenbina/homebrew-tap`
+  - Browser saved passwords/cookies
+  - Third-party plugin packages (list them, suggest `pipx uninject`)
 
-**Verify**: Settings page shows footer. "Browse available plugins" link works.
-Browse page shows plugin catalog.
+**Files**: `scripts/uninstall.sh`, optionally `chatwire_cli.py` (`uninstall`
+subcommand that calls the script or reimplements in Python)
 
----
-
-### Chunk 3: ntfy plugin
-
-**Goal**: Ship `chatwire-ntfy` as a separate pip package.
-
-**New repo**: `~/git/chatwire-ntfy/`
-
-**Files**:
-- `chatwire_ntfy/__init__.py` — `NtfyIntegration` class:
-  - `NAME = "ntfy"`
-  - `DISPLAY_NAME = "ntfy notifications"`
-  - `DESCRIPTION = "Push notifications via ntfy.sh or self-hosted ntfy"`
-  - `ICON = "🔔"`
-  - `SETTINGS_SCHEMA` with: enabled, server_url, topic, auth_token
-    (x-ui-type=password), notify_mode (enum: all/whitelist_only),
-    include_body (boolean)
-  - `start()`: store ctx, create httpx.AsyncClient
-  - `stop()`: close client
-  - `on_inbound()`: skip is_from_me, check notify_mode filter, POST to
-    ntfy with title=contact name, body=text or "New message"
-- `pyproject.toml`:
-  - `[project.entry-points."chatwire.integrations"]`
-  - `ntfy = "chatwire_ntfy:NtfyIntegration"`
-  - dependency: `chatwire>=0.7.0`
-
-**Test**: Install into chatwire's pipx venv on mbair, configure in
-config.json, send a test message, verify ntfy notification arrives.
-
-**Verify**: Plugin appears in Settings accordion. Toggle works. Fields
-render. Notifications fire on inbound messages.
-
----
-
-### Chunk 4: Favorites
-
-**Goal**: Pin contacts to top of sidebar with gold star badge.
-
-**Files**:
-- `web/main.py`:
-  - Read `web.favorites` list from config (default empty)
-  - In conversation list route: sort favorites first (preserve recency
-    within), mark each conversation dict with `is_favorite: True/False`
-  - `POST /api/favorites/add` — add handle/chat to favorites list in
-    config.json, return updated conversation list
-  - `POST /api/favorites/remove` — remove from favorites
-- `web/templates/_conversations.html`:
-  - Avatar wrapper becomes `<div class="relative">` for star overlay
-  - If `is_favorite`: gold star SVG `absolute -bottom-0.5 -right-0.5 w-4 h-4
-    text-yellow-400 fill-current` on avatar
-- `web/templates/_settings.html` (or auto-render if favorites is registered
-  as a built-in integration):
-  - Favorites section: whitelist-style input + Add button + list with
-    remove buttons. Reuse contact autocomplete datalist.
-
-**Verify**: Add a favorite in settings. Sidebar shows star on avatar.
-Favorite pinned to top. Remove favorite, star disappears.
-
----
-
-### Chunk 5: Stats plugin
-
-**Goal**: Built-in stats page with messaging analytics.
-
-**Files**:
-- `integrations/stats/__init__.py` — NEW. `StatsIntegration` class:
-  - Built-in, `NAME = "stats"`, `DISPLAY_NAME = "Message statistics"`
-  - `ICON = "📊"`
-  - `SETTINGS_SCHEMA`: enabled (bool), date_range (enum: 30d/90d/365d/all)
-  - `start()`/`stop()`: no-op (web-only, no background tasks)
-  - `on_inbound()`: no-op
-- `web/main.py`:
-  - `GET /plugins/stats/report` — generates stats HTML page
-  - SQL queries against chat.db snapshot:
-    - Top 10 most-texted contacts (bar chart)
-    - Messages by hour heatmap (hour × day-of-week)
-    - Weekend vs weekday, AM vs PM breakdown
-    - Group chat activity (most chatty members)
-    - Response time averages
-    - Longest gaps per contact
-  - Each stat: query → rows → pass to template
-- `web/templates/_stats_report.html` — NEW. Self-contained HTML page:
-  - Tailwind CDN inline for styling
-  - CSS-only bar charts (div widths as percentages)
-  - Heatmap as a grid of colored cells
-  - Each section: title + chart/table + summary text
-  - Privacy note at top: "All stats computed locally from your Messages
-    database. No data leaves this machine."
-  - "Generate stats" button in plugin's settings section links here
-
-**Verify**: Navigate to stats page. Charts render with real data from
-chat.db. Date range filter works. Page is self-contained (can save as HTML).
-
----
-
-### Chunk 6: Deploy + version bump
-
-**Goal**: Ship everything to mbair, bump version.
-
-**Files**:
-- `_version.py` — bump to 1.1.0
-- Tag, push, wait for PyPI
-- Deploy to mbair: `pipx inject chatwire chatwire-ntfy` (for ntfy plugin)
-- `pip install --force-reinstall` for core
-- Kill + restart web process
-- healthz check
-- Brew tap update
-
-**Verify**: Full app works. Settings shows plugin sections. ntfy fires.
-Favorites pin. Stats generates. 168+ tests pass.
+**Verify**: Script runs (dry-run mode on plinux). Lists all paths it would
+remove. Tests pass.
 
 ## 6. Next prompt
 
-All chunks complete. No follow-up session needed.
-
-Shipped in chunk 6 (2026-05-08):
-- Bumped `_version.py` → 1.1.0, tagged v1.1.0, pushed to origin main
-- GH Actions published chatwire 1.1.0 to PyPI
-- Deployed 1.1.0 to mbair via pip; all three services restarted
-- healthz confirmed: `{"ok":true,"release":"1.1.0"}`
-- Brew tap allenbina/homebrew-tap updated: Formula/chatwire.rb → v1.1.0
-- Visual QA (screenshots) skipped — requires mbair GUI tools not available headless
+```
+Read docs/HANDOFF.md. You are starting wave 2. Pick up chunk 1: Remove
+Telegram from the setup wizard. The wizard step flow is in
+web/setup_wizard.py. Remove the telegram step so the flow is:
+permissions -> identity -> whitelist -> security -> done. Remove or
+archive telegram wizard templates. Update step numbering/navigation.
+Run pytest. Commit. Then update HANDOFF.md: mark chunk 1 done in §3,
+write §6 with the prompt for chunk 2 (chatwire doctor), and commit.
+```
 
 ## 7. Verbatim opening prompt for next session
 
-All chunks complete. No follow-up session needed.
+```
+Read docs/HANDOFF.md. You are starting wave 2. Pick up chunk 1: Remove
+Telegram from the setup wizard. The wizard step flow is in
+web/setup_wizard.py. Remove the telegram step so the flow is:
+permissions -> identity -> whitelist -> security -> done. Remove or
+archive telegram wizard templates. Update step numbering/navigation.
+Run pytest. Commit. Then update HANDOFF.md: mark chunk 1 done in §3,
+write §6 with the prompt for chunk 2 (chatwire doctor), and commit.
+```
