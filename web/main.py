@@ -1603,28 +1603,11 @@ async def _push_tailer():
                 evt = json.loads(line)
             except Exception:
                 continue
-            if evt.get("event") != "inbound" or evt.get("is_from_me"):
+            detail = _notification_detail()
+            muted = _notification_muted_contacts()
+            payload = _build_push_payload(evt, detail, muted)
+            if payload is None:
                 continue
-            handle = evt.get("handle", "")
-            chat_guid = evt.get("chat_guid", "")
-            text = (evt.get("text") or "").replace("\ufffc", "").strip() or "(photo)"
-            if chat_guid:
-                group = evt.get("chat_name") or "Group"
-                sender = _name(handle) if handle else ""
-                body_text = (f"{sender}: " if sender else "") + text
-                payload = json.dumps({
-                    "title": f"iMessage [{group}]",
-                    "body": body_text[:140],
-                    "chat": chat_guid,
-                    "tag": chat_guid,
-                })
-            else:
-                payload = json.dumps({
-                    "title": f"iMessage from {_name(handle)}",
-                    "body": text[:140],
-                    "handle": handle,
-                    "tag": handle,
-                })
             with _push_lock:
                 subs = list(_load_subs())
             dead: list[str] = []
@@ -2058,6 +2041,29 @@ def _ntfy_topic() -> str:
     return str(_bridge_config.load_config().get("web", {}).get("ntfy_topic", "") or "")
 
 
+_VALID_NOTIFICATION_DETAILS = ("rich", "sender_only", "private")
+
+
+def _notification_detail() -> str:
+    """Return the configured notification detail level (rich/sender_only/private)."""
+    val = _bridge_config.load_config().get("web", {}).get("notification_detail", "rich")
+    return val if val in _VALID_NOTIFICATION_DETAILS else "rich"
+
+
+def _notification_muted_contacts() -> list:
+    """Return the list of muted contact handles (no push sent for these)."""
+    val = _bridge_config.load_config().get("web", {}).get("notification_muted_contacts", [])
+    return val if isinstance(val, list) else []
+
+
+from push import build_push_payload as _push_build_payload_raw  # noqa: E402
+
+
+def _build_push_payload(evt: dict, detail: str, muted: list) -> "str | None":
+    """Build push payload using the current module's _name() resolver."""
+    return _push_build_payload_raw(evt, detail, muted, name_fn=_name)
+
+
 def _api_key_hint() -> str:
     """Return a masked display string for the current API key.
 
@@ -2093,6 +2099,9 @@ async def settings(request: Request):
         "history_limit": _selected_history_limit(),
         "spam_whitelist_text": _spam_whitelist_text(),
         "ntfy_topic": _ntfy_topic(),
+        "notification_detail": _notification_detail(),
+        "notification_muted_contacts": _notification_muted_contacts(),
+        "contacts": CONTACTS,
         "api_key_hint": _api_key_hint(),
         "plugins": plugins,
         "app_version": _version.__version__,
@@ -2174,6 +2183,44 @@ async def api_settings_ntfy_topic(
     cfg.setdefault("web", {})["ntfy_topic"] = topic
     _bridge_config.save_config(cfg)
     return {"ok": True}
+
+
+@app.post("/api/settings/notification_detail")
+async def api_settings_notification_detail(
+    request: Request, notification_detail: str = Form("rich"),
+):
+    """Persist the web-push notification detail level."""
+    if notification_detail not in _VALID_NOTIFICATION_DETAILS:
+        raise HTTPException(400, f"Invalid detail level: {notification_detail!r}")
+    cfg = _bridge_config.load_config()
+    cfg.setdefault("web", {})["notification_detail"] = notification_detail
+    _bridge_config.save_config(cfg)
+    return {"ok": True}
+
+
+@app.post("/api/settings/notification_mute_toggle")
+async def api_settings_notification_mute_toggle(
+    request: Request, handle: str = Form(""), muted: str = Form("false"),
+):
+    """Toggle a contact's mute state in web.notification_muted_contacts."""
+    h = handle.strip().lower()
+    if not h:
+        raise HTTPException(400, "handle required")
+    mute_flag = muted.lower() in ("true", "1", "yes", "on")
+    cfg = _bridge_config.load_config()
+    web_cfg = cfg.setdefault("web", {})
+    current: list = web_cfg.get("notification_muted_contacts", [])
+    if isinstance(current, list):
+        lowered = [x.lower() for x in current]
+        if mute_flag and h not in lowered:
+            current = list(current) + [h]
+        elif not mute_flag:
+            current = [x for x in current if x.lower() != h]
+    else:
+        current = [h] if mute_flag else []
+    web_cfg["notification_muted_contacts"] = current
+    _bridge_config.save_config(cfg)
+    return {"ok": True, "muted": mute_flag}
 
 
 @app.post("/api/settings/api_key/generate")
