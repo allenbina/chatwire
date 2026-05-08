@@ -3,7 +3,7 @@
 > Plugin security, marketplace, update system, transform pipeline, doctor
 > check, wizard cleanup, and uninstall script.
 
-## 1. State as of 2026-05-08 (updated after chunk 3)
+## 1. State as of 2026-05-08 (updated after chunk 4)
 
 - **PyPI**: chatwire 1.1.0 live.
 - **mbair**: running 1.1.0, healthz green (port 8723). All services restarted.
@@ -46,6 +46,16 @@
   `CHATWIRE_TRUST_UNSIGNED=1` bypasses all checks (dev only). 19 new tests;
   211 total, all green. Built-ins (integrations/ directory scan) are trusted
   by construction and bypass the check.
+- **Plugin marketplace** (chunk 4): Browse Plugins page shipped (191dcfd).
+  Three sections — Official (signed), Community (unsigned warning), Custom
+  install (free-text + unsigned modal). New `web/registry.py` module: 24h
+  cache at `STATE_DIR/plugin_registry_cache.json`, fetches from
+  `allenbina/chatwire-plugins` on GitHub (created repo with initial
+  `chatwire-ntfy` + `chatwire-telegram` entries). `GET /api/plugins/registry`
+  returns cached JSON. `POST /api/plugins/install` runs `pipx inject chatwire
+  <package>` then calls `verify_plugin()` — returns `signed` flag for UI
+  warning. Package-name regex guards against shell injection. 28 new tests;
+  239 total, all green.
 
 ## 2. Architecture decisions (locked in)
 
@@ -67,9 +77,9 @@
    sips, pipx before wizard runs (f161d77)
 3. [x] Plugin signature verification — Ed25519 signing, baked-in public key,
    refuse unsigned by default (ef4e7b2)
-4. [ ] Plugin marketplace — community registry (`plugins.json` in
+4. [x] Plugin marketplace — community registry (`plugins.json` in
    `chatwire-plugins` repo), custom install (URL/PyPI name), browse page
-   sections (Official / Community / Custom). Depends on #3.
+   sections (Official / Community / Custom). Depends on #3. (191dcfd)
 5. [ ] Plugin update system — PyPI version check (cached 24h), update
    banner on plugin accordion, in-app `pipx inject --force`. Depends on #3.
 6. [ ] Message transform pipeline — `transform_inbound()` /
@@ -294,91 +304,89 @@ remove. Tests pass.
 ## 6. Next prompt
 
 ```
-Read docs/HANDOFF.md. You are in wave 2. Chunks 1–3 are done. Pick up
-chunk 4: plugin marketplace.
+Read docs/HANDOFF.md. You are in wave 2. Chunks 1–4 are done. Pick up
+chunk 5: plugin update system.
 
-Goal: add a Browse Plugins page to the Settings UI with three sections —
-Official, Community, and Custom install — backed by a community registry.
+Goal: show update-available banners on plugin accordion sections, and let
+the user update in-app via a "Update now" button.
 
-Design from §5 Chunk 4:
-- Community registry: fetch plugins.json from the GitHub raw URL for
-  allenbina/chatwire-plugins (create the repo if it doesn't exist yet).
-  plugins.json schema: array of objects with at least:
-    { "name": "chatwire-ntfy", "pypi": "chatwire-ntfy", "description": "...",
-      "author": "...", "signed": true, "homepage": "..." }
-- Browse page sections:
-    Official — plugins signed by chatwire (signed: true in registry).
-    Community — registry plugins where signed: false.
-    Custom install — text input: user types a PyPI package name or GitHub URL
-      and clicks Install.
-- Routes in web/main.py:
-    GET /settings/plugins/browse — render _plugins_browse.html
-    GET /api/plugins/registry — fetch + cache the registry JSON (24h TTL,
-      stored in STATE_DIR/plugin_registry_cache.json)
-    POST /api/plugins/install — body: {"package": "chatwire-ntfy"}
-      runs: pipx inject chatwire <package>  (async subprocess)
-      unsigned packages get an extra warning banner before install
-- Signature check before install: call verify_plugin() after install to
-  confirm the package is signed; if it fails with PluginNotTrusted, show
-  a clear "unsigned — install anyway?" confirmation UI.
+Design from §5 Chunk 5:
+- On settings page load: for each installed third-party plugin (entry
+  points only — built-ins don't live on PyPI), check PyPI JSON API for
+  the latest version. Cache results 24h in
+  STATE_DIR/plugin_version_cache.json  (same pattern as the registry
+  cache in web/registry.py).
+  PyPI JSON API: https://pypi.org/pypi/<package>/json  → .info.version
+- If newer version exists, pass update_available={name: new_version} dict
+  to _plugin_sections.html so each accordion header can show a banner:
+  "Update available: v0.1.0 → v0.2.0  [Update now] [Dismiss]"
+- "Update now" triggers POST /api/plugins/update  body: {"package": "..."}
+  runs: pipx inject --force chatwire <package>  (same pattern as install)
+  Re-runs verify_plugin() after update.
+- "Dismiss" stores the skipped version in localStorage so the banner
+  doesn't reappear until a newer version exists.
+- Core chatwire update check: GET /api/chatwire/version-check
+  fetches https://pypi.org/pypi/chatwire/json → .info.version
+  Compare against importlib.metadata.version("chatwire").
+  Show in settings footer: "chatwire v1.1.0 (v1.2.0 available)" if stale.
 
 Files to touch:
-  NEW web/templates/_plugins_browse.html
-  web/main.py (registry fetch, install route, browse route)
-  NEW allenbina/chatwire-plugins repo with plugins.json (initial entries:
-    chatwire-ntfy)
+  web/registry.py (or new web/version_check.py) — PyPI version fetch + cache
+  web/main.py — GET /api/plugins/version-check, POST /api/plugins/update,
+                GET /api/chatwire/version-check
+  web/templates/_plugin_sections.html — update banner markup per plugin
+  web/templates/_settings.html — footer version check display
 
 Verify:
-  - Browse page renders three sections.
-  - Registry fetch hits the cached JSON (mock the HTTP call in tests).
-  - Install route triggers pipx inject (mock subprocess in tests).
-  - Unsigned warning logic works.
-  - Run pytest. All 211+ tests green. Commit. Update HANDOFF.md (chunk 4
-    done, chunk 5 prompt).
+  - Plugin with an outdated version shows update banner in accordion.
+  - Update button runs pipx inject --force (mock subprocess in tests).
+  - Core version check works (mock PyPI HTTP call in tests).
+  - Dismiss stores to localStorage (JS test or template assertion).
+  - Run pytest. All 239+ tests green. Commit. Update HANDOFF.md (chunk 5
+    done, chunk 6 prompt).
 ```
 
 ## 7. Verbatim opening prompt for next session
 
 ```
-Read docs/HANDOFF.md. You are in wave 2. Chunks 1–3 are done. Pick up
-chunk 4: plugin marketplace.
+Read docs/HANDOFF.md. You are in wave 2. Chunks 1–4 are done. Pick up
+chunk 5: plugin update system.
 
-Goal: add a Browse Plugins page to the Settings UI with three sections —
-Official, Community, and Custom install — backed by a community registry.
+Goal: show update-available banners on plugin accordion sections, and let
+the user update in-app via a "Update now" button.
 
-Design from §5 Chunk 4:
-- Community registry: fetch plugins.json from the GitHub raw URL for
-  allenbina/chatwire-plugins (create the repo if it doesn't exist yet).
-  plugins.json schema: array of objects with at least:
-    { "name": "chatwire-ntfy", "pypi": "chatwire-ntfy", "description": "...",
-      "author": "...", "signed": true, "homepage": "..." }
-- Browse page sections:
-    Official — plugins signed by chatwire (signed: true in registry).
-    Community — registry plugins where signed: false.
-    Custom install — text input: user types a PyPI package name or GitHub URL
-      and clicks Install.
-- Routes in web/main.py:
-    GET /settings/plugins/browse — render _plugins_browse.html
-    GET /api/plugins/registry — fetch + cache the registry JSON (24h TTL,
-      stored in STATE_DIR/plugin_registry_cache.json)
-    POST /api/plugins/install — body: {"package": "chatwire-ntfy"}
-      runs: pipx inject chatwire <package>  (async subprocess)
-      unsigned packages get an extra warning banner before install
-- Signature check before install: call verify_plugin() after install to
-  confirm the package is signed; if it fails with PluginNotTrusted, show
-  a clear "unsigned — install anyway?" confirmation UI.
+Design from §5 Chunk 5:
+- On settings page load: for each installed third-party plugin (entry
+  points only — built-ins don't live on PyPI), check PyPI JSON API for
+  the latest version. Cache results 24h in
+  STATE_DIR/plugin_version_cache.json  (same pattern as the registry
+  cache in web/registry.py).
+  PyPI JSON API: https://pypi.org/pypi/<package>/json  → .info.version
+- If newer version exists, pass update_available={name: new_version} dict
+  to _plugin_sections.html so each accordion header can show a banner:
+  "Update available: v0.1.0 → v0.2.0  [Update now] [Dismiss]"
+- "Update now" triggers POST /api/plugins/update  body: {"package": "..."}
+  runs: pipx inject --force chatwire <package>  (same pattern as install)
+  Re-runs verify_plugin() after update.
+- "Dismiss" stores the skipped version in localStorage so the banner
+  doesn't reappear until a newer version exists.
+- Core chatwire update check: GET /api/chatwire/version-check
+  fetches https://pypi.org/pypi/chatwire/json → .info.version
+  Compare against importlib.metadata.version("chatwire").
+  Show in settings footer: "chatwire v1.1.0 (v1.2.0 available)" if stale.
 
 Files to touch:
-  NEW web/templates/_plugins_browse.html
-  web/main.py (registry fetch, install route, browse route)
-  NEW allenbina/chatwire-plugins repo with plugins.json (initial entries:
-    chatwire-ntfy)
+  web/registry.py (or new web/version_check.py) — PyPI version fetch + cache
+  web/main.py — GET /api/plugins/version-check, POST /api/plugins/update,
+                GET /api/chatwire/version-check
+  web/templates/_plugin_sections.html — update banner markup per plugin
+  web/templates/_settings.html — footer version check display
 
 Verify:
-  - Browse page renders three sections.
-  - Registry fetch hits the cached JSON (mock the HTTP call in tests).
-  - Install route triggers pipx inject (mock subprocess in tests).
-  - Unsigned warning logic works.
-  - Run pytest. All 211+ tests green. Commit. Update HANDOFF.md (chunk 4
-    done, chunk 5 prompt).
+  - Plugin with an outdated version shows update banner in accordion.
+  - Update button runs pipx inject --force (mock subprocess in tests).
+  - Core version check works (mock PyPI HTTP call in tests).
+  - Dismiss stores to localStorage (JS test or template assertion).
+  - Run pytest. All 239+ tests green. Commit. Update HANDOFF.md (chunk 5
+    done, chunk 6 prompt).
 ```
