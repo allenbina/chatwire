@@ -545,6 +545,25 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_mcp(args: argparse.Namespace) -> int:
+    """Start the MCP stdio server for LLM agent access."""
+    # Ensure the repo root is on sys.path so integrations/ is importable.
+    repo_root = Path(__file__).resolve().parent
+    if str(repo_root) not in sys.path:
+        sys.path.insert(0, str(repo_root))
+    try:
+        from integrations.mcp import run_stdio_server  # noqa: PLC0415
+    except ImportError as exc:
+        print(f"chatwire mcp: import error: {exc}", file=sys.stderr)
+        return 1
+    try:
+        run_stdio_server()
+    except ImportError as exc:
+        print(f"chatwire mcp: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def cmd_migrate(args: argparse.Namespace) -> int:
     env_ran = config.migrate_legacy_env()
     if env_ran:
@@ -614,6 +633,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     sp = sub.add_parser("migrate", help="legacy .env → config.json (one-shot)")
     sp.set_defaults(func=cmd_migrate)
+
+    sp = sub.add_parser(
+        "mcp",
+        help="start MCP stdio server for LLM agent access (requires: pip install mcp)",
+    )
+    sp.set_defaults(func=cmd_mcp)
 
     return p
 
