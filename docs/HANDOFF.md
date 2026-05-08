@@ -6,9 +6,9 @@
 ## 1. State
 
 - **PyPI**: chatwire 1.3.0 (wave 4 in progress — not bumped yet).
-- **In-progress**: wave 4 chunks 1+2 shipped in main; 4 chunks remain.
+- **In-progress**: wave 4 chunks 1+2+3 shipped in main; 3 chunks remain.
 - **mbair**: running 1.3.0, healthz green.
-- **Tests**: 600 green.
+- **Tests**: 649 green.
 
 ## 2. Architecture decisions (locked in)
 
@@ -24,7 +24,7 @@
 
 1. [x] Custom CSS textarea — textarea in Appearance, `<style>` injection
 2. [x] Smart notifications — per-contact picker, hiatus mode, reminder timers
-3. [ ] Export plugin — contact page Export button, JSON/TXT/CSV messages,
+3. [x] Export plugin — contact page Export button, JSON/TXT/CSV messages,
    ZIP for photos
 4. [ ] Home Assistant plugin — keyword → HA service call, long-lived access
    token auth, separate repo `chatwire-ha`
@@ -217,49 +217,63 @@ a test server, send/receive messages. Tests pass.
 ## 6. Next prompt
 
 ```
-Read docs/HANDOFF.md. You are in wave 4. Chunks 1 (Custom CSS) and 2
-(Smart notifications) are done. Pick up chunk 3: Export plugin.
+Read docs/HANDOFF.md. You are in wave 4. Chunks 1 (Custom CSS), 2
+(Smart notifications), and 3 (Export plugin) are done. Pick up chunk 4:
+Home Assistant plugin.
 
-Goal: export conversation data from the contact page.
+Goal: trigger HA automations/scenes via iMessage keywords.
 
 Steps:
-- Add "Export" button to the conversation header (next to popout icon).
-- Clicking opens a small dropdown: JSON | TXT | CSV | Photos (ZIP).
-- Implement export routes:
-    GET /api/export/messages?handle=...&format=json|txt|csv&since=...
-    GET /api/export/photos?handle=...&since=...  (returns ZIP)
-- Messages export fields: timestamp (ISO), sender name, handle, text,
-  attachment filenames.
-- Photos export: ZIP of attachment files, organized into date folders.
-- Built as a self-contained module in integrations/export/__init__.py
-  (or inline in web/main.py if cleaner). No external deps beyond stdlib.
-- since= is optional ISO date string (YYYY-MM-DD); absent = all history.
+- Build a separate plugin repo at chatwire-plugins/chatwire-ha/ (inside
+  the chatwire repo dir for now; will be extracted later).
+- Class HAIntegration with NAME="chatwire_ha" following the integration
+  protocol (start, stop, on_inbound).
+- Settings schema:
+    ha_url: string (e.g. "http://homeassistant.local:8123")
+    access_token: string (long-lived HA token)
+    commands: array of {keyword, domain, service, entity_id, description}
+- on_inbound(): if message text (stripped, lowercased) exactly matches a
+  keyword, POST to {ha_url}/api/services/{domain}/{service} with the
+  entity_id in the body, using the access_token as Bearer. Reply with
+  ctx.send_text(): "Done: {description}". Whitelisted contacts only
+  (already enforced by bridge — just process all inbound).
+- Use httpx (async) for the HA API call.
+- pyproject.toml: entry_point chatwire_ha = chatwire_ha:HAIntegration
+- Write tests: keyword match triggers HA call; non-keyword is ignored;
+  bad HA response doesn't crash; missing config is handled gracefully.
 
-Run pytest. Commit. Update HANDOFF.md: mark chunk 3 done, write §6
-with the prompt for chunk 4 (Home Assistant plugin), and commit.
+Run pytest. Commit. Update HANDOFF.md: mark chunk 4 done, write §6
+with the prompt for chunk 5 (Media improvements), and commit.
 ```
 
 ## 7. Verbatim opening prompt for next session
 
 ```
-Read docs/HANDOFF.md. You are in wave 4. Chunks 1 (Custom CSS) and 2
-(Smart notifications) are done. Pick up chunk 3: Export plugin.
+Read docs/HANDOFF.md. You are in wave 4. Chunks 1 (Custom CSS), 2
+(Smart notifications), and 3 (Export plugin) are done. Pick up chunk 4:
+Home Assistant plugin.
 
-Goal: export conversation data from the contact page.
+Goal: trigger HA automations/scenes via iMessage keywords.
 
 Steps:
-- Add "Export" button to the conversation header (next to popout icon).
-- Clicking opens a small dropdown: JSON | TXT | CSV | Photos (ZIP).
-- Implement export routes:
-    GET /api/export/messages?handle=...&format=json|txt|csv&since=...
-    GET /api/export/photos?handle=...&since=...  (returns ZIP)
-- Messages export fields: timestamp (ISO), sender name, handle, text,
-  attachment filenames.
-- Photos export: ZIP of attachment files, organized into date folders.
-- Built as a self-contained module in integrations/export/__init__.py
-  (or inline in web/main.py if cleaner). No external deps beyond stdlib.
-- since= is optional ISO date string (YYYY-MM-DD); absent = all history.
+- Build a separate plugin repo at chatwire-plugins/chatwire-ha/ (inside
+  the chatwire repo dir for now; will be extracted later).
+- Class HAIntegration with NAME="chatwire_ha" following the integration
+  protocol (start, stop, on_inbound).
+- Settings schema:
+    ha_url: string (e.g. "http://homeassistant.local:8123")
+    access_token: string (long-lived HA token)
+    commands: array of {keyword, domain, service, entity_id, description}
+- on_inbound(): if message text (stripped, lowercased) exactly matches a
+  keyword, POST to {ha_url}/api/services/{domain}/{service} with the
+  entity_id in the body, using the access_token as Bearer. Reply with
+  ctx.send_text(): "Done: {description}". Whitelisted contacts only
+  (already enforced by bridge — just process all inbound).
+- Use httpx (async) for the HA API call.
+- pyproject.toml: entry_point chatwire_ha = chatwire_ha:HAIntegration
+- Write tests: keyword match triggers HA call; non-keyword is ignored;
+  bad HA response doesn't crash; missing config is handled gracefully.
 
-Run pytest. Commit. Update HANDOFF.md: mark chunk 3 done, write §6
-with the prompt for chunk 4 (Home Assistant plugin), and commit.
+Run pytest. Commit. Update HANDOFF.md: mark chunk 4 done, write §6
+with the prompt for chunk 5 (Media improvements), and commit.
 ```
