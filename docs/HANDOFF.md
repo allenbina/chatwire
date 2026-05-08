@@ -8,8 +8,8 @@
 - **PyPI**: chatwire 0.9.1 live (send bug hotfix).
 - **mbair**: running 0.9.1, healthz green (port 8723).
 - **Tests**: 135, all green.
-- **Current UI stack**: Shoelace 2.18.0 + Open Props + hand-written CSS.
-  Looks homemade. Being replaced.
+- **Current UI stack**: Tailwind CSS CDN + Flowbite 4.0.1.
+  Shoelace + Open Props removed. App is unstyled — rebuild in progress (chunk 2/10 next).
 
 ## 2. What stays vs what goes
 
@@ -46,7 +46,7 @@ Keep HTMX + emoji-picker CDN links unchanged.
 Each chunk: edit templates, run pytest (135 must pass), commit, push to main.
 Do NOT bump version or deploy until chunk 10.
 
-### Chunk 1: Scaffold — swap CDN imports, gut style.css ☐
+### Chunk 1: Scaffold — swap CDN imports, gut style.css ☑
 
 Swap all 3 HTML heads: remove Shoelace + Open Props CDN, add Tailwind +
 Flowbite CDN. Gut style.css to just: global reset, body grid, mobile media
@@ -127,38 +127,45 @@ deploy to mbair, brew tap.
 ```
 Continuing chatwire. Read docs/HANDOFF.md first.
 
-Flowbite UI rewrite chunk 1/10: Scaffold.
+Flowbite UI rewrite chunk 2/10: Login page.
 
-This is the start of a full UI rewrite from Shoelace + Open Props to
-Tailwind CSS + Flowbite. Read the plan in .claude/plans/cozy-bouncing-globe.md.
+Chunk 1 (scaffold) is done — Shoelace/Open Props gone, Tailwind+Flowbite in place,
+style.css gutted, _bridge.css stripped to color vars only.
 
-Chunk 1 tasks:
-1. In index.html, wizard/index.html, _login.html: remove all Shoelace CDN
-   links (the <script> for sl-theme-sheet, the Shoelace autoloader script,
-   and any Shoelace CSS links) and the Open Props CDN link. Add:
-   <script src="https://cdn.tailwindcss.com"></script>
-   <link href="https://cdn.jsdelivr.net/npm/flowbite@4.0.1/dist/flowbite.min.css" rel="stylesheet">
-   Add before </body>:
-   <script src="https://cdn.jsdelivr.net/npm/flowbite@4.0.1/dist/flowbite.min.js"></script>
-   Keep HTMX and emoji-picker CDN links.
+Chunk 2 tasks — file: web/templates/_login.html
 
-2. Gut style.css: keep ONLY the global reset (* box-sizing), body grid
-   layout (grid-template-columns: 320px 1fr), the mobile media queries for
-   sidebar/main toggle (data-view logic), and the #main height/overflow.
-   Delete everything else.
+The login page currently has hand-rolled CSS classes (login-body, login-shell,
+login-card, login-field, login-error, login-foot). Replace the entire page with
+a Flowbite card + form layout. Use only Tailwind utility classes — no custom CSS.
 
-3. Simplify _bridge.css: keep only the --app-color-* variables in :root.
-   Delete ALL --sl-* mappings, --app-space-*, --app-shadow-*, --app-font-size-*,
-   --app-radius-*, and the entire Shoelace mapping section.
+1. Body: center the card vertically and horizontally on a neutral-50 background.
+   Use: <body class="bg-gray-50 min-h-screen flex items-center justify-content-center">
 
-4. In index.html: replace sl-icon-button (update banner dismiss) with a
-   plain button using Tailwind classes. Rewrite the showToast() JS function
-   to create a Flowbite-style toast div instead of sl-alert.
+2. Card: Flowbite card style — white bg, rounded-lg, shadow-md, max-w-sm, w-full,
+   p-6, mx-auto.
 
-The app WILL look broken after this chunk. That is expected — chunks 2-9
-rebuild each section with Flowbite components.
+3. Heading: text-2xl font-bold text-gray-900 mb-1. Subtitle: text-sm text-gray-500 mb-5.
+
+4. Error banner (if error): Flowbite danger alert — bg-red-50 border border-red-300
+   text-red-800 text-sm rounded-lg p-3 mb-4.
+
+5. Password label + input: Flowbite form field.
+   Label: block mb-2 text-sm font-medium text-gray-900.
+   Input: bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg
+          focus:ring-blue-500 focus:border-blue-500 block w-full p-2.5.
+
+6. Submit button (already replaced in chunk 1 — verify it looks correct):
+   w-full text-white bg-blue-600 hover:bg-blue-700 font-medium rounded-lg text-sm px-5 py-2.5
+
+7. Version footer: text-center text-xs text-gray-500 mt-4.
+
+8. Keep all: form action/method, hidden inputs (next, csrf_token), autofocus,
+   autocomplete, required, Jinja {{ }} variables.
+
+9. Remove from style.css: any remaining .login-* rules (there should be none
+   since style.css was gutted in chunk 1 — just verify).
 
 After: run pytest (135 must pass), commit, push to origin main.
 Do NOT bump version or deploy.
-Update HANDOFF.md: mark chunk 1 done (☐ → ☑), write chunk 2 prompt in §6.
+Update HANDOFF.md: mark chunk 2 done (☐ → ☑), write chunk 3 prompt in §6.
 ```
