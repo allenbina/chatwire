@@ -631,6 +631,15 @@ def _selected_time_format() -> str:
     return cfg.get("web", {}).get("time_format", "24h")
 
 
+def _selected_history_limit() -> int:
+    """Return the configured message load count from web.history_limit config."""
+    cfg = _bridge_config.load_config()
+    val = cfg.get("web", {}).get("history_limit", HISTORY_LIMIT)
+    if val not in (25, 50, 100, 200):
+        return HISTORY_LIMIT
+    return int(val)
+
+
 def _ts(apple_date: int) -> str:
     if not apple_date:
         return ""
@@ -827,33 +836,34 @@ def _group_info(guid: str) -> dict:
 def history_for(
     handle: str, before: tuple[int, int] | None = None
 ) -> tuple[list[dict], bool]:
-    """Most-recent HISTORY_LIMIT messages for a 1:1, oldest-first for render.
+    """Most-recent history_limit messages for a 1:1, oldest-first for render.
 
     `before` is an optional `(date, rowid)` cursor \u2014 return messages strictly
     older than that point. Used by the load-older paging endpoint.
 
-    Fetches `HISTORY_LIMIT + 1` rows so we can tell whether more pages exist
+    Fetches `history_limit + 1` rows so we can tell whether more pages exist
     without an extra round-trip; the extra row is dropped. Returns
     `(msgs, has_more)`.
     """
+    limit = _selected_history_limit()
     handles = _handles_for_canonical(handle)
     placeholders = ",".join("?" * len(handles))
     if before is None:
         sql = HISTORY_SQL_TEMPLATE.format(
             placeholders=placeholders, cursor_clause=""
         )
-        params = (*handles, HISTORY_LIMIT + 1)
+        params = (*handles, limit + 1)
     else:
         sql = HISTORY_SQL_TEMPLATE.format(
             placeholders=placeholders,
             cursor_clause="AND (m.date, m.ROWID) < (?, ?)",
         )
-        params = (*handles, before[0], before[1], HISTORY_LIMIT + 1)
+        params = (*handles, before[0], before[1], limit + 1)
     conn = _snapshot()
     try:
         rows = conn.execute(sql, params).fetchall()
-        has_more = len(rows) > HISTORY_LIMIT
-        rows = rows[:HISTORY_LIMIT]
+        has_more = len(rows) > limit
+        rows = rows[:limit]
         atts_by_msg: dict[int, list[dict]] = defaultdict(list)
         for r in rows:
             if not r["has_attachments"]:
@@ -920,19 +930,20 @@ def history_for_group(
     `(msgs, has_more)`; one extra row is fetched and dropped to compute the
     has-more flag without an extra round-trip.
     """
+    limit = _selected_history_limit()
     if before is None:
         sql = HISTORY_GROUP_SQL_TEMPLATE.format(cursor_clause="")
-        params = (guid, HISTORY_LIMIT + 1)
+        params = (guid, limit + 1)
     else:
         sql = HISTORY_GROUP_SQL_TEMPLATE.format(
             cursor_clause="AND (m.date, m.ROWID) < (?, ?)",
         )
-        params = (guid, before[0], before[1], HISTORY_LIMIT + 1)
+        params = (guid, before[0], before[1], limit + 1)
     conn = _snapshot()
     try:
         rows = conn.execute(sql, params).fetchall()
-        has_more = len(rows) > HISTORY_LIMIT
-        rows = rows[:HISTORY_LIMIT]
+        has_more = len(rows) > limit
+        rows = rows[:limit]
         atts_by_msg: dict[int, list[dict]] = defaultdict(list)
         for r in rows:
             if not r["has_attachments"]:
@@ -2046,6 +2057,7 @@ async def settings(request: Request):
         "web_theme": selected_theme(_bridge_config.load_config()),
         "themes": themes_for_picker(),
         "time_format": _selected_time_format(),
+        "history_limit": _selected_history_limit(),
         "plugins": plugins,
         "app_version": _version.__version__,
         "chatwire_latest": chatwire_latest,
@@ -2068,6 +2080,7 @@ async def api_settings_theme(request: Request, theme: str = Form("")):
         "web_theme": theme,
         "themes": themes_for_picker(),
         "time_format": _selected_time_format(),
+        "history_limit": _selected_history_limit(),
     })
 
 
@@ -2083,6 +2096,23 @@ async def api_settings_time_format(request: Request, time_format: str = Form("")
         "web_theme": selected_theme(cfg),
         "themes": themes_for_picker(),
         "time_format": time_format,
+        "history_limit": _selected_history_limit(),
+    })
+
+
+@app.post("/api/settings/history_limit", response_class=HTMLResponse)
+async def api_settings_history_limit(request: Request, history_limit: int = Form(0)):
+    """Persist the message load count to web.history_limit."""
+    if history_limit not in (25, 50, 100, 200):
+        raise HTTPException(400, f"Invalid history limit: {history_limit!r}")
+    cfg = _bridge_config.load_config()
+    cfg.setdefault("web", {})["history_limit"] = history_limit
+    _bridge_config.save_config(cfg)
+    return templates.TemplateResponse(request, "_appearance_card.html", {
+        "web_theme": selected_theme(cfg),
+        "themes": themes_for_picker(),
+        "time_format": _selected_time_format(),
+        "history_limit": history_limit,
     })
 
 

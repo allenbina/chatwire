@@ -34,4 +34,24 @@
     </label>
   </form>
   <p class="mt-2 text-xs text-app-text-muted">Changes apply to all timestamps. Saved for all devices.</p>
+
+  <hr class="my-4 border-app-border">
+
+  <form class="history-limit-form"
+        hx-post="/api/settings/history_limit"
+        hx-trigger="change from:select[name=history_limit]"
+        hx-target="#appearance-card"
+        hx-swap="outerHTML">
+    <label class="flex flex-col gap-1.5 text-sm text-app-text-subtle">
+      <span class="font-medium">Messages to load</span>
+      <select name="history_limit"
+              class="block py-2 px-3 text-sm text-app-text bg-app-surface-alt border border-app-border rounded-lg focus:ring-blue-500 focus:border-blue-500">
+        <option value="25"  {% if history_limit == 25  %}selected{% endif %}>25 messages</option>
+        <option value="50"  {% if history_limit == 50  %}selected{% endif %}>50 messages</option>
+        <option value="100" {% if history_limit == 100 %}selected{% endif %}>100 messages</option>
+        <option value="200" {% if history_limit == 200 %}selected{% endif %}>200 messages</option>
+      </select>
+    </label>
+  </form>
+  <p class="mt-2 text-xs text-app-text-muted">How many messages to load when opening a conversation. Reload the page to apply.</p>
 </div>
