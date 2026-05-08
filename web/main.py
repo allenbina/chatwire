@@ -483,6 +483,73 @@ JOIN attachment a ON a.ROWID = maj.attachment_id
 WHERE maj.message_id = ?
 """
 
+# ---------------------------------------------------------------------------
+# Export SQL — unbounded (no LIMIT), ascending order, optional since filter.
+# ---------------------------------------------------------------------------
+
+EXPORT_MSGS_HANDLE_SQL = """
+SELECT
+    m.ROWID AS rowid,
+    m.date AS date,
+    m.is_from_me,
+    COALESCE(m.text, '') AS text,
+    m.cache_has_attachments,
+    COALESCE(h.id, '') AS sender_handle
+FROM message m
+LEFT JOIN handle h ON m.handle_id = h.ROWID
+JOIN chat_message_join cmj ON cmj.message_id = m.ROWID
+JOIN chat c ON c.ROWID = cmj.chat_id
+WHERE h.id IN ({placeholders}) AND c.style = 45
+  {since_clause}
+ORDER BY m.date ASC, m.ROWID ASC
+"""
+
+EXPORT_MSGS_GROUP_SQL = """
+SELECT
+    m.ROWID AS rowid,
+    m.date AS date,
+    m.is_from_me,
+    COALESCE(m.text, '') AS text,
+    m.cache_has_attachments,
+    COALESCE(h.id, '') AS sender_handle
+FROM message m
+LEFT JOIN handle h ON m.handle_id = h.ROWID
+JOIN chat_message_join cmj ON cmj.message_id = m.ROWID
+JOIN chat c ON c.ROWID = cmj.chat_id
+WHERE c.guid = ?
+  {since_clause}
+ORDER BY m.date ASC, m.ROWID ASC
+"""
+
+EXPORT_PHOTOS_HANDLE_SQL = """
+SELECT a.filename, a.mime_type, m.date AS date
+FROM message m
+JOIN handle h ON m.handle_id = h.ROWID
+JOIN chat_message_join cmj ON cmj.message_id = m.ROWID
+JOIN chat c ON c.ROWID = cmj.chat_id
+JOIN message_attachment_join maj ON maj.message_id = m.ROWID
+JOIN attachment a ON a.ROWID = maj.attachment_id
+WHERE h.id IN ({placeholders}) AND c.style = 45
+  AND a.filename IS NOT NULL
+  AND (a.mime_type LIKE 'image/%' OR a.mime_type LIKE 'video/%')
+  {since_clause}
+ORDER BY m.date ASC
+"""
+
+EXPORT_PHOTOS_GROUP_SQL = """
+SELECT a.filename, a.mime_type, m.date AS date
+FROM message m
+JOIN chat_message_join cmj ON cmj.message_id = m.ROWID
+JOIN chat c ON c.ROWID = cmj.chat_id
+JOIN message_attachment_join maj ON maj.message_id = m.ROWID
+JOIN attachment a ON a.ROWID = maj.attachment_id
+WHERE c.guid = ?
+  AND a.filename IS NOT NULL
+  AND (a.mime_type LIKE 'image/%' OR a.mime_type LIKE 'video/%')
+  {since_clause}
+ORDER BY m.date ASC
+"""
+
 import re as _re
 
 _URL_RE = _re.compile(r"https?://[^\s]+")
@@ -3102,6 +3169,247 @@ async def api_service_toggle(request: Request):
     except (FileNotFoundError, subprocess.TimeoutExpired, subprocess.CalledProcessError) as exc:
         raise HTTPException(500, f"launchctl failed: {exc}") from exc
     return {"ok": True, "service": service, "action": action}
+
+
+# ---------------------------------------------------------------------------
+# Export helpers
+# ---------------------------------------------------------------------------
+
+def _apple_to_iso_utc(apple_ns: int) -> str:
+    """Convert Apple nanosecond timestamp to UTC ISO-8601 string."""
+    unix = apple_ns / 1_000_000_000 + APPLE_EPOCH_OFFSET
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(unix))
+
+
+def _apple_to_date_str(apple_ns: int) -> str:
+    """Convert Apple nanosecond timestamp to YYYY-MM-DD string (local time)."""
+    unix = apple_ns / 1_000_000_000 + APPLE_EPOCH_OFFSET
+    return time.strftime("%Y-%m-%d", time.localtime(unix))
+
+
+def _parse_since_ns(since: str) -> int:
+    """Parse a YYYY-MM-DD string into Apple epoch nanoseconds. Raises ValueError."""
+    t = time.strptime(since, "%Y-%m-%d")
+    unix = time.mktime(t)
+    return int((unix - APPLE_EPOCH_OFFSET) * 1_000_000_000)
+
+
+def _export_messages_rows(handle: str, chat: str, since_ns: int | None) -> list[dict]:
+    """Fetch all messages for a 1:1 or group conversation, return export dicts."""
+    since_clause = "AND m.date >= ?" if since_ns is not None else ""
+    conn = _snapshot()
+    try:
+        if chat:
+            sql = EXPORT_MSGS_GROUP_SQL.format(since_clause=since_clause)
+            params: tuple = (chat, since_ns) if since_ns is not None else (chat,)
+            rows = conn.execute(sql, params).fetchall()
+        else:
+            handles = _handles_for_canonical(handle)
+            placeholders = ",".join("?" * len(handles))
+            sql = EXPORT_MSGS_HANDLE_SQL.format(
+                placeholders=placeholders, since_clause=since_clause
+            )
+            params = (*handles, since_ns) if since_ns is not None else tuple(handles)
+            rows = conn.execute(sql, params).fetchall()
+
+        # Gather attachment filenames (skip plugin payloads — they have no real name).
+        atts_by_msg: dict[int, list[str]] = defaultdict(list)
+        for r in rows:
+            if not r["cache_has_attachments"]:
+                continue
+            for a in conn.execute(ATTACH_SQL, (r["rowid"],)).fetchall():
+                tn = a["transfer_name"] or ""
+                fn = a["filename"] or ""
+                if tn.endswith(".pluginPayloadAttachment"):
+                    continue
+                name = tn or Path(fn).name if fn else ""
+                if name:
+                    atts_by_msg[r["rowid"]].append(name)
+    finally:
+        conn.close()
+
+    out: list[dict] = []
+    for r in rows:
+        sender_handle = r["sender_handle"] or ""
+        body = (r["text"] or "").replace("\ufffc", "").replace("\ufffd", "").strip()
+        out.append({
+            "timestamp": _apple_to_iso_utc(r["date"]),
+            "sender_name": "Me" if r["is_from_me"] else (_name(sender_handle) or sender_handle),
+            "sender_handle": "" if r["is_from_me"] else sender_handle,
+            "text": body,
+            "attachments": atts_by_msg.get(r["rowid"], []),
+        })
+    return out
+
+
+def _export_photo_rows(handle: str, chat: str, since_ns: int | None) -> list[dict]:
+    """Fetch all image/video attachment paths with date info."""
+    since_clause = "AND m.date >= ?" if since_ns is not None else ""
+    conn = _snapshot()
+    try:
+        if chat:
+            sql = EXPORT_PHOTOS_GROUP_SQL.format(since_clause=since_clause)
+            params: tuple = (chat, since_ns) if since_ns is not None else (chat,)
+            rows = conn.execute(sql, params).fetchall()
+        else:
+            handles = _handles_for_canonical(handle)
+            placeholders = ",".join("?" * len(handles))
+            sql = EXPORT_PHOTOS_HANDLE_SQL.format(
+                placeholders=placeholders, since_clause=since_clause
+            )
+            params = (*handles, since_ns) if since_ns is not None else tuple(handles)
+            rows = conn.execute(sql, params).fetchall()
+    finally:
+        conn.close()
+
+    out: list[dict] = []
+    for r in rows:
+        fn = r["filename"]
+        if not fn:
+            continue
+        p = Path(fn).expanduser()
+        if not p.exists():
+            continue
+        out.append({
+            "path": str(p),
+            "date_str": _apple_to_date_str(r["date"]),
+        })
+    return out
+
+
+def _export_filename_base(handle: str, chat: str, since: str) -> str:
+    """Build a safe filename prefix from handle/chat + optional since date."""
+    base = (handle or chat)
+    # Strip characters not safe for filenames.
+    safe = "".join(c for c in base if c.isalnum() or c in ("_", "-"))
+    if since:
+        safe += f"_{since}"
+    return safe or "export"
+
+
+# ---------------------------------------------------------------------------
+# Export routes
+# ---------------------------------------------------------------------------
+
+@app.get("/api/export/messages")
+async def api_export_messages(
+    handle: str = "", chat: str = "", format: str = "json", since: str = ""
+):
+    """Export conversation messages as JSON, TXT, or CSV.
+
+    Query params:
+      handle  — 1:1 phone/email handle (mutually exclusive with chat)
+      chat    — group chat GUID (mutually exclusive with handle)
+      format  — json | txt | csv  (default: json)
+      since   — optional YYYY-MM-DD date filter; only messages on/after that date
+    """
+    if not handle and not chat:
+        raise HTTPException(400, "handle or chat required")
+    if format not in ("json", "txt", "csv"):
+        raise HTTPException(400, "format must be json, txt, or csv")
+    if chat and chat not in wl_all_groups():
+        raise HTTPException(403, "group not in whitelist")
+    if handle and handle.lower() not in relay_handles():
+        raise HTTPException(403, "handle not in relay scope")
+
+    since_ns: int | None = None
+    if since:
+        try:
+            since_ns = _parse_since_ns(since)
+        except ValueError:
+            raise HTTPException(400, "since must be YYYY-MM-DD")
+
+    msgs = await asyncio.to_thread(_export_messages_rows, handle, chat, since_ns)
+    fname = _export_filename_base(handle, chat, since)
+
+    if format == "json":
+        content = json.dumps(msgs, ensure_ascii=False, indent=2)
+        return Response(
+            content=content,
+            media_type="application/json",
+            headers={"Content-Disposition": f'attachment; filename="{fname}_messages.json"'},
+        )
+    if format == "txt":
+        lines: list[str] = []
+        for m in msgs:
+            att_str = f" [{', '.join(m['attachments'])}]" if m["attachments"] else ""
+            lines.append(f"{m['timestamp']} {m['sender_name']}: {m['text']}{att_str}")
+        content = "\n".join(lines)
+        return Response(
+            content=content,
+            media_type="text/plain; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{fname}_messages.txt"'},
+        )
+    # csv
+    import csv
+    import io as _io
+    buf = _io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["timestamp", "sender_name", "sender_handle", "text", "attachments"])
+    for m in msgs:
+        writer.writerow([
+            m["timestamp"], m["sender_name"], m["sender_handle"],
+            m["text"], "; ".join(m["attachments"]),
+        ])
+    return Response(
+        content=buf.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{fname}_messages.csv"'},
+    )
+
+
+@app.get("/api/export/photos")
+async def api_export_photos(handle: str = "", chat: str = "", since: str = ""):
+    """Export photos/videos as a ZIP file organised into YYYY-MM-DD folders.
+
+    Query params:
+      handle  — 1:1 phone/email handle (mutually exclusive with chat)
+      chat    — group chat GUID
+      since   — optional YYYY-MM-DD date filter
+    """
+    if not handle and not chat:
+        raise HTTPException(400, "handle or chat required")
+    if chat and chat not in wl_all_groups():
+        raise HTTPException(403, "group not in whitelist")
+    if handle and handle.lower() not in relay_handles():
+        raise HTTPException(403, "handle not in relay scope")
+
+    since_ns: int | None = None
+    if since:
+        try:
+            since_ns = _parse_since_ns(since)
+        except ValueError:
+            raise HTTPException(400, "since must be YYYY-MM-DD")
+
+    rows = await asyncio.to_thread(_export_photo_rows, handle, chat, since_ns)
+    fname = _export_filename_base(handle, chat, since)
+
+    def _build_zip() -> bytes:
+        import io as _io
+        import zipfile
+        # Track names to avoid collisions within the same date folder.
+        seen: dict[str, int] = {}
+        buf = _io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+            for row in rows:
+                p = Path(row["path"])
+                date_folder = row["date_str"]
+                arcname = f"{date_folder}/{p.name}"
+                if arcname in seen:
+                    seen[arcname] += 1
+                    stem, suffix = p.stem, p.suffix
+                    arcname = f"{date_folder}/{stem}_{seen[arcname]}{suffix}"
+                else:
+                    seen[arcname] = 0
+                zf.write(p, arcname)
+        return buf.getvalue()
+
+    zip_bytes = await asyncio.to_thread(_build_zip)
+    return Response(
+        content=zip_bytes,
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{fname}_photos.zip"'},
+    )
 
 
 def main():

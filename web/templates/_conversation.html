@@ -74,6 +74,44 @@
         setInterval(updateKeepalive, 30000);
       })();
     </script>
+    <!-- Export dropdown -->
+    {% set export_q = 'chat=' + (chat | urlencode) if is_group else 'handle=' + (handle | urlencode) %}
+    <div class="relative" id="export-menu-container">
+      <button type="button"
+              class="p-2 rounded-lg text-app-text-faint hover:bg-app-surface-hover hover:text-app-text-subtle"
+              aria-label="export conversation" title="export"
+              onclick="document.getElementById('export-menu').classList.toggle('hidden')">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2"
+             viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="7 10 12 15 17 10"/>
+          <line x1="12" y1="15" x2="12" y2="3"/>
+        </svg>
+      </button>
+      <div id="export-menu"
+           class="hidden absolute right-0 top-full mt-1 bg-app-surface border border-app-border rounded-lg shadow-lg z-50 py-1 min-w-[10rem]">
+        <a href="/api/export/messages?{{ export_q }}&format=json"
+           class="block px-4 py-2 text-sm text-app-text hover:bg-app-surface-hover">JSON</a>
+        <a href="/api/export/messages?{{ export_q }}&format=txt"
+           class="block px-4 py-2 text-sm text-app-text hover:bg-app-surface-hover">TXT</a>
+        <a href="/api/export/messages?{{ export_q }}&format=csv"
+           class="block px-4 py-2 text-sm text-app-text hover:bg-app-surface-hover">CSV</a>
+        <hr class="my-1 border-app-border">
+        <a href="/api/export/photos?{{ export_q }}"
+           class="block px-4 py-2 text-sm text-app-text hover:bg-app-surface-hover">Photos (ZIP)</a>
+      </div>
+    </div>
+    <script>
+      (function(){
+        document.addEventListener('click', function(e){
+          var c = document.getElementById('export-menu-container');
+          if(c && !c.contains(e.target)){
+            var m = document.getElementById('export-menu');
+            if(m) m.classList.add('hidden');
+          }
+        }, true);
+      })();
+    </script>
     <button type="button"
             class="p-2 rounded-lg text-app-text-faint hover:bg-app-surface-hover hover:text-app-text-subtle"
             aria-label="pop out conversation" title="pop out"
