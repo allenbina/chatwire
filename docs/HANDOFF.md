@@ -1,79 +1,30 @@
-# Handoff — Wave 3: API, Security & Content (12 chunks)
+# Handoff — Wave 4: Media, Integrations & UX (6 chunks)
 
-> Anti-spam guardrails, REST API, MCP plugin, bad word filter, tinfoil hat,
-> PWA support, web notification improvements, advanced settings, popout
-> messages, and quick wins. Ship as v1.3.0.
+> Smart notifications, export, Home Assistant, media improvements, XMPP relay.
+> Ship as v1.4.0.
 
 ## 1. State
 
-- **PyPI**: chatwire 1.2.0 (wave 2 shipped: wizard cleanup, doctor, sig
-  verification, marketplace, update system, transform pipeline, uninstall).
-- **mbair**: running latest, healthz green.
-- **Plugin system**: mature — sig verification, marketplace browse page,
-  update banners, transform pipeline all in place.
-- **Tests**: 571 all green.
-- **Wave 3 progress**: chunk 1 done (HISTORY_LIMIT dropdown in Appearance,
-  persisted to web.history_limit, defaults to 100). Chunk 2 done (About
-  accordion at bottom of settings: version, MIT license, deps table, GitHub
-  link, "Made by Allen Bina"). Chunk 3 done (PWA manifest.json, icon-192.png
-  + icon-512.png, manifest link + apple meta tags in index.html, badge API
-  calls in unread JS). Chunk 4 done (anti-spam guardrails: token-bucket rate
-  limiter 20/min, broadcast hash detection with escalating timeouts persisted
-  to rate_limit_state.json, send audit log, spam_whitelist + ntfy_topic in
-  Settings, BridgeContextImpl.spam_whitelist as frozenset, relay_scope returns
-  frozensets; 27 new tests, 365 total green). Chunk 5 done (REST API v1:
-  web/api_v1.py with APIRouter at /api/v1/, X-API-Key auth hashed SHA-256 in
-  config.json, four endpoints send/messages/conversations/events, asyncio.to_thread
-  polyfill for Python 3.8, API accordion in _settings.html with Generate/Revoke
-  buttons, api_key_prefix + api_key_hash stored in config; 19 new tests, 384
-  total green). Chunk 6 done (MCP integration: integrations/mcp/__init__.py with
-  McpIntegration class (NAME="mcp", SETTINGS_SCHEMA enabled bool default off),
-  four MCP tools — send_message/read_messages/list_conversations/search_messages,
-  module-level wrapper functions for testability, run_stdio_server() with lazy
-  mcp import guarded by ImportError, TOOL_DEFINITIONS list, TOOL_DISPATCH dict,
-  `chatwire mcp` CLI subcommand; 32 new tests, 416 total green). Chunk 7 done
-  (content filter integration: integrations/content_filter/__init__.py +
-  12 JSON category word lists under integrations/content_filter/data/,
-  ContentFilterIntegration with transform_inbound() replacing matched words with
-  random emoji, exact/loose modes, l33tspeak normalisation, custom_words,
-  emoji_pool, TRANSFORM_SCOPE from scope config, SETTINGS_SCHEMA with all 12
-  category bool keys; 46 new tests, 462 total green). Chunk 8 done
-  (web notification improvements: web/push.py with pure build_push_payload()
-  helper — rich/sender_only/private detail levels, per-contact mute suppression;
-  web/main.py _notification_detail() + _notification_muted_contacts() config
-  helpers, _push_tailer() reads detail+muted per event, two new settings routes;
-  Notifications accordion in _settings.html with detail select + per-contact
-  mute checkbox list; 32 new tests, 494 total green). Chunk 9 done
-  (advanced settings: web/service_control.py with pure parse_service_status()
-  helper + LAUNCHD_SERVICES map; five new routes — POST /api/settings/port
-  (1024–65535 validation + restart toast), POST /api/settings/bind
-  (non-empty string, warns on 0.0.0.0), POST /api/settings/proxy_headers
-  (bool, explains X-Forwarded-* trust), GET /api/service/status (launchctl
-  list parsed to {bridge,web,keepawake}), POST /api/service/toggle
-  (bootstrap/bootout); Advanced accordion in _settings.html between
-  Notifications and API; keepawake moon/coffee icon in conversation header
-  polled every 30s; 31 new tests, 525 total green). Chunk 10 done
-  (popout messages: external-link SVG icon added to conversation header,
-  GET /popout route in web/main.py with same authz as /conversation,
-  _popout.html standalone page — theme CSS, HTMX+SSE, contact header,
-  messages div, composer, SSE ticker reloads page on inbound events,
-  window.open 480×720; 17 new tests, 542 total green). Chunk 11 done
-  (tinfoil hat: integrations/tinfoil/__init__.py — TinfoilIntegration with
-  PBKDF2-SHA256 key derivation (salt=b"chatwire", 100k iterations, 32 bytes),
-  AES-256-GCM encrypt/decrypt, wire format 🔒+base64url(nonce[12]+tag[16]+ct),
-  transform_inbound decrypts matching-handle messages or shows error placeholder
-  on wrong key, transform_outbound encrypts when enabled+encrypt_by_default+handle
-  in per_contact_keys; auto-discovered by integration scanner; 29 new tests,
-  571 total green).
+- **PyPI**: chatwire 1.3.0 (wave 3 fully shipped: anti-spam guardrails,
+  REST API, MCP plugin, bad word filter, tinfoil hat E2E encryption, PWA,
+  web notification improvements, advanced settings, popout messages, custom
+  CSS textarea, licensing/about section).
+- **mbair**: running 1.3.0, healthz green.
+- **Brew tap**: allenbina/homebrew-tap formula updated to v1.3.0.
+- **Tests**: 583 all green.
+- **Wave 4 progress**: chunk 1 (Custom CSS textarea) done — carried forward
+  from wave 3 chunk 12. POST /api/settings/custom_css, web.custom_css config
+  key, {% if custom_css %}<style> injection in index.html, textarea in
+  Appearance settings with monospace font hint and fetch-based Save button.
 
-## 2. Architecture decisions (locked in from prior waves)
+## 2. Architecture decisions (locked in)
 
 - **Plugin settings**: auto-generated from `SETTINGS_SCHEMA` JSON Schema.
 - **Plugin distribution**: 4 tiers (built-in, official, community, custom).
   Signature verification gates community/custom installs.
 - **Transform pipeline**: `transform_inbound()` / `transform_outbound()`
   optional methods on Integration Protocol, `TRANSFORM_SCOPE` control.
-- **Anti-spam design** (new this wave):
+- **Anti-spam design** (wave 3):
   - Normalized hash for broadcast detection: lowercase, strip
     punctuation/whitespace, strip whitelisted contact names, then hash.
   - Track hash → set of recipients.
@@ -83,411 +34,272 @@
     BridgeContext, only web UI can modify).
   - Global rate limit (20/min) in `chat_send.py`.
   - Send audit log.
+- **REST API**: FastAPI sub-app at `/api/v1/`, API key auth (SHA-256 hash
+  in config), four endpoints: send/messages/conversations/events.
+- **MCP**: Built-in integration at `integrations/mcp/`. stdio + SSE
+  transports. Same API key for SSE. `chatwire mcp` CLI subcommand.
+- **Content filter**: Transform pipeline, JSON word lists, display-only
+  (chat.db untouched).
+- **Custom CSS**: web.custom_css config key. Injected as `<style>` block
+  after style.css in index.html `<head>`. Textarea in Appearance settings.
 
 ## 3. Task list
 
-1. [x] Message load count setting — configurable HISTORY_LIMIT in Appearance
-2. [x] Licensing/attribution — About section at bottom of settings accordion
-3. [x] Android PWA manifest + badge — manifest.json, app icons, badge API
-4. [x] Anti-spam / send guardrails — normalized hash broadcast detection,
-   escalating timeouts, immutable whitelist, global rate limit, audit log
-5. [x] REST API plugin — FastAPI sub-app at /api/v1/, API key auth,
-   send/read/list/events endpoints. Depends on #4.
-6. [x] MCP plugin — expose chatwire as MCP tools (send_message,
-   read_messages, list_conversations, search_messages)
-7. [x] Bad word filter + category filtering — uses transform pipeline,
-   category word lists as JSON, checkbox grid in settings
-8. [x] Web notification improvements — rich/sender-only/private detail
-   levels, per-contact follow/mute
-9. [x] Advanced settings — port, bind address, reverse proxy support,
-   service control (launchd status + toggle), keepawake indicator
-10. [x] Popout messages — pop-out icon in conversation header, opens
-    stripped-down view in new window (/popout?handle=...)
-11. [x] Tinfoil hat (E2E encryption) — AES-256-GCM with shared passphrase,
-    messages prefixed with lock marker, PBKDF2 key derivation
-12. [ ] Custom CSS textarea — textarea in Appearance settings, injected as
-    `<style>` after theme CSS, saved to `web.custom_css` config key
+1. [x] Custom CSS textarea — textarea in Appearance, `<style>` injection,
+   web.custom_css config key
+2. [ ] Smart notifications — per-contact picker (bookmark icons), hiatus
+   mode (only notify after silence), reminder timers
+3. [ ] Export plugin — conversation page Export button, JSON/TXT/CSV
+   messages, ZIP for photos, date range filter
+4. [ ] Home Assistant plugin — keyword → HA service call, long-lived access
+   token, separate repo `chatwire-ha`
+5. [ ] Media improvements — gallery grid (1/2/3/4/5+ layouts), lightbox
+   with nav + thumbnail strip, thumbnail size setting
+6. [ ] XMPP relay — slixmpp, same plugin structure as telegram, 1:1 relay
+   + MUC group chat + media (XEP-0363), separate repo `chatwire-xmpp`
 
-## 4. Follow-ups (wave 4+)
+## 4. Follow-ups (wave 5)
 
-- Custom CSS textarea in Appearance
-- Smart notifications (per-contact picker, hiatus mode, reminder timers)
-- Export plugin (JSON/TXT/CSV, photos as ZIP)
-- Home Assistant plugin (keyword → HA service call)
-- Media improvements (gallery grid, lightbox, bundled photos with +N overlay,
-  thumbnail size setting, time-window grouping heuristic)
-- XMPP relay (slixmpp, same plugin structure as telegram)
-- Mac toolbar icon (rumps, negative priority)
-- Onboarding docs (needs Allen's screenshots)
+- Mac toolbar icon (rumps)
+- Onboarding docs (Allen will do fresh install + screencaps)
 - Plugin READMEs
 
 ## 5. Chunks
 
-### Chunk 1: Message load count setting
+### Chunk 1: Custom CSS textarea ✓ (done in wave 3 chunk 12)
 
-**Goal**: Make HISTORY_LIMIT configurable from Settings → Appearance.
+**Goal**: User-defined CSS injected after theme styles.
 
-**Steps**:
-- Find the current `HISTORY_LIMIT` constant in `web/main.py`.
-- Add a dropdown to the Appearance settings card: 25 / 50 / 100 / 200 messages.
-- Persist to `web.history_limit` in config.json.
-- Read from config instead of constant in conversation load and "load more".
-- Default: current hardcoded value.
-
-**Files**: `web/main.py`, `web/templates/_appearance_card.html` (or wherever
-Appearance settings live)
-
-**Verify**: Change setting, reload conversation, correct number of messages
-load. Tests pass.
+**Shipped**: POST /api/settings/custom_css saves web.custom_css. index.html
+injects {% if custom_css %}<style>{{ custom_css | safe }}</style>{% endif %}
+after style.css. _appearance_card.html: textarea (rows=6, monospace), Save
+button via fetch, shows toast on success. 12 tests in test_custom_css.py.
 
 ---
 
-### Chunk 2: Licensing/attribution
+### Chunk 2: Smart notifications
 
-**Goal**: "About" expandable at the bottom of settings accordion.
-
-**Content**:
-- chatwire version (from `_version.py`)
-- MIT license notice
-- Key dependencies with links
-- "Made by Allen Bina"
-- Link to GitHub repo
-
-**Files**: `web/templates/_settings.html` (add accordion section at bottom)
-
-**Verify**: About section renders. Version matches. Tests pass.
-
----
-
-### Chunk 3: Android PWA manifest + badge
-
-**Goal**: Improve mobile experience with web app manifest and badge API.
-
-**Steps**:
-- Create `web/static/manifest.json`:
-  - `name`: "chatwire", `short_name`: "chatwire"
-  - `display`: "standalone"
-  - `theme_color` / `background_color`: match current theme
-  - `start_url`: "/"
-  - App icons: generate 192x192 and 512x512 PNGs (simple text-based icon
-    or use an SVG converted to PNG)
-- Add `<link rel="manifest" href="/static/manifest.json">` to `<head>`
-- Add `<meta name="apple-mobile-web-app-capable" content="yes">` for iOS
-- Call `navigator.setAppBadge(count)` alongside existing title unread count
-  update. Clear with `navigator.clearAppBadge()` on focus.
-
-**Files**: `web/static/manifest.json` (new), app icon PNGs (new),
-`web/templates/index.html` (link + badge JS)
-
-**Verify**: Chrome DevTools → Application → Manifest looks correct. Badge
-updates on unread. Tests pass.
-
----
-
-### Chunk 4: Anti-spam / send guardrails
-
-**Goal**: Rate limiting and broadcast detection in the send path.
+**Goal**: Per-contact notification control with hiatus and reminder timers.
 
 **Design**:
-All enforcement lives in `chat_send.py` — the single gateway for ALL
-outbound messages. No plugin can bypass it.
+- Extends the shared notification settings framework used by ntfy and
+  web push.
+- New `notify_mode` option: "selected" — hand-pick which contacts trigger
+  notifications.
+- UI: in notification plugin settings, when mode="selected", show contact
+  list with bookmark icons (filled=on, hollow=off). Tap to toggle.
+- **Hiatus mode**: only notify after a configurable period of silence from
+  that contact. Default: 30 minutes. If you're actively chatting, no buzz.
+  Once conversation goes quiet for the hiatus duration and they text again,
+  you get pinged.
+- **Reminder timer**: "Haven't heard from {contact} in {N} days" nudge.
+  Configurable per-contact or global. Checks once daily.
+- Both stored in config under the notification plugin's settings.
 
-1. **Normalized hash**: Before hashing outbound text, normalize: lowercase,
-   strip punctuation, collapse whitespace, strip any whitelisted contact
-   names (load from config). Hash the result.
+**Settings schema additions**:
+- `notify_mode`: enum "all" / "whitelist_only" / "selected"
+- `selected_contacts`: array of handles (when mode=selected)
+- `hiatus_enabled`: boolean
+- `hiatus_duration_minutes`: integer (default 30)
+- `reminder_enabled`: boolean
+- `reminder_days`: integer (default 7)
+- `reminder_contacts`: array of handles
 
-2. **Broadcast tracking**: In-memory dict: `{hash: set(recipients)}`.
-   Rolling window (e.g., 1 hour). When a hash reaches 3 unique recipients,
-   send a warning via ntfy. At 5, start timeout escalation.
+**Files**: notification settings template (contact picker partial),
+`bridge.py` or notification integration base (hiatus tracking logic,
+reminder check), config schema updates
 
-3. **Escalating timeouts**: 5min → 15min → 60min → 6h → disable.
-   Persist timeout state to `~/.chatwire/rate_limit_state.json` so restarts
-   don't reset it. The "disable" state requires manual re-enable in settings.
+**Verify**: Set mode to "selected", pick contacts, verify only those
+trigger notifications. Enable hiatus, verify rapid messages don't notify
+but message after silence does. Tests pass.
 
-4. **Global rate limit**: Token bucket, 20 messages/minute. Returns error
-   to caller when exhausted.
+---
 
-5. **Immutable whitelist**: In `BridgeContext`, the whitelist accessor
-   returns a frozen copy. No `add`/`remove` methods exposed to plugins.
-   Only `web/main.py` settings routes can modify the whitelist.
+### Chunk 3: Export plugin
 
-6. **Send audit log**: Append-only log at `~/.chatwire/send_audit.log`.
-   Each line: ISO timestamp, recipient, source (plugin name or "web"),
-   message hash (not full text for privacy).
+**Goal**: Export conversation data from the contact/conversation page.
 
-**Files**: `chat_send.py` (rate limiting, broadcast detection, audit log),
-`bridge.py` or `whitelist.py` (immutable whitelist in BridgeContext),
-config loading for rate limit settings
+**Design**:
+- "Export" button on conversation page header (next to popout icon).
+- Dropdown: JSON | TXT | CSV for messages, ZIP for photos.
+- Options modal: messages only, photos only, or both. Date range filter.
+- Messages export includes: timestamp, sender (name + handle), text,
+  attachment filenames.
+- Photos export: ZIP file with original filenames, organized by date.
+- Built-in integration in `integrations/export/`.
+- Routes:
+  - `GET /api/export/messages?handle=...&format=json|txt|csv&since=...`
+  - `GET /api/export/photos?handle=...&since=...` (returns ZIP)
 
-**Verify**: Send same message to 3+ recipients → warning. 5+ → timeout.
-Global rate limit blocks rapid sends. Whitelist is read-only from plugin.
+**Files**: `integrations/export/__init__.py` (integration class),
+`web/main.py` (export routes, SQL queries, file generation),
+conversation template (export button + dropdown)
+
+**Verify**: Export messages as JSON, TXT, CSV — verify format and content.
+Export photos as ZIP — verify files present. Date range filter works.
 Tests pass.
 
 ---
 
-### Chunk 5: REST API plugin
+### Chunk 4: Home Assistant plugin
 
-**Goal**: REST API for programmatic access to chatwire.
-
-**Depends on**: Chunk 4 (anti-spam guardrails must be in place).
+**Goal**: Trigger HA automations/scenes via iMessage commands.
 
 **Design**:
-- FastAPI sub-app mounted at `/api/v1/` on the same port as web server.
-- Auth: API key in `X-API-Key` header. Key generated in settings (show
-  once, can regenerate). Stored hashed in config.json.
-- Endpoints:
-  - `POST /api/v1/send` — send message (handle + text). Goes through
-    `chat_send.py` so all anti-spam protections apply.
-  - `GET /api/v1/messages?handle=...&since=...` — read messages
-  - `GET /api/v1/conversations` — list conversations
-  - `GET /api/v1/events` — SSE stream (same as `/events` but API-key auth)
-- Rate limiting: same global limits as everything else via `chat_send.py`.
-- Settings UI: auto-generated from schema. API key display + regenerate
-  button needs a small custom template fragment.
+- Separate repo: `chatwire-ha/`
+- Auth: HA long-lived access token + URL.
+- MVP: exact keyword → HA service call mapping in settings.
+  e.g., "lights off" → `light.turn_off` entity `light.living_room`
+- `on_inbound()`: check if message text matches a registered keyword.
+  Call `POST {ha_url}/api/services/{domain}/{service}` with token.
+  Reply via `ctx.send_text()`: "Done: {action description}"
+- Settings schema: ha_url (string), access_token (password), command
+  mappings (array of objects: keyword, domain, service, entity_id, description)
+- Whitelisted contacts only (inherits from bridge whitelist check).
 
-**Files**: `web/main.py` (mount sub-app, API key routes), new
-`web/api_v1.py` (FastAPI router with endpoints), settings schema
+**Files**: `chatwire-ha/chatwire_ha/__init__.py` (HAIntegration class),
+`chatwire-ha/pyproject.toml` (entry point, deps: httpx)
 
-**Verify**: Generate API key in settings. curl endpoints with key. Send
-message via API, verify it arrives. Anti-spam protections apply. Tests pass.
+**Verify**: Configure HA URL + token + a test command mapping. Send keyword
+via iMessage, verify HA API called, reply received. Tests pass.
 
 ---
 
-### Chunk 6: MCP plugin
+### Chunk 5: Media improvements (gallery grid + lightbox)
 
-**Goal**: Expose chatwire as MCP tools for LLM agents.
+**Goal**: Bundled photo display with grid layout and lightbox viewer.
 
 **Design**:
-- Built-in integration in `integrations/mcp/`.
-- Serves MCP over stdio (for local agents like Claude Code) or SSE
-  (for remote MCP clients).
-- Tools:
-  - `send_message(handle, text)` — send iMessage (through `chat_send.py`)
-  - `read_messages(handle, since, limit)` — pull recent messages
-  - `list_conversations(limit)` — active chats with last message preview
-  - `search_messages(query, handle?)` — full-text search across chat.db
-- Auth: same API key as REST API (for SSE transport). Stdio is local-only.
-- Settings: enabled toggle, transport choice (stdio/SSE), API key reference.
-- Uses `mcp` Python SDK for protocol handling.
+- **Grouping logic**: Messages with same `message_id` in chat.db are
+  already linked. For separate messages: same sender within 3 seconds
+  and all-attachments (no text) = bundle. Grouping happens in
+  `web/main.py` conversation loading.
+- **Grid layout**:
+  - 1 photo: full width (current behavior)
+  - 2 photos: side by side (50/50)
+  - 3 photos: one large left (66%), two stacked right (33% each)
+  - 4 photos: 2x2 grid
+  - 5+: 2x2 grid, 4th cell has dim overlay with "+N" text
+- **Lightbox**: clicking any thumbnail opens a full-screen overlay with:
+  - Current image centered
+  - Left/right nav arrows
+  - Thumbnail strip at bottom
+  - Close button (X) or click outside
+  - Keyboard nav (left/right arrows, Escape to close)
+- Pure CSS + vanilla JS, no library dependency.
 
-**Files**: `integrations/mcp/__init__.py` (MCP server + tool definitions),
-`chatwire_cli.py` (add `mcp` subcommand for stdio mode),
-settings schema in the integration class
+**Files**: `web/main.py` (grouping logic in conversation loader),
+`web/templates/_messages.html` (grid layout markup),
+`web/static/css/` or inline styles (grid CSS),
+`web/static/js/` or inline script (lightbox JS)
 
-**Verify**: Connect Claude Code to chatwire MCP server. List conversations,
-read messages, send a message. Anti-spam protections apply. Tests pass.
+**Verify**: Send 1, 2, 3, 4, 5+ photos. Verify grid layouts render
+correctly. Click thumbnail, lightbox opens. Nav works. Tests pass.
 
 ---
 
-### Chunk 7: Bad word filter + category filtering
+### Chunk 6: Media improvements (thumbnail sizes) + XMPP relay
 
-**Goal**: Content filter plugin using the transform pipeline.
+**Goal**: Thumbnail size setting + XMPP relay plugin.
 
-**Design**:
-- Built-in integration in `integrations/content_filter/`.
-- Uses `transform_inbound()` to replace filtered words with random emoji.
-- Original messages in chat.db untouched — transforms are display-only.
-- Category word lists ship as JSON files in the plugin package
-  (`data/profanity.json`, `data/politics.json`, etc.).
-- Built-in categories: profanity, politics, religion, sex/porn,
-  money/finance, weight/body, drugs, gossip/celebrities, gambling,
-  social media, gaming, dietary choices.
-- Settings UI:
-  - Checkbox grid: one per category, all off by default
-  - Custom words textarea (newline-separated)
-  - Emoji pool picker (default: various face emoji)
-  - Mode: exact / loose (catch common substitutions)
-  - Scope: all surfaces / web only
+**Part A — Thumbnail size setting**:
+- Add dropdown to Appearance settings: Small (360px) / Medium (720px) /
+  Large (1080px) / Full (no resize).
+- Persist to `web.thumbnail_max_size` in config.json.
+- Apply in thumbnail generation (sips resize) and in CSS max-width on
+  image elements.
 
-**Files**: `integrations/content_filter/__init__.py`,
-`integrations/content_filter/data/*.json` (category word lists),
-settings schema
+**Part B — XMPP relay**:
+- Separate repo: `chatwire-xmpp/`
+- Uses `slixmpp` (async XMPP library).
+- Config: JID, password, server URL (if different from JID domain),
+  contact mappings (same pattern as chatwire-telegram).
+- `start()`: connect to XMPP server, maintain presence.
+- `on_inbound()`: forward iMessage to mapped XMPP JID.
+- XMPP inbound handler: forward to iMessage via `ctx.send_text()`.
+- Group chat: MUC (multi-user chat) rooms mapped to iMessage group GUIDs.
+- Media: HTTP upload (XEP-0363) if server supports it, otherwise send
+  download link.
 
-**Verify**: Enable a category, send a message containing a filtered word,
-verify replacement in web UI. Original in chat.db unchanged. Tests pass.
+**Files**:
+- Appearance template (thumbnail size dropdown)
+- `web/main.py` (thumbnail size config)
+- `chatwire-xmpp/chatwire_xmpp/__init__.py` (XMPPIntegration class)
+- `chatwire-xmpp/pyproject.toml` (entry point, deps: slixmpp)
 
----
-
-### Chunk 8: Web notification improvements
-
-**Goal**: Rich/sender-only/private notification detail levels.
-
-**Design**:
-- Add `web.notification_detail` setting with options:
-  - **Rich**: full message text + sender name + avatar
-  - **Sender only**: "Message from {contact}" + avatar
-  - **Private**: "New iMessage received" (no name, no text)
-- Per-contact follow/mute: bookmark icon on each contact in notification
-  settings. Muted contacts don't trigger web push.
-- Apply detail level in service worker `push` event handler.
-
-**Files**: `web/main.py` (settings routes), service worker JS (detail
-level logic), `web/templates/_settings.html` or notification settings
-template
-
-**Verify**: Change detail level, receive notification, verify content
-matches setting. Mute a contact, verify no notification. Tests pass.
-
----
-
-### Chunk 9: Advanced settings
-
-**Goal**: Consolidate network config + service control into one accordion.
-
-**Design**:
-- **Port**: number input (default 8723)
-- **Listen on**: dropdown — localhost / all interfaces / custom. Warning
-  for all-interfaces.
-- **Reverse proxy**: checkbox. When on: `proxy_headers=True` +
-  `forwarded_allow_ips="*"` in uvicorn.
-- **Service control**: show launchd agent status for bridge, web, keepawake.
-  Toggle buttons call `launchctl bootout`/`bootstrap` via subprocess.
-- **Keepawake indicator**: small icon in header or footer showing active
-  (coffee cup) or inactive (moon).
-- Persist to `web.port`, `web.bind`, `web.proxy_headers` in config.json.
-
-**Files**: `web/main.py` (new routes, launchctl subprocess calls, uvicorn
-config), `web/templates/_settings.html` (new accordion section)
-
-**Verify**: Change port in settings (requires restart toast). Proxy toggle
-persists. Service status shows correctly. Tests pass.
-
----
-
-### Chunk 10: Popout messages
-
-**Goal**: Pop-out conversation in a new browser window.
-
-**Design**:
-- Pop-out icon (square with arrow) on far right of conversation header,
-  next to the info (i) button.
-- Clicking opens `/popout?handle=...` or `/popout?chat=...` in a new window.
-- Stripped-down view: messages + composer, no sidebar, no nav.
-- Reuses `_messages.html` and composer from `_conversation.html`.
-- SSE events still work in popout window.
-
-**Files**: `web/main.py` (new `/popout` route), `web/templates/_popout.html`
-(new template), `web/templates/_conversation.html` (add popout icon)
-
-**Verify**: Click popout icon, new window opens with messages + composer.
-Send/receive works. Tests pass.
-
----
-
-### Chunk 11: Tinfoil hat (E2E encryption)
-
-**Goal**: Symmetric encryption for messages between chatwire users.
-
-**Design**:
-- AES-256-GCM with shared passphrase.
-- Key derivation: passphrase → PBKDF2-SHA256 → 256-bit AES key.
-- Encrypted messages prefixed with a marker (e.g., `🔒` + base64 ciphertext).
-- On inbound: if message starts with `🔒`, attempt decryption with
-  configured key. If decryption succeeds, show plaintext. If fails,
-  show "[Encrypted message — wrong key or not for you]".
-- On outbound: if tinfoil hat is enabled for a contact, encrypt before
-  sending via AppleScript.
-- Per-contact key configuration in settings (different contacts can have
-  different shared passphrases).
-- Both parties need chatwire (or a compatible decoder) installed.
-- Uses `cryptography` library (already a dependency from sig verification).
-
-**Settings**:
-- Global enable/disable toggle
-- Per-contact passphrase entries (password fields)
-- "Encrypt by default" toggle (encrypt all outbound to configured contacts)
-
-**Files**: `integrations/tinfoil/__init__.py` (encryption/decryption logic,
-transform hooks), settings schema
-
-**Verify**: Configure shared passphrase for a test contact. Send encrypted
-message, verify ciphertext in chat.db, plaintext in web UI. Receive
-encrypted message, verify decryption. Wrong key shows error. Tests pass.
-
----
-
-### Chunk 12: Custom CSS textarea
-
-**Goal**: User-defined CSS injected after theme styles.
-
-**Steps**:
-- Add textarea to Appearance settings.
-- Content saved to `web.custom_css` in config.json.
-- Injected as `<style>` block after theme CSS in base template.
-- No validation needed — if CSS is broken, user can clear it.
-
-**Files**: `web/main.py` (save route), `web/templates/index.html` (inject
-style block), Appearance settings template (textarea)
-
-**Verify**: Add custom CSS (e.g., change background color). Verify it
-applies. Clear it, verify reset. Tests pass.
+**Verify**: Thumbnail size changes apply to images. XMPP: configure with
+a test server, send/receive messages. Tests pass.
 
 ## 6. Next prompt
 
 ```
-Read docs/HANDOFF.md. You are continuing wave 3. Pick up chunk 12:
-Custom CSS textarea. Design is fully specified in §5 Chunk 12.
+Read docs/HANDOFF.md. You are starting wave 4, chunk 2: Smart Notifications.
+Design is fully specified in §5 Chunk 2.
+
 Steps:
-1. Add a POST route /api/settings/custom_css in web/main.py:
-   - Reads {"custom_css": "<string>"} from JSON body.
-   - Saves to config key web.custom_css (string, may be empty).
-   - Returns {"ok": true}.
-2. Inject the custom CSS in web/templates/index.html:
-   - After the theme <link> tag, add:
-     {% if custom_css %}
-     <style>{{ custom_css | safe }}</style>
-     {% endif %}
-   - Pass custom_css=cfg.get("web", {}).get("custom_css", "") to the
-     template in the GET / route (and any other full-page render routes).
-3. Add a textarea to the Appearance settings accordion in
-   web/templates/_settings.html (or wherever the Appearance card lives):
-   - Label: "Custom CSS"
-   - id="custom-css-input", rows=6, monospace font hint.
-   - Populated with the current value from the server on page load
-     (pass it in the settings template context, key custom_css).
-   - Save button POSTs to /api/settings/custom_css via htmx or fetch,
-     shows a toast on success.
-4. Write tests in tests/test_custom_css.py covering:
-   a. POST /api/settings/custom_css saves value to config.
-   b. GET / renders <style> block when custom_css is set.
-   c. GET / renders no <style> block when custom_css is empty/unset.
-   d. POST with empty string clears the setting.
-Run pytest. Commit. Then update HANDOFF.md: mark chunk 12 done in §3,
-note that all 12 wave 3 chunks are done, bump version to 1.3.0, tag, push,
-deploy to mbair, and write §6 with the wave 4 opening prompt.
+1. Add notify_mode, selected_contacts, hiatus_enabled,
+   hiatus_duration_minutes, reminder_enabled, reminder_days,
+   reminder_contacts to the web notification config (web.notification_*
+   keys in config.json). Add _notification_mode() and related helpers
+   in web/main.py.
+2. Add POST /api/settings/notification_mode route: accepts
+   {notify_mode: "all"|"whitelist_only"|"selected"}, saves to config.
+3. Add POST /api/settings/notification_selected_contacts route: accepts
+   {handle: "...", selected: true|false}, toggles contact in
+   web.notification_selected_contacts list.
+4. Add POST /api/settings/notification_hiatus route: accepts
+   {enabled: bool, duration_minutes: int}, saves both fields.
+5. Add POST /api/settings/notification_reminder route: accepts
+   {enabled: bool, days: int, handles: [...]}, saves all fields.
+6. Update web/push.py build_push_payload() to accept the notify_mode
+   and selected_contacts so it can short-circuit when mode="selected"
+   and the sender is not in the list.
+7. Update _push_tailer() in web/main.py to pass mode + selected_contacts
+   to build_push_payload.
+8. Update the Notifications accordion in _settings.html:
+   - Mode radio/select: All / Whitelist Only / Selected contacts
+   - When Selected: contact list with bookmark-toggle buttons
+   - Hiatus: checkbox + duration input (minutes)
+   - Reminder: checkbox + days input + contact multi-select
+9. Write tests in tests/test_smart_notifications.py covering all new
+   route logic and the updated build_push_payload() filtering.
+Run pytest. Commit. Update HANDOFF.md: mark chunk 2 done, write §6 with
+the chunk 3 prompt.
 ```
 
 ## 7. Verbatim opening prompt for next session
 
 ```
-Read docs/HANDOFF.md. You are continuing wave 3. Pick up chunk 12:
-Custom CSS textarea. Design is fully specified in §5 Chunk 12.
+Read docs/HANDOFF.md. You are starting wave 4, chunk 2: Smart Notifications.
+Design is fully specified in §5 Chunk 2.
+
 Steps:
-1. Add a POST route /api/settings/custom_css in web/main.py:
-   - Reads {"custom_css": "<string>"} from JSON body.
-   - Saves to config key web.custom_css (string, may be empty).
-   - Returns {"ok": true}.
-2. Inject the custom CSS in web/templates/index.html:
-   - After the theme <link> tag, add:
-     {% if custom_css %}
-     <style>{{ custom_css | safe }}</style>
-     {% endif %}
-   - Pass custom_css=cfg.get("web", {}).get("custom_css", "") to the
-     template in the GET / route (and any other full-page render routes).
-3. Add a textarea to the Appearance settings accordion in
-   web/templates/_settings.html (or wherever the Appearance card lives):
-   - Label: "Custom CSS"
-   - id="custom-css-input", rows=6, monospace font hint.
-   - Populated with the current value from the server on page load
-     (pass it in the settings template context, key custom_css).
-   - Save button POSTs to /api/settings/custom_css via htmx or fetch,
-     shows a toast on success.
-4. Write tests in tests/test_custom_css.py covering:
-   a. POST /api/settings/custom_css saves value to config.
-   b. GET / renders <style> block when custom_css is set.
-   c. GET / renders no <style> block when custom_css is empty/unset.
-   d. POST with empty string clears the setting.
-Run pytest. Commit. Then update HANDOFF.md: mark chunk 12 done in §3,
-note that all 12 wave 3 chunks are done, bump version to 1.3.0, tag, push,
-deploy to mbair, and write §6 with the wave 4 opening prompt.
+1. Add notify_mode, selected_contacts, hiatus_enabled,
+   hiatus_duration_minutes, reminder_enabled, reminder_days,
+   reminder_contacts to the web notification config (web.notification_*
+   keys in config.json). Add _notification_mode() and related helpers
+   in web/main.py.
+2. Add POST /api/settings/notification_mode route: accepts
+   {notify_mode: "all"|"whitelist_only"|"selected"}, saves to config.
+3. Add POST /api/settings/notification_selected_contacts route: accepts
+   {handle: "...", selected: true|false}, toggles contact in
+   web.notification_selected_contacts list.
+4. Add POST /api/settings/notification_hiatus route: accepts
+   {enabled: bool, duration_minutes: int}, saves both fields.
+5. Add POST /api/settings/notification_reminder route: accepts
+   {enabled: bool, days: int, handles: [...]}, saves all fields.
+6. Update web/push.py build_push_payload() to accept the notify_mode
+   and selected_contacts so it can short-circuit when mode="selected"
+   and the sender is not in the list.
+7. Update _push_tailer() in web/main.py to pass mode + selected_contacts
+   to build_push_payload.
+8. Update the Notifications accordion in _settings.html:
+   - Mode radio/select: All / Whitelist Only / Selected contacts
+   - When Selected: contact list with bookmark-toggle buttons
+   - Hiatus: checkbox + duration input (minutes)
+   - Reminder: checkbox + days input + contact multi-select
+9. Write tests in tests/test_smart_notifications.py covering all new
+   route logic and the updated build_push_payload() filtering.
+Run pytest. Commit. Update HANDOFF.md: mark chunk 2 done, write §6 with
+the chunk 3 prompt.
 ```
