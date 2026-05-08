@@ -2,94 +2,103 @@
    the conversation and settings views. The dataset.handle/chat reset clears
    the conversation routing flags so SSE refreshes don't try to update this
    page mid-view. #}
-<div class="contact"
+<div class="contact flex flex-col overflow-y-auto"
      hx-on::load="
        const m = document.getElementById('main');
        delete m.dataset.handle;
        delete m.dataset.chat;
      ">
-  <header>
-    <a class="back-btn" aria-label="back to conversation"
+  <header class="flex items-center gap-2 px-4 py-3 border-b border-gray-200 bg-white flex-shrink-0">
+    <a class="back-btn p-2 rounded-lg text-gray-500 hover:bg-gray-100"
+       aria-label="back to conversation"
        href="#"
        hx-get="{{ back_url }}"
        hx-target="#main"
-       hx-swap="innerHTML">‹</a>
-    <div class="header-text">
-      <h2>{{ name }}</h2>
-      {% if subtitle %}<small>{{ subtitle }}</small>{% endif %}
+       hx-swap="innerHTML">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2"
+           viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M15 18l-6-6 6-6"/>
+      </svg>
+    </a>
+    <div class="flex-1 min-w-0">
+      <h2 class="text-sm font-semibold text-gray-900 truncate">{{ name }}</h2>
+      {% if subtitle %}<small class="text-xs text-gray-500 truncate block">{{ subtitle }}</small>{% endif %}
     </div>
   </header>
 
-  <div class="contact-body">
-    <div class="contact-card">
+  <div class="contact-body flex-1 overflow-y-auto">
+    <div class="contact-card flex flex-col items-center py-6 px-4">
       {% if kind == 'group' %}
-      <div class="avatar fallback group contact-avatar">👥</div>
+      <div class="w-16 h-16 rounded-full bg-gray-100 flex items-center justify-center text-2xl mb-3 contact-avatar">👥</div>
       {% else %}
-      <img class="avatar contact-avatar"
+      <img class="w-16 h-16 rounded-full object-cover mb-3 contact-avatar"
            src="/avatar?handle={{ handle | urlencode }}"
-           onerror="this.replaceWith(Object.assign(document.createElement('div'), {className:'avatar fallback contact-avatar', textContent: '{{ (name[:1] or '?') | upper }}'}))"
+           onerror="this.replaceWith(Object.assign(document.createElement('div'), {className:'w-16 h-16 rounded-full bg-gray-200 flex items-center justify-center text-2xl font-semibold text-gray-600 mb-3 contact-avatar', textContent: '{{ (name[:1] or \"?\") | upper }}'}))"
            alt="">
       {% endif %}
-      <div class="contact-name">{{ name }}</div>
-      {% if subtitle %}<div class="contact-sub">{{ subtitle }}</div>{% endif %}
+      <div class="contact-name text-base font-semibold text-gray-900">{{ name }}</div>
+      {% if subtitle %}<div class="contact-sub text-sm text-gray-500 mt-0.5">{{ subtitle }}</div>{% endif %}
     </div>
 
-    <section class="contact-block">
-      <h3>{{ 'Members' if kind == 'group' else 'Handles' }}</h3>
-      <ul class="contact-handles">
+    <div class="p-4 bg-white border border-gray-200 rounded-lg shadow-sm mb-4 mx-4">
+      <h3 class="text-base font-semibold text-gray-900 mb-3">{{ 'Members' if kind == 'group' else 'Handles' }}</h3>
+      <ul class="contact-handles divide-y divide-gray-100">
         {% if kind == 'group' %}
           {% for m in members %}
-          <li>
-            <div class="contact-handle-meta">
-              {% if m.name %}<span class="contact-handle-name">{{ m.name }}</span>{% endif %}
-              <span class="contact-handle-id">{{ m.handle }}</span>
+          <li class="flex items-center gap-2 py-2 text-sm">
+            <div class="flex-1 min-w-0">
+              {% if m.name %}<span class="contact-handle-name font-medium text-gray-900 block truncate">{{ m.name }}</span>{% endif %}
+              <span class="contact-handle-id text-xs text-gray-500 font-mono truncate block">{{ m.handle }}</span>
             </div>
-            <span class="wl-cap {{ m.cap_class }}">{{ m.capability }}</span>
+            <span class="wl-cap {{ m.cap_class }} text-xs px-1.5 py-0.5 rounded font-medium">{{ m.capability }}</span>
           </li>
           {% else %}
-          <li class="empty">no members listed</li>
+          <li class="empty py-4 text-sm text-gray-400 text-center">no members listed</li>
           {% endfor %}
         {% else %}
           {% for h in handles %}
-          <li>
-            <span class="contact-handle-id">{{ h.handle }}</span>
-            <span class="wl-cap {{ h.cap_class }}">{{ h.capability }}</span>
+          <li class="flex items-center gap-2 py-2 text-sm">
+            <span class="contact-handle-id font-mono text-gray-700 flex-1 truncate">{{ h.handle }}</span>
+            <span class="wl-cap {{ h.cap_class }} text-xs px-1.5 py-0.5 rounded font-medium">{{ h.capability }}</span>
           </li>
           {% endfor %}
         {% endif %}
       </ul>
-    </section>
+    </div>
 
-    <section class="contact-block">
-      <h3>Photos &amp; videos
-        {% if media %}<span class="contact-count">{{ media | length }}</span>{% endif %}
+    <div class="p-4 bg-white border border-gray-200 rounded-lg shadow-sm mb-4 mx-4">
+      <h3 class="text-base font-semibold text-gray-900 mb-3">
+        Photos &amp; videos
+        {% if media %}<span class="contact-count ml-1 text-xs font-medium text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded">{{ media | length }}</span>{% endif %}
       </h3>
       {% if media %}
-      <div class="contact-gallery">
+      <div class="contact-gallery grid grid-cols-3 gap-1.5">
         {% for a in media %}
           {% if a.kind == 'video' %}
-          <a class="contact-gallery-item video"
+          <a class="contact-gallery-item relative block rounded-lg overflow-hidden bg-black aspect-square"
              href="/attachment?path={{ a.path | urlencode }}"
              target="_blank"
              title="{{ a.name }}">
-            <video src="/attachment?path={{ a.path | urlencode }}#t=0.1"
+            <video class="w-full h-full object-cover"
+                   src="/attachment?path={{ a.path | urlencode }}#t=0.1"
                    preload="metadata" muted playsinline></video>
-            <span class="contact-gallery-badge">▶</span>
+            <span class="contact-gallery-badge absolute inset-0 flex items-center justify-center text-white text-lg bg-black/20">▶</span>
           </a>
           {% else %}
-          <a class="contact-gallery-item"
+          <a class="contact-gallery-item block rounded-lg overflow-hidden bg-gray-100 aspect-square"
              href="/attachment?path={{ a.path | urlencode }}"
              target="_blank"
              title="{{ a.name }}">
-            <img src="/attachment?path={{ a.path | urlencode }}&size=thumb"
+            <img class="w-full h-full object-cover"
+                 src="/attachment?path={{ a.path | urlencode }}&size=thumb"
                  alt="{{ a.name }}" loading="lazy">
           </a>
           {% endif %}
         {% endfor %}
       </div>
       {% else %}
-      <p class="contact-empty">No photos or videos exchanged yet.</p>
+      <p class="contact-empty py-4 text-sm text-gray-400 text-center">No photos or videos exchanged yet.</p>
       {% endif %}
-    </section>
-  </div>
-</div>
+    </div>
+  </div><!-- contact-body -->
+</div><!-- contact -->
