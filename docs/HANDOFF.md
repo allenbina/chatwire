@@ -9,7 +9,7 @@
 - **mbair**: running 0.9.1, healthz green (port 8723).
 - **Tests**: 135, all green.
 - **Current UI stack**: Tailwind CSS CDN + Flowbite 4.0.1.
-  Shoelace + Open Props removed. Login page done — rebuild in progress (chunk 3/10 next).
+  Shoelace + Open Props removed. Login page done, sidebar done — rebuild in progress (chunk 4/10 next).
 
 ## 2. What stays vs what goes
 
@@ -60,7 +60,7 @@ App will look broken after this — expected.
 Flowbite card + form input + button + alert. Replace all login CSS.
 See Flowbite docs: forms, buttons, alerts.
 
-### Chunk 3: Sidebar — conversation list ☐
+### Chunk 3: Sidebar — conversation list ☑
 
 Flowbite list group with avatars, names, previews, timestamps, badges.
 Gear icon as Flowbite icon button. Avatar fallbacks with Tailwind.
@@ -127,48 +127,67 @@ deploy to mbair, brew tap.
 ```
 Continuing chatwire. Read docs/HANDOFF.md first.
 
-Flowbite UI rewrite chunk 3/10: Sidebar — conversation list.
+Flowbite UI rewrite chunk 4/10: Conversation header + composer.
 
-Chunks 1 (scaffold) and 2 (login page) are done. Tailwind+Flowbite in place,
-login page is clean Tailwind. Now port the sidebar/conversation list.
+Chunks 1–3 are done (scaffold, login, sidebar). Now port the conversation
+view header and message composer. File: web/templates/_conversation.html.
 
-Chunk 3 tasks — files: web/templates/index.html and any sidebar partials
-(check web/templates/ for _sidebar* or _conv* partials).
+Chunk 4 tasks:
 
-The sidebar currently uses custom CSS classes. Replace with Flowbite + Tailwind:
+1. Header (<header> element, currently uses custom classes back-btn,
+   header-text, header-info and a Shoelace <sl-icon name="info-circle">):
 
-1. Sidebar container: fixed or flex column, full height, w-80 (desktop), bg-white
-   border-r border-gray-200. On mobile: hidden by default, shown when toggled.
+   Replace with Tailwind:
+   - Header wrapper: flex items-center gap-2 px-4 py-3 border-b border-gray-200
+     bg-white flex-shrink-0
+   - Back button (mobile only): p-2 rounded-lg text-gray-500 hover:bg-gray-100
+     class="back-btn" (keep class name — JS uses window.__showSidebar via onclick).
+     Use a left-chevron SVG inline (e.g. stroke-width 2, w-5 h-5).
+   - Name/subtitle block (flex-1 min-w-0):
+     h2: text-sm font-semibold text-gray-900 truncate
+     small: text-xs text-gray-500 truncate block
+   - Info button (the <a class="header-info">): p-2 rounded-lg text-gray-400
+     hover:bg-gray-100 hover:text-gray-600. Replace <sl-icon name="info-circle">
+     with an inline SVG info-circle (circle + "i" stroke, w-5 h-5).
+     Keep all hx-get, hx-target, hx-swap, aria-label attributes unchanged.
 
-2. Sidebar header: flex items-center justify-between px-4 py-3 border-b border-gray-200.
-   Title: text-lg font-semibold text-gray-900.
-   Gear/settings icon: Flowbite icon button — p-2 rounded-lg text-gray-500
-   hover:bg-gray-100.
+2. Composer (<form class="composer">):
 
-3. Conversation list: <ul> with divide-y divide-gray-100. Each item is a <li>
-   with an <a> tag: flex items-center gap-3 px-4 py-3 hover:bg-gray-50 cursor-pointer.
-   Active conversation: bg-blue-50.
+   Replace with Tailwind — keep class="composer" on the form (CSS may still
+   reference it but we'll migrate). Layout:
+   - Form: flex items-end gap-2 px-4 py-3 border-t border-gray-200 bg-white
+     flex-shrink-0
+   - Attach label (class="attach-btn", for="attach-input"): p-2 rounded-lg
+     text-gray-500 hover:bg-gray-100 cursor-pointer. Text: keep "+" or use
+     a paperclip SVG (w-5 h-5). Keep the <label> tag and for= attribute.
+   - Emoji button (id="emoji-btn", class="emoji-btn"): p-2 rounded-lg
+     text-gray-500 hover:bg-gray-100. Keep existing SVG emoji face icon.
+     Keep id="emoji-btn" — JS wires to it by id.
+   - Attach filename span (id="attach-name", class="attach-name"): text-xs
+     text-gray-500 truncate max-w-24 (hidden when empty is fine via CSS/JS).
+   - Text input (name="body", id="composer-body"): Flowbite input style —
+     flex-1 block py-2.5 px-4 text-sm text-gray-900 bg-white border
+     border-gray-300 rounded-full focus:ring-blue-500 focus:border-blue-500.
+     Keep all existing attributes (placeholder, autofocus, name, id).
+   - Send button (class="send-btn", type="submit"): Flowbite primary button —
+     p-2 rounded-full bg-blue-600 text-white hover:bg-blue-700
+     focus:ring-4 focus:ring-blue-300. Use a send/arrow SVG inline (w-5 h-5)
+     instead of the text "send". Keep class="send-btn".
+   - Hidden file input (id="attach-input"): keep exactly as-is (display:none).
+   - Emoji popover (id="emoji-popover"): keep exactly as-is.
 
-4. Each conversation item layout:
-   - Avatar (left): relative flex-shrink-0. 40×40 rounded-full bg-gray-200.
-     If no image: initials in text-sm font-medium text-gray-600.
-     Online badge: absolute bottom-0 right-0 w-3 h-3 bg-green-400 rounded-full
-     border-2 border-white.
-   - Text (flex-1 min-w-0):
-     Top row: flex justify-between items-baseline.
-       Name: text-sm font-semibold text-gray-900 truncate.
-       Timestamp: text-xs text-gray-400 flex-shrink-0 ml-1.
-     Bottom row: flex justify-between items-center.
-       Preview: text-xs text-gray-500 truncate.
-       Unread badge (if > 0): Flowbite badge — inline-flex items-center
-       justify-center w-5 h-5 text-xs font-bold text-white bg-blue-600 rounded-full.
+3. Keep everything else in _conversation.html completely unchanged:
+   - The messages div, load-older div (sl-spinner stays for chunk 5)
+   - The send-banner div
+   - All hidden inputs (chat/handle)
+   - The sl-dialog (stays for chunk 6)
+   - ALL <script> blocks — do not touch any JS
+   - All hx-* attributes, data-* attributes, Jinja blocks
 
-5. Keep all: hx-* attributes, data-* attributes, JS event handlers, HTMX targets,
-   Jinja {{ }} variables and {% %} blocks. Do not remove any HTMX or JS.
-
-6. Verify style.css has no sidebar-specific custom classes that conflict.
+4. Verify the back button still calls window.__showSidebar() on click (check
+   the onclick attribute is preserved).
 
 After: run pytest (135 must pass), commit, push to origin main.
 Do NOT bump version or deploy.
-Update HANDOFF.md: mark chunk 3 done (☐ → ☑), write chunk 4 prompt in §6.
+Update HANDOFF.md: mark chunk 4 done (☐ → ☑), write chunk 5 prompt in §6.
 ```
