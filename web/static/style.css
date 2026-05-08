@@ -88,6 +88,91 @@ body {
   margin-top: 0.25rem;
 }
 
+/* ---------------------------------------------------------------
+ * Gallery grid: multi-photo layout inside a message bubble.
+ * Classes applied by the _messages.html template based on image count.
+ * --------------------------------------------------------------- */
+.gallery-grid {
+  display: grid;
+  gap: 2px;
+  max-width: 320px;
+  overflow: hidden;
+  border-radius: 1rem;
+}
+/* 1 photo: full width — same visual as existing single-image behaviour */
+.gallery-grid.gallery-1  { grid-template-columns: 1fr; }
+/* 2 photos: 50/50 side by side */
+.gallery-grid.gallery-2  { grid-template-columns: 1fr 1fr; }
+/* 3 photos: large left (66%), two stacked right (33% each) */
+.gallery-grid.gallery-3  { grid-template-columns: 2fr 1fr; }
+.gallery-grid.gallery-3 .gallery-item:first-child { grid-row: span 2; }
+/* 4 photos: 2×2 grid */
+.gallery-grid.gallery-4  { grid-template-columns: 1fr 1fr; }
+/* 5+ photos: 2×2 grid showing 4 cells, 4th has "+N" overlay */
+.gallery-grid.gallery-5p { grid-template-columns: 1fr 1fr; }
+
+.gallery-grid .gallery-item {
+  position: relative;
+  overflow: hidden;
+  /* Consistent cell height so grids look uniform */
+  aspect-ratio: 1 / 1;
+}
+.gallery-grid.gallery-1 .gallery-item { aspect-ratio: unset; }
+.gallery-grid .gallery-item a.media { display: block; width: 100%; height: 100%; }
+.gallery-grid .gallery-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+/* "+N more" overlay on the 4th cell when there are 5+ images */
+.gallery-overflow {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 1.5rem;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+/* ---------------------------------------------------------------
+ * Lightbox thumbnail strip (inside #media-dialog)
+ * --------------------------------------------------------------- */
+#media-thumb-strip {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  gap: 4px;
+  justify-content: center;
+  align-items: center;
+  padding: 8px 12px;
+  background: rgba(0, 0, 0, 0.55);
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255,255,255,.3) transparent;
+}
+#media-thumb-strip img {
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: 4px;
+  cursor: pointer;
+  opacity: 0.6;
+  border: 2px solid transparent;
+  flex-shrink: 0;
+  transition: opacity .15s, border-color .15s;
+}
+#media-thumb-strip img.active {
+  opacity: 1;
+  border-color: #fff;
+}
+
 /* --- Tablet: narrower sidebar, still two-pane --- */
 @media (min-width: 768px) and (max-width: 1023px) {
   body { grid-template-columns: 280px 1fr; }

@@ -911,6 +911,76 @@ def _group_info(guid: str) -> dict:
     return {"name": name, "members": int(row["members"] or 0)}
 
 
+# 3 seconds expressed as Apple nanoseconds (epoch relative to 2001-01-01).
+_GALLERY_BUNDLE_WINDOW_NS: int = 3_000_000_000
+
+
+def _bundle_galleries(msgs: list[dict]) -> list[dict]:
+    """Merge consecutive all-image messages from the same sender within
+    _GALLERY_BUNDLE_WINDOW_NS into a single gallery entry.
+
+    Conditions for bundling two adjacent messages:
+    - Neither has any text body.
+    - Neither has a link_preview.
+    - Every attachment in each message is kind='image' and ready=True.
+    - Same ``from_me`` value (and same ``sender_handle`` for group chats).
+    - The gap between the older message's ``date`` and the newer one's is
+      <= _GALLERY_BUNDLE_WINDOW_NS.
+
+    The merged entry inherits the first message's metadata and sets
+    ``gallery=True``.  Attachments from all grouped messages are concatenated.
+    """
+    if not msgs:
+        return msgs
+
+    def _is_gallery_candidate(m: dict) -> bool:
+        if m.get("text") or m.get("link_preview"):
+            return False
+        atts = m.get("attachments") or []
+        if not atts:
+            return False
+        return all(a.get("kind") == "image" and a.get("ready") for a in atts)
+
+    out: list[dict] = []
+    i = 0
+    while i < len(msgs):
+        m = msgs[i]
+        if not _is_gallery_candidate(m):
+            out.append(m)
+            i += 1
+            continue
+
+        group = [m]
+        j = i + 1
+        while j < len(msgs):
+            nxt = msgs[j]
+            if nxt["from_me"] != m["from_me"]:
+                break
+            # Group-chat: sender must match too.
+            if nxt.get("sender_handle") != m.get("sender_handle"):
+                break
+            if not _is_gallery_candidate(nxt):
+                break
+            if nxt["date"] - group[-1]["date"] > _GALLERY_BUNDLE_WINDOW_NS:
+                break
+            group.append(nxt)
+            j += 1
+
+        if len(group) == 1:
+            out.append(m)
+        else:
+            merged_atts: list[dict] = []
+            for gm in group:
+                merged_atts.extend(gm["attachments"])
+            merged = dict(group[0])
+            merged["attachments"] = merged_atts
+            merged["gallery"] = True
+            out.append(merged)
+
+        i = j
+    return out
+
+
 def history_for(
     handle: str, before: tuple[int, int] | None = None
 ) -> tuple[list[dict], bool]:
@@ -991,7 +1061,7 @@ def history_for(
         if entry["from_me"]:
             entry.update(_delivery_status(r))
         out.append(entry)
-    return out, has_more
+    return _bundle_galleries(out), has_more
 
 
 def history_for_group(
@@ -1070,7 +1140,7 @@ def history_for_group(
         if entry["from_me"]:
             entry.update(_delivery_status(r))
         out.append(entry)
-    return out, has_more
+    return _bundle_galleries(out), has_more
 
 
 def _cap_class_for(cap: str) -> str:
