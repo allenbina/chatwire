@@ -1,7 +1,7 @@
 # Handoff — Open Props integration (2 chunks)
 
 > v0.7.0 deployed. chatwire-telegram on PyPI. Brew tap bumped.
-> Next: integrate Open Props design tokens to make the UI look polished.
+> Chunk 1 of Open Props integration shipped (spacing + typography tokens).
 
 ## 1. State as of 2026-05-07
 
@@ -9,9 +9,11 @@
 - **mbair**: running 0.7.0, Telegram plugin from PyPI, healthz green (port 8723).
 - **brew tap**: bumped to 0.7.0.
 - **Tests**: 135, all green.
-- **UI problem**: Colors are fine (21 themes via --app-color-* variables), Shoelace
-  handles components, but spacing/shadows/radii/font-sizes use arbitrary hardcoded
-  pixel values. No design scale — looks homemade.
+- **Open Props chunk 1**: Done (commit 144e671). Open Props CDN added to all
+  three HTML templates. _bridge.css has --app-space-{1-7},
+  --app-font-size-{xxs,xs,sm,md,lg,xl}, and Open Props-backed radius tokens.
+  style.css uses --app-space-* and --app-font-size-* throughout.
+- **Remaining**: Chunk 2 (shadows + easing + radius cleanup), then 0.8.0 release.
 
 ## 2. What shipped (prior sessions)
 
@@ -19,6 +21,9 @@
 - chatwire-telegram PyPI publish (OIDC trusted publisher + GH Actions).
 - Brew tap bump to 0.7.0.
 - chatwire-loop.sh: widened tool allowlist, added mbair deployment preamble.
+- Open Props chunk 1: CDN import, --app-space-* + --app-font-size-* tokens,
+  radius aliased to Open Props, all hardcoded px spacing/type in style.css
+  replaced with token references (commit 144e671).
 
 ## 3. Open Props integration chunks
 
@@ -30,7 +35,7 @@ Each chunk: edit CSS files, run pytest (135 must pass), commit, push to main.
 Do NOT bump version or deploy per chunk — save for one 0.8.0 release after
 both chunks land.
 
-### Chunk 1: Import + Bridge + Spacing + Typography ☐
+### Chunk 1: Import + Bridge + Spacing + Typography ☑
 
 **Files**: `web/templates/index.html`, `web/templates/wizard/index.html`,
 `web/templates/_login.html`, `web/static/themes/_bridge.css`,
@@ -140,20 +145,40 @@ ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 ```
 Continuing chatwire. Read docs/HANDOFF.md first.
 
-Open Props integration chunk 1/2: Import + Bridge + Spacing + Typography.
+Open Props integration chunk 2/2: Shadows + Easing + Radius cleanup.
 
-Do exactly what §3 chunk 1 describes:
-1a. Add <link rel="stylesheet" href="https://unpkg.com/open-props"> to
-    index.html, wizard/index.html, and _login.html — BEFORE the _bridge.css link.
-1b. Expand _bridge.css :root with --app-space-* and --app-font-size-* tokens
-    aliasing Open Props variables (with fallbacks). Update --app-radius-* too.
-1c. In style.css, replace every hardcoded padding/margin/gap px value with
-    the appropriate --app-space-N variable.
-1d. In style.css, replace every hardcoded font-size px value with the
-    appropriate --app-font-size-* variable. Leave icon sizes hardcoded.
+Do exactly what §3 chunk 2 describes:
+2a. Add shadow + easing tokens to _bridge.css :root (after the existing tokens):
+    --app-shadow-sm: var(--shadow-1);
+    --app-shadow-md: var(--shadow-2);
+    --app-shadow-lg: var(--shadow-3);
+    --app-ease-out: var(--ease-out-3);
+    --app-ease-in-out: var(--ease-in-out-3);
+    And map them onto Shoelace:
+    --sl-shadow-x-small: var(--app-shadow-sm);
+    --sl-shadow-small:   var(--app-shadow-sm);
+    --sl-shadow-medium:  var(--app-shadow-md);
+    --sl-shadow-large:   var(--app-shadow-lg);
+
+2b. Replace 4 hardcoded box-shadow values in style.css:
+    - #emoji-popover box-shadow → var(--app-shadow-lg)
+    - .update-banner box-shadow → var(--app-shadow-md)
+    - .wizard-shell box-shadow → var(--app-shadow-sm)
+    - .login-card box-shadow → var(--app-shadow-sm)
+
+2c. Normalize stray border-radius values in style.css:
+    - 8px, 10px, 999px → var(--app-radius-lg) or var(--app-radius-pill)
+      (add --app-radius-pill: 999px to _bridge.css :root first)
+    - Keep 14px on .bubble (chat convention). Keep 50% for circles.
+    - Keep 20px on .composer .attach-btn (pill shape for that button).
 
 After: run pytest (135 must pass), commit, push to origin main.
-Do NOT bump version or deploy — save for 0.8.0 after both chunks.
+Do NOT bump version or deploy yet — that's the next step below.
 
-Update HANDOFF.md: mark chunk 1 done (☐ → ☑), write chunk 2 prompt in §6.
+Then do §4: bump _version.py to 0.8.0, commit, tag v0.8.0, push tag.
+Wait ~2 min for PyPI. Then upgrade mbair and restart launchd. Then bump
+the brew tap formula. See §4 in HANDOFF.md for exact commands.
+
+Update HANDOFF.md: mark chunk 2 done (☐ → ☑), update §1 state, write
+a fresh §6 for the next session.
 ```
