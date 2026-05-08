@@ -6,9 +6,9 @@
 ## 1. State
 
 - **PyPI**: chatwire 1.3.0 (wave 4 in progress — not bumped yet).
-- **In-progress**: wave 4 chunks 1+2+3 shipped in main; 3 chunks remain.
+- **In-progress**: wave 4 chunks 1+2+3+4 shipped in main; 2 chunks remain.
 - **mbair**: running 1.3.0, healthz green.
-- **Tests**: 649 green.
+- **Tests**: 664 green.
 
 ## 2. Architecture decisions (locked in)
 
@@ -26,7 +26,7 @@
 2. [x] Smart notifications — per-contact picker, hiatus mode, reminder timers
 3. [x] Export plugin — contact page Export button, JSON/TXT/CSV messages,
    ZIP for photos
-4. [ ] Home Assistant plugin — keyword → HA service call, long-lived access
+4. [x] Home Assistant plugin — keyword → HA service call, long-lived access
    token auth, separate repo `chatwire-ha`
 5. [ ] Media improvements — gallery grid (2=side-by-side, 3=1+2, 4=2x2,
    5+=2x2 with "+N" overlay), lightbox with nav + thumbnail strip,
@@ -218,62 +218,68 @@ a test server, send/receive messages. Tests pass.
 
 ```
 Read docs/HANDOFF.md. You are in wave 4. Chunks 1 (Custom CSS), 2
-(Smart notifications), and 3 (Export plugin) are done. Pick up chunk 4:
-Home Assistant plugin.
+(Smart notifications), 3 (Export plugin), and 4 (Home Assistant plugin)
+are done. Pick up chunk 5: Media improvements (gallery grid + lightbox).
 
-Goal: trigger HA automations/scenes via iMessage keywords.
+Goal: bundled photo display with grid layout and lightbox viewer.
 
 Steps:
-- Build a separate plugin repo at chatwire-plugins/chatwire-ha/ (inside
-  the chatwire repo dir for now; will be extracted later).
-- Class HAIntegration with NAME="chatwire_ha" following the integration
-  protocol (start, stop, on_inbound).
-- Settings schema:
-    ha_url: string (e.g. "http://homeassistant.local:8123")
-    access_token: string (long-lived HA token)
-    commands: array of {keyword, domain, service, entity_id, description}
-- on_inbound(): if message text (stripped, lowercased) exactly matches a
-  keyword, POST to {ha_url}/api/services/{domain}/{service} with the
-  entity_id in the body, using the access_token as Bearer. Reply with
-  ctx.send_text(): "Done: {description}". Whitelisted contacts only
-  (already enforced by bridge — just process all inbound).
-- Use httpx (async) for the HA API call.
-- pyproject.toml: entry_point chatwire_ha = chatwire_ha:HAIntegration
-- Write tests: keyword match triggers HA call; non-keyword is ignored;
-  bad HA response doesn't crash; missing config is handled gracefully.
+- Grouping logic in web/main.py conversation loader: same sender within
+  3 seconds, all-attachments (no text) = bundle them as one gallery.
+- Grid layout in _messages.html:
+    1 photo  → full width (current behavior unchanged)
+    2 photos → side by side (50/50)
+    3 photos → one large left (66%), two stacked right (33% each)
+    4 photos → 2×2 grid
+    5+ photos → 2×2 grid, 4th cell dim overlay with "+N" text
+- Lightbox: clicking any thumbnail opens full-screen overlay with:
+    - Current image centered
+    - Left/right nav arrows
+    - Thumbnail strip at bottom
+    - Close button (X) or click outside to close
+    - Keyboard nav: left/right arrows, Escape to close
+- Pure CSS + vanilla JS, no external library.
+- Write tests:
+    - Grouping: messages within 3s same sender all-attachment → bundled;
+      >3s gap stays separate; message with text not bundled.
+    - Grid: correct class applied for 1/2/3/4/5 attachment counts.
+    - Lightbox markup present in template.
 
-Run pytest. Commit. Update HANDOFF.md: mark chunk 4 done, write §6
-with the prompt for chunk 5 (Media improvements), and commit.
+Run pytest. Commit. Update HANDOFF.md: mark chunk 5 done, write §6
+with the prompt for chunk 6 (Thumbnail size + XMPP relay), and commit.
 ```
 
 ## 7. Verbatim opening prompt for next session
 
 ```
 Read docs/HANDOFF.md. You are in wave 4. Chunks 1 (Custom CSS), 2
-(Smart notifications), and 3 (Export plugin) are done. Pick up chunk 4:
-Home Assistant plugin.
+(Smart notifications), 3 (Export plugin), and 4 (Home Assistant plugin)
+are done. Pick up chunk 5: Media improvements (gallery grid + lightbox).
 
-Goal: trigger HA automations/scenes via iMessage keywords.
+Goal: bundled photo display with grid layout and lightbox viewer.
 
 Steps:
-- Build a separate plugin repo at chatwire-plugins/chatwire-ha/ (inside
-  the chatwire repo dir for now; will be extracted later).
-- Class HAIntegration with NAME="chatwire_ha" following the integration
-  protocol (start, stop, on_inbound).
-- Settings schema:
-    ha_url: string (e.g. "http://homeassistant.local:8123")
-    access_token: string (long-lived HA token)
-    commands: array of {keyword, domain, service, entity_id, description}
-- on_inbound(): if message text (stripped, lowercased) exactly matches a
-  keyword, POST to {ha_url}/api/services/{domain}/{service} with the
-  entity_id in the body, using the access_token as Bearer. Reply with
-  ctx.send_text(): "Done: {description}". Whitelisted contacts only
-  (already enforced by bridge — just process all inbound).
-- Use httpx (async) for the HA API call.
-- pyproject.toml: entry_point chatwire_ha = chatwire_ha:HAIntegration
-- Write tests: keyword match triggers HA call; non-keyword is ignored;
-  bad HA response doesn't crash; missing config is handled gracefully.
+- Grouping logic in web/main.py conversation loader: same sender within
+  3 seconds, all-attachments (no text) = bundle them as one gallery.
+- Grid layout in _messages.html:
+    1 photo  → full width (current behavior unchanged)
+    2 photos → side by side (50/50)
+    3 photos → one large left (66%), two stacked right (33% each)
+    4 photos → 2×2 grid
+    5+ photos → 2×2 grid, 4th cell dim overlay with "+N" text
+- Lightbox: clicking any thumbnail opens full-screen overlay with:
+    - Current image centered
+    - Left/right nav arrows
+    - Thumbnail strip at bottom
+    - Close button (X) or click outside to close
+    - Keyboard nav: left/right arrows, Escape to close
+- Pure CSS + vanilla JS, no external library.
+- Write tests:
+    - Grouping: messages within 3s same sender all-attachment → bundled;
+      >3s gap stays separate; message with text not bundled.
+    - Grid: correct class applied for 1/2/3/4/5 attachment counts.
+    - Lightbox markup present in template.
 
-Run pytest. Commit. Update HANDOFF.md: mark chunk 4 done, write §6
-with the prompt for chunk 5 (Media improvements), and commit.
+Run pytest. Commit. Update HANDOFF.md: mark chunk 5 done, write §6
+with the prompt for chunk 6 (Thumbnail size + XMPP relay), and commit.
 ```
