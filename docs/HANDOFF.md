@@ -1,95 +1,123 @@
-# Handoff — chatwire 0.7.0 / chatwire-telegram PyPI publish blocked
+# Handoff — Shoelace full migration (6 chunks)
 
-> Tag v0.1.0 pushed to chatwire-telegram. PyPI publish workflow fired but
-> failed: pending publisher not yet configured on pypi.org.
-> ONE manual step remains before PyPI publish succeeds.
-> ntfy sent to Allen 2026-05-07 — awaiting action.
+> v0.7.0 deployed. chatwire-telegram on PyPI. Brew tap bumped.
+> Next: migrate all remaining native HTML elements to Shoelace 2.18.0.
 
 ## 1. State as of 2026-05-07
 
-- **PyPI chatwire**: 0.7.0 published and live.
-- **mbair**: running 0.7.0 (healthz confirmed). Telegram plugin still installed
-  as editable from `~/git/chatwire-telegram` (PyPI publish not yet triggered).
-- **brew tap**: bumped to **0.7.0** (commit f52ffe9 in allenbina/homebrew-tap).
-- **chatwire-telegram**: tag `v0.1.0` pushed to GitHub. NOT yet on PyPI.
-  - GH Actions workflow run #25523770127 **failed** with:
-    `invalid-publisher: valid token, but no corresponding publisher`
-  - Build job succeeded (sdist + wheel built). Only the publish step failed.
-  - **BLOCKED on**: PyPI pending publisher — requires one web-UI step (see §3).
+- **PyPI**: chatwire 0.7.0, chatwire-telegram 0.1.0 — both live.
+- **mbair**: running 0.7.0, Telegram plugin from PyPI, healthz green.
+- **brew tap**: bumped to 0.7.0.
+- **Tests**: 135, all green.
+- **Shoelace**: 9 components in use (sl-button, sl-input, sl-select, sl-dialog,
+  sl-spinner, sl-icon, sl-icon-button, sl-badge, sl-alert). Large parts of the
+  UI still use native HTML elements with custom CSS — inconsistent look and feel.
 
-**Auth / security summary (carried forward):**
-- Cookie: HttpOnly, SameSite=Lax. `Secure` flag controlled by `web.secure_cookie`.
-- Passwords: PBKDF2-SHA256, 200k rounds.
-- Sessions: custom HMAC-SHA256 cookie; 30-day TTL, 15-day sliding refresh.
-- Rate limiting: 10 failed attempts / 15-min window per IP.
-- CSRF: signed `{ts}.{nonce}.{hmac}` tokens, 1-hour TTL, per-process secret.
+## 2. What shipped (prior sessions)
 
-**Theme system summary (carried forward):**
-- `web/static/themes/` has 21 selectable CSS files.
-- Picker order: "system" first, "default" second, rest alphabetical.
+- 0.7.0: Telegram extraction into chatwire-telegram plugin.
+- chatwire-telegram PyPI publish (OIDC trusted publisher + GH Actions).
+- Brew tap bump to 0.7.0.
+- chatwire-loop.sh: widened tool allowlist, added mbair deployment preamble.
 
-## 2. What shipped
+## 3. Shoelace migration chunks
 
-**This session (2026-05-07, second loop)**
+HTMX 1.9.10 works with Shoelace form elements via FormData/ElementInternals —
+confirmed by the existing sl-input in the composer. No compatibility issues.
 
-- Confirmed run #25523770127 still failing with same `invalid-publisher` error.
-  Allen has not yet configured the PyPI pending publisher.
-- Sent ntfy to Allen (topic p9SKpYzY70LlyK1N) requesting the one web-UI step.
-- All 135 chatwire core tests pass; no regressions.
+Each chunk: edit templates + style.css, run pytest (135 must pass), commit,
+push, ssh mbair to upgrade + restart + healthz.
 
-**Previous session (2026-05-07)**
+### Chunk 1: Password inputs → sl-input ☐
 
-- Pushed tag `v0.1.0` to `allenbina/chatwire-telegram` (SHA 9de1618).
-  Build succeeded; publish blocked on missing PyPI pending publisher.
-- Diagnosed GH Actions run #25523770127: confirmed `invalid-publisher` error
-  with correct OIDC claims. No workflow changes needed — just the PyPI web UI step.
+Replace all 4 native `input[type=password]` elements.
 
-**brew tap / 0.7.0 (previous sessions)**
+**Files**: `web/templates/_login.html`, `web/templates/_password_card.html`,
+`web/static/style.css`
 
-- `chatwire-telegram`: added `.github/workflows/publish.yml` (OIDC trusted
-  publisher, push-on-tag). Created `pypi` GitHub environment.
-- **brew tap**: bumped `allenbina/homebrew-tap` Formula/chatwire.rb from
-  0.6.2 → 0.7.0 (SHA `1425b88b…`).
+| File | Line | Before | After |
+|------|------|--------|-------|
+| `_login.html` | 27 | `<input type="password" name="password" ...>` | `<sl-input type="password" name="password" autocomplete="current-password" autofocus required></sl-input>` |
+| `_password_card.html` | 15 | `<input type="password" name="current_password" ...>` | `<sl-input type="password" name="current_password" autocomplete="current-password" required></sl-input>` |
+| `_password_card.html` | 19 | `<input type="password" name="new_password" ...>` | `<sl-input type="password" name="new_password" autocomplete="new-password" minlength="6"></sl-input>` |
+| `_password_card.html` | 39 | `<input type="password" name="new_password" ...>` | `<sl-input type="password" name="new_password" autocomplete="new-password" minlength="6" required></sl-input>` |
 
-**0.7.0 — Telegram extraction + deployment**
+**CSS**: Remove `.login-field input[type=password]` (~line 970) and
+`.pw-form input[type=password]` (~line 999) rules. Shoelace handles styling.
 
-- Extracted Telegram integration into standalone plugin: `chatwire-telegram`.
-- chatwire core no longer depends on `python-telegram-bot`.
-- 77 Telegram helper tests moved to the plugin repo.
-- mbair upgraded to 0.7.0 with Telegram plugin (editable install).
+### Chunk 2: Whitelist input + wizard checkbox + details ☐
 
-## 3. Active follow-ups (ordered by urgency)
+**Files**: `web/templates/_settings.html`, `web/templates/wizard/_identity.html`,
+`web/templates/wizard/_telegram.html`, `web/static/style.css`
 
-### ⚠️ ACTION REQUIRED: PyPI pending publisher for chatwire-telegram
+- Whitelist add: `<input type="text" name="input" list="contact-names">` →
+  `<sl-input name="input" ...>`. Drop `<datalist>` (Shoelace doesn't support it;
+  the autocomplete was server-rendered and limited).
+- Identity checkboxes: `<input type="checkbox" name="self">` →
+  `<sl-checkbox name="self" value="...">`.
+- Telegram how-to: `<details><summary>` → `<sl-details summary="...">`.
 
-Tag v0.1.0 is already on GitHub. The build works. Only the PyPI publisher
-registration is missing. Steps:
+**CSS**: Replace `.wl-add input[type=text]` and `.self-picks` rules.
 
-1. Go to **https://pypi.org/manage/account/publishing/**
-2. Click **"Add a new pending publisher"** and fill in:
-   - PyPI Project name: `chatwire-telegram`
-   - GitHub owner:       `allenbina`
-   - Repository name:   `chatwire-telegram`
-   - Workflow name:     `publish.yml`
-   - Environment name:  `pypi`
-3. Submit, then **retrigger the failed run** (no new tag needed):
-   ```
-   gh run rerun 25523770127 --repo allenbina/chatwire-telegram --failed
-   ```
-4. Watch the Actions run at github.com/allenbina/chatwire-telegram/actions.
-5. Once PyPI publish succeeds (~2–3 min), replace the editable install on mbair:
-   ```
-   ssh mbair '~/.local/pipx/venvs/chatwire/bin/python -m pip install --no-cache-dir chatwire-telegram'
-   ssh mbair '/bin/launchctl kickstart -k gui/501/dev.chatwire.bridge'
-   ssh mbair '/usr/bin/curl -sf localhost:8723/healthz'
-   ```
+### Chunk 3: Native buttons → sl-icon-button ☐
 
-### Low priority
-- **`TelegramIntegration` class tests** in chatwire-telegram — mocking the
-  `telegram.ext.Application` lifecycle. Helpers are fully covered; class
-  tests are low priority until there's a regression risk.
-- **Prune backup**: `~/backups/2026-05-06-chatwire-pre-0.3.0/` on mbair.
-  Target removal: 2026-06-06 or later.
+**Files**: `web/templates/_conversation.html`, `web/templates/_settings.html`,
+`web/templates/_contact.html`, `web/templates/_conversations.html`,
+`web/static/style.css`
+
+- Back buttons (3 locations): `<button class="back-btn">‹</button>` →
+  `<sl-icon-button name="chevron-left" class="back-btn" label="back">`.
+- Gear link: `<a class="gear">⚙</a>` →
+  `<sl-icon-button name="gear" class="gear" label="settings" hx-get="/settings" hx-target="#main" hx-swap="innerHTML">`.
+- Attach label: `<label class="attach-btn">+</label>` →
+  `<sl-icon-button name="paperclip" class="attach-btn" label="attach" onclick="document.getElementById('attach-input').click()">`.
+- Emoji button: `<button class="emoji-btn">` (inline SVG) →
+  `<sl-icon-button name="emoji-smile" id="emoji-btn" label="emoji">`.
+
+**CSS**: Remove `.back-btn`, `.attach-btn`, `.emoji-btn` manual chrome (~80 lines).
+Keep layout rules.
+
+**JS**: Attach label uses `<label for=...>` trick → replace with onclick handler.
+Emoji button getElementById still works (same id).
+
+### Chunk 4: Error/hint divs → sl-alert ☐
+
+**Files**: `web/templates/_login.html`, `web/templates/wizard/_security.html`,
+`web/templates/wizard/_permissions.html`, `web/templates/wizard/_identity.html`,
+`web/static/style.css`
+
+- Login error: `<div class="login-error">` → `<sl-alert variant="warning" open>`.
+- Wizard hints: `<p class="wizard-hint">` → `<sl-alert variant="primary" open>`.
+
+**CSS**: Remove `.login-error` and `.wizard-hint` rules.
+
+### Chunk 5: Section containers → sl-card ☐
+
+**Files**: `web/templates/_login.html`, `web/templates/_settings.html`,
+`web/templates/_password_card.html`, `web/templates/_appearance_card.html`,
+`web/templates/_contact.html`, `web/static/style.css`
+
+- Login card: `<div class="login-card">` → `<sl-card class="login-card">`.
+- Settings sections: `<section class="settings-block">` →
+  `<sl-card class="settings-block">`.
+- Contact card: `<div class="contact-card">` → `<sl-card class="contact-card">`.
+
+**Key**: `hx-target="#password-card"` with `hx-swap="outerHTML"` works because
+the id stays on the sl-card element. Slotted content keeps CSS classes.
+
+**CSS**: Remove explicit background/border/box-shadow from card classes.
+
+### Chunk 6: Emoji popover → sl-dropdown + tooltips + dividers ☐
+
+**Files**: `web/templates/_conversation.html`, `web/templates/_contact.html`,
+`web/templates/_whitelist_rows.html`, `web/static/style.css`
+
+- Emoji popover: `<div id="emoji-popover" hidden>` + manual JS →
+  `<sl-dropdown>` wrapping trigger + picker (auto-positioning, auto-dismiss).
+- Title attributes → `<sl-tooltip content="...">` wrappers.
+- Contact list separators: CSS border-bottom → `<sl-divider>`.
+
+**JS**: Remove manual show/hide + click-outside handlers (~20 lines).
 
 ## 4. Pointers
 
@@ -97,7 +125,8 @@ registration is missing. Steps:
 - Plugin repo: <https://github.com/allenbina/chatwire-telegram>
 - Tap:         <https://github.com/allenbina/homebrew-tap>
 - Plugin arch: `docs/plugin-arch.md`
-- Web port on mbair: **8723** (not 8080)
+- Web port on mbair: **8723**
+- Shoelace docs: <https://shoelace.style/components/input>
 
 ## 5. Ship cycle reference
 
@@ -109,15 +138,24 @@ commands with correct binary paths.
 ```
 Continuing chatwire. Read docs/HANDOFF.md first.
 
-Tag v0.1.0 is already pushed to chatwire-telegram. PyPI pending publisher
-still needs configuring — check §3. If Allen has done it, retrigger the
-failed run and complete the mbair upgrade. If not, send ntfy.
+Shoelace migration chunk 1/6: Password inputs → sl-input.
 
-Retrigger command (if publisher is now configured):
-  gh run rerun 25523770127 --repo allenbina/chatwire-telegram --failed
+Replace all 4 native input[type=password] elements with sl-input:
+- web/templates/_login.html line 27
+- web/templates/_password_card.html lines 15, 19, 39
 
-After PyPI publish succeeds:
-  ssh mbair '~/.local/pipx/venvs/chatwire/bin/python -m pip install --no-cache-dir chatwire-telegram'
-  ssh mbair '/bin/launchctl kickstart -k gui/501/dev.chatwire.bridge'
-  ssh mbair '/usr/bin/curl -sf localhost:8723/healthz'
+Then clean up the CSS in web/static/style.css:
+- Remove .login-field input[type=password] rules (~line 970)
+- Remove .pw-form input[type=password] rules (~line 999)
+
+Shoelace handles its own styling — the theme bridge already maps --app-*
+to --sl-* tokens. Keep the label/wrapper structure, just swap the element.
+
+After: run pytest (135 must pass), commit, push to origin main.
+Then deploy to mbair:
+  ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install --no-cache-dir --index-url https://pypi.org/simple/ chatwire==0.7.0"
+  ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.bridge && /bin/launchctl kickstart -k gui/501/dev.chatwire.web && /bin/launchctl kickstart -k gui/501/dev.chatwire.keepawake"
+  ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
+
+Update HANDOFF.md: mark chunk 1 done (☐ → ☑), write chunk 2 prompt in §6.
 ```
