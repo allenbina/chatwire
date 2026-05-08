@@ -645,6 +645,12 @@ def _selected_history_limit() -> int:
     return int(val)
 
 
+def _selected_custom_css() -> str:
+    """Return the user-defined custom CSS string from web.custom_css config."""
+    cfg = _bridge_config.load_config()
+    return cfg.get("web", {}).get("custom_css", "")
+
+
 def _ts(apple_date: int) -> str:
     if not apple_date:
         return ""
@@ -1191,6 +1197,7 @@ async def index(request: Request):
         "release_version": RELEASE_VERSION,
         "update_check_repo": UPDATE_CHECK_REPO,
         "web_theme": selected_theme(_bridge_config.load_config()),
+        "custom_css": _selected_custom_css(),
     })
 
 
@@ -2151,6 +2158,7 @@ async def settings(request: Request):
         "web_port": _bridge_config.load_config().get("web", {}).get("port", 8723),
         "web_bind": _bridge_config.load_config().get("web", {}).get("bind", "127.0.0.1"),
         "web_proxy_headers": _bridge_config.load_config().get("web", {}).get("proxy_headers", False),
+        "custom_css": _selected_custom_css(),
     })
 
 
@@ -2169,6 +2177,7 @@ async def api_settings_theme(request: Request, theme: str = Form("")):
         "themes": themes_for_picker(),
         "time_format": _selected_time_format(),
         "history_limit": _selected_history_limit(),
+        "custom_css": _selected_custom_css(),
     })
 
 
@@ -2185,6 +2194,7 @@ async def api_settings_time_format(request: Request, time_format: str = Form("")
         "themes": themes_for_picker(),
         "time_format": time_format,
         "history_limit": _selected_history_limit(),
+        "custom_css": _selected_custom_css(),
     })
 
 
@@ -2201,7 +2211,21 @@ async def api_settings_history_limit(request: Request, history_limit: int = Form
         "themes": themes_for_picker(),
         "time_format": _selected_time_format(),
         "history_limit": history_limit,
+        "custom_css": _selected_custom_css(),
     })
+
+
+@app.post("/api/settings/custom_css")
+async def api_settings_custom_css(request: Request):
+    """Persist user-defined CSS to web.custom_css in config."""
+    body = await request.json()
+    css = body.get("custom_css", "")
+    if not isinstance(css, str):
+        raise HTTPException(400, "custom_css must be a string")
+    cfg = _bridge_config.load_config()
+    cfg.setdefault("web", {})["custom_css"] = css
+    _bridge_config.save_config(cfg)
+    return {"ok": True}
 
 
 @app.post("/api/settings/spam_whitelist")
