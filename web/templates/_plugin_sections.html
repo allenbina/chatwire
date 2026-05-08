@@ -85,6 +85,13 @@
         {% endfor %}
       </form>
       {% endif %}
+      {% if p.name == 'stats' %}
+      <div class="mt-3">
+        <a hx-get="/plugins/stats/report" hx-target="body" hx-swap="innerHTML"
+           href="/plugins/stats/report"
+           class="text-sm text-app-primary hover:underline">View stats →</a>
+      </div>
+      {% endif %}
     </div>
   </div>
 {% endfor %}

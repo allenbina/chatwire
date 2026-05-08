@@ -2108,6 +2108,129 @@ async def plugins_browse(request: Request):
     })
 
 
+@app.get("/plugins/stats/report", response_class=HTMLResponse)
+async def stats_report(request: Request):
+    """Full-page messaging analytics report.
+
+    Reads date_range from the stats plugin config, runs SQL queries against a
+    chat.db snapshot, and returns a self-contained HTML page (not an htmx
+    fragment — the template includes its own <html>/<head>/<body>).
+    """
+    cfg = _bridge_config.load_config()
+    date_range = cfg.get("integrations", {}).get("stats", {}).get("date_range", "30d")
+
+    # Compute Apple-epoch nanosecond cutoff.
+    if date_range == "all":
+        cutoff_ns: int | None = None
+    else:
+        days = {"30d": 30, "90d": 90, "365d": 365}.get(date_range, 30)
+        cutoff_ns = int((time.time() - days * 86400 - APPLE_EPOCH_OFFSET) * 1_000_000_000)
+
+    conn = _snapshot()
+    cutoff_clause = "AND m.date >= :cutoff" if cutoff_ns is not None else ""
+    params: dict = {"cutoff": cutoff_ns} if cutoff_ns is not None else {}
+
+    # a. Top 10 contacts by message count (both directions, 1:1 only)
+    top_contacts_rows = conn.execute(f"""
+        SELECT
+            COALESCE(h.id, 'unknown') AS handle,
+            COUNT(*) AS msg_count
+        FROM message m
+        LEFT JOIN handle h ON h.ROWID = m.handle_id
+        JOIN chat_message_join cmj ON cmj.message_id = m.ROWID
+        JOIN chat c ON c.ROWID = cmj.chat_id
+        WHERE c.style = 45
+          {cutoff_clause}
+        GROUP BY handle
+        ORDER BY msg_count DESC
+        LIMIT 10
+    """, params).fetchall()
+
+    # Resolve handles to names
+    top_contacts = []
+    for row in top_contacts_rows:
+        handle = row["handle"]
+        name = CONTACTS.get(handle.lower(), handle)
+        top_contacts.append({"handle": handle, "name": name, "count": row["msg_count"]})
+
+    # b. Messages by hour of day (0–23)
+    hour_rows = conn.execute(f"""
+        SELECT
+            CAST(strftime('%H',
+                datetime(m.date / 1000000000 + {APPLE_EPOCH_OFFSET}, 'unixepoch', 'localtime')
+            ) AS INTEGER) AS hour,
+            COUNT(*) AS msg_count
+        FROM message m
+        WHERE 1=1 {cutoff_clause}
+        GROUP BY hour
+        ORDER BY hour
+    """, params).fetchall()
+    hour_counts = [0] * 24
+    for row in hour_rows:
+        if row["hour"] is not None:
+            hour_counts[row["hour"]] = row["msg_count"]
+
+    # c. Messages by day of week (0=Mon … 6=Sun via strftime %w: 0=Sun…6=Sat)
+    dow_rows = conn.execute(f"""
+        SELECT
+            CAST(strftime('%w',
+                datetime(m.date / 1000000000 + {APPLE_EPOCH_OFFSET}, 'unixepoch', 'localtime')
+            ) AS INTEGER) AS dow_sun,
+            COUNT(*) AS msg_count
+        FROM message m
+        WHERE 1=1 {cutoff_clause}
+        GROUP BY dow_sun
+        ORDER BY dow_sun
+    """, params).fetchall()
+    # Convert Sun=0…Sat=6 (SQLite %w) → Mon=0…Sun=6 for display
+    dow_counts = [0] * 7
+    for row in dow_rows:
+        if row["dow_sun"] is not None:
+            mon_idx = (row["dow_sun"] - 1) % 7
+            dow_counts[mon_idx] = row["msg_count"]
+
+    # d. Sent vs received totals
+    totals_row = conn.execute(f"""
+        SELECT
+            SUM(CASE WHEN m.is_from_me = 1 THEN 1 ELSE 0 END) AS sent,
+            SUM(CASE WHEN m.is_from_me = 0 THEN 1 ELSE 0 END) AS received
+        FROM message m
+        WHERE 1=1 {cutoff_clause}
+    """, params).fetchone()
+    sent_total = totals_row["sent"] or 0
+    received_total = totals_row["received"] or 0
+
+    # e. Top 5 group chats by message count
+    group_rows = conn.execute(f"""
+        SELECT
+            COALESCE(c.display_name, c.chat_identifier, c.guid) AS name,
+            COUNT(*) AS msg_count
+        FROM message m
+        JOIN chat_message_join cmj ON cmj.message_id = m.ROWID
+        JOIN chat c ON c.ROWID = cmj.chat_id
+        WHERE c.style != 45
+          {cutoff_clause}
+        GROUP BY c.ROWID
+        ORDER BY msg_count DESC
+        LIMIT 5
+    """, params).fetchall()
+    top_groups = [{"name": row["name"], "count": row["msg_count"]} for row in group_rows]
+
+    conn.close()
+
+    context = {
+        "date_range": date_range,
+        "top_contacts": top_contacts,
+        "hour_counts": hour_counts,
+        "dow_counts": dow_counts,
+        "sent_total": sent_total,
+        "received_total": received_total,
+        "top_groups": top_groups,
+    }
+    html = templates.get_template("_stats_report.html").render(context)
+    return HTMLResponse(html)
+
+
 @app.get("/whitelist_fragment", response_class=HTMLResponse)
 async def whitelist_fragment(request: Request):
     return templates.TemplateResponse(request, "_whitelist_rows.html", {
