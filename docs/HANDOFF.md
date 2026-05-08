@@ -1,17 +1,17 @@
-# Handoff — Shoelace full migration (6 chunks)
+# Handoff — Open Props integration (2 chunks)
 
 > v0.7.0 deployed. chatwire-telegram on PyPI. Brew tap bumped.
-> Next: migrate all remaining native HTML elements to Shoelace 2.18.0.
+> Next: integrate Open Props design tokens to make the UI look polished.
 
 ## 1. State as of 2026-05-07
 
 - **PyPI**: chatwire 0.7.0, chatwire-telegram 0.1.0 — both live.
-- **mbair**: running 0.7.0, Telegram plugin from PyPI, healthz green.
+- **mbair**: running 0.7.0, Telegram plugin from PyPI, healthz green (port 8723).
 - **brew tap**: bumped to 0.7.0.
 - **Tests**: 135, all green.
-- **Shoelace**: 9 components in use (sl-button, sl-input, sl-select, sl-dialog,
-  sl-spinner, sl-icon, sl-icon-button, sl-badge, sl-alert). Large parts of the
-  UI still use native HTML elements with custom CSS — inconsistent look and feel.
+- **UI problem**: Colors are fine (21 themes via --app-color-* variables), Shoelace
+  handles components, but spacing/shadows/radii/font-sizes use arbitrary hardcoded
+  pixel values. No design scale — looks homemade.
 
 ## 2. What shipped (prior sessions)
 
@@ -20,141 +20,140 @@
 - Brew tap bump to 0.7.0.
 - chatwire-loop.sh: widened tool allowlist, added mbair deployment preamble.
 
-## 3. Shoelace migration chunks
+## 3. Open Props integration chunks
 
-HTMX 1.9.10 works with Shoelace form elements via FormData/ElementInternals —
-confirmed by the existing sl-input in the composer. No compatibility issues.
+Open Props is a CSS-only library of design tokens. Import one CDN file, get a
+professional spacing scale, shadow ramp, typography scale, and border-radius
+system. No HTML changes, no build tools, no Shoelace conflicts.
 
-Each chunk: edit templates + style.css, run pytest (135 must pass), commit,
-push to main. Do NOT bump _version.py or deploy to mbair per chunk — save
-that for one 0.8.0 release after all 6 chunks land.
+Each chunk: edit CSS files, run pytest (135 must pass), commit, push to main.
+Do NOT bump version or deploy per chunk — save for one 0.8.0 release after
+both chunks land.
 
-### Chunk 1: Password inputs → sl-input ☐
+### Chunk 1: Import + Bridge + Spacing + Typography ☐
 
-Replace all 4 native `input[type=password]` elements.
-
-**Files**: `web/templates/_login.html`, `web/templates/_password_card.html`,
+**Files**: `web/templates/index.html`, `web/templates/wizard/index.html`,
+`web/templates/_login.html`, `web/static/themes/_bridge.css`,
 `web/static/style.css`
 
-| File | Line | Before | After |
-|------|------|--------|-------|
-| `_login.html` | 27 | `<input type="password" name="password" ...>` | `<sl-input type="password" name="password" autocomplete="current-password" autofocus required></sl-input>` |
-| `_password_card.html` | 15 | `<input type="password" name="current_password" ...>` | `<sl-input type="password" name="current_password" autocomplete="current-password" required></sl-input>` |
-| `_password_card.html` | 19 | `<input type="password" name="new_password" ...>` | `<sl-input type="password" name="new_password" autocomplete="new-password" minlength="6"></sl-input>` |
-| `_password_card.html` | 39 | `<input type="password" name="new_password" ...>` | `<sl-input type="password" name="new_password" autocomplete="new-password" minlength="6" required></sl-input>` |
+**1a. Add Open Props CDN** to all three HTML `<head>` sections, BEFORE the
+_bridge.css link:
+```html
+<link rel="stylesheet" href="https://unpkg.com/open-props">
+```
 
-**CSS**: Remove `.login-field input[type=password]` (~line 970) and
-`.pw-form input[type=password]` (~line 999) rules. Shoelace handles styling.
+**1b. Expand `_bridge.css`** with spacing + typography tokens in the existing
+`:root` block. Use Open Props variables with px fallbacks:
+```css
+--app-space-1: var(--size-1, 0.25rem);   /* ~4px  */
+--app-space-2: var(--size-2, 0.5rem);    /* ~8px  */
+--app-space-3: var(--size-3, 1rem);      /* ~16px */
+--app-space-4: var(--size-4, 1.25rem);   /* ~20px */
+--app-space-5: var(--size-5, 1.5rem);    /* ~24px */
+--app-space-6: var(--size-6, 2.25rem);   /* ~36px */
+--app-space-7: var(--size-7, 3rem);      /* ~48px */
 
-### Chunk 2: Whitelist input + wizard checkbox + details ☐
+--app-font-size-xxs: var(--font-size-00, 0.625rem);  /* ~10px */
+--app-font-size-xs:  var(--font-size-0, 0.75rem);    /* ~12px */
+--app-font-size-sm:  var(--font-size-1, 0.875rem);   /* ~14px */
+--app-font-size-md:  var(--font-size-2, 1rem);       /* ~16px */
+--app-font-size-lg:  var(--font-size-3, 1.25rem);    /* ~20px */
+--app-font-size-xl:  var(--font-size-5, 2rem);       /* ~32px */
+```
 
-**Files**: `web/templates/_settings.html`, `web/templates/wizard/_identity.html`,
-`web/templates/wizard/_telegram.html`, `web/static/style.css`
+Update existing radius tokens:
+```css
+--app-radius-sm: var(--radius-2, 4px);
+--app-radius-md: var(--radius-2, 4px);
+--app-radius-lg: var(--radius-3, 8px);
+```
 
-- Whitelist add: `<input type="text" name="input" list="contact-names">` →
-  `<sl-input name="input" ...>`. Drop `<datalist>` (Shoelace doesn't support it;
-  the autocomplete was server-rendered and limited).
-- Identity checkboxes: `<input type="checkbox" name="self">` →
-  `<sl-checkbox name="self" value="...">`.
-- Telegram how-to: `<details><summary>` → `<sl-details summary="...">`.
+**1c. Replace hardcoded spacing in `style.css`**: every padding/margin/gap
+in px → the appropriate --app-space-N variable.
+- 4px → var(--app-space-1)
+- 6-8px → var(--app-space-2)
+- 10-12px → var(--app-space-2)
+- 14-16px → var(--app-space-3)
+- 20px → var(--app-space-4)
+- 24px → var(--app-space-5)
+- 28-32px → var(--app-space-5)
 
-**CSS**: Replace `.wl-add input[type=text]` and `.self-picks` rules.
+**1d. Replace hardcoded font sizes in `style.css`**:
+- 10-11px → var(--app-font-size-xxs)
+- 12-13px → var(--app-font-size-xs)
+- 14-15px → var(--app-font-size-sm)
+- 16px → var(--app-font-size-md)
+- 19-22px → var(--app-font-size-lg)
+Leave icon font-sizes (20px, 28px decorative icons) as hardcoded.
 
-### Chunk 3: Native buttons → sl-icon-button ☐
+### Chunk 2: Shadows + Radii Cleanup + Easing ☐
 
-**Files**: `web/templates/_conversation.html`, `web/templates/_settings.html`,
-`web/templates/_contact.html`, `web/templates/_conversations.html`,
-`web/static/style.css`
+**Files**: `web/static/themes/_bridge.css`, `web/static/style.css`
 
-- Back buttons (3 locations): `<button class="back-btn">‹</button>` →
-  `<sl-icon-button name="chevron-left" class="back-btn" label="back">`.
-- Gear link: `<a class="gear">⚙</a>` →
-  `<sl-icon-button name="gear" class="gear" label="settings" hx-get="/settings" hx-target="#main" hx-swap="innerHTML">`.
-- Attach label: `<label class="attach-btn">+</label>` →
-  `<sl-icon-button name="paperclip" class="attach-btn" label="attach" onclick="document.getElementById('attach-input').click()">`.
-- Emoji button: `<button class="emoji-btn">` (inline SVG) →
-  `<sl-icon-button name="emoji-smile" id="emoji-btn" label="emoji">`.
+**2a. Add shadow + easing tokens to `_bridge.css`**:
+```css
+--app-shadow-sm: var(--shadow-1);
+--app-shadow-md: var(--shadow-2);
+--app-shadow-lg: var(--shadow-3);
+--app-ease-out: var(--ease-out-3);
+--app-ease-in-out: var(--ease-in-out-3);
+```
 
-**CSS**: Remove `.back-btn`, `.attach-btn`, `.emoji-btn` manual chrome (~80 lines).
-Keep layout rules.
+Map to Shoelace:
+```css
+--sl-shadow-x-small: var(--app-shadow-sm);
+--sl-shadow-small:   var(--app-shadow-sm);
+--sl-shadow-medium:  var(--app-shadow-md);
+--sl-shadow-large:   var(--app-shadow-lg);
+```
 
-**JS**: Attach label uses `<label for=...>` trick → replace with onclick handler.
-Emoji button getElementById still works (same id).
+**2b. Replace 4 hardcoded shadows** in style.css:
+- Emoji popover box-shadow → var(--app-shadow-lg)
+- Update banner box-shadow → var(--app-shadow-md)
+- Wizard shell box-shadow → var(--app-shadow-sm)
+- Login card box-shadow → var(--app-shadow-sm)
 
-### Chunk 4: Error/hint divs → sl-alert ☐
+**2c. Normalize stray border-radius** values (8px, 10px, 999px) to
+--app-radius-lg or --app-radius-pill. Keep 14px on .bubble (chat convention).
+Keep 50% for circles.
 
-**Files**: `web/templates/_login.html`, `web/templates/wizard/_security.html`,
-`web/templates/wizard/_permissions.html`, `web/templates/wizard/_identity.html`,
-`web/static/style.css`
+## 4. After both chunks
 
-- Login error: `<div class="login-error">` → `<sl-alert variant="warning" open>`.
-- Wizard hints: `<p class="wizard-hint">` → `<sl-alert variant="primary" open>`.
+Bump `_version.py` to 0.8.0, tag v0.8.0, push tag. Wait for PyPI. Then:
+```
+ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install --no-cache-dir --index-url https://pypi.org/simple/ chatwire==0.8.0"
+ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.bridge && /bin/launchctl kickstart -k gui/501/dev.chatwire.web && /bin/launchctl kickstart -k gui/501/dev.chatwire.keepawake"
+ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
+```
 
-**CSS**: Remove `.login-error` and `.wizard-hint` rules.
-
-### Chunk 5: Section containers → sl-card ☐
-
-**Files**: `web/templates/_login.html`, `web/templates/_settings.html`,
-`web/templates/_password_card.html`, `web/templates/_appearance_card.html`,
-`web/templates/_contact.html`, `web/static/style.css`
-
-- Login card: `<div class="login-card">` → `<sl-card class="login-card">`.
-- Settings sections: `<section class="settings-block">` →
-  `<sl-card class="settings-block">`.
-- Contact card: `<div class="contact-card">` → `<sl-card class="contact-card">`.
-
-**Key**: `hx-target="#password-card"` with `hx-swap="outerHTML"` works because
-the id stays on the sl-card element. Slotted content keeps CSS classes.
-
-**CSS**: Remove explicit background/border/box-shadow from card classes.
-
-### Chunk 6: Emoji popover → sl-dropdown + tooltips + dividers ☐
-
-**Files**: `web/templates/_conversation.html`, `web/templates/_contact.html`,
-`web/templates/_whitelist_rows.html`, `web/static/style.css`
-
-- Emoji popover: `<div id="emoji-popover" hidden>` + manual JS →
-  `<sl-dropdown>` wrapping trigger + picker (auto-positioning, auto-dismiss).
-- Title attributes → `<sl-tooltip content="...">` wrappers.
-- Contact list separators: CSS border-bottom → `<sl-divider>`.
-
-**JS**: Remove manual show/hide + click-outside handlers (~20 lines).
-
-## 4. Pointers
+## 5. Pointers
 
 - Core repo:   <https://github.com/allenbina/chatwire>
 - Plugin repo: <https://github.com/allenbina/chatwire-telegram>
 - Tap:         <https://github.com/allenbina/homebrew-tap>
-- Plugin arch: `docs/plugin-arch.md`
 - Web port on mbair: **8723**
-- Shoelace docs: <https://shoelace.style/components/input>
-
-## 5. Ship cycle reference
-
-See preamble in `scripts/chatwire-loop.sh` for full mbair deployment
-commands with correct binary paths.
+- Open Props docs: <https://open-props.style/>
+- Plan file: `.claude/plans/cozy-bouncing-globe.md`
 
 ## 6. Verbatim opening prompt for next session
 
 ```
 Continuing chatwire. Read docs/HANDOFF.md first.
 
-Shoelace migration chunk 1/6: Password inputs → sl-input.
+Open Props integration chunk 1/2: Import + Bridge + Spacing + Typography.
 
-Replace all 4 native input[type=password] elements with sl-input:
-- web/templates/_login.html line 27
-- web/templates/_password_card.html lines 15, 19, 39
-
-Then clean up the CSS in web/static/style.css:
-- Remove .login-field input[type=password] rules (~line 970)
-- Remove .pw-form input[type=password] rules (~line 999)
-
-Shoelace handles its own styling — the theme bridge already maps --app-*
-to --sl-* tokens. Keep the label/wrapper structure, just swap the element.
+Do exactly what §3 chunk 1 describes:
+1a. Add <link rel="stylesheet" href="https://unpkg.com/open-props"> to
+    index.html, wizard/index.html, and _login.html — BEFORE the _bridge.css link.
+1b. Expand _bridge.css :root with --app-space-* and --app-font-size-* tokens
+    aliasing Open Props variables (with fallbacks). Update --app-radius-* too.
+1c. In style.css, replace every hardcoded padding/margin/gap px value with
+    the appropriate --app-space-N variable.
+1d. In style.css, replace every hardcoded font-size px value with the
+    appropriate --app-font-size-* variable. Leave icon sizes hardcoded.
 
 After: run pytest (135 must pass), commit, push to origin main.
-Do NOT bump version or deploy to mbair — save for one 0.8.0 release after
-all 6 chunks land.
+Do NOT bump version or deploy — save for 0.8.0 after both chunks.
 
 Update HANDOFF.md: mark chunk 1 done (☐ → ☑), write chunk 2 prompt in §6.
 ```
