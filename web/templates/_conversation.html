@@ -10,19 +10,31 @@
   {% endif %}
 ">
   {% set contact_url = '/contact?chat=' + (chat | urlencode) if is_group else '/contact?handle=' + (handle | urlencode) %}
-  <header>
-    <button type="button" class="back-btn" aria-label="back to conversations"
-            onclick="window.__showSidebar && window.__showSidebar()">‹</button>
-    <div class="header-text">
-      <h2>{{ name }}</h2>
-      <small>{{ subtitle }}</small>
+  <header class="flex items-center gap-2 px-4 py-3 border-b border-gray-200 bg-white flex-shrink-0">
+    <button type="button" class="back-btn p-2 rounded-lg text-gray-500 hover:bg-gray-100"
+            aria-label="back to conversations"
+            onclick="window.__showSidebar && window.__showSidebar()">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2"
+           viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M15 18l-6-6 6-6"/>
+      </svg>
+    </button>
+    <div class="flex-1 min-w-0">
+      <h2 class="text-sm font-semibold text-gray-900 truncate">{{ name }}</h2>
+      <small class="text-xs text-gray-500 truncate block">{{ subtitle }}</small>
     </div>
-    <a class="header-info" aria-label="contact info" title="contact info"
+    <a class="header-info p-2 rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-600"
+       aria-label="contact info" title="contact info"
        href="#"
        hx-get="{{ contact_url }}"
        hx-target="#main"
        hx-swap="innerHTML">
-      <sl-icon name="info-circle"></sl-icon>
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2"
+           viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="10"/>
+        <line x1="12" y1="8" x2="12" y2="8"/>
+        <line x1="12" y1="12" x2="12" y2="16"/>
+      </svg>
     </a>
   </header>
 
@@ -40,7 +52,7 @@
 
   <div id="send-banner" class="send-banner" hidden></div>
 
-  <form class="composer"
+  <form class="composer flex items-end gap-2 px-4 py-3 border-t border-gray-200 bg-white flex-shrink-0"
         hx-post="/send"
         hx-trigger="submit"
         hx-encoding="multipart/form-data"
@@ -52,9 +64,15 @@
     {% else %}
     <input type="hidden" name="handle" value="{{ handle }}">
     {% endif %}
-    <label id="attach-label" class="attach-btn" for="attach-input" title="attach a file">+</label>
-    <button type="button" id="emoji-btn" class="emoji-btn" title="emoji"
-            aria-label="insert emoji">
+    <label id="attach-label" class="attach-btn p-2 rounded-lg text-gray-500 hover:bg-gray-100 cursor-pointer"
+           for="attach-input" title="attach a file">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2"
+           viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
+      </svg>
+    </label>
+    <button type="button" id="emoji-btn" class="emoji-btn p-2 rounded-lg text-gray-500 hover:bg-gray-100"
+            title="emoji" aria-label="insert emoji">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
            stroke="currentColor" stroke-width="1.8"
            stroke-linecap="round" stroke-linejoin="round">
@@ -64,11 +82,19 @@
         <line x1="15" y1="9" x2="15.01" y2="9"/>
       </svg>
     </button>
-    <span id="attach-name" class="attach-name"></span>
+    <span id="attach-name" class="attach-name text-xs text-gray-500 truncate max-w-24"></span>
     <input id="attach-input" type="file" name="file" accept="image/*,video/*"
            onchange="document.getElementById('attach-name').textContent = this.files[0] ? this.files[0].name : ''">
-    <input type="text" name="body" id="composer-body" placeholder="message {{ name }}…" autofocus>
-    <button type="submit" class="send-btn">send</button>
+    <input type="text" name="body" id="composer-body"
+           class="flex-1 block py-2.5 px-4 text-sm text-gray-900 bg-white border border-gray-300 rounded-full focus:ring-blue-500 focus:border-blue-500"
+           placeholder="message {{ name }}…" autofocus>
+    <button type="submit" class="send-btn p-2 rounded-full bg-blue-600 text-white hover:bg-blue-700 focus:ring-4 focus:ring-blue-300">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2"
+           viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="22" y1="2" x2="11" y2="13"/>
+        <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+      </svg>
+    </button>
     <div id="emoji-popover" hidden>
       <emoji-picker></emoji-picker>
     </div>
