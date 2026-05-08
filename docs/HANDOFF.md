@@ -3,7 +3,7 @@
 > Plugin security, marketplace, update system, transform pipeline, doctor
 > check, wizard cleanup, and uninstall script.
 
-## 1. State as of 2026-05-08 (updated after chunk 2)
+## 1. State as of 2026-05-08 (updated after chunk 3)
 
 - **PyPI**: chatwire 1.1.0 live.
 - **mbair**: running 1.1.0, healthz green (port 8723). All services restarted.
@@ -34,6 +34,18 @@
   holds `probe_fda()`, `probe_automation()`, `preflight_warnings()` — shared by
   CLI, wizard, and tests. Wizard permissions step shows pre-flight banner for
   environment warnings. 24 new tests; 192 total, all green.
+- **Plugin signature verification** (chunk 3): Ed25519 signing gate shipped
+  (ef4e7b2). New `verify.py` — `verify_plugin(dist_name)` raises
+  `PluginNotTrusted` for unsigned/tampered/missing packages. Public key baked
+  in (`NBYf1ow8qExZtCren5TsQXMEEIyIXtdfX6ZRCmb5EuY=`); private key held
+  offline by Allen. `bridge.py:_discover_integration_classes()` calls
+  `verify_plugin()` for every pip-installed entry-point plugin before loading
+  its code — unsigned plugins are warned and skipped. `cryptography>=2.6` added
+  to dependencies. `scripts/gen_signing_key.py` helper: `--keygen` for a new
+  pair, `--sign <dist> <version>` to produce CHATWIRE_SIGNATURE content.
+  `CHATWIRE_TRUST_UNSIGNED=1` bypasses all checks (dev only). 19 new tests;
+  211 total, all green. Built-ins (integrations/ directory scan) are trusted
+  by construction and bypass the check.
 
 ## 2. Architecture decisions (locked in)
 
@@ -53,8 +65,8 @@
 1. [x] Remove Telegram from setup wizard — move to plugin settings (0223ab8)
 2. [x] Pre-flight system check (`chatwire doctor`) — verify FDA, Python,
    sips, pipx before wizard runs (f161d77)
-3. [ ] Plugin signature verification — Ed25519 signing, baked-in public key,
-   refuse unsigned by default
+3. [x] Plugin signature verification — Ed25519 signing, baked-in public key,
+   refuse unsigned by default (ef4e7b2)
 4. [ ] Plugin marketplace — community registry (`plugins.json` in
    `chatwire-plugins` repo), custom install (URL/PyPI name), browse page
    sections (Official / Community / Custom). Depends on #3.
@@ -282,81 +294,91 @@ remove. Tests pass.
 ## 6. Next prompt
 
 ```
-Read docs/HANDOFF.md. You are in wave 2. Chunks 1 and 2 are done. Pick up
-chunk 3: plugin signature verification.
+Read docs/HANDOFF.md. You are in wave 2. Chunks 1–3 are done. Pick up
+chunk 4: plugin marketplace.
 
-Goal: verify plugin package integrity before loading, using Ed25519 signatures,
-so unsigned community/custom plugins are refused by default.
+Goal: add a Browse Plugins page to the Settings UI with three sections —
+Official, Community, and Custom install — backed by a community registry.
 
-Design from §5 Chunk 3:
-- Generate an Ed25519 keypair. Public key ships baked into chatwire core
-  (e.g. chatwire/signing_key.pub or as a constant in a new verify.py).
-  Private key is Allen's to keep offline (document in a comment).
-- New module verify.py:
-    verify_plugin(dist_name: str) -> None  # raises PluginNotTrusted if unsigned
-  Reads the plugin package's dist-info RECORD or a sidecar .sig file and
-  checks the Ed25519 signature against the baked-in public key.
-  Unsigned: raise PluginNotTrusted with a clear message.
-  --trust-unsigned: env var or config flag to bypass (for development).
-- bridge.py:_discover_integration_classes(): call verify_plugin() for each
-  entry-point plugin (not built-ins, which ship in the wheel and are trusted
-  by construction).
-- Add `cryptography` to pyproject.toml dependencies.
-- Key generation: add a one-off script scripts/gen_signing_key.py that
-  generates the keypair and prints both. Allen runs this once; public key
-  goes into the repo.
+Design from §5 Chunk 4:
+- Community registry: fetch plugins.json from the GitHub raw URL for
+  allenbina/chatwire-plugins (create the repo if it doesn't exist yet).
+  plugins.json schema: array of objects with at least:
+    { "name": "chatwire-ntfy", "pypi": "chatwire-ntfy", "description": "...",
+      "author": "...", "signed": true, "homepage": "..." }
+- Browse page sections:
+    Official — plugins signed by chatwire (signed: true in registry).
+    Community — registry plugins where signed: false.
+    Custom install — text input: user types a PyPI package name or GitHub URL
+      and clicks Install.
+- Routes in web/main.py:
+    GET /settings/plugins/browse — render _plugins_browse.html
+    GET /api/plugins/registry — fetch + cache the registry JSON (24h TTL,
+      stored in STATE_DIR/plugin_registry_cache.json)
+    POST /api/plugins/install — body: {"package": "chatwire-ntfy"}
+      runs: pipx inject chatwire <package>  (async subprocess)
+      unsigned packages get an extra warning banner before install
+- Signature check before install: call verify_plugin() after install to
+  confirm the package is signed; if it fails with PluginNotTrusted, show
+  a clear "unsigned — install anyway?" confirmation UI.
 
 Files to touch:
-  NEW verify.py
-  bridge.py (_discover_integration_classes)
-  pyproject.toml (add cryptography dep)
-  NEW scripts/gen_signing_key.py (key generation helper, not installed)
+  NEW web/templates/_plugins_browse.html
+  web/main.py (registry fetch, install route, browse route)
+  NEW allenbina/chatwire-plugins repo with plugins.json (initial entries:
+    chatwire-ntfy)
 
 Verify:
-  - Bridge refuses to load an unsigned test plugin (mock entry point in tests).
-  - Bridge loads a properly signed plugin.
-  - CHATWIRE_TRUST_UNSIGNED=1 bypasses the check.
-  - Run pytest. All 192+ tests green. Commit. Update HANDOFF.md (chunk 3 done,
-    chunk 4 prompt).
+  - Browse page renders three sections.
+  - Registry fetch hits the cached JSON (mock the HTTP call in tests).
+  - Install route triggers pipx inject (mock subprocess in tests).
+  - Unsigned warning logic works.
+  - Run pytest. All 211+ tests green. Commit. Update HANDOFF.md (chunk 4
+    done, chunk 5 prompt).
 ```
 
 ## 7. Verbatim opening prompt for next session
 
 ```
-Read docs/HANDOFF.md. You are in wave 2. Chunks 1 and 2 are done. Pick up
-chunk 3: plugin signature verification.
+Read docs/HANDOFF.md. You are in wave 2. Chunks 1–3 are done. Pick up
+chunk 4: plugin marketplace.
 
-Goal: verify plugin package integrity before loading, using Ed25519 signatures,
-so unsigned community/custom plugins are refused by default.
+Goal: add a Browse Plugins page to the Settings UI with three sections —
+Official, Community, and Custom install — backed by a community registry.
 
-Design from §5 Chunk 3:
-- Generate an Ed25519 keypair. Public key ships baked into chatwire core
-  (e.g. chatwire/signing_key.pub or as a constant in a new verify.py).
-  Private key is Allen's to keep offline (document in a comment).
-- New module verify.py:
-    verify_plugin(dist_name: str) -> None  # raises PluginNotTrusted if unsigned
-  Reads the plugin package's dist-info RECORD or a sidecar .sig file and
-  checks the Ed25519 signature against the baked-in public key.
-  Unsigned: raise PluginNotTrusted with a clear message.
-  --trust-unsigned: env var or config flag to bypass (for development).
-- bridge.py:_discover_integration_classes(): call verify_plugin() for each
-  entry-point plugin (not built-ins, which ship in the wheel and are trusted
-  by construction).
-- Add `cryptography` to pyproject.toml dependencies.
-- Key generation: add a one-off script scripts/gen_signing_key.py that
-  generates the keypair and prints both. Allen runs this once; public key
-  goes into the repo.
+Design from §5 Chunk 4:
+- Community registry: fetch plugins.json from the GitHub raw URL for
+  allenbina/chatwire-plugins (create the repo if it doesn't exist yet).
+  plugins.json schema: array of objects with at least:
+    { "name": "chatwire-ntfy", "pypi": "chatwire-ntfy", "description": "...",
+      "author": "...", "signed": true, "homepage": "..." }
+- Browse page sections:
+    Official — plugins signed by chatwire (signed: true in registry).
+    Community — registry plugins where signed: false.
+    Custom install — text input: user types a PyPI package name or GitHub URL
+      and clicks Install.
+- Routes in web/main.py:
+    GET /settings/plugins/browse — render _plugins_browse.html
+    GET /api/plugins/registry — fetch + cache the registry JSON (24h TTL,
+      stored in STATE_DIR/plugin_registry_cache.json)
+    POST /api/plugins/install — body: {"package": "chatwire-ntfy"}
+      runs: pipx inject chatwire <package>  (async subprocess)
+      unsigned packages get an extra warning banner before install
+- Signature check before install: call verify_plugin() after install to
+  confirm the package is signed; if it fails with PluginNotTrusted, show
+  a clear "unsigned — install anyway?" confirmation UI.
 
 Files to touch:
-  NEW verify.py
-  bridge.py (_discover_integration_classes)
-  pyproject.toml (add cryptography dep)
-  NEW scripts/gen_signing_key.py (key generation helper, not installed)
+  NEW web/templates/_plugins_browse.html
+  web/main.py (registry fetch, install route, browse route)
+  NEW allenbina/chatwire-plugins repo with plugins.json (initial entries:
+    chatwire-ntfy)
 
 Verify:
-  - Bridge refuses to load an unsigned test plugin (mock entry point in tests).
-  - Bridge loads a properly signed plugin.
-  - CHATWIRE_TRUST_UNSIGNED=1 bypasses the check.
-  - Run pytest. All 192+ tests green. Commit. Update HANDOFF.md (chunk 3 done,
-    chunk 4 prompt).
+  - Browse page renders three sections.
+  - Registry fetch hits the cached JSON (mock the HTTP call in tests).
+  - Install route triggers pipx inject (mock subprocess in tests).
+  - Unsigned warning logic works.
+  - Run pytest. All 211+ tests green. Commit. Update HANDOFF.md (chunk 4
+    done, chunk 5 prompt).
 ```
