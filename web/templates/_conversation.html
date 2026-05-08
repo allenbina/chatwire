@@ -74,6 +74,17 @@
         setInterval(updateKeepalive, 30000);
       })();
     </script>
+    <button type="button"
+            class="p-2 rounded-lg text-app-text-faint hover:bg-app-surface-hover hover:text-app-text-subtle"
+            aria-label="pop out conversation" title="pop out"
+            onclick="window.open('{{ '/popout?chat=' + (chat | urlencode) if is_group else '/popout?handle=' + (handle | urlencode) }}', '_blank', 'width=480,height=720')">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2"
+           viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+        <polyline points="15 3 21 3 21 9"/>
+        <line x1="10" y1="14" x2="21" y2="3"/>
+      </svg>
+    </button>
     <a class="header-info p-2 rounded-lg text-app-text-faint hover:bg-app-surface-hover hover:text-app-text-subtle"
        aria-label="contact info" title="contact info"
        href="#"

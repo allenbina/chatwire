@@ -1257,6 +1257,46 @@ async def conversation(request: Request, handle: str = "", chat: str = ""):
     return templates.TemplateResponse(request, "_conversation.html", ctx)
 
 
+@app.get("/popout", response_class=HTMLResponse)
+async def popout(request: Request, handle: str = "", chat: str = ""):
+    """Stripped-down conversation view in a new window (no sidebar/nav).
+    Exactly one of `handle` (1:1) or `chat` (group GUID) must be provided."""
+    _theme = selected_theme(_bridge_config.load_config())
+    _base_ctx: dict = {"web_theme": _theme, "version": APP_VERSION}
+    if chat:
+        if chat not in wl_all_groups():
+            raise HTTPException(403, "group not in whitelist")
+        msgs, has_more = await asyncio.to_thread(history_for_group, chat)
+        info = await asyncio.to_thread(_group_info, chat)
+        ctx = {
+            **_base_ctx,
+            "handle": "",
+            "chat": chat,
+            "name": info["name"],
+            "subtitle": f"{info['members']} members" if info["members"] else "group chat",
+            "is_group": True,
+            "msgs": msgs,
+        }
+        ctx.update(_paging_meta(msgs, has_more, "", chat))
+        return templates.TemplateResponse(request, "_popout.html", ctx)
+    if not handle:
+        raise HTTPException(400, "missing handle or chat")
+    if handle.lower() not in relay_handles():
+        raise HTTPException(403, "handle not in relay scope")
+    msgs, has_more = await asyncio.to_thread(history_for, handle)
+    ctx = {
+        **_base_ctx,
+        "handle": handle,
+        "chat": "",
+        "name": _name(handle),
+        "subtitle": handle,
+        "is_group": False,
+        "msgs": msgs,
+    }
+    ctx.update(_paging_meta(msgs, has_more, handle, ""))
+    return templates.TemplateResponse(request, "_popout.html", ctx)
+
+
 @app.get("/history", response_class=HTMLResponse)
 async def history(
     request: Request,
