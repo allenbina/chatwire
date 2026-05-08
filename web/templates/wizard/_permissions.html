@@ -1,4 +1,12 @@
 <section class="max-w-xl">
+  {% if preflight_warnings %}
+  <div class="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+    <strong class="block mb-1">⚠ Pre-flight warnings</strong>
+    <ul class="list-disc list-inside space-y-1">
+      {% for w in preflight_warnings %}<li>{{ w }}</li>{% endfor %}
+    </ul>
+  </div>
+  {% endif %}
   <h2 class="text-xl font-bold text-gray-900 mb-2">Step 1 — macOS permissions</h2>
   <p class="text-sm text-gray-600 mb-6">
     The bridge needs two macOS privacy grants. Both are tied to the

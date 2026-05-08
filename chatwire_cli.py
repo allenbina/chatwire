@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import platform
 import shutil
 import string
 import subprocess
@@ -229,50 +230,189 @@ def cmd_logs(args: argparse.Namespace) -> int:
     return subprocess.call(cmd)
 
 
-def cmd_doctor(args: argparse.Namespace) -> int:
-    """Quick sanity check. Real TCC probing lives in scripts/check-permissions.sh
-    today — we'll fold it in here once the setup wizard needs structured output."""
-    _require_macos()
-    issues = 0
+def _doctor_color() -> bool:
+    """Return True if stdout supports ANSI color codes."""
+    return hasattr(sys.stdout, "isatty") and sys.stdout.isatty()
 
-    # 1. config present?
+
+def _doctor_ok(label: str, detail: str = "") -> None:
+    if _doctor_color():
+        mark = "\033[32m✓\033[0m"
+    else:
+        mark = "✓"
+    msg = f"  {mark} {label}"
+    if detail:
+        msg += f" — {detail}"
+    print(msg)
+
+
+def _doctor_fail(label: str, detail: str = "") -> None:
+    if _doctor_color():
+        mark = "\033[31m✗\033[0m"
+    else:
+        mark = "✗"
+    msg = f"  {mark} {label}"
+    if detail:
+        msg += f" — {detail}"
+    print(msg)
+
+
+def _doctor_warn(label: str, detail: str = "") -> None:
+    if _doctor_color():
+        mark = "\033[33m⚠\033[0m"
+    else:
+        mark = "⚠"
+    msg = f"  {mark} {label}"
+    if detail:
+        msg += f" — {detail}"
+    print(msg)
+
+
+def run_doctor_checks() -> dict:
+    """Run all system pre-flight checks; return a structured result dict.
+
+    Returns::
+        {
+          "critical_failures": int,
+          "checks": [{"label": str, "status": "ok"|"fail"|"warn", "detail": str}, ...]
+        }
+
+    Imported by tests and potentially by other modules that need structured
+    results rather than printed output.
+    """
+    from web.probes import probe_fda, probe_automation
+
+    checks = []
+
+    # 1. macOS version (non-critical: warn if missing, info if present)
+    if sys.platform == "darwin":
+        ver = platform.mac_ver()[0] or "unknown"
+        checks.append({"label": "macOS", "status": "ok", "detail": f"version {ver}"})
+    else:
+        checks.append({
+            "label": "macOS",
+            "status": "warn",
+            "detail": f"not on macOS (platform={sys.platform}) — bridge won't function",
+        })
+
+    # 2. Python version >= 3.10 (non-critical: warn)
+    vi = sys.version_info
+    py_str = f"{vi.major}.{vi.minor}.{vi.micro}"
+    if vi >= (3, 10):
+        checks.append({"label": "Python", "status": "ok", "detail": f"{py_str} ≥ 3.10"})
+    else:
+        checks.append({
+            "label": "Python",
+            "status": "warn",
+            "detail": f"{py_str} is below the 3.10 minimum — upgrade Python",
+        })
+
+    # 3. Full Disk Access (critical)
+    fda = probe_fda()
+    checks.append({
+        "label": "Full Disk Access",
+        "status": fda["status"],
+        "detail": fda["detail"],
+    })
+
+    # 4. Automation → Messages (critical)
+    auto = probe_automation()
+    checks.append({
+        "label": "Automation → Messages",
+        "status": auto["status"],
+        "detail": auto["detail"],
+    })
+
+    # 5. pipx installed (non-critical)
+    pipx_path = shutil.which("pipx")
+    if pipx_path:
+        checks.append({"label": "pipx", "status": "ok", "detail": pipx_path})
+    else:
+        checks.append({
+            "label": "pipx",
+            "status": "warn",
+            "detail": "not found — install with `pip install pipx` or `brew install pipx`",
+        })
+
+    # 6. sips available (non-critical, macOS-only)
+    sips_path = shutil.which("sips")
+    if sips_path:
+        checks.append({"label": "sips", "status": "ok", "detail": sips_path})
+    else:
+        checks.append({
+            "label": "sips",
+            "status": "warn",
+            "detail": "not found — thumbnail generation will be skipped (macOS built-in, usually /usr/bin/sips)",
+        })
+
+    critical_failures = sum(
+        1 for c in checks
+        if c["status"] == "fail" and c["label"] in ("Full Disk Access", "Automation → Messages")
+    )
+    return {"critical_failures": critical_failures, "checks": checks}
+
+
+def cmd_doctor(args: argparse.Namespace) -> int:
+    """System pre-flight check: macOS, Python, TCC permissions, and tools."""
+    label_prefix = getattr(args, "label_prefix", DEFAULT_LABEL_PREFIX)
+
+    print("chatwire doctor — system pre-flight\n")
+
+    result = run_doctor_checks()
+    for c in result["checks"]:
+        s = c["status"]
+        if s == "ok":
+            _doctor_ok(c["label"], c["detail"])
+        elif s == "fail":
+            _doctor_fail(c["label"], c["detail"])
+        else:
+            _doctor_warn(c["label"], c["detail"])
+
+    print()
+
+    # Config check
     if config.CONFIG_PATH.exists():
         mode = config.CONFIG_PATH.stat().st_mode & 0o777
-        marker = "✓" if mode == 0o600 else "✗"
-        print(f"{marker} config.json: {config.CONFIG_PATH} (mode {oct(mode)})")
-        if mode != 0o600:
-            issues += 1
+        if mode == 0o600:
+            _doctor_ok("config.json", f"{config.CONFIG_PATH} (mode 600)")
+        else:
+            _doctor_warn("config.json", f"{config.CONFIG_PATH} has mode {oct(mode)} — should be 600")
     elif config.LEGACY_ENV_PATH.exists():
-        print(f"… legacy .env present at {config.LEGACY_ENV_PATH}; "
-              f"run `chatwire migrate` to upgrade")
+        _doctor_warn("config", f"legacy .env at {config.LEGACY_ENV_PATH} — run `chatwire migrate`")
     else:
-        print(f"✗ no config: neither {config.CONFIG_PATH} nor {config.LEGACY_ENV_PATH} exist")
-        issues += 1
+        _doctor_warn("config", f"not found — run `chatwire setup` to create it")
 
-    # 2. agents installed?
-    label_prefix = args.label_prefix
-    for name in PLIST_NAMES:
-        path = _agent_path(label_prefix, name)
-        marker = "✓" if path.exists() else "✗"
-        print(f"{marker} agent: {path.name}")
-        if not path.exists():
-            issues += 1
-
-    # 3. agents loaded?
-    if shutil.which("launchctl"):
-        listing = subprocess.run(
-            ["launchctl", "list"], capture_output=True, text=True,
-        ).stdout
+    # Agent files + loaded state
+    if sys.platform == "darwin":
         for name in PLIST_NAMES:
-            label = _label(label_prefix, name)
-            loaded = label in listing
-            marker = "✓" if loaded else "✗"
-            print(f"{marker} loaded: {label}")
-            if not loaded:
-                issues += 1
+            path = _agent_path(label_prefix, name)
+            if path.exists():
+                _doctor_ok(f"agent {name}", str(path.name))
+            else:
+                _doctor_warn(f"agent {name}", f"not installed at {path}")
 
-    print(f"\n{issues} issue(s)" if issues else "\nall checks passed")
-    return 0 if issues == 0 else 1
+        if shutil.which("launchctl"):
+            listing = subprocess.run(
+                ["launchctl", "list"], capture_output=True, text=True,
+            ).stdout
+            for name in PLIST_NAMES:
+                label = _label(label_prefix, name)
+                if label in listing:
+                    _doctor_ok(f"loaded {name}", label)
+                else:
+                    _doctor_warn(f"loaded {name}", f"{label} not in launchctl list")
+
+    print()
+    cf = result["critical_failures"]
+    if cf == 0:
+        print("  all critical checks passed")
+    else:
+        if _doctor_color():
+            print(f"\033[31m  {cf} critical failure(s) — bridge will not function\033[0m")
+        else:
+            print(f"  {cf} critical failure(s) — bridge will not function")
+
+    return 0 if cf == 0 else 1
 
 
 def cmd_migrate(args: argparse.Namespace) -> int:

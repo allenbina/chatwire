@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import os
 import sqlite3
-import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +22,9 @@ from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
 import config as _bridge_config
+# Probes and preflight live in web.probes (no FastAPI dependency) so that
+# chatwire_cli and tests can import them without pulling in the full web stack.
+from web.probes import CHAT_DB, preflight_warnings, probe_automation, probe_fda  # noqa: F401
 
 STEPS = ("permissions", "identity", "whitelist", "security", "done")
 STEP_TITLES = {
@@ -32,60 +34,6 @@ STEP_TITLES = {
     "security": "Security",
     "done": "Done",
 }
-
-CHAT_DB = Path.home() / "Library" / "Messages" / "chat.db"
-
-
-# ---------- probes ----------
-
-def probe_fda() -> dict:
-    """Try to read chat.db. Success = FDA is granted to this process's python.
-
-    Note: this checks FDA for whatever python is running the *web* process,
-    which is the same binary the bridge uses (both come from the same venv).
-    A fresh install where the user hasn't granted FDA yet will land here
-    too — chat.db open will EPERM.
-    """
-    if not CHAT_DB.exists():
-        return {"status": "fail",
-                "detail": f"{CHAT_DB} not found — has Messages.app ever run on this account?"}
-    try:
-        with sqlite3.connect(f"file:{CHAT_DB}?mode=ro", uri=True) as c:
-            n = c.execute("SELECT COUNT(*) FROM message").fetchone()[0]
-        return {"status": "ok", "detail": f"{n:,} messages readable"}
-    except sqlite3.OperationalError as e:
-        return {"status": "fail",
-                "detail": f"chat.db open denied: {e}. Grant Full Disk Access to "
-                          f"the python.org Python framework binary."}
-    except Exception as e:
-        return {"status": "fail", "detail": f"{type(e).__name__}: {e}"}
-
-
-def probe_automation() -> dict:
-    """Probe Automation→Messages by asking Messages.app a trivial question.
-
-    `count of services` is harmless and triggers the Automation prompt the
-    first time. Once granted it returns silently. -1743 means denied.
-    """
-    try:
-        r = subprocess.run(
-            ["osascript", "-e", 'tell application "Messages" to count of services'],
-            capture_output=True, text=True, timeout=10,
-        )
-    except FileNotFoundError:
-        return {"status": "fail", "detail": "osascript not found (not on macOS?)"}
-    except subprocess.TimeoutExpired:
-        return {"status": "fail",
-                "detail": "osascript timed out — Messages.app may not be running"}
-    out = (r.stdout or "").strip()
-    err = (r.stderr or "").strip()
-    if r.returncode == 0 and out.isdigit():
-        return {"status": "ok", "detail": f"Messages.app reachable ({out} services)"}
-    if "1743" in err:
-        return {"status": "fail",
-                "detail": "Automation denied — System Settings → Privacy & Security "
-                          "→ Automation, allow this terminal/Python to control Messages."}
-    return {"status": "fail", "detail": err or out or "unknown osascript failure"}
 
 
 def detect_self_handles() -> list[str]:
@@ -197,7 +145,11 @@ def _ctx(step: str, *, request: Request, **extra: Any) -> dict:
 def _step_extras(step: str, cfg: dict) -> dict:
     """Per-step extra context, computed from current config + chat.db."""
     if step == "permissions":
-        return {"fda": probe_fda(), "automation": probe_automation()}
+        return {
+            "fda": probe_fda(),
+            "automation": probe_automation(),
+            "preflight_warnings": preflight_warnings(),
+        }
     if step == "identity":
         configured = list(cfg.get("self_handles") or [])
         detected = detect_self_handles()
