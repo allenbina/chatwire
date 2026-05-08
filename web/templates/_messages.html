@@ -4,7 +4,7 @@
 {% for m in msgs %}
 <div class="msg {{ 'me flex flex-col items-end' if m.from_me else 'them flex flex-col items-start' }} mb-3">
   {% if is_group and not m.from_me and m.sender_name %}
-    <div class="sender text-xs text-app-text-muted mb-0.5">{{ m.sender_name }}</div>
+    <div class="sender text-sm font-semibold text-app-text mb-0.5">{{ m.sender_name }}</div>
   {% endif %}
   {% for a in m.attachments %}
     {% if not a.ready %}

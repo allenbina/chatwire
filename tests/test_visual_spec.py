@@ -144,8 +144,8 @@ DESIGN_SPEC = {
     # --- Settings ---
     "settings_accordion": {
         "file": "_settings.html",
-        "desc": "Settings uses Flowbite accordion",
-        "contains": ["data-accordion", "data-accordion-target"],
+        "desc": "Settings uses accordion with toggle and arrow rotation",
+        "contains": ["acc-toggle", "acc-arrow", "data-target"],
     },
     "settings_bg_themed": {
         "file": "_settings.html",

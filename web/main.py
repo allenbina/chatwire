@@ -1257,18 +1257,19 @@ async def send(request: Request,
 async def contact(request: Request, handle: str = "", chat: str = ""):
     """Render the contact / group-info page. Same routing rule as /conversation:
     exactly one of `handle` (1:1) or `chat` (group GUID)."""
+    from urllib.parse import quote
     if chat:
         if chat not in wl_all_groups():
             raise HTTPException(403, "group not in whitelist")
         ctx = await asyncio.to_thread(contact_for_group, chat)
-        ctx["back_url"] = f"/conversation?chat={chat}"
+        ctx["back_url"] = f"/conversation?chat={quote(chat, safe='')}"
         return templates.TemplateResponse(request, "_contact.html", ctx)
     if not handle:
         raise HTTPException(400, "missing handle or chat")
     if handle.lower() not in relay_handles():
         raise HTTPException(403, "handle not in relay scope")
     ctx = await asyncio.to_thread(contact_for, handle)
-    ctx["back_url"] = f"/conversation?handle={handle}"
+    ctx["back_url"] = f"/conversation?handle={quote(handle, safe='')}"
     return templates.TemplateResponse(request, "_contact.html", ctx)
 
 
