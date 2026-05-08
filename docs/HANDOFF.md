@@ -43,7 +43,16 @@
   web/main.py _notification_detail() + _notification_muted_contacts() config
   helpers, _push_tailer() reads detail+muted per event, two new settings routes;
   Notifications accordion in _settings.html with detail select + per-contact
-  mute checkbox list; 32 new tests, 494 total green).
+  mute checkbox list; 32 new tests, 494 total green). Chunk 9 done
+  (advanced settings: web/service_control.py with pure parse_service_status()
+  helper + LAUNCHD_SERVICES map; five new routes — POST /api/settings/port
+  (1024–65535 validation + restart toast), POST /api/settings/bind
+  (non-empty string, warns on 0.0.0.0), POST /api/settings/proxy_headers
+  (bool, explains X-Forwarded-* trust), GET /api/service/status (launchctl
+  list parsed to {bridge,web,keepawake}), POST /api/service/toggle
+  (bootstrap/bootout); Advanced accordion in _settings.html between
+  Notifications and API; keepawake moon/coffee icon in conversation header
+  polled every 30s; 31 new tests, 525 total green).
 
 ## 2. Architecture decisions (locked in from prior waves)
 
@@ -78,7 +87,7 @@
    category word lists as JSON, checkbox grid in settings
 8. [x] Web notification improvements — rich/sender-only/private detail
    levels, per-contact follow/mute
-9. [ ] Advanced settings — port, bind address, reverse proxy support,
+9. [x] Advanced settings — port, bind address, reverse proxy support,
    service control (launchd status + toggle), keepawake indicator
 10. [ ] Popout messages — pop-out icon in conversation header, opens
     stripped-down view in new window (/popout?handle=...)
@@ -404,91 +413,67 @@ applies. Clear it, verify reset. Tests pass.
 ## 6. Next prompt
 
 ```
-Read docs/HANDOFF.md. You are continuing wave 3. Pick up chunk 9:
-Advanced settings. Design is fully specified in §5 Chunk 9.
+Read docs/HANDOFF.md. You are continuing wave 3. Pick up chunk 10:
+Popout messages. Design is fully specified in §5 Chunk 10.
 Steps:
-1. Add an "Advanced" accordion to the settings panel (between Notifications
-   and API accordions in _settings.html):
-   - Port: number input, persisted to web.port (default 8723). Show a
-     toast/info note that a restart is required for port changes to take
-     effect.
-   - Listen on: select with options "localhost" / "all interfaces" / custom
-     text input. Persisted to web.bind. Show a security warning when
-     "all interfaces" is selected.
-   - Reverse proxy: checkbox. When enabled, sets web.proxy_headers=true
-     in config.json. Displays a note explaining what this does
-     (trust X-Forwarded-For, X-Forwarded-Proto headers).
-   - Service status: show a small status table for the three launchd
-     agents (dev.chatwire.bridge, dev.chatwire.web, dev.chatwire.keepawake).
-     Poll GET /api/service/status for status (running/stopped).
-     Each row has a Start / Stop toggle button.
-2. Backend routes in web/main.py:
-   - POST /api/settings/port — validates integer in 1024–65535, saves
-     web.port to config.json.
-   - POST /api/settings/bind — validates "localhost", "0.0.0.0", or any
-     non-empty string, saves web.bind.
-   - POST /api/settings/proxy_headers — saves web.proxy_headers bool.
-   - GET /api/service/status — runs `launchctl list | grep chatwire` via
-     subprocess, returns JSON {bridge: bool, web: bool, keepawake: bool}.
-   - POST /api/service/toggle — body: {service: "bridge"|"web"|"keepawake",
-     action: "start"|"stop"}. Calls launchctl bootout/bootstrap via
-     subprocess. Returns {ok: true}.
-3. Keepawake indicator: small icon (moon = inactive, coffee = active) in
-   the top-right of the settings header or conversation header. Read from
-   GET /api/service/status keepawake field. Update every 30s via hx-trigger
-   or a simple setInterval fetch.
+1. Add a pop-out icon button to the far right of the conversation header
+   in web/templates/_conversation.html (to the right of the existing
+   keepawake indicator, before the info button). Use an SVG "square with
+   arrow" (external-link) icon, size w-5 h-5. Clicking it opens
+   window.open('/popout?handle='+handle, '_blank', 'width=480,height=720').
+   For group chats, use /popout?chat=<chat_guid> instead.
+2. New route GET /popout in web/main.py, returns a stripped-down HTML
+   page (no sidebar, no nav):
+   - Query params: handle= or chat=
+   - Loads the same conversation data as GET /conversation (messages,
+     name, subtitle, is_group, etc.).
+   - Renders web/templates/_popout.html.
+3. New template web/templates/_popout.html:
+   - Minimal HTML page: <html><head>…</head><body>…</body></html>
+   - Include the same CSS (theme stylesheet) and HTMX script as index.html.
+   - Header: contact name + subtitle (no back button, no sidebar toggle).
+   - Messages div: same as in _conversation.html (includes _messages.html).
+   - Composer: same as in _conversation.html.
+   - SSE events: same /events?handle=… or /events?chat=… connection.
+   - No settings, no favorites, no plugin list.
 4. Write tests covering:
-   a. Port validation rejects out-of-range values.
-   b. Port validation accepts valid values.
-   c. bind validation.
-   d. proxy_headers bool toggle.
-   e. Service status parsing from mock launchctl output.
-Run pytest. Commit. Then update HANDOFF.md: mark chunk 9 done in §3,
-write §6 with the prompt for chunk 10 (popout messages), and commit.
+   a. GET /popout?handle=… returns 200 with contact name in body.
+   b. GET /popout?chat=… returns 200.
+   c. GET /popout with no params returns 400.
+Run pytest. Commit. Then update HANDOFF.md: mark chunk 10 done in §3,
+write §6 with the prompt for chunk 11 (tinfoil hat), and commit.
 ```
 
 ## 7. Verbatim opening prompt for next session
 
 ```
-Read docs/HANDOFF.md. You are continuing wave 3. Pick up chunk 9:
-Advanced settings. Design is fully specified in §5 Chunk 9.
+Read docs/HANDOFF.md. You are continuing wave 3. Pick up chunk 10:
+Popout messages. Design is fully specified in §5 Chunk 10.
 Steps:
-1. Add an "Advanced" accordion to the settings panel (between Notifications
-   and API accordions in _settings.html):
-   - Port: number input, persisted to web.port (default 8723). Show a
-     toast/info note that a restart is required for port changes to take
-     effect.
-   - Listen on: select with options "localhost" / "all interfaces" / custom
-     text input. Persisted to web.bind. Show a security warning when
-     "all interfaces" is selected.
-   - Reverse proxy: checkbox. When enabled, sets web.proxy_headers=true
-     in config.json. Displays a note explaining what this does
-     (trust X-Forwarded-For, X-Forwarded-Proto headers).
-   - Service status: show a small status table for the three launchd
-     agents (dev.chatwire.bridge, dev.chatwire.web, dev.chatwire.keepawake).
-     Poll GET /api/service/status for status (running/stopped).
-     Each row has a Start / Stop toggle button.
-2. Backend routes in web/main.py:
-   - POST /api/settings/port — validates integer in 1024–65535, saves
-     web.port to config.json.
-   - POST /api/settings/bind — validates "localhost", "0.0.0.0", or any
-     non-empty string, saves web.bind.
-   - POST /api/settings/proxy_headers — saves web.proxy_headers bool.
-   - GET /api/service/status — runs `launchctl list | grep chatwire` via
-     subprocess, returns JSON {bridge: bool, web: bool, keepawake: bool}.
-   - POST /api/service/toggle — body: {service: "bridge"|"web"|"keepawake",
-     action: "start"|"stop"}. Calls launchctl bootout/bootstrap via
-     subprocess. Returns {ok: true}.
-3. Keepawake indicator: small icon (moon = inactive, coffee = active) in
-   the top-right of the settings header or conversation header. Read from
-   GET /api/service/status keepawake field. Update every 30s via hx-trigger
-   or a simple setInterval fetch.
+1. Add a pop-out icon button to the far right of the conversation header
+   in web/templates/_conversation.html (to the right of the existing
+   keepawake indicator, before the info button). Use an SVG "square with
+   arrow" (external-link) icon, size w-5 h-5. Clicking it opens
+   window.open('/popout?handle='+handle, '_blank', 'width=480,height=720').
+   For group chats, use /popout?chat=<chat_guid> instead.
+2. New route GET /popout in web/main.py, returns a stripped-down HTML
+   page (no sidebar, no nav):
+   - Query params: handle= or chat=
+   - Loads the same conversation data as GET /conversation (messages,
+     name, subtitle, is_group, etc.).
+   - Renders web/templates/_popout.html.
+3. New template web/templates/_popout.html:
+   - Minimal HTML page: <html><head>…</head><body>…</body></html>
+   - Include the same CSS (theme stylesheet) and HTMX script as index.html.
+   - Header: contact name + subtitle (no back button, no sidebar toggle).
+   - Messages div: same as in _conversation.html (includes _messages.html).
+   - Composer: same as in _conversation.html.
+   - SSE events: same /events?handle=… or /events?chat=… connection.
+   - No settings, no favorites, no plugin list.
 4. Write tests covering:
-   a. Port validation rejects out-of-range values.
-   b. Port validation accepts valid values.
-   c. bind validation.
-   d. proxy_headers bool toggle.
-   e. Service status parsing from mock launchctl output.
-Run pytest. Commit. Then update HANDOFF.md: mark chunk 9 done in §3,
-write §6 with the prompt for chunk 10 (popout messages), and commit.
+   a. GET /popout?handle=… returns 200 with contact name in body.
+   b. GET /popout?chat=… returns 200.
+   c. GET /popout with no params returns 400.
+Run pytest. Commit. Then update HANDOFF.md: mark chunk 10 done in §3,
+write §6 with the prompt for chunk 11 (tinfoil hat), and commit.
 ```
