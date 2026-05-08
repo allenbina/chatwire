@@ -59,6 +59,17 @@
 
   <div id="send-banner" class="send-banner" hidden></div>
 
+  <!-- Attachment preview strip (hidden until a file is attached) -->
+  <div id="attach-preview" class="hidden flex items-center gap-2 px-4 py-2 border-t border-app-border bg-app-surface-alt">
+    <img id="attach-thumb" class="hidden w-12 h-12 object-cover rounded-lg" alt="preview">
+    <span id="attach-name" class="text-xs text-app-text-muted truncate flex-1"></span>
+    <button type="button" class="p-1 rounded-lg text-app-text-muted hover:text-red-500 hover:bg-app-surface-hover"
+            title="remove attachment"
+            onclick="var inp=document.getElementById('attach-input'); inp.value=''; document.getElementById('attach-preview').classList.add('hidden'); document.getElementById('attach-name').textContent=''; document.getElementById('attach-thumb').classList.add('hidden');">
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    </button>
+  </div>
+
   <form class="composer flex items-end gap-2 px-4 py-3 border-t border-app-border bg-app-surface flex-shrink-0"
         hx-post="/send"
         hx-trigger="submit"
@@ -89,9 +100,19 @@
         <line x1="15" y1="9" x2="15.01" y2="9"/>
       </svg>
     </button>
-    <span id="attach-name" class="attach-name text-xs text-app-text-muted truncate max-w-24"></span>
     <input id="attach-input" type="file" name="file" accept="image/*,video/*" class="hidden"
-           onchange="document.getElementById('attach-name').textContent = this.files[0] ? this.files[0].name : ''">
+           onchange="(function(el){
+             var preview = document.getElementById('attach-preview');
+             var nameEl = document.getElementById('attach-name');
+             if (!el.files[0]) { preview.classList.add('hidden'); nameEl.textContent = ''; return; }
+             nameEl.textContent = el.files[0].name;
+             var img = document.getElementById('attach-thumb');
+             if (el.files[0].type.startsWith('image/')) {
+               img.src = URL.createObjectURL(el.files[0]);
+               img.classList.remove('hidden');
+             } else { img.classList.add('hidden'); }
+             preview.classList.remove('hidden');
+           })(this)">
     <input type="text" name="body" id="composer-body"
            class="flex-1 block py-2.5 px-4 text-sm text-app-text bg-app-surface-alt border border-app-border rounded-full focus:ring-blue-500 focus:border-blue-500"
            placeholder="message {{ name }}…" autofocus>
@@ -149,6 +170,10 @@
 
     if (body) body.value = '';
     if (attachName) attachName.textContent = '';
+    var preview = document.getElementById('attach-preview');
+    if (preview) preview.classList.add('hidden');
+    var thumb = document.getElementById('attach-thumb');
+    if (thumb) thumb.classList.add('hidden');
 
     const messages = document.getElementById('messages');
     if (!messages) return;
