@@ -11,7 +11,9 @@
 - **mbair**: running latest, healthz green.
 - **Plugin system**: mature — sig verification, marketplace browse page,
   update banners, transform pipeline all in place.
-- **Tests**: all green.
+- **Tests**: 338 all green.
+- **Wave 3 progress**: chunk 1 done (HISTORY_LIMIT dropdown in Appearance,
+  persisted to web.history_limit, defaults to 100).
 
 ## 2. Architecture decisions (locked in from prior waves)
 
@@ -33,7 +35,7 @@
 
 ## 3. Task list
 
-1. [ ] Message load count setting — configurable HISTORY_LIMIT in Appearance
+1. [x] Message load count setting — configurable HISTORY_LIMIT in Appearance
 2. [ ] Licensing/attribution — About section at bottom of settings accordion
 3. [ ] Android PWA manifest + badge — manifest.json, app icons, badge API
 4. [ ] Anti-spam / send guardrails — normalized hash broadcast detection,
@@ -372,23 +374,27 @@ applies. Clear it, verify reset. Tests pass.
 ## 6. Next prompt
 
 ```
-Read docs/HANDOFF.md. You are starting wave 3. Pick up chunk 1: Message
-load count setting. Make HISTORY_LIMIT configurable from Settings →
-Appearance. Add a dropdown (25/50/100/200), persist to web.history_limit
-in config.json, read from config instead of the hardcoded constant.
-Default to the current value. Run pytest. Commit. Then update HANDOFF.md:
-mark chunk 1 done in §3, write §6 with the prompt for chunk 2
-(licensing/attribution), and commit.
+Read docs/HANDOFF.md. You are continuing wave 3. Pick up chunk 2:
+Licensing/attribution. Add an "About" accordion section at the bottom of
+the settings page (web/templates/_settings.html). Content: chatwire
+version (from _version.py), MIT license notice, key dependencies with
+their licenses, "Made by Allen Bina", and a link to the GitHub repo
+(https://github.com/allenbina/chatwire). Style it consistently with other
+accordion sections. Run pytest. Commit. Then update HANDOFF.md: mark
+chunk 2 done in §3, write §6 with the prompt for chunk 3 (Android PWA
+manifest + badge), and commit.
 ```
 
 ## 7. Verbatim opening prompt for next session
 
 ```
-Read docs/HANDOFF.md. You are starting wave 3. Pick up chunk 1: Message
-load count setting. Make HISTORY_LIMIT configurable from Settings →
-Appearance. Add a dropdown (25/50/100/200), persist to web.history_limit
-in config.json, read from config instead of the hardcoded constant.
-Default to the current value. Run pytest. Commit. Then update HANDOFF.md:
-mark chunk 1 done in §3, write §6 with the prompt for chunk 2
-(licensing/attribution), and commit.
+Read docs/HANDOFF.md. You are continuing wave 3. Pick up chunk 2:
+Licensing/attribution. Add an "About" accordion section at the bottom of
+the settings page (web/templates/_settings.html). Content: chatwire
+version (from _version.py), MIT license notice, key dependencies with
+their licenses, "Made by Allen Bina", and a link to the GitHub repo
+(https://github.com/allenbina/chatwire). Style it consistently with other
+accordion sections. Run pytest. Commit. Then update HANDOFF.md: mark
+chunk 2 done in §3, write §6 with the prompt for chunk 3 (Android PWA
+manifest + badge), and commit.
 ```
