@@ -12,8 +12,10 @@ the network layer (Tailscale, LAN-only, CF Access).
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import os
+import secrets
 import sqlite3
 import subprocess
 import sys
@@ -132,6 +134,9 @@ from web.setup_wizard import register_setup_routes  # noqa: E402
 from web.themes import available_themes, selected_theme, themes_for_picker  # noqa: E402
 
 register_setup_routes(app, templates)
+
+from web.api_v1 import router as _api_v1_router  # noqa: E402
+app.include_router(_api_v1_router, prefix="/api/v1")
 
 
 def _refresh_auth_state() -> None:
@@ -2053,6 +2058,21 @@ def _ntfy_topic() -> str:
     return str(_bridge_config.load_config().get("web", {}).get("ntfy_topic", "") or "")
 
 
+def _api_key_hint() -> str:
+    """Return a masked display string for the current API key.
+
+    Shows the first 8 plaintext characters stored alongside the hash, or
+    "Not set" when no key is configured.
+    """
+    web_cfg = _bridge_config.load_config().get("web", {})
+    prefix = web_cfg.get("api_key_prefix", "")
+    if prefix:
+        return prefix + "…"
+    if web_cfg.get("api_key_hash"):
+        return "Configured"  # hash present but prefix missing (older config)
+    return "Not set"
+
+
 @app.get("/settings", response_class=HTMLResponse)
 async def settings(request: Request):
     plugins = _installed_plugins()
@@ -2073,6 +2093,7 @@ async def settings(request: Request):
         "history_limit": _selected_history_limit(),
         "spam_whitelist_text": _spam_whitelist_text(),
         "ntfy_topic": _ntfy_topic(),
+        "api_key_hint": _api_key_hint(),
         "plugins": plugins,
         "app_version": _version.__version__,
         "chatwire_latest": chatwire_latest,
@@ -2151,6 +2172,34 @@ async def api_settings_ntfy_topic(
     topic = ntfy_topic.strip()
     cfg = _bridge_config.load_config()
     cfg.setdefault("web", {})["ntfy_topic"] = topic
+    _bridge_config.save_config(cfg)
+    return {"ok": True}
+
+
+@app.post("/api/settings/api_key/generate")
+async def api_settings_api_key_generate():
+    """Generate a new random API key.
+
+    Stores the SHA-256 hash + first-8-char prefix in config.
+    Returns the plaintext key exactly once so the caller can copy it.
+    """
+    key = secrets.token_hex(32)  # 64-char hex string
+    key_hash = hashlib.sha256(key.encode()).hexdigest()
+    prefix = key[:8]
+    cfg = _bridge_config.load_config()
+    cfg.setdefault("web", {})["api_key_hash"] = key_hash
+    cfg.setdefault("web", {})["api_key_prefix"] = prefix
+    _bridge_config.save_config(cfg)
+    return {"key": key, "hint": prefix + "…"}
+
+
+@app.post("/api/settings/api_key/revoke")
+async def api_settings_api_key_revoke():
+    """Clear the API key from config."""
+    cfg = _bridge_config.load_config()
+    web_cfg = cfg.setdefault("web", {})
+    web_cfg.pop("api_key_hash", None)
+    web_cfg.pop("api_key_prefix", None)
     _bridge_config.save_config(cfg)
     return {"ok": True}
 
