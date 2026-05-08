@@ -9,8 +9,9 @@
 - **PyPI**: chatwire 1.4.0 (wave 4 shipped: custom CSS, smart notifications,
   export, Home Assistant, media improvements, XMPP relay).
 - **mbair**: running 1.4.0, healthz green.
-- **Tests**: 770 passing (all green after chunk 1).
-- **Wave 5 progress**: chunk 1 done (toolbar — ab546db, pushed to main).
+- **Tests**: 770 passing (all green after chunk 2).
+- **Wave 5 progress**: chunk 1 done (toolbar — ab546db), chunk 2 done
+  (onboarding docs — d8b2a78, pushed to main).
 - **Full feature set**: web UI, Telegram, XMPP, ntfy, REST API, MCP,
   stats, favorites, export, content filter, tinfoil hat, HA integration,
   smart notifications, gallery/lightbox, PWA, popout, custom CSS,
@@ -24,7 +25,7 @@ polish and documentation.
 ## 3. Task list
 
 1. [x] Mac toolbar icon — rumps library, macOS menu bar app (shipped ab546db)
-2. [ ] Onboarding docs — full walkthrough with screenshot placeholders
+2. [x] Onboarding docs — full walkthrough with screenshot placeholders (shipped d8b2a78)
 3. [ ] Plugin READMEs — each plugin gets install + config + troubleshooting
 
 ## 4. Follow-ups
@@ -136,35 +137,81 @@ Settings field descriptions match actual schemas. Tests pass.
 ## 6. Next prompt
 
 ```
-Read docs/HANDOFF.md. You are continuing wave 5 (final wave). Chunk 1
-(toolbar) is done. Pick up chunk 2: onboarding docs. Create
-docs/onboarding.md — a full step-by-step installation and setup guide
-matching the design in §5 Chunk 2 (prerequisites, doctor, install via
-pipx, install-agents, setup wizard, first login, first message, plugin
-install, settings, mobile PWA). Each step gets a screenshot placeholder:
-![Step N: description](img/onboarding-N.png). Also create
-docs/img/.gitkeep so the img/ directory exists in the repo. Verify the
-Markdown is well-formed and all step descriptions are accurate against
-the current codebase (read chatwire_cli.py and web/ as needed). Run
-pytest to confirm no regressions. Commit. Then update HANDOFF.md: mark
-chunk 2 done in §3, write §6 with the prompt for chunk 3 (plugin
-READMEs), and commit.
+Read docs/HANDOFF.md. You are continuing wave 5 (final wave). Chunks 1
+and 2 are done. Pick up chunk 3: plugin READMEs.
+
+Built-in plugin docs go in docs/plugins/ (create the directory). Write
+one Markdown file per built-in plugin: stats.md, favorites.md,
+content-filter.md, export.md, mcp.md, tinfoil.md, smart-notifications.md,
+popout.md. Each follows this structure:
+  1. What it does (one paragraph)
+  2. Install command (note: built-ins ship with chatwire, no inject needed)
+  3. Configuration walkthrough
+  4. Plugin-specific usage guide
+  5. Settings reference (all fields explained)
+  6. Troubleshooting / FAQ
+
+Verify field names against the actual schemas: read
+integrations/stats.py, integrations/content_filter.py, etc., and the
+settings templates in web/templates/_settings.html and
+web/templates/_plugin_sections.html as needed. Run pytest to confirm no
+regressions. Commit docs/plugins/*.md.
+
+Then write README.md files for the four separate plugin repos. These
+repos live outside this repo — write the READMEs as files inside
+chatwire-plugins/ (a directory in the main repo) so Allen can copy them
+over: chatwire-plugins/chatwire-ntfy.md, chatwire-plugins/chatwire-telegram.md,
+chatwire-plugins/chatwire-xmpp.md, chatwire-plugins/chatwire-ha.md.
+Same 6-section structure. Verify plugin config keys against the
+integration source files (integrations/ntfy.py, integrations/telegram.py,
+integrations/xmpp_relay.py, integrations/home_assistant.py).
+
+After all docs are written and pytest passes: bump _version.py to 1.5.0,
+commit and tag v1.5.0, push tag (triggers PyPI CI), wait ~2 min for
+PyPI CDN, upgrade mbair (ssh mbair
+"~/.local/pipx/venvs/chatwire/bin/python -m pip install --no-cache-dir
+--index-url https://pypi.org/simple/ chatwire==1.5.0"), restart launchd
+agents, health-check. Skip visual QA (headless). Update HANDOFF.md to
+reflect wave 5 complete and v1.5.0 shipped.
 ```
 
 ## 7. Verbatim opening prompt for next session
 
 ```
-Read docs/HANDOFF.md. You are continuing wave 5 (final wave). Chunk 1
-(toolbar) is done. Pick up chunk 2: onboarding docs. Create
-docs/onboarding.md — a full step-by-step installation and setup guide
-matching the design in §5 Chunk 2 (prerequisites, doctor, install via
-pipx, install-agents, setup wizard, first login, first message, plugin
-install, settings, mobile PWA). Each step gets a screenshot placeholder:
-![Step N: description](img/onboarding-N.png). Also create
-docs/img/.gitkeep so the img/ directory exists in the repo. Verify the
-Markdown is well-formed and all step descriptions are accurate against
-the current codebase (read chatwire_cli.py and web/ as needed). Run
-pytest to confirm no regressions. Commit. Then update HANDOFF.md: mark
-chunk 2 done in §3, write §6 with the prompt for chunk 3 (plugin
-READMEs), and commit.
+Read docs/HANDOFF.md. You are continuing wave 5 (final wave). Chunks 1
+and 2 are done. Pick up chunk 3: plugin READMEs.
+
+Built-in plugin docs go in docs/plugins/ (create the directory). Write
+one Markdown file per built-in plugin: stats.md, favorites.md,
+content-filter.md, export.md, mcp.md, tinfoil.md, smart-notifications.md,
+popout.md. Each follows this structure:
+  1. What it does (one paragraph)
+  2. Install command (note: built-ins ship with chatwire, no inject needed)
+  3. Configuration walkthrough
+  4. Plugin-specific usage guide
+  5. Settings reference (all fields explained)
+  6. Troubleshooting / FAQ
+
+Verify field names against the actual schemas: read
+integrations/stats.py, integrations/content_filter.py, etc., and the
+settings templates in web/templates/_settings.html and
+web/templates/_plugin_sections.html as needed. Run pytest to confirm no
+regressions. Commit docs/plugins/*.md.
+
+Then write README.md files for the four separate plugin repos. These
+repos live outside this repo — write the READMEs as files inside
+chatwire-plugins/ (a directory in the main repo) so Allen can copy them
+over: chatwire-plugins/chatwire-ntfy.md, chatwire-plugins/chatwire-telegram.md,
+chatwire-plugins/chatwire-xmpp.md, chatwire-plugins/chatwire-ha.md.
+Same 6-section structure. Verify plugin config keys against the
+integration source files (integrations/ntfy.py, integrations/telegram.py,
+integrations/xmpp_relay.py, integrations/home_assistant.py).
+
+After all docs are written and pytest passes: bump _version.py to 1.5.0,
+commit and tag v1.5.0, push tag (triggers PyPI CI), wait ~2 min for
+PyPI CDN, upgrade mbair (ssh mbair
+"~/.local/pipx/venvs/chatwire/bin/python -m pip install --no-cache-dir
+--index-url https://pypi.org/simple/ chatwire==1.5.0"), restart launchd
+agents, health-check. Skip visual QA (headless). Update HANDOFF.md to
+reflect wave 5 complete and v1.5.0 shipped.
 ```
