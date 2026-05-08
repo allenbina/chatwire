@@ -1,7 +1,7 @@
 <div id="appearance-card">
   <form class="appearance-form"
         hx-post="/api/settings/theme"
-        hx-trigger="change from:select"
+        hx-trigger="change from:select[name=theme]"
         hx-target="#appearance-card"
         hx-swap="outerHTML">
     <label class="flex flex-col gap-1.5 text-sm text-app-text-subtle">
@@ -16,4 +16,22 @@
     </label>
   </form>
   <p class="mt-2 text-xs text-app-text-muted">Themes recolor the whole UI without a reload.</p>
+
+  <hr class="my-4 border-app-border">
+
+  <form class="time-format-form"
+        hx-post="/api/settings/time_format"
+        hx-trigger="change from:select[name=time_format]"
+        hx-target="#appearance-card"
+        hx-swap="outerHTML">
+    <label class="flex flex-col gap-1.5 text-sm text-app-text-subtle">
+      <span class="font-medium">Time format</span>
+      <select name="time_format"
+              class="block py-2 px-3 text-sm text-app-text bg-app-surface-alt border border-app-border rounded-lg focus:ring-blue-500 focus:border-blue-500">
+        <option value="24h" {% if time_format != '12h' %}selected{% endif %}>24-hour (14:30)</option>
+        <option value="12h" {% if time_format == '12h' %}selected{% endif %}>12-hour (2:30 PM)</option>
+      </select>
+    </label>
+  </form>
+  <p class="mt-2 text-xs text-app-text-muted">Changes apply to all timestamps. Saved for all devices.</p>
 </div>

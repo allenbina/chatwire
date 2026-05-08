@@ -548,11 +548,18 @@ async def _thumb_cache_evictor():
         await asyncio.sleep(86400)
 
 
+def _selected_time_format() -> str:
+    """Return '12h' or '24h' from web.time_format config."""
+    cfg = _bridge_config.load_config()
+    return cfg.get("web", {}).get("time_format", "24h")
+
+
 def _ts(apple_date: int) -> str:
     if not apple_date:
         return ""
     epoch = apple_date / 1_000_000_000 + 978307200  # 2001-01-01
-    return time.strftime("%Y-%m-%d %H:%M", time.localtime(epoch))
+    fmt = "%Y-%m-%d %I:%M %p" if _selected_time_format() == "12h" else "%Y-%m-%d %H:%M"
+    return time.strftime(fmt, time.localtime(epoch))
 
 
 def _short_ts(apple_date: int) -> str:
@@ -564,8 +571,9 @@ def _short_ts(apple_date: int) -> str:
     epoch = apple_date / 1_000_000_000 + 978307200
     msg = time.localtime(epoch)
     now = time.localtime()
+    use_12h = _selected_time_format() == "12h"
     if (msg.tm_year, msg.tm_yday) == (now.tm_year, now.tm_yday):
-        return time.strftime("%H:%M", msg)
+        return time.strftime("%I:%M %p" if use_12h else "%H:%M", msg)
     yest = time.localtime(time.mktime(now) - 86400)
     if (msg.tm_year, msg.tm_yday) == (yest.tm_year, yest.tm_yday):
         return "Yesterday"
@@ -1513,6 +1521,7 @@ async def refresh_contacts(request: Request):
         "csrf_token": _csrf_token(),
         "web_theme": selected_theme(_bridge_config.load_config()),
         "themes": themes_for_picker(),
+        "time_format": _selected_time_format(),
     })
     resp.headers["HX-Trigger"] = json.dumps({
         "contacts-synced": {"loaded": len(CONTACTS), "with_image": len(IMAGE_INDEX)}
@@ -1797,6 +1806,7 @@ async def settings(request: Request):
         "csrf_token": _csrf_token(),
         "web_theme": selected_theme(_bridge_config.load_config()),
         "themes": themes_for_picker(),
+        "time_format": _selected_time_format(),
     })
 
 
@@ -1813,6 +1823,22 @@ async def api_settings_theme(request: Request, theme: str = Form("")):
     return templates.TemplateResponse(request, "_appearance_card.html", {
         "web_theme": theme,
         "themes": themes_for_picker(),
+        "time_format": _selected_time_format(),
+    })
+
+
+@app.post("/api/settings/time_format", response_class=HTMLResponse)
+async def api_settings_time_format(request: Request, time_format: str = Form("")):
+    """Toggle 12h / 24h time display."""
+    if time_format not in ("12h", "24h"):
+        raise HTTPException(400, f"Invalid time format: {time_format!r}")
+    cfg = _bridge_config.load_config()
+    cfg.setdefault("web", {})["time_format"] = time_format
+    _bridge_config.save_config(cfg)
+    return templates.TemplateResponse(request, "_appearance_card.html", {
+        "web_theme": selected_theme(cfg),
+        "themes": themes_for_picker(),
+        "time_format": time_format,
     })
 
 
