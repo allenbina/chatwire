@@ -22,6 +22,7 @@ import logging
 import os
 import time
 from collections import deque
+from dataclasses import replace as _dc_replace
 from pathlib import Path
 
 import importlib
@@ -204,6 +205,65 @@ def _group_consecutive(messages: list[InboundMessage]) -> list[list[InboundMessa
     return batches
 
 
+# ---------- message transform pipeline ----------
+
+def _scope_applies(integ: object, surface: str) -> bool:
+    """Return True if the integration's TRANSFORM_SCOPE covers `surface`."""
+    scope = getattr(integ, "TRANSFORM_SCOPE", "all")
+    if scope == "all":
+        return True
+    if isinstance(scope, str):
+        return scope == surface
+    return surface in scope
+
+
+def _run_transform_inbound(integrations: list, text: str, context: dict) -> str:
+    """Chain all transform_inbound() hooks over `text` in load order.
+
+    Only applies transforms whose TRANSFORM_SCOPE covers "bridge".
+    Integrations without transform_inbound are skipped silently.
+    Exceptions in a transform are logged and that transform is skipped;
+    subsequent transforms still run on the last good text value.
+    """
+    for integ in integrations:
+        fn = getattr(integ, "transform_inbound", None)
+        if fn is None:
+            continue
+        if not _scope_applies(integ, "bridge"):
+            continue
+        try:
+            text = fn(text, context)
+        except Exception:
+            log.exception(
+                "integration %s transform_inbound failed",
+                getattr(integ, "NAME", "?"),
+            )
+    return text
+
+
+def _run_transform_outbound(integrations: list, text: str, target: "SendTarget") -> str:
+    """Chain all transform_outbound() hooks over `text` in load order.
+
+    Only applies transforms whose TRANSFORM_SCOPE covers "bridge".
+    Integrations without transform_outbound are skipped silently.
+    Exceptions are logged; subsequent transforms still run.
+    """
+    for integ in integrations:
+        fn = getattr(integ, "transform_outbound", None)
+        if fn is None:
+            continue
+        if not _scope_applies(integ, "bridge"):
+            continue
+        try:
+            text = fn(text, target)
+        except Exception:
+            log.exception(
+                "integration %s transform_outbound failed",
+                getattr(integ, "NAME", "?"),
+            )
+    return text
+
+
 # ---------- BridgeContext implementation ----------
 
 def _to_outcome(r: SendResult) -> SendOutcome:
@@ -240,8 +300,12 @@ class BridgeContextImpl:
     def __init__(self, contacts: dict[str, str], chatdb: ChatDBReader | None):
         self.contacts = contacts
         self.chatdb = chatdb
+        # Set by amain() after _build_integrations(); holds the live integration
+        # list so send_text/send_file can run transform_outbound() hooks.
+        self.integrations: list = []
 
     async def send_text(self, target: SendTarget, body: str) -> SendOutcome:
+        body = _run_transform_outbound(self.integrations, body, target)
         if target.is_group:
             r = await asyncio.to_thread(send_text_to_chat_confirm, target.value, body)
         else:
@@ -252,6 +316,10 @@ class BridgeContextImpl:
         return _to_outcome(r)
 
     async def send_file(self, target: SendTarget, path: Path) -> SendOutcome:
+        # File transfers have no text body to transform; run the pipeline with
+        # an empty string so transforms that inspect target still fire. We
+        # discard the return value — send_file carries no text.
+        _run_transform_outbound(self.integrations, "", target)
         if target.is_group:
             r = await asyncio.to_thread(send_file_to_chat_confirm, target.value, path)
         else:
@@ -461,6 +529,17 @@ async def poll_loop(reader: ChatDBReader, integrations: list) -> None:
                        reply_to=msg.parent_handle or None,
                        chat_guid=msg.chat_guid or None,
                        chat_name=msg.chat_name or None)
+                # Run inbound transform pipeline before fan-out.
+                transform_context = {
+                    "handle": msg.handle,
+                    "is_from_me": msg.is_from_me,
+                    "chat_guid": msg.chat_guid,
+                }
+                transformed_text = _run_transform_inbound(
+                    integrations, msg.text, transform_context
+                )
+                if transformed_text != msg.text:
+                    msg = _dc_replace(msg, text=transformed_text)
                 for integ in integrations:
                     try:
                         await integ.on_inbound(msg)
@@ -486,6 +565,7 @@ async def amain() -> None:
     ctx = BridgeContextImpl(contacts=contacts, chatdb=reader)
 
     integrations = _build_integrations(CFG)
+    ctx.integrations = integrations
     if not integrations:
         raise SystemExit(
             "No integrations enabled. Run `chatwire web` and walk the "

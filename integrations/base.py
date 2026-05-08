@@ -237,3 +237,36 @@ class Integration(Protocol):
         DB, etc.).
         """
         ...
+
+    # ------------------------------------------------------------------
+    # Optional transform hooks — NOT required Protocol members.
+    # Integrations that want to mutate message text implement these.
+    # The bridge checks for their presence with getattr() and calls them
+    # only when present; integrations that omit them are skipped silently.
+    #
+    # TRANSFORM_SCOPE (optional class variable, default "all"):
+    #   Controls which surfaces the transform is applied to.
+    #   "all"                    — every surface (default)
+    #   "bridge"                 — bridge relay / outbound only
+    #   "web"                    — web UI rendering only
+    #   ["web", "telegram"]      — explicit allowlist
+    #
+    # def transform_inbound(self, text: str, context: dict) -> str:
+    #     """Modify inbound message text before integrations render it.
+    #
+    #     Called by the bridge relay loop after reading from chat.db and
+    #     before dispatching to on_inbound(). `context` carries at minimum:
+    #       handle     — sender handle (lowercase)
+    #       is_from_me — bool
+    #       chat_guid  — str or None
+    #     Returns the (possibly modified) text.
+    #     """
+    #
+    # def transform_outbound(self, text: str, target: SendTarget) -> str:
+    #     """Modify outbound text before sending via iMessage AppleScript.
+    #
+    #     Called by BridgeContext.send_text() before the AppleScript call.
+    #     `target` is the SendTarget (handle or group). Returns the
+    #     (possibly modified) text.
+    #     """
+    # ------------------------------------------------------------------
