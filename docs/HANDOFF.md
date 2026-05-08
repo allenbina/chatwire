@@ -3,7 +3,7 @@
 > Plugin security, marketplace, update system, transform pipeline, doctor
 > check, wizard cleanup, and uninstall script.
 
-## 1. State as of 2026-05-08 (updated after chunk 5)
+## 1. State as of 2026-05-08 (updated after chunk 6)
 
 - **PyPI**: chatwire 1.1.0 live.
 - **mbair**: running 1.1.0, healthz green (port 8723). All services restarted.
@@ -70,6 +70,19 @@
   "(v1.2.0 available)" in amber when `chatwire_latest` differs from current.
   Three new routes: `GET /api/plugins/version-check`, `POST /api/plugins/update`,
   `GET /api/chatwire/version-check`. 42 new tests; 281 total, all green.
+- **Message transform pipeline** (chunk 6): First-class plugin transform hooks
+  shipped (55a3d2c). New module-level helpers in `bridge.py`:
+  `_scope_applies(integ, surface)` checks `TRANSFORM_SCOPE` ("all", string,
+  or list); `_run_transform_inbound(integrations, text, context)` chains all
+  `transform_inbound()` hooks for surface="bridge"; `_run_transform_outbound`
+  same for outbound. `poll_loop` now runs inbound pipeline before `on_inbound()`
+  fan-out (replaces `msg.text` via `dataclasses.replace`). `BridgeContextImpl`
+  gains `self.integrations` (set by `amain()` after `_build_integrations()`);
+  `send_text()` runs outbound pipeline before AppleScript call. Optional
+  `transform_inbound` / `transform_outbound` methods + `TRANSFORM_SCOPE` class
+  variable documented in `integrations/base.py` Integration Protocol docstring.
+  No actual transforms ship — the pipeline is the deliverable. 24 new tests;
+  305 total, all green.
 
 ## 2. Architecture decisions (locked in)
 
@@ -97,9 +110,9 @@
 5. [x] Plugin update system — PyPI version check (cached 24h), update
    banner on plugin accordion, in-app `pipx inject --force`. Depends on #3.
    (1d04331)
-6. [ ] Message transform pipeline — `transform_inbound()` /
+6. [x] Message transform pipeline — `transform_inbound()` /
    `transform_outbound()` optional methods on Integration Protocol,
-   `TRANSFORM_SCOPE` control, called in bridge relay loop
+   `TRANSFORM_SCOPE` control, called in bridge relay loop (55a3d2c)
 7. [ ] Uninstall script — `scripts/uninstall.sh` and/or `chatwire uninstall`
    CLI subcommand, stops services, removes files, lists what it can't remove
 
@@ -320,81 +333,89 @@ remove. Tests pass.
 ## 6. Next prompt
 
 ```
-Read docs/HANDOFF.md. You are in wave 2. Chunks 1–5 are done. Pick up
-chunk 6: message transform pipeline.
+Read docs/HANDOFF.md. You are in wave 2. Chunks 1–6 are done. Pick up
+chunk 7: uninstall script.
 
-Goal: add first-class support for plugins that modify message text before
-rendering or sending.
+Goal: clean, safe removal of chatwire from a macOS system.
 
-Design from §5 Chunk 6:
-- Add two optional methods to the Integration Protocol in
-  integrations/base.py:
-    transform_inbound(self, text: str, context: dict) -> str
-    transform_outbound(self, text: str, target: SendTarget) -> str
-- Add optional class variable TRANSFORM_SCOPE (default "all"; can be
-  "web", a list, etc.) to gate which surfaces a transform applies to.
-- In bridge.py relay loop (inbound path): after reading a message from
-  chat.db, run all transform_inbound() hooks in plugin load order before
-  dispatching to on_inbound(). Only apply transforms whose TRANSFORM_SCOPE
-  includes "bridge" (or is "all").
-- In BridgeContext.send_text / send_file (outbound path): before calling
-  AppleScript, run all transform_outbound() hooks.
-- Built-in transforms ship as zero—don't add any real transforms now;
-  the pipeline is the deliverable.
+Design from §5 Chunk 7:
+- `scripts/uninstall.sh`: bash script with a confirmation prompt, then:
+  1. launchctl bootout all three agents (bridge, web, keepawake).
+     Label pattern: gui/501/dev.chatwire.{bridge,web,keepawake}.
+  2. Remove plist files from ~/Library/LaunchAgents/dev.chatwire.*.
+  3. pipx uninstall chatwire.
+  4. Remove ~/.chatwire/ (config, state, echo log, mirror, push subs).
+  5. Remove ~/Library/Logs/chatwire/.
+  6. Remove thumbnail cache (default: ~/.chatwire/thumbs/ or wherever
+     THUMB_DIR resolves — check config.py).
+  Print what it CANNOT remove:
+    - ~/Library/Messages/ (Apple's, we never touch it)
+    - brew tap: brew untap allenbina/homebrew-tap
+    - Browser saved passwords/cookies
+    - Third-party plugin packages (list installed ones, suggest
+      pipx uninject chatwire <name>)
+
+- Optional `chatwire uninstall` CLI subcommand in chatwire_cli.py that
+  calls the script (or reimplements in Python if cleaner).
+  If reimplementing in Python, add a --dry-run flag that lists paths
+  it would remove without touching anything.
 
 Files to touch:
-  integrations/base.py — add transform_inbound / transform_outbound
-                          stubs + TRANSFORM_SCOPE class var doc
-  bridge.py             — call transform pipeline in relay loop + send path
-  tests/                — new test_transform_pipeline.py:
-    - Plugin with transform_inbound that uppercases text is called.
-    - Plugin without the method is skipped without error.
-    - TRANSFORM_SCOPE filtering works (scope="web" skips bridge calls).
-    - transform_outbound is called on outbound path.
-    - Multiple plugins chain in load order.
+  scripts/uninstall.sh  — new bash uninstall script
+  chatwire_cli.py       — optional: add `uninstall` subcommand
+  tests/                — new test_uninstall.py:
+    - Dry-run / path-list logic (if Python implementation).
+    - Or structural test that uninstall.sh exists + is executable +
+      contains the required launchctl / pipx / rm steps.
+    - Test that the "cannot remove" section lists all expected items.
 
 Verify:
-  - Run pytest. All 281+ tests green. Commit. Update HANDOFF.md (chunk 6
-    done, chunk 7 prompt).
+  - Run bash --norc -n scripts/uninstall.sh (syntax check, no execution).
+  - Run pytest. All 305+ tests green. Commit. Update HANDOFF.md (chunk 7
+    done, wave 2 complete).
 ```
 
 ## 7. Verbatim opening prompt for next session
 
 ```
-Read docs/HANDOFF.md. You are in wave 2. Chunks 1–5 are done. Pick up
-chunk 6: message transform pipeline.
+Read docs/HANDOFF.md. You are in wave 2. Chunks 1–6 are done. Pick up
+chunk 7: uninstall script.
 
-Goal: add first-class support for plugins that modify message text before
-rendering or sending.
+Goal: clean, safe removal of chatwire from a macOS system.
 
-Design from §5 Chunk 6:
-- Add two optional methods to the Integration Protocol in
-  integrations/base.py:
-    transform_inbound(self, text: str, context: dict) -> str
-    transform_outbound(self, text: str, target: SendTarget) -> str
-- Add optional class variable TRANSFORM_SCOPE (default "all"; can be
-  "web", a list, etc.) to gate which surfaces a transform applies to.
-- In bridge.py relay loop (inbound path): after reading a message from
-  chat.db, run all transform_inbound() hooks in plugin load order before
-  dispatching to on_inbound(). Only apply transforms whose TRANSFORM_SCOPE
-  includes "bridge" (or is "all").
-- In BridgeContext.send_text / send_file (outbound path): before calling
-  AppleScript, run all transform_outbound() hooks.
-- Built-in transforms ship as zero—don't add any real transforms now;
-  the pipeline is the deliverable.
+Design from §5 Chunk 7:
+- `scripts/uninstall.sh`: bash script with a confirmation prompt, then:
+  1. launchctl bootout all three agents (bridge, web, keepawake).
+     Label pattern: gui/501/dev.chatwire.{bridge,web,keepawake}.
+  2. Remove plist files from ~/Library/LaunchAgents/dev.chatwire.*.
+  3. pipx uninstall chatwire.
+  4. Remove ~/.chatwire/ (config, state, echo log, mirror, push subs).
+  5. Remove ~/Library/Logs/chatwire/.
+  6. Remove thumbnail cache (default: ~/.chatwire/thumbs/ or wherever
+     THUMB_DIR resolves — check config.py).
+  Print what it CANNOT remove:
+    - ~/Library/Messages/ (Apple's, we never touch it)
+    - brew tap: brew untap allenbina/homebrew-tap
+    - Browser saved passwords/cookies
+    - Third-party plugin packages (list installed ones, suggest
+      pipx uninject chatwire <name>)
+
+- Optional `chatwire uninstall` CLI subcommand in chatwire_cli.py that
+  calls the script (or reimplements in Python if cleaner).
+  If reimplementing in Python, add a --dry-run flag that lists paths
+  it would remove without touching anything.
 
 Files to touch:
-  integrations/base.py — add transform_inbound / transform_outbound
-                          stubs + TRANSFORM_SCOPE class var doc
-  bridge.py             — call transform pipeline in relay loop + send path
-  tests/                — new test_transform_pipeline.py:
-    - Plugin with transform_inbound that uppercases text is called.
-    - Plugin without the method is skipped without error.
-    - TRANSFORM_SCOPE filtering works (scope="web" skips bridge calls).
-    - transform_outbound is called on outbound path.
-    - Multiple plugins chain in load order.
+  scripts/uninstall.sh  — new bash uninstall script
+  chatwire_cli.py       — optional: add `uninstall` subcommand
+  tests/                — new test_uninstall.py:
+    - Dry-run / path-list logic (if Python implementation).
+    - Or structural test that uninstall.sh exists + is executable +
+      contains the required launchctl / pipx / rm steps.
+    - Test that the "cannot remove" section lists all expected items.
 
 Verify:
-  - Run pytest. All 281+ tests green. Commit. Update HANDOFF.md (chunk 6
-    done, chunk 7 prompt).
+  - Run bash --norc -n scripts/uninstall.sh (syntax check, no execution).
+  - Run pytest. All 305+ tests green. Commit. Update HANDOFF.md (chunk 7
+    done, wave 2 complete).
 ```
