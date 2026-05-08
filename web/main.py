@@ -50,8 +50,18 @@ from whitelist import (  # noqa: E402
 import config as _bridge_config  # noqa: E402
 _bridge_config.apply_to_environ()
 from config import STATE_DIR  # noqa: E402
+from verify import PluginNotTrusted, verify_plugin  # noqa: E402
 
 SELF_HANDLES = {h.strip().lower() for h in os.environ.get("SELF_HANDLES", "").split(",") if h.strip()}
+
+# Plugin marketplace registry
+from web.registry import fetch_registry as _fetch_registry, PLUGIN_REGISTRY_URL  # noqa: E402
+_REGISTRY_CACHE_FILE = STATE_DIR / "plugin_registry_cache.json"
+
+
+def _fetch_registry_blocking() -> list[dict]:
+    """Thin wrapper: calls web.registry.fetch_registry with the app cache path."""
+    return _fetch_registry(_REGISTRY_CACHE_FILE)
 
 
 def relay_handles() -> set[str]:
@@ -2109,11 +2119,76 @@ async def api_plugin_settings(request: Request, name: str):
 
 @app.get("/plugins/browse", response_class=HTMLResponse)
 async def plugins_browse(request: Request):
-    """Browse available plugins page."""
-    installed = {p["name"] for p in _installed_plugins()}
+    """Browse available plugins page (Official / Community / Custom install)."""
+    installed_names = {p["name"] for p in _installed_plugins()}
+    registry = await asyncio.to_thread(_fetch_registry_blocking)
+    official = [p for p in registry if p.get("signed")]
+    community = [p for p in registry if not p.get("signed")]
     return templates.TemplateResponse(request, "_plugins_browse.html", {
-        "installed": installed,
+        "installed": installed_names,
+        "official": official,
+        "community": community,
     })
+
+
+@app.get("/api/plugins/registry")
+async def api_plugins_registry():
+    """Return the cached plugin registry JSON (24 h TTL)."""
+    registry = await asyncio.to_thread(_fetch_registry_blocking)
+    return registry
+
+
+@app.post("/api/plugins/install")
+async def api_plugins_install(request: Request):
+    """Install a plugin package via ``pipx inject chatwire <package>``.
+
+    Request body: ``{"package": "chatwire-ntfy", "force": false}``
+
+    Returns JSON:
+      ``{"ok": true, "signed": true}``
+      ``{"ok": false, "error": "..."}``
+      ``{"ok": true, "signed": false, "warning": "unsigned"}``  ← for unsigned
+    """
+    body = await request.json()
+    package: str = body.get("package", "").strip()
+    force: bool = bool(body.get("force", False))
+
+    if not package:
+        raise HTTPException(400, "package is required")
+
+    # Basic sanity — package names are alphanumeric + hyphens/underscores/dots.
+    import re as _re
+    if not _re.fullmatch(r"[A-Za-z0-9_.\-]+(?:==[\w.]+)?", package):
+        raise HTTPException(400, f"Invalid package name: {package!r}")
+
+    # Run pipx inject (blocking, wrapped in a thread).
+    def _do_inject(pkg: str) -> tuple[bool, str]:
+        result = subprocess.run(
+            ["pipx", "inject", "chatwire", pkg],
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode != 0:
+            return False, (result.stderr or result.stdout).strip()
+        return True, ""
+
+    ok, err = await asyncio.to_thread(_do_inject, package)
+    if not ok:
+        return {"ok": False, "error": err}
+
+    # Derive dist name (strip version specifier if present).
+    dist_name = package.split("==")[0]
+
+    # Check signature.
+    try:
+        verify_plugin(dist_name)
+        signed = True
+    except PluginNotTrusted:
+        signed = False
+
+    if signed:
+        return {"ok": True, "signed": True}
+    return {"ok": True, "signed": False, "warning": "unsigned"}
 
 
 @app.get("/plugins/stats/report", response_class=HTMLResponse)
