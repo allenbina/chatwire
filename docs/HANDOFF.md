@@ -17,7 +17,11 @@
   accordion at bottom of settings: version, MIT license, deps table, GitHub
   link, "Made by Allen Bina"). Chunk 3 done (PWA manifest.json, icon-192.png
   + icon-512.png, manifest link + apple meta tags in index.html, badge API
-  calls in unread JS).
+  calls in unread JS). Chunk 4 done (anti-spam guardrails: token-bucket rate
+  limiter 20/min, broadcast hash detection with escalating timeouts persisted
+  to rate_limit_state.json, send audit log, spam_whitelist + ntfy_topic in
+  Settings, BridgeContextImpl.spam_whitelist as frozenset, relay_scope returns
+  frozensets; 27 new tests, 365 total green).
 
 ## 2. Architecture decisions (locked in from prior waves)
 
@@ -42,7 +46,7 @@
 1. [x] Message load count setting — configurable HISTORY_LIMIT in Appearance
 2. [x] Licensing/attribution — About section at bottom of settings accordion
 3. [x] Android PWA manifest + badge — manifest.json, app icons, badge API
-4. [ ] Anti-spam / send guardrails — normalized hash broadcast detection,
+4. [x] Anti-spam / send guardrails — normalized hash broadcast detection,
    escalating timeouts, immutable whitelist, global rate limit, audit log
 5. [ ] REST API plugin — FastAPI sub-app at /api/v1/, API key auth,
    send/read/list/events endpoints. Depends on #4.
@@ -378,71 +382,77 @@ applies. Clear it, verify reset. Tests pass.
 ## 6. Next prompt
 
 ```
-Read docs/HANDOFF.md. You are continuing wave 3. Pick up chunk 4:
-Anti-spam / send guardrails. Design is fully specified in §5 Chunk 4.
+Read docs/HANDOFF.md. You are continuing wave 3. Pick up chunk 5:
+REST API plugin. Design is fully specified in §5 Chunk 5.
 Steps:
-1. In chat_send.py (create it if it doesn't exist yet as the single send
-   gateway; if outbound sending already lives elsewhere, locate it first
-   with grep), add:
-   a. Global token-bucket rate limiter: 20 messages/minute. Track state
-      in a module-level object. When exhausted, raise/return an error to
-      the caller.
-   b. Normalized-hash broadcast detector: lowercase the text, strip
-      punctuation and whitespace, strip any names in the whitelist, then
-      SHA-256 hash. Maintain an in-memory dict {hash: set(recipients)}
-      with a 1-hour rolling window. At 3 unique recipients send an ntfy
-      warning (use the topic from config). At 5 unique recipients start
-      escalating timeouts: 5min → 15min → 60min → 6h → disable. Persist
-      timeout state to ~/.chatwire/rate_limit_state.json so restarts
-      don't reset escalation.
-   c. Append-only send audit log at ~/.chatwire/send_audit.log. Each
-      line: ISO timestamp, recipient, source (plugin name or "web"),
-      message hash.
-2. In BridgeContext (bridge.py or wherever it lives), make the whitelist
-   accessor return a frozenset or a read-only view. Remove any add/remove
-   methods that plugins could call. Only the web settings route should
-   modify the whitelist in config.json.
-3. Add a "spam_whitelist" key to config handling and a UI control in
-   Settings (simple textarea, one entry per line) so Allen can manage it.
-4. Write tests covering: rate limit blocks after 20 msgs/min, broadcast
-   warning at 3 recipients, timeout escalation at 5, whitelist is
-   read-only from plugin context, audit log entries are written.
-Run pytest. Commit. Then update HANDOFF.md: mark chunk 4 done in §3,
-write §6 with the prompt for chunk 5 (REST API plugin), and commit.
+1. Create web/api_v1.py — a FastAPI APIRouter with these endpoints:
+   a. POST /api/v1/send — body: {handle: str, text: str}. Goes through
+      chat_send.check_send_guard() (source="api") then
+      send_text_confirm(). Returns {status, hint, service}.
+   b. GET /api/v1/messages?handle=<handle>&since=<rowid>&limit=<n> —
+      return recent messages in the same shape web/main.py uses for
+      the conversation view. Reuse chat_db helpers.
+   c. GET /api/v1/conversations — list conversations (same as sidebar):
+      each entry {handle, name, last_text, last_ts, unread_count}.
+   d. GET /api/v1/events — SSE stream of inbound events, same as the
+      existing /events endpoint but gated on the API key.
+2. Auth: X-API-Key header. Key stored hashed (SHA-256 hex) in
+   config.json under web.api_key_hash. Requests without a matching key
+   get 401. Implement a dependency: require_api_key(request).
+3. Mount the router in web/main.py: app.include_router(api_router,
+   prefix="/api/v1") (after existing routes).
+4. Settings UI: in _settings.html add an "API" accordion section.
+   - Show the current API key (masked: first 8 chars + "…") or
+     "Not set" if none exists.
+   - A "Generate" button (POST /api/settings/api_key/generate) that
+     creates a new random key, stores its hash in config, and returns
+     the plaintext key once in the response (show it in a read-only
+     input so Allen can copy it).
+   - A "Revoke" button (POST /api/settings/api_key/revoke) that clears
+     web.api_key_hash from config.
+5. Write tests covering: send endpoint calls check_send_guard; missing
+   API key returns 401; wrong key returns 401; valid key returns 200;
+   messages endpoint returns correct shape; conversations endpoint
+   returns list.
+Run pytest. Commit. Then update HANDOFF.md: mark chunk 5 done in §3,
+write §6 with the prompt for chunk 6 (MCP plugin), and commit.
 ```
 
 ## 7. Verbatim opening prompt for next session
 
 ```
-Read docs/HANDOFF.md. You are continuing wave 3. Pick up chunk 4:
-Anti-spam / send guardrails. Design is fully specified in §5 Chunk 4.
+Read docs/HANDOFF.md. You are continuing wave 3. Pick up chunk 5:
+REST API plugin. Design is fully specified in §5 Chunk 5.
 Steps:
-1. In chat_send.py (create it if it doesn't exist yet as the single send
-   gateway; if outbound sending already lives elsewhere, locate it first
-   with grep), add:
-   a. Global token-bucket rate limiter: 20 messages/minute. Track state
-      in a module-level object. When exhausted, raise/return an error to
-      the caller.
-   b. Normalized-hash broadcast detector: lowercase the text, strip
-      punctuation and whitespace, strip any names in the whitelist, then
-      SHA-256 hash. Maintain an in-memory dict {hash: set(recipients)}
-      with a 1-hour rolling window. At 3 unique recipients send an ntfy
-      warning (use the topic from config). At 5 unique recipients start
-      escalating timeouts: 5min → 15min → 60min → 6h → disable. Persist
-      timeout state to ~/.chatwire/rate_limit_state.json so restarts
-      don't reset escalation.
-   c. Append-only send audit log at ~/.chatwire/send_audit.log. Each
-      line: ISO timestamp, recipient, source (plugin name or "web"),
-      message hash.
-2. In BridgeContext (bridge.py or wherever it lives), make the whitelist
-   accessor return a frozenset or a read-only view. Remove any add/remove
-   methods that plugins could call. Only the web settings route should
-   modify the whitelist in config.json.
-3. Add a "spam_whitelist" key to config handling and a UI control in
-   Settings (simple textarea, one entry per line) so Allen can manage it.
-4. Write tests covering: rate limit blocks after 20 msgs/min, broadcast
-   warning at 3 recipients, timeout escalation at 5, whitelist is
-   read-only from plugin context, audit log entries are written.
-Run pytest. Commit. Then update HANDOFF.md: mark chunk 4 done in §3,
-write §6 with the prompt for chunk 5 (REST API plugin), and commit.
+1. Create web/api_v1.py — a FastAPI APIRouter with these endpoints:
+   a. POST /api/v1/send — body: {handle: str, text: str}. Goes through
+      chat_send.check_send_guard() (source="api") then
+      send_text_confirm(). Returns {status, hint, service}.
+   b. GET /api/v1/messages?handle=<handle>&since=<rowid>&limit=<n> —
+      return recent messages in the same shape web/main.py uses for
+      the conversation view. Reuse chat_db helpers.
+   c. GET /api/v1/conversations — list conversations (same as sidebar):
+      each entry {handle, name, last_text, last_ts, unread_count}.
+   d. GET /api/v1/events — SSE stream of inbound events, same as the
+      existing /events endpoint but gated on the API key.
+2. Auth: X-API-Key header. Key stored hashed (SHA-256 hex) in
+   config.json under web.api_key_hash. Requests without a matching key
+   get 401. Implement a dependency: require_api_key(request).
+3. Mount the router in web/main.py: app.include_router(api_router,
+   prefix="/api/v1") (after existing routes).
+4. Settings UI: in _settings.html add an "API" accordion section.
+   - Show the current API key (masked: first 8 chars + "…") or
+     "Not set" if none exists.
+   - A "Generate" button (POST /api/settings/api_key/generate) that
+     creates a new random key, stores its hash in config, and returns
+     the plaintext key once in the response (show it in a read-only
+     input so Allen can copy it).
+   - A "Revoke" button (POST /api/settings/api_key/revoke) that clears
+     web.api_key_hash from config.
+5. Write tests covering: send endpoint calls check_send_guard; missing
+   API key returns 401; wrong key returns 401; valid key returns 200;
+   messages endpoint returns correct shape; conversations endpoint
+   returns list.
+Run pytest. Commit. Then update HANDOFF.md: mark chunk 5 done in §3,
+write §6 with the prompt for chunk 6 (MCP plugin), and commit.
 ```
