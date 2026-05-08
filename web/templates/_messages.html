@@ -6,6 +6,15 @@
   {% if is_group and not m.from_me and m.sender_name %}
     <div class="sender text-sm font-semibold text-app-text mb-0.5">{{ m.sender_name }}</div>
   {% endif %}
+  {% if m.link_preview %}
+    <a class="link-preview block max-w-xs rounded-lg overflow-hidden border border-app-border bg-app-surface hover:bg-app-surface-hover transition-colors" href="{{ m.link_preview.url }}" target="_blank" rel="noopener">
+      <img class="w-full object-cover" style="max-height:200px" src="/attachment?path={{ m.link_preview.image_path | urlencode }}&size=thumb" alt="Link preview" loading="lazy">
+      <div class="px-3 py-2">
+        <div class="text-xs text-app-text-muted truncate">{{ m.link_preview.domain }}</div>
+        <div class="text-sm text-app-primary truncate mt-0.5">{{ m.link_preview.url }}</div>
+      </div>
+    </a>
+  {% endif %}
   {% for a in m.attachments %}
     {% if not a.ready %}
       <div class="attach pending flex items-center gap-2 text-sm text-app-text-muted">
@@ -31,7 +40,7 @@
       </a>
     {% endif %}
   {% endfor %}
-  {% if m.text %}<div class="bubble {{ 'max-w-xs lg:max-w-md px-4 py-2 rounded-2xl rounded-br-sm bg-app-primary text-app-on-primary' if m.from_me else 'max-w-xs lg:max-w-md px-4 py-2 rounded-2xl rounded-bl-sm bg-app-bubble-them text-app-text' }} text-sm"><div class="text">{{ m.text }}</div></div>{% endif %}
+  {% if m.text and not m.link_preview %}<div class="bubble {{ 'max-w-xs lg:max-w-md px-4 py-2 rounded-2xl rounded-br-sm bg-app-primary text-app-on-primary' if m.from_me else 'max-w-xs lg:max-w-md px-4 py-2 rounded-2xl rounded-bl-sm bg-app-bubble-them text-app-text' }} text-sm"><div class="text">{{ m.text }}</div></div>{% endif %}
   <div class="ts text-xs text-app-text-faint mt-1">
     {{ m.ts }}
     {% if m.from_me and m.status and m.status != 'delivered' %}

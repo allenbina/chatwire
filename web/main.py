@@ -453,11 +453,69 @@ LIMIT ?
 """
 
 ATTACH_SQL = """
-SELECT a.filename, a.mime_type, a.transfer_state
+SELECT a.filename, a.mime_type, a.transfer_state, a.transfer_name, a.total_bytes
 FROM message_attachment_join maj
 JOIN attachment a ON a.ROWID = maj.attachment_id
 WHERE maj.message_id = ?
 """
+
+import re as _re
+
+_URL_RE = _re.compile(r"https?://[^\s]+")
+
+
+def _domain_from_url(url: str) -> str:
+    """Extract display domain from a URL (e.g. 'reddit.com')."""
+    from urllib.parse import urlparse
+    try:
+        host = urlparse(url).hostname or ""
+        return host.removeprefix("www.").removeprefix("m.")
+    except Exception:
+        return ""
+
+
+def _build_link_preview(text: str, attachments: list[dict]) -> dict | None:
+    """If a message has URL text + pluginPayloadAttachment images, return a
+    link preview dict; otherwise None.
+
+    Picks the largest plugin attachment as the preview image (the smaller one
+    is usually a favicon). Returns dict with keys: url, domain, image_path.
+    """
+    plugin_atts = [a for a in attachments if a.get("is_plugin")]
+    if not plugin_atts:
+        return None
+    urls = _URL_RE.findall(text or "")
+    if not urls:
+        return None
+    # Pick the largest plugin attachment as the preview image.
+    best = max(plugin_atts, key=lambda a: a.get("total_bytes", 0))
+    url = urls[0]
+    return {
+        "url": url,
+        "domain": _domain_from_url(url),
+        "image_path": best["path"],
+    }
+
+
+def _sniff_image_type(p: Path) -> str:
+    """Detect image MIME type from magic bytes. Returns empty string if unknown."""
+    try:
+        with open(p, "rb") as f:
+            header = f.read(16)
+    except OSError:
+        return ""
+    if header[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    if header[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if header[:4] == b"RIFF" and header[8:12] == b"WEBP":
+        return "image/webp"
+    if header[:4] == b"GIF8":
+        return "image/gif"
+    if header[:4] == b"\x00\x00\x01\x00":
+        return "image/x-icon"
+    return ""
+
 
 # Group-chat history: scoped to a single chat GUID. Sender handle comes back
 # per row so the UI can label "from Alice" above each bubble (group members
@@ -766,6 +824,8 @@ def history_for(
                     continue
                 p = Path(fn).expanduser()
                 mt = a["mime_type"] or ""
+                tn = a["transfer_name"] or ""
+                is_plugin = tn.endswith(".pluginPayloadAttachment")
                 kind = "image" if mt.startswith("image/") else \
                        "video" if mt.startswith("video/") else \
                        "audio" if mt.startswith("audio/") else "file"
@@ -777,19 +837,28 @@ def history_for(
                     # Trust the filesystem: if the file is there, render it,
                     # regardless of what transfer_state thinks. The flag lags.
                     "ready": p.exists(),
+                    "is_plugin": is_plugin,
+                    "total_bytes": a["total_bytes"] or 0,
                 })
     finally:
         conn.close()
     out = []
     for r in reversed(rows):
         body = (r["text"] or "").replace("\ufffc", "").strip()
+        atts = atts_by_msg.get(r["rowid"], [])
+        preview = _build_link_preview(body, atts)
+        # Hide plugin attachments from the normal attachment list when
+        # they've been folded into a link preview card.
+        if preview:
+            atts = [a for a in atts if not a.get("is_plugin")]
         entry = {
             "rowid": r["rowid"],
             "date": int(r["date"] or 0),
             "from_me": bool(r["is_from_me"]),
             "ts": _ts(r["date"]),
             "text": body,
-            "attachments": atts_by_msg.get(r["rowid"], []),
+            "attachments": atts,
+            "link_preview": preview,
         }
         if entry["from_me"]:
             entry.update(_delivery_status(r))
@@ -834,6 +903,8 @@ def history_for_group(
                     continue
                 p = Path(fn).expanduser()
                 mt = a["mime_type"] or ""
+                tn = a["transfer_name"] or ""
+                is_plugin = tn.endswith(".pluginPayloadAttachment")
                 kind = "image" if mt.startswith("image/") else \
                        "video" if mt.startswith("video/") else \
                        "audio" if mt.startswith("audio/") else "file"
@@ -843,6 +914,8 @@ def history_for_group(
                     "mime": mt,
                     "kind": kind,
                     "ready": p.exists(),
+                    "is_plugin": is_plugin,
+                    "total_bytes": a["total_bytes"] or 0,
                 })
     finally:
         conn.close()
@@ -850,13 +923,18 @@ def history_for_group(
     for r in reversed(rows):
         body = (r["text"] or "").replace("￼", "").replace("\ufffd", "").strip()
         sender = r["sender_handle"] or ""
+        atts = atts_by_msg.get(r["rowid"], [])
+        preview = _build_link_preview(body, atts)
+        if preview:
+            atts = [a for a in atts if not a.get("is_plugin")]
         entry = {
             "rowid": r["rowid"],
             "date": int(r["date"] or 0),
             "from_me": bool(r["is_from_me"]),
             "ts": _ts(r["date"]),
             "text": body,
-            "attachments": atts_by_msg.get(r["rowid"], []),
+            "attachments": atts,
+            "link_preview": preview,
             "sender_handle": sender,
             "sender_name": _name(sender) if sender else "",
         }
@@ -1337,7 +1415,11 @@ async def attachment(path: str, size: str = ""):
     # should never request size=thumb (the template doesn't).
     if size == "thumb":
         suffix = p.suffix.lower()
-        if suffix in (".jpg", ".jpeg", ".png", ".gif", ".heic", ".heif", ".webp"):
+        is_image = suffix in (".jpg", ".jpeg", ".png", ".gif", ".heic", ".heif", ".webp")
+        # pluginPayloadAttachment files have no extension but are images.
+        if not is_image and "pluginPayloadAttachment" in p.name:
+            is_image = bool(_sniff_image_type(p))
+        if is_image:
             thumb = await asyncio.to_thread(_thumb_for, p)
             if thumb is not None:
                 return FileResponse(
@@ -1362,6 +1444,14 @@ async def attachment(path: str, size: str = ""):
     # playback" for the transcode path if it's ever needed.
     if p.suffix.lower() == ".mov":
         return FileResponse(p, media_type="video/mp4")
+    # pluginPayloadAttachment files have no extension — sniff magic bytes.
+    if "pluginPayloadAttachment" in p.name:
+        mt = _sniff_image_type(p)
+        if mt:
+            return FileResponse(
+                p, media_type=mt,
+                headers={"Cache-Control": "public, max-age=2592000"},
+            )
     return FileResponse(p)
 
 
