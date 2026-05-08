@@ -865,7 +865,7 @@ def history_for(
         conn.close()
     out = []
     for r in reversed(rows):
-        body = (r["text"] or "").replace("\ufffc", "").strip()
+        body = (r["text"] or "").replace("\ufffc", "").replace("\ufffd", "").strip()
         atts = atts_by_msg.get(r["rowid"], [])
         preview = _build_link_preview(body, atts)
         # Hide plugin attachments from the normal attachment list when
