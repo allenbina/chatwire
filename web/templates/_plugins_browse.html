@@ -1,0 +1,56 @@
+<div class="flex flex-col overflow-y-auto h-full"
+     hx-on::load="document.getElementById('main').dataset.handle = '__plugins__'">
+  <header class="flex items-center gap-2 px-4 py-3 border-b border-app-border bg-app-surface flex-shrink-0">
+    <button type="button" class="p-2 rounded-lg text-app-text-muted hover:bg-app-surface-hover"
+            aria-label="back to settings"
+            hx-get="/settings" hx-target="#main" hx-swap="innerHTML">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2"
+           viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M15 18l-6-6 6-6"/>
+      </svg>
+    </button>
+    <div class="flex-1 min-w-0">
+      <h2 class="text-sm font-semibold text-app-text">Available Plugins</h2>
+      <small class="text-xs text-app-text-muted">Extend chatwire with integrations</small>
+    </div>
+  </header>
+
+  <div class="p-4 flex-1 overflow-y-auto bg-app-bg space-y-3">
+    {% set catalog = [
+      {"name": "webhook", "icon": "🔗", "display": "Webhook", "desc": "POST every inbound iMessage to a URL. Works with Zapier, n8n, Make, Pipedream.", "builtin": true},
+      {"name": "web", "icon": "🌐", "display": "Web UI", "desc": "Run the web interface in-process alongside the bridge.", "builtin": true},
+      {"name": "ntfy", "icon": "🔔", "display": "ntfy notifications", "desc": "Push notifications via ntfy.sh or a self-hosted ntfy server.", "pkg": "chatwire-ntfy"},
+      {"name": "telegram", "icon": "💬", "display": "Telegram", "desc": "Relay iMessages to and from a Telegram bot.", "pkg": "chatwire-telegram"},
+      {"name": "stats", "icon": "📊", "display": "Message statistics", "desc": "Generate an analytics page with messaging patterns and trends. All data stays local.", "builtin": true, "upcoming": true},
+      {"name": "favorites", "icon": "⭐", "display": "Favorites", "desc": "Pin favorite contacts to the top of the sidebar.", "builtin": true, "upcoming": true},
+      {"name": "export", "icon": "📤", "display": "Export", "desc": "Export conversation history and photos in JSON, TXT, or CSV format.", "upcoming": true, "pkg": "chatwire-export"},
+      {"name": "rest_api", "icon": "🔌", "display": "REST API", "desc": "Send and receive iMessages via a REST API with API key auth.", "upcoming": true, "pkg": "chatwire-api"},
+    ] %}
+
+    {% for p in catalog %}
+    <div class="border border-app-border rounded-lg bg-app-surface p-4">
+      <div class="flex items-start gap-3">
+        <span class="text-2xl">{{ p.icon }}</span>
+        <div class="flex-1 min-w-0">
+          <div class="flex items-center gap-2">
+            <h3 class="text-sm font-semibold text-app-text">{{ p.display }}</h3>
+            {% if p.name in installed %}
+            <span class="text-xs font-medium px-2 py-0.5 rounded-full bg-green-100 text-green-800">Installed</span>
+            {% elif p.get('upcoming') %}
+            <span class="text-xs font-medium px-2 py-0.5 rounded-full bg-app-surface-alt text-app-text-muted">Coming soon</span>
+            {% endif %}
+          </div>
+          <p class="text-xs text-app-text-muted mt-1">{{ p.desc }}</p>
+          {% if p.get('builtin') and not p.get('upcoming') %}
+          <p class="text-xs text-app-text-faint mt-2">Built-in &mdash; no install needed</p>
+          {% elif p.get('pkg') and not p.get('upcoming') %}
+          <div class="mt-2">
+            <code class="text-xs bg-app-surface-alt text-app-text px-2 py-1 rounded">pipx inject chatwire {{ p.pkg }}</code>
+          </div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>

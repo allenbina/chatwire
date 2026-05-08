@@ -45,6 +45,9 @@ log = logging.getLogger("chatwire.webhook")
 
 class WebhookIntegration:
     NAME = "webhook"
+    DISPLAY_NAME = "Webhook"
+    DESCRIPTION = "POST every inbound iMessage to a URL"
+    ICON = "🔗"
 
     SETTINGS_SCHEMA = {
         "type": "object",

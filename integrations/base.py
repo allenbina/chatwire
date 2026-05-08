@@ -160,6 +160,26 @@ class BridgeContext(Protocol):
         ...
 
 
+def integration_ui_meta(cls: type) -> dict:
+    """Extract UI metadata from an integration class with sensible defaults.
+
+    Returns a dict with keys: display_name, description, icon. These are
+    optional class variables that integration authors can set for richer
+    settings UI rendering. If absent, defaults are derived from NAME.
+
+    Optional class variables:
+        DISPLAY_NAME: str — Human-readable name (default: NAME.title())
+        DESCRIPTION: str  — One-line description for the settings accordion
+        ICON: str         — Emoji or short label (default: "")
+    """
+    name = getattr(cls, "NAME", "unknown")
+    return {
+        "display_name": getattr(cls, "DISPLAY_NAME", name.replace("_", " ").title()),
+        "description": getattr(cls, "DESCRIPTION", ""),
+        "icon": getattr(cls, "ICON", ""),
+    }
+
+
 @runtime_checkable
 class Integration(Protocol):
     """The contract every integration satisfies.
@@ -167,6 +187,13 @@ class Integration(Protocol):
     Implement this as a regular class — `runtime_checkable` Protocols don't
     require explicit inheritance, but doing so (e.g. `class TelegramIntegration:`
     with no base) is fine and is what the auto-discovery walker expects.
+
+    Optional class variables for UI display (not part of the Protocol since
+    they're optional — use `integration_ui_meta(cls)` to read with defaults):
+
+        DISPLAY_NAME: str  — "ntfy notifications"
+        DESCRIPTION: str   — "Push notifications via ntfy.sh"
+        ICON: str          — "🔔"
     """
 
     NAME: str
@@ -178,7 +205,16 @@ class Integration(Protocol):
     """JSON Schema describing this integration's config block. The web UI's
     settings page renders form controls from this; the core uses it to
     validate config.json before start(). May be empty `{}` if the
-    integration has no settings."""
+    integration has no settings.
+
+    Schema properties may include standard JSON Schema fields (``title``,
+    ``description``, ``enum``, ``default``, ``minimum``, ``maximum``) plus
+    chatwire-specific ``x-ui-*`` extensions:
+
+        x-ui-type: "password"   — render as password input
+        x-ui-placeholder: str   — placeholder text for inputs
+        x-ui-order: int         — field render order (lower first)
+    """
 
     async def start(self, ctx: BridgeContext) -> None:
         """Begin running. Connect to the remote service, register handlers,

@@ -1881,8 +1881,103 @@ def _contact_names() -> list[str]:
     return contact + groups
 
 
+def _installed_plugins() -> list[dict]:
+    """Discover installed integration plugins and their schemas for settings UI.
+
+    Scans both built-in integrations/ directory and third-party entry points.
+    Returns a list of dicts with name, display_name, description, icon,
+    schema, config, and enabled flag. Sorted by display name.
+    """
+    import importlib
+    import importlib.metadata
+    from integrations.base import integration_ui_meta
+
+    seen: dict[str, dict] = {}
+    cfg = _bridge_config.load_config()
+    int_cfg = cfg.get("integrations", {})
+
+    def _register(cls: type) -> None:
+        name = getattr(cls, "NAME", None)
+        if not name or name in seen:
+            return
+        schema = getattr(cls, "SETTINGS_SCHEMA", {})
+        meta = integration_ui_meta(cls)
+        plugin_cfg = int_cfg.get(name, {})
+        seen[name] = {
+            "name": name,
+            "display_name": meta["display_name"],
+            "description": meta["description"],
+            "icon": meta["icon"],
+            "schema": schema,
+            "config": plugin_cfg,
+            "enabled": plugin_cfg.get("enabled", False),
+        }
+
+    # Built-in integrations
+    integrations_dir = Path(__file__).resolve().parent.parent / "integrations"
+    if integrations_dir.is_dir():
+        for child in sorted(integrations_dir.iterdir()):
+            if not child.is_dir() or child.name.startswith("_"):
+                continue
+            try:
+                mod = importlib.import_module(f"integrations.{child.name}")
+                for attr in dir(mod):
+                    obj = getattr(mod, attr)
+                    if isinstance(obj, type) and hasattr(obj, "NAME") and hasattr(obj, "SETTINGS_SCHEMA"):
+                        _register(obj)
+            except Exception:
+                pass
+
+    # Third-party entry points
+    try:
+        eps = importlib.metadata.entry_points(group="chatwire.integrations")
+    except Exception:
+        eps = []
+    for ep in eps:
+        try:
+            cls = ep.load()
+            if hasattr(cls, "NAME") and hasattr(cls, "SETTINGS_SCHEMA"):
+                _register(cls)
+        except Exception:
+            pass
+
+    return sorted(seen.values(), key=lambda p: p["display_name"].lower())
+
+
+def _schema_fields(schema: dict) -> list[dict]:
+    """Extract renderable fields from a JSON Schema for template use.
+
+    Returns a list of field dicts sorted by x-ui-order (default: 999),
+    each with: key, type, title, description, enum, default, placeholder,
+    ui_type, minimum, maximum.
+    """
+    props = schema.get("properties", {})
+    fields = []
+    for key, prop in props.items():
+        if key == "enabled":
+            continue  # rendered separately as the main toggle
+        fields.append({
+            "key": key,
+            "type": prop.get("type", "string"),
+            "title": prop.get("title", key.replace("_", " ").title()),
+            "description": prop.get("description", ""),
+            "enum": prop.get("enum"),
+            "default": prop.get("default"),
+            "placeholder": prop.get("x-ui-placeholder", ""),
+            "ui_type": prop.get("x-ui-type", ""),
+            "minimum": prop.get("minimum"),
+            "maximum": prop.get("maximum"),
+            "order": prop.get("x-ui-order", 999),
+        })
+    fields.sort(key=lambda f: f["order"])
+    return fields
+
+
 @app.get("/settings", response_class=HTMLResponse)
 async def settings(request: Request):
+    plugins = _installed_plugins()
+    for p in plugins:
+        p["fields"] = _schema_fields(p["schema"])
     return templates.TemplateResponse(request, "_settings.html", {
         "rows": _whitelist_rows(),
         "self_handles": sorted(SELF_HANDLES),
@@ -1892,6 +1987,8 @@ async def settings(request: Request):
         "web_theme": selected_theme(_bridge_config.load_config()),
         "themes": themes_for_picker(),
         "time_format": _selected_time_format(),
+        "plugins": plugins,
+        "app_version": _version.__version__,
     })
 
 
@@ -1924,6 +2021,70 @@ async def api_settings_time_format(request: Request, time_format: str = Form("")
         "web_theme": selected_theme(cfg),
         "themes": themes_for_picker(),
         "time_format": time_format,
+    })
+
+
+@app.post("/api/plugins/{name}/toggle", response_class=HTMLResponse)
+async def api_plugin_toggle(request: Request, name: str):
+    """Toggle a plugin's enabled state in config.json."""
+    cfg = _bridge_config.load_config()
+    int_cfg = cfg.setdefault("integrations", {})
+    block = int_cfg.setdefault(name, {})
+    block["enabled"] = not block.get("enabled", False)
+    _bridge_config.save_config(cfg)
+    plugins = _installed_plugins()
+    for p in plugins:
+        p["fields"] = _schema_fields(p["schema"])
+    return templates.TemplateResponse(request, "_plugin_sections.html", {
+        "plugins": plugins,
+    })
+
+
+@app.post("/api/plugins/{name}/settings", response_class=HTMLResponse)
+async def api_plugin_settings(request: Request, name: str):
+    """Update individual plugin settings fields."""
+    form = await request.form()
+    cfg = _bridge_config.load_config()
+    int_cfg = cfg.setdefault("integrations", {})
+    block = int_cfg.setdefault(name, {})
+
+    # Find the plugin's schema to determine field types
+    plugins = _installed_plugins()
+    plugin = next((p for p in plugins if p["name"] == name), None)
+    if not plugin:
+        raise HTTPException(404, f"Plugin not found: {name}")
+
+    schema_props = plugin["schema"].get("properties", {})
+    for key, value in form.items():
+        prop = schema_props.get(key, {})
+        prop_type = prop.get("type", "string")
+        if prop_type == "boolean":
+            block[key] = value in ("true", "on", "1")
+        elif prop_type in ("integer", "number"):
+            try:
+                block[key] = int(value) if prop_type == "integer" else float(value)
+            except (ValueError, TypeError):
+                pass
+        else:
+            block[key] = value
+
+    _bridge_config.save_config(cfg)
+
+    # Re-read to get fresh state
+    plugins = _installed_plugins()
+    for p in plugins:
+        p["fields"] = _schema_fields(p["schema"])
+    return templates.TemplateResponse(request, "_plugin_sections.html", {
+        "plugins": plugins,
+    })
+
+
+@app.get("/plugins/browse", response_class=HTMLResponse)
+async def plugins_browse(request: Request):
+    """Browse available plugins page."""
+    installed = {p["name"] for p in _installed_plugins()}
+    return templates.TemplateResponse(request, "_plugins_browse.html", {
+        "installed": installed,
     })
 
 

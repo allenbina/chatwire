@@ -31,6 +31,9 @@ log = logging.getLogger("chatwire.web")
 
 class WebIntegration:
     NAME = "web"
+    DISPLAY_NAME = "Web UI"
+    DESCRIPTION = "Run the web interface in-process"
+    ICON = "🌐"
 
     SETTINGS_SCHEMA = {
         "type": "object",
