@@ -1,55 +1,66 @@
-<div class="settings"
+<div class="settings flex flex-col overflow-y-auto"
      hx-on::load="document.getElementById('main').dataset.handle = '__settings__'">
-  <header>
-    <button type="button" class="back-btn" aria-label="back to conversations"
-            onclick="window.__showSidebar && window.__showSidebar()">‹</button>
-    <div class="header-text">
-      <h2>Settings</h2>
-      <small>whitelist: who the bridge will relay</small>
+  <header class="flex items-center gap-2 px-4 py-3 border-b border-gray-200 bg-white flex-shrink-0">
+    <button type="button" class="back-btn p-2 rounded-lg text-gray-500 hover:bg-gray-100"
+            aria-label="back to conversations"
+            onclick="window.__showSidebar && window.__showSidebar()">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2"
+           viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M15 18l-6-6 6-6"/>
+      </svg>
+    </button>
+    <div class="flex-1 min-w-0">
+      <h2 class="text-sm font-semibold text-gray-900 truncate">Settings</h2>
+      <small class="text-xs text-gray-500 truncate block">whitelist: who the bridge will relay</small>
     </div>
   </header>
 
-  <section class="settings-block">
-    <h3>Self handles (env-locked)</h3>
-    <ul class="self-list">
+  <div class="p-4 bg-white border border-gray-200 rounded-lg shadow-sm mb-4 mx-4">
+    <h3 class="text-base font-semibold text-gray-900 mb-3">Self handles (env-locked)</h3>
+    <ul class="space-y-1 text-sm text-gray-700 font-mono mb-2">
       {% for h in self_handles %}
-      <li>{{ h }}</li>
+      <li class="px-2 py-1 bg-gray-50 rounded">{{ h }}</li>
       {% endfor %}
     </ul>
     <small>Edit <code>SELF_HANDLES</code> in <code>~/.chatwire/config.json</code> (or re-run <a href="/setup?step=identity">setup</a>) and reload the agent to change.</small>
-  </section>
+  </div>
 
-  <section class="settings-block">
+  <div class="p-4 bg-white border border-gray-200 rounded-lg shadow-sm mb-4 mx-4">
     <div class="wl-head">
-      <h3>Whitelist</h3>
-      <sl-button class="sync-btn" type="button" size="small"
-                 hx-post="/refresh_contacts"
-                 hx-target=".settings"
-                 hx-swap="outerHTML"
-                 title="reload Contacts lookup for autocomplete">
-        <svg slot="prefix" class="sync-icon" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+      <h3 class="text-base font-semibold text-gray-900 mb-3">Whitelist</h3>
+      <button type="button"
+              class="sync-btn inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 focus:ring-2 focus:ring-gray-200"
+              title="reload Contacts lookup for autocomplete"
+              hx-post="/refresh_contacts"
+              hx-target=".settings"
+              hx-swap="outerHTML">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" aria-hidden="true">
           <path fill="currentColor" d="M12 4V1L7 6l5 5V7a5 5 0 0 1 5 5 5 5 0 0 1-.55 2.27l1.46 1.46A7 7 0 0 0 19 12a7 7 0 0 0-7-7zm-5.45 4.27L5.09 6.81A7 7 0 0 0 5 12a7 7 0 0 0 7 7v3l5-5-5-5v3a5 5 0 0 1-5-5 5 5 0 0 1 .55-2.73z"/>
         </svg>
         Sync
-      </sl-button>
+      </button>
     </div>
-    <form class="wl-add"
+    <form class="wl-add flex gap-2 mb-2"
           hx-post="/whitelist/add"
           hx-target="#wl-rows"
           hx-swap="outerHTML"
           hx-on::after-request="if(event.detail.successful) this.reset()">
-      <input type="text" name="input" list="contact-names" placeholder="handle, contact, or [Group] name" autofocus required autocomplete="off">
+      <input type="text" name="input" list="contact-names" placeholder="handle, contact, or [Group] name" autofocus required autocomplete="off"
+             class="flex-1 block py-2 px-3 text-sm text-gray-900 bg-white border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500">
       <datalist id="contact-names">
         {% for n in contact_names %}
         <option value="{{ n }}"></option>
         {% endfor %}
       </datalist>
-      <sl-button type="submit" variant="primary">add</sl-button>
+      <button type="submit"
+              class="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 focus:ring-4 focus:ring-blue-300">
+        add
+      </button>
     </form>
     <small>Phone (<code>+15551234567</code>), email, a Contacts name (adds all of that person's handles), or a named group chat (start typing to see <code>[Group]</code> entries).</small>
 
     {% include "_whitelist_rows.html" %}
-  </section>
+  </div>
 
   {% include "_password_card.html" %}
 

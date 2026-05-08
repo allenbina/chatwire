@@ -1,26 +1,42 @@
-<ul id="wl-rows" class="wl-rows">
+<ul id="wl-rows" class="wl-rows divide-y divide-gray-100">
   {% if not rows %}
-  <li class="empty">whitelist empty</li>
+  <li class="empty py-4 text-sm text-gray-400 text-center">whitelist empty</li>
   {% endif %}
   {% for r in rows %}
   {% if r.kind == "group" %}
-  <li class="wl-group">
-    <span class="wl-name">[Group] {{ r.name }}</span>
-    <span class="wl-handle">{{ r.members }} members</span>
-    <span class="wl-cap {{ r.cap_class }}">{{ r.capability }}</span>
+  <li class="flex items-center gap-2 py-2 text-sm wl-group">
+    <span class="wl-name font-medium text-gray-900 truncate flex-1">[Group] {{ r.name }}</span>
+    <span class="wl-handle text-xs text-gray-500 font-mono truncate">{{ r.members }} members</span>
+    <span class="wl-cap {{ r.cap_class }} text-xs px-1.5 py-0.5 rounded font-medium">{{ r.capability }}</span>
     <form hx-post="/whitelist/remove" hx-target="#wl-rows" hx-swap="outerHTML" class="wl-remove-form">
       <input type="hidden" name="guid" value="{{ r.guid }}">
-      <sl-button type="submit" variant="text" size="small" class="wl-remove-btn" title="remove">✕</sl-button>
+      <button type="submit"
+              class="wl-remove-btn ml-auto p-1 text-gray-400 hover:text-red-500 rounded"
+              title="remove">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2"
+             viewBox="0 0 24 24">
+          <line x1="18" y1="6" x2="6" y2="18"/>
+          <line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
     </form>
   </li>
   {% else %}
-  <li>
-    <span class="wl-name">{{ r.name or "(no contact name)" }}</span>
-    <span class="wl-handle">{{ r.handle }}</span>
-    <span class="wl-cap {{ r.cap_class }}" title="iMessage vs SMS capability based on chat.db history">{{ r.capability }}</span>
+  <li class="flex items-center gap-2 py-2 text-sm">
+    <span class="wl-name font-medium text-gray-900 truncate flex-1">{{ r.name or "(no contact name)" }}</span>
+    <span class="wl-handle text-xs text-gray-500 font-mono truncate">{{ r.handle }}</span>
+    <span class="wl-cap {{ r.cap_class }} text-xs px-1.5 py-0.5 rounded font-medium" title="iMessage vs SMS capability based on chat.db history">{{ r.capability }}</span>
     <form hx-post="/whitelist/remove" hx-target="#wl-rows" hx-swap="outerHTML" class="wl-remove-form">
       <input type="hidden" name="handle" value="{{ r.handle }}">
-      <sl-button type="submit" variant="text" size="small" class="wl-remove-btn" title="remove">✕</sl-button>
+      <button type="submit"
+              class="wl-remove-btn ml-auto p-1 text-gray-400 hover:text-red-500 rounded"
+              title="remove">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2"
+             viewBox="0 0 24 24">
+          <line x1="18" y1="6" x2="6" y2="18"/>
+          <line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
     </form>
   </li>
   {% endif %}
