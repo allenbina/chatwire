@@ -6,9 +6,9 @@
 ## 1. State
 
 - **PyPI**: chatwire 1.3.0 (wave 4 in progress — not bumped yet).
-- **In-progress**: wave 4 chunks 1+2+3+4 shipped in main; 2 chunks remain.
+- **In-progress**: wave 4 chunks 1+2+3+4+5 shipped in main; 1 chunk remains.
 - **mbair**: running 1.3.0, healthz green.
-- **Tests**: 664 green.
+- **Tests**: 703 green.
 
 ## 2. Architecture decisions (locked in)
 
@@ -19,6 +19,9 @@
   in place. Content filter plugin uses it.
 - **REST API**: FastAPI sub-app at `/api/v1/`, API key auth.
 - **MCP**: stdio + SSE transports, same API key for SSE.
+- **Gallery grouping**: `_bundle_galleries()` in `web/main.py` — merges
+  consecutive all-image messages from same sender within 3 s into a single
+  gallery entry. Called from both `history_for()` and `history_for_group()`.
 
 ## 3. Task list
 
@@ -28,170 +31,60 @@
    ZIP for photos
 4. [x] Home Assistant plugin — keyword → HA service call, long-lived access
    token auth, separate repo `chatwire-ha`
-5. [ ] Media improvements — gallery grid (2=side-by-side, 3=1+2, 4=2x2,
-   5+=2x2 with "+N" overlay), lightbox with nav + thumbnail strip,
-   thumbnail size setting, time-window grouping (~3s same sender = bundle)
+5. [x] Media improvements — gallery grid (2=side-by-side, 3=1+2, 4=2x2,
+   5+=2x2 with "+N" overlay), lightbox with thumbnail strip + Escape key,
+   time-window grouping (~3s same sender = bundle)
 6. [ ] XMPP relay — slixmpp, same plugin structure as telegram, 1:1 relay
    + group chat (MUC) + media (HTTP upload XEP-0363)
 
 ## 4. Follow-ups (wave 5)
 
+- Thumbnail size setting in Appearance (360/720/1080/Full dropdown →
+  `web.thumbnail_max_size`, applied in sips resize + CSS max-width)
 - Mac toolbar icon (rumps)
 - Onboarding docs (Allen will do fresh install + screencaps)
 - Plugin READMEs
 
 ## 5. Chunks
 
-### Chunk 1: Custom CSS textarea
+### Chunk 1–4: Done
 
-**Goal**: User-defined CSS injected after theme styles.
-
-**Steps**:
-- Add textarea to Appearance settings section.
-- Content saved to `web.custom_css` in config.json via htmx POST.
-- Injected as `<style>` block after theme CSS in base template `<head>`.
-- No validation — broken CSS can be cleared by the user.
-
-**Files**: `web/main.py` (save route, pass custom_css to template context),
-`web/templates/index.html` (inject `<style>` block),
-Appearance settings template (add textarea with monospace font)
-
-**Verify**: Add CSS (e.g., `body { background: #1a1a2e !important; }`),
-verify it applies immediately. Clear textarea, verify reset. Tests pass.
+See git log for details.
 
 ---
 
-### Chunk 2: Smart notifications
+### Chunk 5: Media improvements — gallery grid + lightbox (DONE)
 
-**Goal**: Per-contact notification control with hiatus and reminder timers.
+**Shipped**: commit 9b37bb5
 
-**Design**:
-- Extends the shared notification settings framework used by ntfy and
-  web push.
-- New `notify_mode` option: "selected" — hand-pick which contacts trigger
-  notifications.
-- UI: in notification plugin settings, when mode="selected", show contact
-  list with bookmark icons (filled=on, hollow=off). Tap to toggle.
-- **Hiatus mode**: only notify after a configurable period of silence from
-  that contact. Default: 30 minutes. If you're actively chatting, no buzz.
-  Once conversation goes quiet for the hiatus duration and they text again,
-  you get pinged.
-- **Reminder timer**: "Haven't heard from {contact} in {N} days" nudge.
-  Configurable per-contact or global. Checks once daily.
-- Both stored in config under the notification plugin's settings.
-
-**Settings schema additions**:
-- `notify_mode`: enum "all" / "whitelist_only" / "selected"
-- `selected_contacts`: array of handles (when mode=selected)
-- `hiatus_enabled`: boolean
-- `hiatus_duration_minutes`: integer (default 30)
-- `reminder_enabled`: boolean
-- `reminder_days`: integer (default 7)
-- `reminder_contacts`: array of handles
-
-**Files**: notification settings template (contact picker partial),
-`bridge.py` or notification integration base (hiatus tracking logic,
-reminder check), config schema updates
-
-**Verify**: Set mode to "selected", pick contacts, verify only those
-trigger notifications. Enable hiatus, verify rapid messages don't notify
-but message after silence does. Tests pass.
+- `_bundle_galleries()` in `web/main.py`: merges consecutive all-image
+  messages (no text, all `kind=image`, all `ready=True`) from same sender
+  within 3 000 000 000 ns (3 s). Called at end of `history_for()` and
+  `history_for_group()`. Merged entry has `gallery=True` and combined
+  `attachments` list from all grouped messages.
+- `web/templates/_messages.html`: ready images split into `ready_imgs` /
+  `other_atts`. `ready_imgs` rendered as `.gallery-grid.gallery-{1|2|3|4|5p}`;
+  4th cell gets `.gallery-overflow` with "+N" when n > 4. Non-image/pending
+  attachments still use the old `.attachments` div.
+- `web/static/style.css`: `.gallery-grid` + layout variants + `.gallery-overflow`
+  + `#media-thumb-strip` CSS.
+- `web/templates/_conversation.html`: `#media-thumb-strip` div inside
+  `#media-dialog`; JS updated with `buildThumbStrip()`, active highlight,
+  scroll-into-view, and Escape key handler.
+- 39 new tests in `tests/test_media_gallery.py` (703 green total).
 
 ---
 
-### Chunk 3: Export plugin
+### Chunk 6: Thumbnail size setting + XMPP relay
 
-**Goal**: Export conversation data from the contact/conversation page.
-
-**Design**:
-- "Export" button on conversation page header (next to popout icon).
-- Dropdown: JSON | TXT | CSV for messages, ZIP for photos.
-- Options modal: messages only, photos only, or both. Date range filter.
-- Messages export includes: timestamp, sender (name + handle), text,
-  attachment filenames.
-- Photos export: ZIP file with original filenames, organized by date.
-- Built-in integration in `integrations/export/`.
-- Routes:
-  - `GET /api/export/messages?handle=...&format=json|txt|csv&since=...`
-  - `GET /api/export/photos?handle=...&since=...` (returns ZIP)
-
-**Files**: `integrations/export/__init__.py` (integration class),
-`web/main.py` (export routes, SQL queries, file generation),
-conversation template (export button + dropdown)
-
-**Verify**: Export messages as JSON, TXT, CSV — verify format and content.
-Export photos as ZIP — verify files present. Date range filter works.
-Tests pass.
-
----
-
-### Chunk 4: Home Assistant plugin
-
-**Goal**: Trigger HA automations/scenes via iMessage commands.
-
-**Design**:
-- Separate repo: `chatwire-ha/`
-- Auth: HA long-lived access token + URL.
-- MVP: exact keyword → HA service call mapping in settings.
-  e.g., "lights off" → `light.turn_off` entity `light.living_room`
-- `on_inbound()`: check if message text matches a registered keyword.
-  Call `POST {ha_url}/api/services/{domain}/{service}` with token.
-  Reply via `ctx.send_text()`: "Done: {action description}"
-- Settings schema: ha_url (string), access_token (password), command
-  mappings (array of objects: keyword, domain, service, entity_id, description)
-- Whitelisted contacts only (inherits from bridge whitelist check).
-
-**Files**: `chatwire-ha/chatwire_ha/__init__.py` (HAIntegration class),
-`chatwire-ha/pyproject.toml` (entry point, deps: httpx)
-
-**Verify**: Configure HA URL + token + a test command mapping. Send keyword
-via iMessage, verify HA API called, reply received. Tests pass.
-
----
-
-### Chunk 5: Media improvements (session 1 — gallery grid + lightbox)
-
-**Goal**: Bundled photo display with grid layout and lightbox viewer.
-
-**Design**:
-- **Grouping logic**: Messages with same `message_id` in chat.db are
-  already linked. For separate messages: same sender within 3 seconds
-  and all-attachments (no text) = bundle. Grouping happens in
-  `web/main.py` conversation loading.
-- **Grid layout**:
-  - 1 photo: full width (current behavior)
-  - 2 photos: side by side (50/50)
-  - 3 photos: one large left (66%), two stacked right (33% each)
-  - 4 photos: 2x2 grid
-  - 5+: 2x2 grid, 4th cell has dim overlay with "+N" text
-- **Lightbox**: clicking any thumbnail opens a full-screen overlay with:
-  - Current image centered
-  - Left/right nav arrows
-  - Thumbnail strip at bottom
-  - Close button (X) or click outside
-  - Keyboard nav (left/right arrows, Escape to close)
-- Pure CSS + vanilla JS, no library dependency.
-
-**Files**: `web/main.py` (grouping logic in conversation loader),
-`web/templates/_messages.html` (grid layout markup),
-`web/static/css/` or inline styles (grid CSS),
-`web/static/js/` or inline script (lightbox JS)
-
-**Verify**: Send 1, 2, 3, 4, 5+ photos. Verify grid layouts render
-correctly. Click thumbnail, lightbox opens. Nav works. Tests pass.
-
----
-
-### Chunk 6: Media improvements (session 2 — thumbnail sizes + XMPP relay)
-
-**Goal**: Thumbnail size setting + XMPP relay plugin.
+**Goal**: Appearance thumbnail size dropdown + XMPP relay plugin.
 
 **Part A — Thumbnail size setting**:
 - Add dropdown to Appearance settings: Small (360px) / Medium (720px) /
   Large (1080px) / Full (no resize).
 - Persist to `web.thumbnail_max_size` in config.json.
 - Apply in thumbnail generation (sips resize) and in CSS max-width on
-  image elements.
+  `.gallery-grid` and single image elements.
 
 **Part B — XMPP relay**:
 - Separate repo: `chatwire-xmpp/`
@@ -206,80 +99,79 @@ correctly. Click thumbnail, lightbox opens. Nav works. Tests pass.
   download link.
 
 **Files**:
-- Appearance template (thumbnail size dropdown)
-- `web/main.py` (thumbnail size config)
+- `web/templates/_appearance_card.html` (thumbnail size dropdown)
+- `web/main.py` (thumbnail size config route + pass to template context)
+- `web/static/style.css` (max-width CSS var driven by config)
 - `chatwire-xmpp/chatwire_xmpp/__init__.py` (XMPPIntegration class)
 - `chatwire-xmpp/pyproject.toml` (entry point, deps: slixmpp)
 
-**Verify**: Thumbnail size changes apply to images. XMPP: configure with
-a test server, send/receive messages. Tests pass.
+**Verify**: Thumbnail size changes apply. XMPP: configure with a test
+server, send/receive messages. Tests pass.
+
+---
 
 ## 6. Next prompt
 
 ```
 Read docs/HANDOFF.md. You are in wave 4. Chunks 1 (Custom CSS), 2
-(Smart notifications), 3 (Export plugin), and 4 (Home Assistant plugin)
-are done. Pick up chunk 5: Media improvements (gallery grid + lightbox).
+(Smart notifications), 3 (Export plugin), 4 (Home Assistant plugin),
+and 5 (Media gallery grid + lightbox) are done. Pick up chunk 6:
+Thumbnail size setting + XMPP relay.
 
-Goal: bundled photo display with grid layout and lightbox viewer.
+Part A — Thumbnail size setting:
+- Add dropdown to Appearance settings section (Small/Medium/Large/Full).
+- Save to web.thumbnail_max_size in config.json via htmx POST.
+- Apply as CSS max-width on .gallery-grid and single <img> elements.
+- (Sips resize on mbair is out of scope — CSS-only is fine for now.)
 
-Steps:
-- Grouping logic in web/main.py conversation loader: same sender within
-  3 seconds, all-attachments (no text) = bundle them as one gallery.
-- Grid layout in _messages.html:
-    1 photo  → full width (current behavior unchanged)
-    2 photos → side by side (50/50)
-    3 photos → one large left (66%), two stacked right (33% each)
-    4 photos → 2×2 grid
-    5+ photos → 2×2 grid, 4th cell dim overlay with "+N" text
-- Lightbox: clicking any thumbnail opens full-screen overlay with:
-    - Current image centered
-    - Left/right nav arrows
-    - Thumbnail strip at bottom
-    - Close button (X) or click outside to close
-    - Keyboard nav: left/right arrows, Escape to close
-- Pure CSS + vanilla JS, no external library.
-- Write tests:
-    - Grouping: messages within 3s same sender all-attachment → bundled;
-      >3s gap stays separate; message with text not bundled.
-    - Grid: correct class applied for 1/2/3/4/5 attachment counts.
-    - Lightbox markup present in template.
+Part B — XMPP relay plugin:
+- Create chatwire-xmpp/ repo structure (same layout as chatwire-ha/).
+- Uses slixmpp (async XMPP library, pure-Python).
+- XMPPIntegration class: start() connects, on_inbound() relays to XMPP,
+  XMPP message handler relays back via ctx.send_text().
+- Config: jid, password, server_url, contact_mappings list.
+- 1:1 relay only for MVP; no MUC yet.
+- Whitelisted contacts only (inherits bridge whitelist).
 
-Run pytest. Commit. Update HANDOFF.md: mark chunk 5 done, write §6
-with the prompt for chunk 6 (Thumbnail size + XMPP relay), and commit.
+Write tests:
+- Thumbnail: POST saves value, template renders correct CSS.
+- XMPP: unit test XMPPIntegration with mock slixmpp client.
+
+Run pytest. Commit. Update HANDOFF.md: mark chunk 6 done, bump version
+to 1.4.0 in _version.py, commit + tag v1.4.0, push tag. Wait ~2 min for
+PyPI CDN. Then ssh mbair to upgrade + restart services + health check.
+Update brew tap formula to 1.4.0. Write §6 for wave 5.
 ```
 
 ## 7. Verbatim opening prompt for next session
 
 ```
 Read docs/HANDOFF.md. You are in wave 4. Chunks 1 (Custom CSS), 2
-(Smart notifications), 3 (Export plugin), and 4 (Home Assistant plugin)
-are done. Pick up chunk 5: Media improvements (gallery grid + lightbox).
+(Smart notifications), 3 (Export plugin), 4 (Home Assistant plugin),
+and 5 (Media gallery grid + lightbox) are done. Pick up chunk 6:
+Thumbnail size setting + XMPP relay.
 
-Goal: bundled photo display with grid layout and lightbox viewer.
+Part A — Thumbnail size setting:
+- Add dropdown to Appearance settings section (Small/Medium/Large/Full).
+- Save to web.thumbnail_max_size in config.json via htmx POST.
+- Apply as CSS max-width on .gallery-grid and single <img> elements.
+- (Sips resize on mbair is out of scope — CSS-only is fine for now.)
 
-Steps:
-- Grouping logic in web/main.py conversation loader: same sender within
-  3 seconds, all-attachments (no text) = bundle them as one gallery.
-- Grid layout in _messages.html:
-    1 photo  → full width (current behavior unchanged)
-    2 photos → side by side (50/50)
-    3 photos → one large left (66%), two stacked right (33% each)
-    4 photos → 2×2 grid
-    5+ photos → 2×2 grid, 4th cell dim overlay with "+N" text
-- Lightbox: clicking any thumbnail opens full-screen overlay with:
-    - Current image centered
-    - Left/right nav arrows
-    - Thumbnail strip at bottom
-    - Close button (X) or click outside to close
-    - Keyboard nav: left/right arrows, Escape to close
-- Pure CSS + vanilla JS, no external library.
-- Write tests:
-    - Grouping: messages within 3s same sender all-attachment → bundled;
-      >3s gap stays separate; message with text not bundled.
-    - Grid: correct class applied for 1/2/3/4/5 attachment counts.
-    - Lightbox markup present in template.
+Part B — XMPP relay plugin:
+- Create chatwire-xmpp/ repo structure (same layout as chatwire-ha/).
+- Uses slixmpp (async XMPP library, pure-Python).
+- XMPPIntegration class: start() connects, on_inbound() relays to XMPP,
+  XMPP message handler relays back via ctx.send_text().
+- Config: jid, password, server_url, contact_mappings list.
+- 1:1 relay only for MVP; no MUC yet.
+- Whitelisted contacts only (inherits bridge whitelist).
 
-Run pytest. Commit. Update HANDOFF.md: mark chunk 5 done, write §6
-with the prompt for chunk 6 (Thumbnail size + XMPP relay), and commit.
+Write tests:
+- Thumbnail: POST saves value, template renders correct CSS.
+- XMPP: unit test XMPPIntegration with mock slixmpp client.
+
+Run pytest. Commit. Update HANDOFF.md: mark chunk 6 done, bump version
+to 1.4.0 in _version.py, commit + tag v1.4.0, push tag. Wait ~2 min for
+PyPI CDN. Then ssh mbair to upgrade + restart services + health check.
+Update brew tap formula to 1.4.0. Write §6 for wave 5.
 ```
