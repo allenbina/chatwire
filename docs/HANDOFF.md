@@ -242,16 +242,24 @@ Favorites pin. Stats generates. 168+ tests pass.
 
 ## 6. Next prompt
 
-Start chunk 3: ntfy plugin. Create a new directory `~/git/chatwire-ntfy/`
-with a Python package `chatwire_ntfy` containing `NtfyIntegration`. The class
-needs NAME="ntfy", DISPLAY_NAME, DESCRIPTION, ICON="🔔", and a SETTINGS_SCHEMA
-with: enabled (bool), server_url (string), topic (string), auth_token (string,
-x-ui-type=password), notify_mode (enum: all/whitelist_only), include_body
-(bool). Implement `on_inbound()` to POST to `{server_url}/{topic}` using
-httpx. Create `pyproject.toml` with entry point
-`ntfy = "chatwire_ntfy:NtfyIntegration"` under `chatwire.integrations`.
-Test by installing into chatwire's pipx venv on mbair. Run pytest on the
-core repo (should still pass). Commit both repos, update §6 with chunk 4.
+```
+Start chunk 3: ntfy plugin. Create a new directory ~/git/chatwire-ntfy/
+with a Python package chatwire_ntfy containing NtfyIntegration. The class
+needs NAME="ntfy", DISPLAY_NAME="ntfy notifications",
+DESCRIPTION="Push notifications via ntfy.sh or self-hosted ntfy",
+ICON="🔔", and a SETTINGS_SCHEMA with: enabled (bool), server_url (string),
+topic (string), auth_token (string, x-ui-type=password), notify_mode
+(enum: all/whitelist_only), include_body (bool). Implement on_inbound()
+to POST to {server_url}/{topic} using httpx. Skip is_from_me messages.
+Check notify_mode filter against ctx.relay_scope(). Create pyproject.toml
+with entry point ntfy = "chatwire_ntfy:NtfyIntegration" under
+chatwire.integrations group. Depend on chatwire>=0.7.0 and httpx.
+Test by installing into chatwire pipx venv on mbair
+(/Users/allen/.local/pipx/venvs/chatwire/bin/python -m pip install).
+Run pytest on the core repo (should still pass — 168 tests). Commit
+the ntfy repo, push. Then update HANDOFF.md: mark chunk 3 done in §3,
+write chunk 4 (favorites) prompt in §6 inside a fenced code block.
+```
 
 ## 7. Verbatim opening prompt for next session
 
