@@ -11,7 +11,7 @@
 - **mbair**: running latest, healthz green.
 - **Plugin system**: mature — sig verification, marketplace browse page,
   update banners, transform pipeline all in place.
-- **Tests**: 542 all green.
+- **Tests**: 571 all green.
 - **Wave 3 progress**: chunk 1 done (HISTORY_LIMIT dropdown in Appearance,
   persisted to web.history_limit, defaults to 100). Chunk 2 done (About
   accordion at bottom of settings: version, MIT license, deps table, GitHub
@@ -57,7 +57,14 @@
   GET /popout route in web/main.py with same authz as /conversation,
   _popout.html standalone page — theme CSS, HTMX+SSE, contact header,
   messages div, composer, SSE ticker reloads page on inbound events,
-  window.open 480×720; 17 new tests, 542 total green).
+  window.open 480×720; 17 new tests, 542 total green). Chunk 11 done
+  (tinfoil hat: integrations/tinfoil/__init__.py — TinfoilIntegration with
+  PBKDF2-SHA256 key derivation (salt=b"chatwire", 100k iterations, 32 bytes),
+  AES-256-GCM encrypt/decrypt, wire format 🔒+base64url(nonce[12]+tag[16]+ct),
+  transform_inbound decrypts matching-handle messages or shows error placeholder
+  on wrong key, transform_outbound encrypts when enabled+encrypt_by_default+handle
+  in per_contact_keys; auto-discovered by integration scanner; 29 new tests,
+  571 total green).
 
 ## 2. Architecture decisions (locked in from prior waves)
 
@@ -96,7 +103,7 @@
    service control (launchd status + toggle), keepawake indicator
 10. [x] Popout messages — pop-out icon in conversation header, opens
     stripped-down view in new window (/popout?handle=...)
-11. [ ] Tinfoil hat (E2E encryption) — AES-256-GCM with shared passphrase,
+11. [x] Tinfoil hat (E2E encryption) — AES-256-GCM with shared passphrase,
     messages prefixed with lock marker, PBKDF2 key derivation
 12. [ ] Custom CSS textarea — textarea in Appearance settings, injected as
     `<style>` after theme CSS, saved to `web.custom_css` config key
@@ -418,85 +425,69 @@ applies. Clear it, verify reset. Tests pass.
 ## 6. Next prompt
 
 ```
-Read docs/HANDOFF.md. You are continuing wave 3. Pick up chunk 11:
-Tinfoil hat (E2E encryption). Design is fully specified in §5 Chunk 11.
+Read docs/HANDOFF.md. You are continuing wave 3. Pick up chunk 12:
+Custom CSS textarea. Design is fully specified in §5 Chunk 12.
 Steps:
-1. Create integrations/tinfoil/__init__.py with TinfoilIntegration class:
-   - NAME = "tinfoil"
-   - SETTINGS_SCHEMA: enabled (bool, default off), per_contact_keys
-     (object, additionalProperties: string — maps handle → passphrase),
-     encrypt_by_default (bool, default off).
-   - _derive_key(passphrase: str) -> bytes: PBKDF2-SHA256, salt=b"chatwire",
-     100_000 iterations, 32-byte key (use cryptography.hazmat primitives).
-   - _encrypt(key: bytes, plaintext: str) -> str: AES-256-GCM, random 12-byte
-     nonce, returns "🔒" + base64url(nonce + tag + ciphertext).
-   - _decrypt(key: bytes, token: str) -> str | None: strips "🔒" prefix,
-     base64url-decodes, splits nonce/tag/ciphertext, returns plaintext or
-     None on failure.
-   - transform_inbound(msg, settings, ctx): if msg["text"] starts with "🔒"
-     and the sender handle has a key in per_contact_keys, attempt decrypt;
-     on success replace msg["text"] with plaintext; on failure replace with
-     "[Encrypted message — wrong key or not for you]".
-   - transform_outbound(msg, settings, ctx): if enabled and
-     encrypt_by_default and recipient handle is in per_contact_keys, encrypt
-     msg["text"] with that handle's derived key.
-   - TRANSFORM_SCOPE = "inbound_and_outbound"
-   - SETTINGS_SCHEMA follows same JSON Schema pattern as other integrations.
-2. Register the integration: add "tinfoil" to the built-in integrations list
-   in the same place the other built-ins are registered (search for where
-   "content_filter" is imported/registered).
-3. Write tests in tests/test_tinfoil.py covering:
-   a. _derive_key produces 32-byte bytes deterministically.
-   b. _encrypt output starts with "🔒".
-   c. Round-trip: encrypt then decrypt returns original text.
-   d. Wrong key returns None from _decrypt.
-   e. transform_inbound decrypts matching handle, leaves others alone.
-   f. transform_inbound with wrong key shows error placeholder.
-   g. transform_outbound encrypts when encrypt_by_default=True.
-   h. transform_outbound skips when handle not in per_contact_keys.
-Run pytest. Commit. Then update HANDOFF.md: mark chunk 11 done in §3,
-write §6 with the prompt for chunk 12 (custom CSS textarea), and commit.
+1. Add a POST route /api/settings/custom_css in web/main.py:
+   - Reads {"custom_css": "<string>"} from JSON body.
+   - Saves to config key web.custom_css (string, may be empty).
+   - Returns {"ok": true}.
+2. Inject the custom CSS in web/templates/index.html:
+   - After the theme <link> tag, add:
+     {% if custom_css %}
+     <style>{{ custom_css | safe }}</style>
+     {% endif %}
+   - Pass custom_css=cfg.get("web", {}).get("custom_css", "") to the
+     template in the GET / route (and any other full-page render routes).
+3. Add a textarea to the Appearance settings accordion in
+   web/templates/_settings.html (or wherever the Appearance card lives):
+   - Label: "Custom CSS"
+   - id="custom-css-input", rows=6, monospace font hint.
+   - Populated with the current value from the server on page load
+     (pass it in the settings template context, key custom_css).
+   - Save button POSTs to /api/settings/custom_css via htmx or fetch,
+     shows a toast on success.
+4. Write tests in tests/test_custom_css.py covering:
+   a. POST /api/settings/custom_css saves value to config.
+   b. GET / renders <style> block when custom_css is set.
+   c. GET / renders no <style> block when custom_css is empty/unset.
+   d. POST with empty string clears the setting.
+Run pytest. Commit. Then update HANDOFF.md: mark chunk 12 done in §3,
+note that all 12 wave 3 chunks are done, bump version to 1.3.0, tag, push,
+deploy to mbair, and write §6 with the wave 4 opening prompt.
 ```
 
 ## 7. Verbatim opening prompt for next session
 
 ```
-Read docs/HANDOFF.md. You are continuing wave 3. Pick up chunk 11:
-Tinfoil hat (E2E encryption). Design is fully specified in §5 Chunk 11.
+Read docs/HANDOFF.md. You are continuing wave 3. Pick up chunk 12:
+Custom CSS textarea. Design is fully specified in §5 Chunk 12.
 Steps:
-1. Create integrations/tinfoil/__init__.py with TinfoilIntegration class:
-   - NAME = "tinfoil"
-   - SETTINGS_SCHEMA: enabled (bool, default off), per_contact_keys
-     (object, additionalProperties: string — maps handle → passphrase),
-     encrypt_by_default (bool, default off).
-   - _derive_key(passphrase: str) -> bytes: PBKDF2-SHA256, salt=b"chatwire",
-     100_000 iterations, 32-byte key (use cryptography.hazmat primitives).
-   - _encrypt(key: bytes, plaintext: str) -> str: AES-256-GCM, random 12-byte
-     nonce, returns "🔒" + base64url(nonce + tag + ciphertext).
-   - _decrypt(key: bytes, token: str) -> str | None: strips "🔒" prefix,
-     base64url-decodes, splits nonce/tag/ciphertext, returns plaintext or
-     None on failure.
-   - transform_inbound(msg, settings, ctx): if msg["text"] starts with "🔒"
-     and the sender handle has a key in per_contact_keys, attempt decrypt;
-     on success replace msg["text"] with plaintext; on failure replace with
-     "[Encrypted message — wrong key or not for you]".
-   - transform_outbound(msg, settings, ctx): if enabled and
-     encrypt_by_default and recipient handle is in per_contact_keys, encrypt
-     msg["text"] with that handle's derived key.
-   - TRANSFORM_SCOPE = "inbound_and_outbound"
-   - SETTINGS_SCHEMA follows same JSON Schema pattern as other integrations.
-2. Register the integration: add "tinfoil" to the built-in integrations list
-   in the same place the other built-ins are registered (search for where
-   "content_filter" is imported/registered).
-3. Write tests in tests/test_tinfoil.py covering:
-   a. _derive_key produces 32-byte bytes deterministically.
-   b. _encrypt output starts with "🔒".
-   c. Round-trip: encrypt then decrypt returns original text.
-   d. Wrong key returns None from _decrypt.
-   e. transform_inbound decrypts matching handle, leaves others alone.
-   f. transform_inbound with wrong key shows error placeholder.
-   g. transform_outbound encrypts when encrypt_by_default=True.
-   h. transform_outbound skips when handle not in per_contact_keys.
-Run pytest. Commit. Then update HANDOFF.md: mark chunk 11 done in §3,
-write §6 with the prompt for chunk 12 (custom CSS textarea), and commit.
+1. Add a POST route /api/settings/custom_css in web/main.py:
+   - Reads {"custom_css": "<string>"} from JSON body.
+   - Saves to config key web.custom_css (string, may be empty).
+   - Returns {"ok": true}.
+2. Inject the custom CSS in web/templates/index.html:
+   - After the theme <link> tag, add:
+     {% if custom_css %}
+     <style>{{ custom_css | safe }}</style>
+     {% endif %}
+   - Pass custom_css=cfg.get("web", {}).get("custom_css", "") to the
+     template in the GET / route (and any other full-page render routes).
+3. Add a textarea to the Appearance settings accordion in
+   web/templates/_settings.html (or wherever the Appearance card lives):
+   - Label: "Custom CSS"
+   - id="custom-css-input", rows=6, monospace font hint.
+   - Populated with the current value from the server on page load
+     (pass it in the settings template context, key custom_css).
+   - Save button POSTs to /api/settings/custom_css via htmx or fetch,
+     shows a toast on success.
+4. Write tests in tests/test_custom_css.py covering:
+   a. POST /api/settings/custom_css saves value to config.
+   b. GET / renders <style> block when custom_css is set.
+   c. GET / renders no <style> block when custom_css is empty/unset.
+   d. POST with empty string clears the setting.
+Run pytest. Commit. Then update HANDOFF.md: mark chunk 12 done in §3,
+note that all 12 wave 3 chunks are done, bump version to 1.3.0, tag, push,
+deploy to mbair, and write §6 with the wave 4 opening prompt.
 ```
