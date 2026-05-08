@@ -39,6 +39,7 @@ MODEL="sonnet"
 FALLBACK_MODEL="claude-opus-4-7"
 BUDGET_USD=""
 MAX_ITERATIONS=10
+SESSION_TIMEOUT_M=15     # kill session after N minutes; 0 = no timeout
 NTFY_TOPIC="p9SKpYzY70LlyK1N"
 DRY_RUN=0
 
@@ -49,12 +50,13 @@ while [[ $# -gt 0 ]]; do
         --fallback-model)  FALLBACK_MODEL="$2"; shift 2 ;;
         --budget-usd)      BUDGET_USD="$2"; shift 2 ;;
         --max-iterations)  MAX_ITERATIONS="$2"; shift 2 ;;
+        --session-timeout) SESSION_TIMEOUT_M="$2"; shift 2 ;;
         --ntfy-topic)      NTFY_TOPIC="$2"; shift 2 ;;
         --dry-run)         DRY_RUN=1; shift ;;
         -h|--help)
             sed -n '2,6p' "$0"
             echo
-            echo "Usage: $0 [--model NAME] [--budget-usd N] [--max-iterations N] [--ntfy-topic TOPIC] [--dry-run]"
+            echo "Usage: $0 [--model NAME] [--budget-usd N] [--max-iterations N] [--session-timeout M] [--ntfy-topic TOPIC] [--dry-run]"
             exit 0
             ;;
         *) echo "Unknown arg: $1" >&2; exit 2 ;;
@@ -151,6 +153,7 @@ LOG="$LOGS_DIR/$STAMP.log"
     else                            echo "Budget:     none (subscription rate-limit)"
     fi
     echo "Max iter:   $MAX_ITERATIONS"
+    echo "Timeout:    ${SESSION_TIMEOUT_M}m/session (0=none)"
     echo "Auth:       subscription (ANTHROPIC_API_KEY unset)"
     if [[ -n "${_ANTHROPIC_API_KEY_WAS_SET:-}" ]]; then
         echo "            NOTE: ANTHROPIC_API_KEY was set in env; unset for this run"
@@ -197,7 +200,12 @@ $prompt_body"
         budget_args=(--max-budget-usd "$BUDGET_USD")
     fi
 
-    claude -p "$full_prompt" \
+    timeout_args=()
+    if [[ $SESSION_TIMEOUT_M -gt 0 ]]; then
+        timeout_args=(timeout "${SESSION_TIMEOUT_M}m")
+    fi
+
+    "${timeout_args[@]}" claude -p "$full_prompt" \
         --model "$MODEL" \
         --fallback-model "$FALLBACK_MODEL" \
         "${budget_args[@]}" \
@@ -209,11 +217,106 @@ $prompt_body"
 
     echo "Session $iteration ended (exit=$session_exit, $(date -Iseconds))" | tee -a "$LOG"
 
+    # --- Timeout recovery (exit 124 = killed by timeout) ---
+    if [[ $session_exit -eq 124 ]]; then
+        echo "Session $iteration TIMED OUT after ${SESSION_TIMEOUT_M}m — spawning doctor" | tee -a "$LOG"
+        ntfy_send "chatwire-loop session $iteration timed out — diagnosing" "high" "Session hung for ${SESSION_TIMEOUT_M}m on iteration $iteration. Doctor session spawning."
+
+        doctor_prompt="DOCTOR MODE: The previous chatwire-loop session timed out after ${SESSION_TIMEOUT_M} minutes.
+
+Working directory: $REPO_DIR
+
+Your job:
+1. Run 'git status' and 'git diff' to check for partial uncommitted work.
+2. Read docs/HANDOFF.md to understand what chunk was being worked on.
+3. Read the last 50 lines of the session log at $LOG.
+4. If there is partial work that can be committed, commit it. Then rewrite HANDOFF.md §6 with a prompt to RETRY or CONTINUE the failed chunk (inside a fenced code block).
+5. If the work is unrecoverable or you cannot diagnose the issue, write 'NEEDS_INTERVENTION' in §6 (inside a fenced code block) and stop.
+6. Be concise. Do not start implementing — just diagnose and set up the next attempt."
+
+        doctor_exit=0
+        timeout 5m claude -p "$doctor_prompt" \
+            --model "$MODEL" \
+            --fallback-model "$FALLBACK_MODEL" \
+            --permission-mode acceptEdits \
+            --output-format text \
+            --allowedTools "$ALLOWED_TOOLS" \
+            --disallowedTools "$DISALLOWED_TOOLS" \
+            >> "$LOG" 2>&1 || doctor_exit=$?
+
+        echo "Doctor session ended (exit=$doctor_exit)" | tee -a "$LOG"
+
+        if [[ $doctor_exit -ne 0 ]]; then
+            echo "Doctor session also failed. Stopping." | tee -a "$LOG"
+            ntfy_send "chatwire-loop NEEDS INTERVENTION" "max" "Both session $iteration and doctor failed. Manual fix required."
+            NTFY_SENT=1
+            break
+        fi
+
+        # Check if doctor wrote NEEDS_INTERVENTION
+        new_s6="$(extract_section6)"
+        if echo "$new_s6" | grep -qi 'NEEDS_INTERVENTION'; then
+            echo "Doctor says: needs intervention. Stopping." | tee -a "$LOG"
+            ntfy_send "chatwire-loop NEEDS INTERVENTION" "max" "Doctor diagnosed but cannot self-heal. Check HANDOFF.md and logs."
+            NTFY_SENT=1
+            break
+        fi
+
+        # Doctor recovered — update hash and let the loop continue with new §6
+        echo "Doctor recovered — continuing loop with updated §6" | tee -a "$LOG"
+        ntfy_send "chatwire-loop doctor recovered session $iteration" "default" "Self-healed after timeout. Continuing."
+        section6_hash_before="invalid-force-chain"
+        continue
+    fi
+
+    # --- Non-timeout failure ---
     if [[ $session_exit -ne 0 ]]; then
-        echo "Non-zero exit. Stopping loop." | tee -a "$LOG"
-        ntfy_send "chatwire-loop session $iteration FAILED (exit $session_exit)" "high" "$(tail -30 "$LOG")"
-        NTFY_SENT=1
-        break
+        echo "Non-zero exit ($session_exit). Spawning doctor." | tee -a "$LOG"
+        ntfy_send "chatwire-loop session $iteration FAILED (exit $session_exit) — diagnosing" "high" "$(tail -10 "$LOG")"
+
+        doctor_prompt="DOCTOR MODE: The previous chatwire-loop session exited with code $session_exit (non-zero).
+
+Working directory: $REPO_DIR
+
+Your job:
+1. Run 'git status' and 'git diff' to check for partial uncommitted work.
+2. Read docs/HANDOFF.md to understand what chunk was being worked on.
+3. Read the last 50 lines of the session log at $LOG.
+4. If there is partial work that can be committed, commit it. Then rewrite HANDOFF.md §6 with a prompt to RETRY the failed chunk (inside a fenced code block).
+5. If the work is unrecoverable, write 'NEEDS_INTERVENTION' in §6 (inside a fenced code block).
+6. Be concise. Diagnose only — do not implement."
+
+        doctor_exit=0
+        timeout 5m claude -p "$doctor_prompt" \
+            --model "$MODEL" \
+            --fallback-model "$FALLBACK_MODEL" \
+            --permission-mode acceptEdits \
+            --output-format text \
+            --allowedTools "$ALLOWED_TOOLS" \
+            --disallowedTools "$DISALLOWED_TOOLS" \
+            >> "$LOG" 2>&1 || doctor_exit=$?
+
+        echo "Doctor session ended (exit=$doctor_exit)" | tee -a "$LOG"
+
+        if [[ $doctor_exit -ne 0 ]]; then
+            echo "Doctor session also failed. Stopping." | tee -a "$LOG"
+            ntfy_send "chatwire-loop NEEDS INTERVENTION" "max" "Both session $iteration and doctor failed."
+            NTFY_SENT=1
+            break
+        fi
+
+        new_s6="$(extract_section6)"
+        if echo "$new_s6" | grep -qi 'NEEDS_INTERVENTION'; then
+            echo "Doctor says: needs intervention. Stopping." | tee -a "$LOG"
+            ntfy_send "chatwire-loop NEEDS INTERVENTION" "max" "Doctor diagnosed but cannot self-heal."
+            NTFY_SENT=1
+            break
+        fi
+
+        echo "Doctor recovered — continuing loop" | tee -a "$LOG"
+        ntfy_send "chatwire-loop doctor recovered session $iteration" "default" "Self-healed after error. Continuing."
+        section6_hash_before="invalid-force-chain"
+        continue
     fi
 
     # Safety net: commit any uncommitted HANDOFF.md changes the agent missed
