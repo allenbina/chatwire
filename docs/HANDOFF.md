@@ -1,22 +1,22 @@
-# Handoff — chatwire 0.8.0 shipped
+# Handoff — chatwire 0.8.0 + CI Node.js 24 upgrade
 
-> Open Props integration complete (both chunks). chatwire 0.8.0 on PyPI,
-> mbair upgraded, brew tap bumped to 0.8.0.
+> Open Props integration complete. GH Actions upgraded to Node.js 24 runtimes
+> before the June 2026 forced cutover. chatwire 0.8.0 still current on PyPI/mbair.
 
-## 1. State as of 2026-05-08
+## 1. State as of 2026-05-07
 
 - **PyPI**: chatwire 0.8.0 live.
 - **mbair**: running 0.8.0, healthz green (port 8723).
 - **brew tap**: bumped to 0.8.0 (allenbina/homebrew-tap).
 - **Tests**: 135, all green.
-- **Open Props**: both chunks complete.
-  - Chunk 1 (commit 144e671): CDN import, --app-space-* + --app-font-size-*
-    tokens, radius aliased to Open Props, all hardcoded px spacing/type in
-    style.css replaced with token refs.
-  - Chunk 2 (commit 84f04f8): --app-shadow-{sm,md,lg} + --app-ease-{out,in-out}
-    + --app-radius-pill tokens; Shoelace shadow mapping; 4 hardcoded box-shadows
-    replaced; stray border-radius values (8px, 10px, 12px, 999px) normalized to
-    token refs.
+- **CI**: all four GitHub Actions now on Node.js 24 runtimes (commit d8eac39).
+  - actions/checkout v5, setup-python v6, upload-artifact v7, download-artifact v8.
+  - Safe until Node.js 20 removal on 2026-09-16 and beyond.
+- **Themes**: 20 themes ship (dracula, nord, tokyo-night, one-dark/light, night-owl,
+  solarized-dark/light, gruvbox/gruvbox-light, github-light/dark, catppuccin ×4,
+  rose-pine ×3, system). All wired via `_bridge.css` token vocabulary. No work
+  needed here — the suggested "Dracula follow-up" in the prior handoff was stale;
+  dracula.css was already present from an earlier session.
 
 ## 2. What shipped (prior sessions)
 
@@ -30,21 +30,18 @@
 - 0.8.0: Open Props chunk 2 (shadows + easing + radius cleanup). Full design
   token system now complete — no more hardcoded px values for spacing, type,
   shadows, or radii in style.css.
+- CI Node.js 24 upgrade: checkout@v5, setup-python@v6, upload-artifact@v7,
+  download-artifact@v8 (commit d8eac39).
 
 ## 3. Suggested follow-ups
 
 No must-do items. Nice-to-haves in rough priority order:
 
-1. **Dracula/dark theme**: the token vocabulary is now fully in place. A
-   `web/static/themes/dracula.css` that overrides --app-color-* and --app-shadow-*
-   is the natural next step for visual differentiation.
-2. **Node.js 24 GH Actions**: the workflow warns about Node.js 20 deprecation
-   (June 2026 default cutover). Update action versions:
-   `actions/checkout@v4` → check for v5, `actions/setup-python@v5` → check
-   for v6, etc.
-3. **chatwire-telegram 0.2.0**: any new Telegram features (media, commands, etc.)
-4. **Probe page UX**: add a refresh-all button and auto-refresh on the wizard
+1. **chatwire-telegram 0.2.0**: any new Telegram features (media, commands, etc.)
+2. **Probe page UX**: add a refresh-all button and auto-refresh on the wizard
    probe step.
+3. **chatwire 0.9.0 release**: once any of the above land, bump the version and
+   ship the full release pipeline (bump _version.py → tag → PyPI → mbair → brew).
 
 ## 4. Release pipeline (for reference)
 
@@ -70,20 +67,22 @@ Brew tap: clone/pull github.com/allenbina/homebrew-tap on plinux, update
 ```
 Continuing chatwire. Read docs/HANDOFF.md first.
 
-0.8.0 is shipped. Pick a follow-up from §3:
+0.8.0 is shipped. CI is on Node.js 24. Pick a follow-up from §3:
 
-Option A (recommended): Dracula/dark theme.
-Create web/static/themes/dracula.css that overrides the --app-color-*
-and shadow tokens for a dark Dracula palette. Wire it into the theme
-selector (if one exists) or add a data-theme="dracula" toggle.
-Run pytest (135 must pass), commit, push to main. No version bump needed.
+Option A: chatwire-telegram 0.2.0.
+Look at the chatwire-telegram plugin source and identify what Telegram
+features are missing (media messages, inline commands, bot commands, etc.).
+Implement the most valuable one, bump the plugin version, publish to PyPI.
 
-Option B: Node.js 24 GH Actions.
-Update .github/workflows/ action versions to avoid the June 2026 cutover.
-Check actions/checkout, actions/setup-python, actions/upload-artifact,
-actions/download-artifact for newer major versions that support Node.js 24.
-Commit, push, verify CI is green.
+Option B: Probe page UX.
+In the web wizard (probe step), add a "Refresh all" button that re-runs
+all probe checks without a full page reload (HTMX), and wire up auto-refresh
+every 30 s while the step is visible.
 
-Pick whichever makes most sense given repo state. If neither is clearly
-ready, check §3 for other ideas and do the most useful thing.
+Option C: chatwire 0.9.0 release.
+If A or B landed, run the full ship cycle: bump _version.py, commit, tag,
+push tag, wait for PyPI, upgrade mbair, bump brew tap.
+
+Pick whichever makes most sense. If nothing is clearly ready, do the most
+useful small cleanup you can find.
 ```
