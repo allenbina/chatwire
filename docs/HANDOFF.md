@@ -3,7 +3,7 @@
 > Plugin security, marketplace, update system, transform pipeline, doctor
 > check, wizard cleanup, and uninstall script.
 
-## 1. State as of 2026-05-08 (updated after chunk 1)
+## 1. State as of 2026-05-08 (updated after chunk 2)
 
 - **PyPI**: chatwire 1.1.0 live.
 - **mbair**: running 1.1.0, healthz green (port 8723). All services restarted.
@@ -27,6 +27,13 @@
 - **Wizard cleanup** (chunk 1): Telegram step removed from setup wizard (0223ab8).
   Flow is now: permissions → identity → whitelist → security → done.
   Telegram onboarding lives in the plugin's Settings accordion.
+- **chatwire doctor** (chunk 2): `chatwire doctor` CLI subcommand fully
+  implemented (f161d77). Six checks: macOS version, Python ≥3.10, Full Disk
+  Access, Automation→Messages, pipx, sips. ANSI color output. Exit 1 on
+  critical failures (FDA/Automation). New `web/probes.py` module (FastAPI-free)
+  holds `probe_fda()`, `probe_automation()`, `preflight_warnings()` — shared by
+  CLI, wizard, and tests. Wizard permissions step shows pre-flight banner for
+  environment warnings. 24 new tests; 192 total, all green.
 
 ## 2. Architecture decisions (locked in)
 
@@ -44,8 +51,8 @@
 ## 3. Task list
 
 1. [x] Remove Telegram from setup wizard — move to plugin settings (0223ab8)
-2. [ ] Pre-flight system check (`chatwire doctor`) — verify FDA, Python,
-   sips, pipx before wizard runs
+2. [x] Pre-flight system check (`chatwire doctor`) — verify FDA, Python,
+   sips, pipx before wizard runs (f161d77)
 3. [ ] Plugin signature verification — Ed25519 signing, baked-in public key,
    refuse unsigned by default
 4. [ ] Plugin marketplace — community registry (`plugins.json` in
@@ -275,67 +282,81 @@ remove. Tests pass.
 ## 6. Next prompt
 
 ```
-Read docs/HANDOFF.md. You are in wave 2. Chunk 1 is done. Pick up
-chunk 2: implement the `chatwire doctor` CLI subcommand.
+Read docs/HANDOFF.md. You are in wave 2. Chunks 1 and 2 are done. Pick up
+chunk 3: plugin signature verification.
 
-The CLI entry point is chatwire_cli.py. Add a `doctor` subcommand that
-runs the following checks and prints colored output (green ✓ / red ✗):
+Goal: verify plugin package integrity before loading, using Ed25519 signatures,
+so unsigned community/custom plugins are refused by default.
 
-1. macOS version — read platform.mac_ver(); warn if not on macOS at all
-2. Python version — sys.version_info >= (3, 10) (check pyproject.toml
-   for the actual floor)
-3. Full Disk Access — probe ~/Library/Messages/chat.db readability
-   (reuse or call web/setup_wizard.py:probe_fda())
-4. Automation → Messages — osascript probe
-   (reuse or call web/setup_wizard.py:probe_automation())
-5. pipx installed — shutil.which("pipx")
-6. sips available — shutil.which("sips")
+Design from §5 Chunk 3:
+- Generate an Ed25519 keypair. Public key ships baked into chatwire core
+  (e.g. chatwire/signing_key.pub or as a constant in a new verify.py).
+  Private key is Allen's to keep offline (document in a comment).
+- New module verify.py:
+    verify_plugin(dist_name: str) -> None  # raises PluginNotTrusted if unsigned
+  Reads the plugin package's dist-info RECORD or a sidecar .sig file and
+  checks the Ed25519 signature against the baked-in public key.
+  Unsigned: raise PluginNotTrusted with a clear message.
+  --trust-unsigned: env var or config flag to bypass (for development).
+- bridge.py:_discover_integration_classes(): call verify_plugin() for each
+  entry-point plugin (not built-ins, which ship in the wheel and are trusted
+  by construction).
+- Add `cryptography` to pyproject.toml dependencies.
+- Key generation: add a one-off script scripts/gen_signing_key.py that
+  generates the keypair and prints both. Allen runs this once; public key
+  goes into the repo.
 
-For each check: print a line like "  ✓ Full Disk Access — 42,000 messages
-readable" or "  ✗ Full Disk Access — chat.db open denied: ...". Exit
-code 0 if all critical checks pass (FDA + Automation), 1 if any critical
-check fails. Non-critical failures (pipx, sips, Python version) print a
-warning but don't affect exit code.
+Files to touch:
+  NEW verify.py
+  bridge.py (_discover_integration_classes)
+  pyproject.toml (add cryptography dep)
+  NEW scripts/gen_signing_key.py (key generation helper, not installed)
 
-Also call doctor() checks from setup_wizard.py before rendering step 1
-(permissions) so that a doctor failure blocks the wizard — or at
-minimum shows a pre-flight warning banner above the permission probes.
-
-Run pytest. Commit. Then update HANDOFF.md: mark chunk 2 done in §3,
-write §6 with the prompt for chunk 3 (plugin signature verification),
-and commit.
+Verify:
+  - Bridge refuses to load an unsigned test plugin (mock entry point in tests).
+  - Bridge loads a properly signed plugin.
+  - CHATWIRE_TRUST_UNSIGNED=1 bypasses the check.
+  - Run pytest. All 192+ tests green. Commit. Update HANDOFF.md (chunk 3 done,
+    chunk 4 prompt).
 ```
 
 ## 7. Verbatim opening prompt for next session
 
 ```
-Read docs/HANDOFF.md. You are in wave 2. Chunk 1 is done. Pick up
-chunk 2: implement the `chatwire doctor` CLI subcommand.
+Read docs/HANDOFF.md. You are in wave 2. Chunks 1 and 2 are done. Pick up
+chunk 3: plugin signature verification.
 
-The CLI entry point is chatwire_cli.py. Add a `doctor` subcommand that
-runs the following checks and prints colored output (green ✓ / red ✗):
+Goal: verify plugin package integrity before loading, using Ed25519 signatures,
+so unsigned community/custom plugins are refused by default.
 
-1. macOS version — read platform.mac_ver(); warn if not on macOS at all
-2. Python version — sys.version_info >= (3, 10) (check pyproject.toml
-   for the actual floor)
-3. Full Disk Access — probe ~/Library/Messages/chat.db readability
-   (reuse or call web/setup_wizard.py:probe_fda())
-4. Automation → Messages — osascript probe
-   (reuse or call web/setup_wizard.py:probe_automation())
-5. pipx installed — shutil.which("pipx")
-6. sips available — shutil.which("sips")
+Design from §5 Chunk 3:
+- Generate an Ed25519 keypair. Public key ships baked into chatwire core
+  (e.g. chatwire/signing_key.pub or as a constant in a new verify.py).
+  Private key is Allen's to keep offline (document in a comment).
+- New module verify.py:
+    verify_plugin(dist_name: str) -> None  # raises PluginNotTrusted if unsigned
+  Reads the plugin package's dist-info RECORD or a sidecar .sig file and
+  checks the Ed25519 signature against the baked-in public key.
+  Unsigned: raise PluginNotTrusted with a clear message.
+  --trust-unsigned: env var or config flag to bypass (for development).
+- bridge.py:_discover_integration_classes(): call verify_plugin() for each
+  entry-point plugin (not built-ins, which ship in the wheel and are trusted
+  by construction).
+- Add `cryptography` to pyproject.toml dependencies.
+- Key generation: add a one-off script scripts/gen_signing_key.py that
+  generates the keypair and prints both. Allen runs this once; public key
+  goes into the repo.
 
-For each check: print a line like "  ✓ Full Disk Access — 42,000 messages
-readable" or "  ✗ Full Disk Access — chat.db open denied: ...". Exit
-code 0 if all critical checks pass (FDA + Automation), 1 if any critical
-check fails. Non-critical failures (pipx, sips, Python version) print a
-warning but don't affect exit code.
+Files to touch:
+  NEW verify.py
+  bridge.py (_discover_integration_classes)
+  pyproject.toml (add cryptography dep)
+  NEW scripts/gen_signing_key.py (key generation helper, not installed)
 
-Also call doctor() checks from setup_wizard.py before rendering step 1
-(permissions) so that a doctor failure blocks the wizard — or at
-minimum shows a pre-flight warning banner above the permission probes.
-
-Run pytest. Commit. Then update HANDOFF.md: mark chunk 2 done in §3,
-write §6 with the prompt for chunk 3 (plugin signature verification),
-and commit.
+Verify:
+  - Bridge refuses to load an unsigned test plugin (mock entry point in tests).
+  - Bridge loads a properly signed plugin.
+  - CHATWIRE_TRUST_UNSIGNED=1 bypasses the check.
+  - Run pytest. All 192+ tests green. Commit. Update HANDOFF.md (chunk 3 done,
+    chunk 4 prompt).
 ```
