@@ -415,7 +415,7 @@ CONVOS_SQL = """
 SELECT
     h.id AS handle,
     MAX(m.date) AS last_dt,
-    COUNT(m.ROWID) AS n,
+    SUM(CASE WHEN m.is_read = 0 AND m.is_from_me = 0 THEN 1 ELSE 0 END) AS n,
     (SELECT COALESCE(SUBSTR(m2.text,1,80), '')
        FROM message m2
        JOIN chat_message_join cmj2 ON cmj2.message_id = m2.ROWID
@@ -615,11 +615,15 @@ def list_conversations() -> list[dict]:
             seen[key]["n"] += int(r["n"])
             seen[key]["all_handles"].append(h)
             continue
+        raw_preview = r["preview"] or ""
+        has_media = "￼" in raw_preview
+        clean_preview = raw_preview.replace("￼", "").strip()
         seen[key] = {
             "kind": "handle",
             "handle": h,
             "name": name or h,
-            "preview": (r["preview"] or "").replace("￼", "📎").strip(),
+            "preview": clean_preview,
+            "has_media": has_media,
             "last_dt": int(r["last_dt"] or 0),
             "n": int(r["n"]),
             "all_handles": [h],
@@ -650,7 +654,7 @@ def _list_group_convos() -> list[dict]:
             COALESCE(c.display_name, '') AS name,
             c.chat_identifier AS chat_identifier,
             MAX(m.date) AS last_dt,
-            COUNT(m.ROWID) AS n,
+            SUM(CASE WHEN m.is_read = 0 AND m.is_from_me = 0 THEN 1 ELSE 0 END) AS n,
             (SELECT COALESCE(SUBSTR(m2.text,1,80), '')
                FROM message m2
                JOIN chat_message_join cmj2 ON cmj2.message_id = m2.ROWID
@@ -671,11 +675,15 @@ def _list_group_convos() -> list[dict]:
     for r in rows:
         fallback = (r["chat_identifier"] or "").removeprefix("chat")[-6:]
         name = r["name"] or (f"Group {fallback}" if fallback else "(unnamed group)")
+        raw_preview = r["preview"] or ""
+        has_media = "￼" in raw_preview
+        clean_preview = raw_preview.replace("￼", "").strip()
         out.append({
             "kind": "group",
             "guid": r["guid"],
             "name": name,
-            "preview": (r["preview"] or "").replace("￼", "📎").strip(),
+            "preview": clean_preview,
+            "has_media": has_media,
             "last_dt": int(r["last_dt"] or 0),
             "n": int(r["n"]),
         })
@@ -1438,7 +1446,7 @@ async def _push_tailer():
                 continue
             handle = evt.get("handle", "")
             chat_guid = evt.get("chat_guid", "")
-            text = (evt.get("text") or "").replace("\ufffc", "📎").strip() or "(attachment)"
+            text = (evt.get("text") or "").replace("\ufffc", "").strip() or "(photo)"
             if chat_guid:
                 group = evt.get("chat_name") or "Group"
                 sender = _name(handle) if handle else ""

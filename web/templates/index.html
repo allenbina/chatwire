@@ -8,7 +8,47 @@
   <meta name="update-check-repo" content="{{ update_check_repo }}">
   <title>iMessage bridge</title>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            app: {
+              bg: 'var(--app-color-bg)',
+              surface: 'var(--app-color-surface)',
+              'surface-alt': 'var(--app-color-surface-alt)',
+              'surface-hover': 'var(--app-color-surface-hover)',
+              border: 'var(--app-color-border)',
+              'border-subtle': 'var(--app-color-border-subtle)',
+              text: 'var(--app-color-text)',
+              'text-subtle': 'var(--app-color-text-subtle)',
+              'text-muted': 'var(--app-color-text-muted)',
+              'text-faint': 'var(--app-color-text-faint)',
+              primary: 'var(--app-color-primary)',
+              'primary-hover': 'var(--app-color-primary-hover)',
+              'on-primary': 'var(--app-color-on-primary)',
+              success: 'var(--app-color-success)',
+              'success-bg': 'var(--app-color-success-bg)',
+              warning: 'var(--app-color-warning)',
+              'warning-bg': 'var(--app-color-warning-bg)',
+              danger: 'var(--app-color-danger)',
+              'danger-bg': 'var(--app-color-danger-bg)',
+              'danger-border': 'var(--app-color-danger-border)',
+              'bubble-them': 'var(--app-color-bubble-them-bg)',
+              'bubble-sms': 'var(--app-color-bubble-sms-bg)',
+            },
+          },
+        },
+      },
+    }
+  </script>
   <link href="https://cdn.jsdelivr.net/npm/flowbite@4.0.1/dist/flowbite.min.css" rel="stylesheet">
   <!-- Theme bridge + active theme — load before style.css so app rules win. -->
   <link rel="stylesheet" href="/static/themes/_bridge.css?v={{ version }}">
@@ -31,15 +71,15 @@
   </div>
 
   <aside id="sidebar"
-         class="bg-white border-r border-gray-200 flex flex-col overflow-hidden h-screen"
+         class="bg-app-surface border-r border-app-border flex flex-col overflow-hidden h-screen"
          hx-get="/conversations"
          hx-trigger="load, every 30s"
          hx-swap="innerHTML">
-    <p class="px-4 py-3 text-sm text-gray-400">loading…</p>
+    <p class="px-4 py-3 text-sm text-app-text-faint">loading…</p>
   </aside>
 
   <main id="main">
-    <div class="placeholder">pick a conversation</div>
+    <div class="placeholder flex items-center justify-center flex-1 text-sm text-app-text-faint">pick a conversation</div>
   </main>
 
   <div id="ticker"
@@ -174,7 +214,7 @@
     function showToast(msg, kind) {
       const isErr = kind === 'err';
       const toast = document.createElement('div');
-      toast.className = 'fixed bottom-4 right-4 z-50 flex items-center w-full max-w-xs p-4 bg-white rounded-lg shadow-lg border border-gray-200';
+      toast.className = 'fixed bottom-4 right-4 z-50 flex items-center w-full max-w-xs p-4 bg-app-surface rounded-lg shadow-lg border border-app-border';
       toast.setAttribute('role', 'alert');
 
       const iconWrap = document.createElement('div');
@@ -185,12 +225,12 @@
         : '<svg class="w-5 h-5" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20"><path d="M10 .5a9.5 9.5 0 1 0 9.5 9.5A9.51 9.51 0 0 0 10 .5ZM15.75 7.18 8.906 14.025a.75.75 0 0 1-1.06 0L4.25 10.43a.75.75 0 0 1 1.06-1.062l3.094 3.094 6.282-6.281a.75.75 0 0 1 1.062 1.062Z"/></svg>';
 
       const msgEl = document.createElement('div');
-      msgEl.className = 'ms-3 text-sm font-normal text-gray-900';
+      msgEl.className = 'ms-3 text-sm font-normal text-app-text';
       if (typeof msg === 'string') { msgEl.textContent = msg; } else { msgEl.append(msg); }
 
       const closeBtn = document.createElement('button');
       closeBtn.type = 'button';
-      closeBtn.className = 'ms-auto -mx-1.5 -my-1.5 bg-white text-gray-400 hover:text-gray-900 rounded-lg p-1.5 hover:bg-gray-100 inline-flex items-center justify-center h-8 w-8';
+      closeBtn.className = 'ms-auto -mx-1.5 -my-1.5 bg-app-surface text-app-text-faint hover:text-app-text rounded-lg p-1.5 hover:bg-app-surface-hover inline-flex items-center justify-center h-8 w-8';
       closeBtn.setAttribute('aria-label', 'Close');
       closeBtn.innerHTML = '<svg class="w-3 h-3" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 14 14"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m1 1 6 6m0 0 6 6M7 7l6-6M7 7l-6 6"/></svg>';
       closeBtn.addEventListener('click', () => toast.remove());
@@ -233,7 +273,7 @@
       // Browser notification for inbound to a non-open conversation.
       if (evt.event !== 'inbound') return;
       if (!('Notification' in window) || Notification.permission !== 'granted') return;
-      const body = (evt.text || '').replace('\ufffc', '📎').slice(0, 120) || '(attachment)';
+      const body = (evt.text || '').replace('\ufffc', '').trim().slice(0, 120) || '(photo)';
       if (evtChat && evtChat !== openChat) {
         const group = evt.chat_name || 'Group';
         const sender = evt.name || evtHandle || '';
@@ -253,6 +293,11 @@
         };
       }
     }
+    // Re-init Flowbite after every HTMX swap so dynamically loaded
+    // components (accordion, dropdowns, modals) are wired up.
+    document.addEventListener('htmx:afterSettle', function() {
+      if (typeof initFlowbite === 'function') initFlowbite();
+    });
   </script>
   <script src="https://cdn.jsdelivr.net/npm/flowbite@4.0.1/dist/flowbite.min.js"></script>
 </body>

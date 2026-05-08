@@ -1,12 +1,19 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; }
-body { display: grid; grid-template-columns: 320px 1fr; }
+body {
+  display: grid;
+  grid-template-columns: 320px 1fr;
+  background-color: var(--app-color-bg);
+  color: var(--app-color-text);
+  font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
 
 #main {
   display: flex;
   flex-direction: column;
   height: 100vh;
   overflow: hidden;
+  background-color: var(--app-color-bg);
 }
 
 #messages {
@@ -14,6 +21,50 @@ body { display: grid; grid-template-columns: 320px 1fr; }
   overflow-y: auto;
   padding: 1rem;
 }
+
+/*
+ * Explicit CSS-variable color rules.
+ * The Tailwind CDN play mode can mangle var() references when generating
+ * color utilities (wrapping in rgb() which breaks hex custom properties).
+ * These rules guarantee theme colors apply regardless of CDN behavior.
+ */
+.text-app-text { color: var(--app-color-text) !important; }
+.text-app-text-subtle { color: var(--app-color-text-subtle) !important; }
+.text-app-text-muted { color: var(--app-color-text-muted) !important; }
+.text-app-text-faint { color: var(--app-color-text-faint) !important; }
+.text-app-on-primary { color: var(--app-color-on-primary) !important; }
+.text-app-primary { color: var(--app-color-primary) !important; }
+.text-app-success { color: var(--app-color-success) !important; }
+.text-app-warning { color: var(--app-color-warning) !important; }
+.text-app-danger { color: var(--app-color-danger) !important; }
+
+.bg-app-bg { background-color: var(--app-color-bg) !important; }
+.bg-app-surface { background-color: var(--app-color-surface) !important; }
+.bg-app-surface-alt { background-color: var(--app-color-surface-alt) !important; }
+.bg-app-surface-hover { background-color: var(--app-color-surface-hover) !important; }
+.bg-app-primary { background-color: var(--app-color-primary) !important; }
+.bg-app-primary-hover { background-color: var(--app-color-primary-hover) !important; }
+.bg-app-bubble-them { background-color: var(--app-color-bubble-them-bg) !important; }
+.bg-app-danger-bg { background-color: var(--app-color-danger-bg) !important; }
+.bg-app-warning-bg { background-color: var(--app-color-warning-bg) !important; }
+.bg-app-success-bg { background-color: var(--app-color-success-bg) !important; }
+
+.border-app-border { border-color: var(--app-color-border) !important; }
+.border-app-border-subtle { border-color: var(--app-color-border-subtle) !important; }
+.border-app-danger-border { border-color: var(--app-color-danger-border) !important; }
+
+.divide-app-border-subtle > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--app-color-border-subtle) !important;
+}
+
+.fill-app-primary { fill: var(--app-color-primary) !important; }
+
+/* Hover variants — only apply on hover */
+.hover\:bg-app-surface-hover:hover { background-color: var(--app-color-surface-hover) !important; }
+.hover\:bg-app-primary-hover:hover { background-color: var(--app-color-primary-hover) !important; }
+.hover\:text-app-text:hover { color: var(--app-color-text) !important; }
+.hover\:text-app-text-subtle:hover { color: var(--app-color-text-subtle) !important; }
+.hover\:text-app-danger:hover { color: var(--app-color-danger) !important; }
 
 /* Ghost bubble: JS-created optimistic message has no Tailwind classes */
 .msg.me.ghost {
@@ -27,13 +78,13 @@ body { display: grid; grid-template-columns: 320px 1fr; }
   padding: 0.5rem 1rem;
   border-radius: 1rem;
   border-bottom-right-radius: 0.125rem;
-  background: rgb(37 99 235);
-  color: white;
+  background: var(--app-color-primary);
+  color: var(--app-color-on-primary);
   font-size: 0.875rem;
 }
 .msg.me.ghost .ts {
   font-size: 0.75rem;
-  color: rgb(156 163 175);
+  color: var(--app-color-text-faint);
   margin-top: 0.25rem;
 }
 
@@ -50,19 +101,4 @@ body { display: grid; grid-template-columns: 320px 1fr; }
   body:not([data-view="main"]) #main { display: none; }
   body[data-view="main"] #sidebar { display: none; }
   body[data-view="main"] #main { display: flex; }
-}
-
-/* --- Dark mode: coarse fallbacks; Tailwind dark: classes take precedence --- */
-@media (prefers-color-scheme: dark) {
-  body { background-color: #111827; color: #f9fafb; }
-  /* sidebar */
-  #sidebar { background-color: #1f2937; border-color: #374151; }
-  /* composer */
-  #composer { background-color: #1f2937; border-color: #374151; }
-  /* inputs */
-  input, textarea, select {
-    background-color: #374151 !important;
-    border-color: #4b5563 !important;
-    color: #f9fafb !important;
-  }
 }

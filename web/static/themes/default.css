@@ -19,9 +19,9 @@
   --app-color-border: #d4d4d8;
   --app-color-border-subtle: #ececef;
 
-  /* Text */
-  --app-color-text: #1f2937;
-  --app-color-text-subtle: #4b5563;
+  /* Text — matches Flowbite heading/body tokens */
+  --app-color-text: #111827;
+  --app-color-text-subtle: #374151;
   --app-color-text-muted: #6b7280;
   --app-color-text-faint: #9ca3af;
 
