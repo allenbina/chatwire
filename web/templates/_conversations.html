@@ -1,20 +1,43 @@
-<ul class="convolist">
+<!-- Sidebar header -->
+<div class="flex items-center justify-between px-4 py-3 border-b border-gray-200 flex-shrink-0">
+  <h2 class="text-lg font-semibold text-gray-900">Messages</h2>
+  <a href="#" class="gear p-2 rounded-lg text-gray-500 hover:bg-gray-100"
+     hx-get="/settings"
+     hx-target="#main"
+     hx-swap="innerHTML"
+     aria-label="settings"
+     title="settings / whitelist">
+    <svg class="w-5 h-5" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
+      <path fill-rule="evenodd" d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0a1.532 1.532 0 0 1-2.286.948c-1.372-.836-2.942.734-2.106 2.106.54.886.061 2.042-.947 2.287-1.561.379-1.561 2.6 0 2.978a1.532 1.532 0 0 1 .947 2.287c-.836 1.372.734 2.942 2.106 2.106a1.532 1.532 0 0 1 2.287.947c.379 1.561 2.6 1.561 2.978 0a1.533 1.533 0 0 1 2.287-.947c1.372.836 2.942-.734 2.106-2.106a1.533 1.533 0 0 1 .947-2.287c1.561-.379 1.561-2.6 0-2.978a1.532 1.532 0 0 1-.947-2.287c.836-1.372-.734-2.942-2.106-2.106a1.532 1.532 0 0 1-2.287-.947ZM10 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" clip-rule="evenodd"/>
+    </svg>
+  </a>
+</div>
+
+<!-- Conversation list -->
+<ul class="convolist divide-y divide-gray-100 overflow-y-auto flex-1">
   {% for c in convos %}
   <li>
     {% if c.kind == 'group' %}
     <a href="#"
        hx-get="/conversation?chat={{ c.guid | urlencode }}"
        hx-target="#main"
-       hx-swap="innerHTML">
-      <div class="avatar fallback group">👥</div>
-      <div class="meta">
-        <div class="row1">
-          <span class="name">{{ c.name }}</span>
-          <span class="ts">{{ c.last }}</span>
+       hx-swap="innerHTML"
+       class="flex items-center gap-3 px-4 py-3 hover:bg-gray-50 cursor-pointer">
+      <!-- Group avatar: emoji fallback -->
+      <div class="relative flex-shrink-0 w-10 h-10 rounded-full bg-gray-200 flex items-center justify-center text-base">
+        👥
+      </div>
+      <!-- Text content -->
+      <div class="flex-1 min-w-0">
+        <div class="flex justify-between items-baseline">
+          <span class="text-sm font-semibold text-gray-900 truncate">{{ c.name }}</span>
+          <span class="text-xs text-gray-400 flex-shrink-0 ml-1">{{ c.last }}</span>
         </div>
-        <div class="row2">
-          <span class="preview">{{ c.preview or '(no preview)' }}</span>
-          <span class="count">{{ c.n }}</span>
+        <div class="flex justify-between items-center">
+          <span class="text-xs text-gray-500 truncate">{{ c.preview or '(no preview)' }}</span>
+          {% if c.n %}
+          <span class="inline-flex items-center justify-center w-5 h-5 text-xs font-bold text-white bg-blue-600 rounded-full flex-shrink-0 ml-1">{{ c.n }}</span>
+          {% endif %}
         </div>
       </div>
     </a>
@@ -22,19 +45,26 @@
     <a href="#"
        hx-get="/conversation?handle={{ c.handle | urlencode }}"
        hx-target="#main"
-       hx-swap="innerHTML">
-      <img class="avatar"
-           src="/avatar?handle={{ c.handle | urlencode }}"
-           onerror="this.replaceWith(Object.assign(document.createElement('div'), {className:'avatar fallback', textContent: '{{ (c.name[:1] or '?') | upper }}'}))"
-           alt="">
-      <div class="meta">
-        <div class="row1">
-          <span class="name">{{ c.name }}</span>
-          <span class="ts">{{ c.last }}</span>
+       hx-swap="innerHTML"
+       class="flex items-center gap-3 px-4 py-3 hover:bg-gray-50 cursor-pointer">
+      <!-- Avatar with initials fallback -->
+      <div class="relative flex-shrink-0">
+        <img class="w-10 h-10 rounded-full bg-gray-200 object-cover"
+             src="/avatar?handle={{ c.handle | urlencode }}"
+             onerror="this.replaceWith(Object.assign(document.createElement('div'), {className:'w-10 h-10 rounded-full bg-gray-200 flex items-center justify-center text-sm font-medium text-gray-600', textContent: '{{ (c.name[:1] or '?') | upper }}'}))"
+             alt="">
+      </div>
+      <!-- Text content -->
+      <div class="flex-1 min-w-0">
+        <div class="flex justify-between items-baseline">
+          <span class="text-sm font-semibold text-gray-900 truncate">{{ c.name }}</span>
+          <span class="text-xs text-gray-400 flex-shrink-0 ml-1">{{ c.last }}</span>
         </div>
-        <div class="row2">
-          <span class="preview">{{ c.preview or '(no preview)' }}</span>
-          <span class="count">{{ c.n }}</span>
+        <div class="flex justify-between items-center">
+          <span class="text-xs text-gray-500 truncate">{{ c.preview or '(no preview)' }}</span>
+          {% if c.n %}
+          <span class="inline-flex items-center justify-center w-5 h-5 text-xs font-bold text-white bg-blue-600 rounded-full flex-shrink-0 ml-1">{{ c.n }}</span>
+          {% endif %}
         </div>
       </div>
     </a>
@@ -42,11 +72,3 @@
   </li>
   {% endfor %}
 </ul>
-<div class="sidebar-foot">
-  <a href="#" class="gear"
-     hx-get="/settings"
-     hx-target="#main"
-     hx-swap="innerHTML"
-     aria-label="settings"
-     title="settings / whitelist">⚙</a>
-</div>

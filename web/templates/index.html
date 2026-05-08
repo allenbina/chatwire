@@ -31,10 +31,11 @@
   </div>
 
   <aside id="sidebar"
+         class="bg-white border-r border-gray-200 flex flex-col overflow-hidden h-screen"
          hx-get="/conversations"
          hx-trigger="load, every 30s"
          hx-swap="innerHTML">
-    <p class="loading">loading…</p>
+    <p class="px-4 py-3 text-sm text-gray-400">loading…</p>
   </aside>
 
   <main id="main">
