@@ -83,9 +83,19 @@
   --app-font-size-xl:  var(--font-size-5, 2rem);       /* ~32px */
 
   /* Radii — now aliased to Open Props --radius-* with px fallbacks. */
-  --app-radius-sm: var(--radius-2, 4px);
-  --app-radius-md: var(--radius-2, 4px);
-  --app-radius-lg: var(--radius-3, 8px);
+  --app-radius-sm:   var(--radius-2, 4px);
+  --app-radius-md:   var(--radius-2, 4px);
+  --app-radius-lg:   var(--radius-3, 8px);
+  --app-radius-pill: 999px;
+
+  /* Shadow scale — aliases for Open Props --shadow-* */
+  --app-shadow-sm: var(--shadow-1);
+  --app-shadow-md: var(--shadow-2);
+  --app-shadow-lg: var(--shadow-3);
+
+  /* Easing — aliases for Open Props --ease-* */
+  --app-ease-out:    var(--ease-out-3);
+  --app-ease-in-out: var(--ease-in-out-3);
 }
 
 /*
@@ -136,4 +146,10 @@
   --sl-border-radius-small:  var(--app-radius-sm);
   --sl-border-radius-medium: var(--app-radius-md);
   --sl-border-radius-large:  var(--app-radius-lg);
+
+  /* Shadows. */
+  --sl-shadow-x-small: var(--app-shadow-sm);
+  --sl-shadow-small:   var(--app-shadow-sm);
+  --sl-shadow-medium:  var(--app-shadow-md);
+  --sl-shadow-large:   var(--app-shadow-lg);
 }

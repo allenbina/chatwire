@@ -109,7 +109,7 @@ body { display: grid; grid-template-columns: 320px 1fr; }
   border: 1px solid var(--app-color-border-subtle);
   font-size: var(--app-font-size-xxs);
   padding: 1px var(--app-space-2);
-  border-radius: 999px;
+  border-radius: var(--app-radius-pill);
   font-weight: 500;
   letter-spacing: 0;
   text-transform: none;
@@ -559,8 +559,8 @@ body { display: grid; grid-template-columns: 320px 1fr; }
   bottom: calc(100% + 8px);
   left: 16px;
   z-index: 100;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
-  border-radius: 8px;
+  box-shadow: var(--app-shadow-lg);
+  border-radius: var(--app-radius-lg);
   overflow: hidden;
 }
 #emoji-popover[hidden] { display: none; }
@@ -596,7 +596,7 @@ body { display: grid; grid-template-columns: 320px 1fr; }
   background: var(--app-color-primary);
   color: var(--app-color-on-primary);
   font-size: var(--app-font-size-xs);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+  box-shadow: var(--app-shadow-md);
 }
 .update-banner a { color: var(--app-color-on-primary); text-decoration: underline; }
 .update-banner a:hover { text-decoration: none; }
@@ -621,9 +621,9 @@ body.wizard-body { display: block; background: var(--app-color-bg); }
   margin: var(--app-space-5) auto;
   background: var(--app-color-surface);
   border: 1px solid var(--app-color-border-subtle);
-  border-radius: 10px;
+  border-radius: var(--app-radius-lg);
   overflow: hidden;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+  box-shadow: var(--app-shadow-sm);
   min-height: calc(100vh - 64px);
 }
 .wizard-nav {
@@ -747,7 +747,7 @@ body.wizard-body { display: block; background: var(--app-color-bg); }
   align-items: center;
   padding: var(--app-space-3);
   border: 1px solid var(--app-color-border-subtle);
-  border-radius: 8px;
+  border-radius: var(--app-radius-lg);
   margin: 0 0 var(--app-space-2);
   background: var(--app-color-surface-alt);
 }
@@ -795,7 +795,7 @@ body.wizard-body { display: block; background: var(--app-color-bg); }
   padding: var(--app-space-3);
   background: var(--app-color-surface-alt);
   border: 1px solid var(--app-color-border-subtle);
-  border-radius: 8px;
+  border-radius: var(--app-radius-lg);
 }
 .wizard-restart pre {
   margin: var(--app-space-2) 0 0;
@@ -936,9 +936,9 @@ body.login-body {
   max-width: 360px;
   background: var(--app-color-surface);
   border: 1px solid var(--app-color-border-subtle);
-  border-radius: 12px;
+  border-radius: var(--app-radius-lg);
   padding: var(--app-space-5);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+  box-shadow: var(--app-shadow-sm);
 }
 .login-card h1 {
   margin: 0 0 var(--app-space-1);
