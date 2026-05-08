@@ -24,6 +24,12 @@
   OOB htmx swap updates sidebar + favorites list simultaneously.
 - **GitHub Sponsors**: `.github/FUNDING.yml` + `pyproject.toml` Sponsor URL
   committed (42b5d36).
+- **Stats plugin**: shipped (8a22e12). `integrations/stats/__init__.py` —
+  `StatsIntegration` (NAME="stats", web-only no-op). `GET /plugins/stats/report`
+  in `web/main.py` runs 5 SQL queries against chat.db snapshot (top contacts,
+  hour-of-day, day-of-week, sent/received, top groups) and renders a
+  self-contained Tailwind+htmx HTML page with CSS-only bar charts and heatmap
+  cells. Settings plugin section shows "View stats →" link. Privacy note at top.
 
 ## 2. Architecture decisions (locked in)
 
@@ -52,7 +58,7 @@
 3. ☑ ntfy plugin — `chatwire-ntfy` repo created, pushed to GitHub, entry point
    `ntfy = "chatwire_ntfy:NtfyIntegration"` verified on mbair. 168 tests pass.
 4. ☑ Favorites (config list, sidebar sort, star badge, settings UI)
-5. ☐ Stats plugin (built-in, SQL queries, HTML report, settings section)
+5. ☑ Stats plugin (built-in, SQL queries, HTML report, settings section)
 6. ☐ Deploy + version bump
 
 ## 4. Follow-ups (future, not this handoff)
@@ -251,52 +257,52 @@ Favorites pin. Stats generates. 168+ tests pass.
 ## 6. Next prompt
 
 ```
-Start chunk 5: Stats plugin. Built-in messaging analytics page.
+Start chunk 6: Deploy + version bump.
 
-Files to create/modify in /home/mediafront/git/chatwire:
+All code changes are done and pushed to origin main. mbair is currently
+running chatwire 1.0.0. The goal is to bump to 1.1.0, ship to PyPI, deploy
+to mbair, and verify.
 
-1. integrations/stats/__init__.py  (NEW)
-   - StatsIntegration class:
-     - NAME = "stats", DISPLAY_NAME = "Message statistics", ICON = "📊"
-     - SETTINGS_SCHEMA: enabled (bool), date_range (enum: "30d"/"90d"/"365d"/"all")
-     - start()/stop(): no-op (web-only plugin)
-     - on_inbound(): no-op
-   - The class must satisfy the Integration Protocol (integrations/base.py).
+Steps to perform in /home/mediafront/git/chatwire:
 
-2. web/main.py
-   - Add GET /plugins/stats/report route:
-     - Reads date_range from integrations.stats config (default "30d")
-     - Computes cutoff Apple-epoch timestamp from date_range
-     - Runs SQL queries against _snapshot():
-       a. Top 10 contacts by message count (both directions)
-       b. Messages by hour-of-day (0–23) — for a simple bar chart
-       c. Messages by day-of-week (0=Mon … 6=Sun)
-       d. Sent vs received totals
-       e. (optional) Top 5 group chats by message count
-     - Passes results to _stats_report.html template
-     - Returns HTMLResponse (full standalone page, not an htmx fragment)
+1. Bump version
+   - Edit _version.py: change __version__ = "1.0.0" → __version__ = "1.1.0"
+   - Commit: git add _version.py && git commit -m "chore: bump version to 1.1.0"
+   - Tag: git tag v1.1.0
+   - Push commit + tag: git push origin main && git push origin v1.1.0
+   - GitHub Actions will build and publish to PyPI automatically on the tag push.
 
-3. web/templates/_stats_report.html  (NEW)
-   - Standalone HTML page (includes <html>/<head>/<body>; loads Tailwind CDN)
-   - Privacy note at top: "All stats computed locally…"
-   - Each section: title + CSS-only bar/cell chart + summary sentence
-   - Bar chart: <div> widths as percentages of the max value
-   - Hour heatmap: 24 cells in a row, background opacity proportional to count
-   - Day-of-week: 7-cell row, same style
-   - "Back to settings" link: hx-get="/settings" hx-target="#main" hx-swap="innerHTML"
-     (requires htmx script tag; reuse the same CDN URL as index.html)
+2. Wait for PyPI
+   - Poll until the package is available:
+     curl -sf "https://pypi.org/pypi/chatwire/1.1.0/json" | python3 -c "import sys,json; print(json.load(sys.stdin)['info']['version'])"
+   - Retry every 30s, up to ~3 minutes. If not live after 3 min, check GH Actions.
 
-4. web/templates/_settings.html
-   - In the auto-generated plugin sections loop, when plugin.name == "stats",
-     render an extra "View stats →" link below the standard fields:
-     <a hx-get="/plugins/stats/report" hx-target="body" hx-swap="innerHTML"
-        class="text-sm text-app-primary hover:underline">View stats →</a>
-     (targeting body so the full standalone page replaces the current UI)
+3. Deploy to mbair
+   - Upgrade core:
+     ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install --no-cache-dir --index-url https://pypi.org/simple/ chatwire==1.1.0"
+   - Verify installed version:
+     ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -c 'import _version; print(_version.__version__)'"
+   - Restart all three services:
+     ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.bridge && /bin/launchctl kickstart -k gui/501/dev.chatwire.web && /bin/launchctl kickstart -k gui/501/dev.chatwire.keepawake"
+   - Health check (retry up to 3×, 5s apart):
+     ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
+   - Verify release version matches:
+     ssh mbair "/usr/bin/curl -sf localhost:8723/version"
 
-Run pytest — 168 tests must still pass. Commit to main and push. Then:
-- Update HANDOFF.md §1 (stats shipped), §3 (mark chunk 5 done), §6
-  (write chunk 6 deploy prompt inside a fenced code block).
-- Commit and push the updated HANDOFF.md.
+4. Brew tap update
+   - On plinux, clone or pull github.com/allenbina/homebrew-tap
+   - Edit the chatwire formula: update version string and sha256
+     (get sha256 from: curl -sL https://files.pythonhosted.org/packages/... | sha256sum
+      or from the PyPI JSON: .urls[].digests.sha256 where packagetype=="sdist")
+   - Commit and push the tap formula.
+
+5. Update HANDOFF.md
+   - §1: mark mbair on 1.1.0, all chunks complete
+   - §3: mark chunk 6 done (☑)
+   - §6: write "All chunks complete. No follow-up session needed."
+   - Commit and push.
+
+Visual QA (screenshots) requires mbair GUI — skip and note as skipped in HANDOFF.md.
 ```
 
 ## 7. Verbatim opening prompt for next session
