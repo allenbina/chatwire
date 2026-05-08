@@ -11,7 +11,7 @@
 - **mbair**: running latest, healthz green.
 - **Plugin system**: mature — sig verification, marketplace browse page,
   update banners, transform pipeline all in place.
-- **Tests**: 338 all green.
+- **Tests**: 416 all green.
 - **Wave 3 progress**: chunk 1 done (HISTORY_LIMIT dropdown in Appearance,
   persisted to web.history_limit, defaults to 100). Chunk 2 done (About
   accordion at bottom of settings: version, MIT license, deps table, GitHub
@@ -26,7 +26,12 @@
   config.json, four endpoints send/messages/conversations/events, asyncio.to_thread
   polyfill for Python 3.8, API accordion in _settings.html with Generate/Revoke
   buttons, api_key_prefix + api_key_hash stored in config; 19 new tests, 384
-  total green).
+  total green). Chunk 6 done (MCP integration: integrations/mcp/__init__.py with
+  McpIntegration class (NAME="mcp", SETTINGS_SCHEMA enabled bool default off),
+  four MCP tools — send_message/read_messages/list_conversations/search_messages,
+  module-level wrapper functions for testability, run_stdio_server() with lazy
+  mcp import guarded by ImportError, TOOL_DEFINITIONS list, TOOL_DISPATCH dict,
+  `chatwire mcp` CLI subcommand; 32 new tests, 416 total green).
 
 ## 2. Architecture decisions (locked in from prior waves)
 
@@ -55,7 +60,7 @@
    escalating timeouts, immutable whitelist, global rate limit, audit log
 5. [x] REST API plugin — FastAPI sub-app at /api/v1/, API key auth,
    send/read/list/events endpoints. Depends on #4.
-6. [ ] MCP plugin — expose chatwire as MCP tools (send_message,
+6. [x] MCP plugin — expose chatwire as MCP tools (send_message,
    read_messages, list_conversations, search_messages)
 7. [ ] Bad word filter + category filtering — uses transform pipeline,
    category word lists as JSON, checkbox grid in settings
@@ -387,67 +392,97 @@ applies. Clear it, verify reset. Tests pass.
 ## 6. Next prompt
 
 ```
-Read docs/HANDOFF.md. You are continuing wave 3. Pick up chunk 6:
-MCP plugin. Design is fully specified in §5 Chunk 6.
+Read docs/HANDOFF.md. You are continuing wave 3. Pick up chunk 7:
+Bad word filter + category filtering. Design is fully specified in §5 Chunk 7.
 Steps:
-1. Create integrations/mcp/__init__.py — a built-in chatwire integration
-   that exposes chatwire as MCP tools using the `mcp` Python SDK.
-   Tools to implement:
-   a. send_message(handle: str, text: str) — send via chat_send.py
-      (check_send_guard source="mcp", then send_text_confirm).
-   b. read_messages(handle: str, since: int = 0, limit: int = 50) —
-      pull recent messages (reuse web.api_v1._history_for or call
-      history_for directly).
-   c. list_conversations(limit: int = 20) — active chats with last
-      message preview (reuse web.api_v1._list_conversations or call
-      list_conversations directly).
-   d. search_messages(query: str, handle: str = "") — full-text search
-      across chat.db using SQL LIKE on the message text column.
-   Transport: stdio only for now (SSE transport is wave 4).
-   The integration class should implement the Integration Protocol from
-   bridge.py (or a minimal subset) and register itself.
-2. Add a `chatwire mcp` subcommand to chatwire_cli.py (or however the
-   CLI is structured). Running it starts the MCP server in stdio mode,
-   reading JSON-RPC from stdin and writing to stdout.
-3. Settings schema: enabled toggle (default off), SETTINGS_SCHEMA with
-   a single boolean field "enabled".
-4. Write tests covering: send_message calls check_send_guard with
-   source="mcp"; search_messages returns matching rows; list_conversations
-   returns correct shape; tool definitions include all four tools.
-Run pytest. Commit. Then update HANDOFF.md: mark chunk 6 done in §3,
-write §6 with the prompt for chunk 7 (bad word filter), and commit.
+1. Create integrations/content_filter/__init__.py — a built-in chatwire
+   integration that filters inbound message text via the transform pipeline.
+   - NAME = "content_filter"
+   - Uses transform_inbound() to replace filtered words with random emoji.
+   - Original messages in chat.db are untouched (display-only transform).
+   - Ships with category word lists as JSON files under
+     integrations/content_filter/data/:
+       profanity.json, politics.json, religion.json, sex.json,
+       money.json, body.json, drugs.json, gossip.json, gambling.json,
+       social_media.json, gaming.json, dietary.json
+     Each file is a JSON array of strings (word/phrase patterns).
+     Keep the lists short but representative (5–15 entries per category
+     is enough for tests to be meaningful).
+   - Settings schema (SETTINGS_SCHEMA):
+       categories: object — one boolean key per category, all default false
+       custom_words: string — newline-separated custom word list
+       emoji_pool: string — space-separated emoji to sample from
+                            (default: "😤 🤬 💢 🙈 🚫 ⚠️ 🤐")
+       mode: string — enum ["exact", "loose"], default "exact"
+             loose mode also catches l33tspeak substitutions (e.g. a→@, e→3)
+       scope: string — enum ["all", "web"], default "all"
+              (maps to TRANSFORM_SCOPE)
+2. Implement transform_inbound(text, context) method:
+   - Build active word set from enabled categories + custom_words.
+   - In "exact" mode: whole-word case-insensitive match using regex \b.
+   - In "loose" mode: additionally normalise the text by substituting
+     common l33t chars (@ → a, 3 → e, 1 → i/l, 0 → o, $ → s, 5 → s)
+     before matching, then replace in the original text.
+   - Replace each match with a single randomly-chosen emoji from emoji_pool.
+   - Return the (possibly modified) text.
+   Set TRANSFORM_SCOPE = self._scope from config.
+3. Write tests covering:
+   a. transform_inbound replaces a word from an enabled category.
+   b. transform_inbound leaves text unchanged when category is disabled.
+   c. custom_words entries are respected.
+   d. loose mode catches a l33t-substituted word.
+   e. replacement is drawn from emoji_pool.
+   f. SETTINGS_SCHEMA has all 12 category keys.
+   g. ContentFilterIntegration satisfies NAME, SETTINGS_SCHEMA, start/stop/on_inbound.
+Run pytest. Commit. Then update HANDOFF.md: mark chunk 7 done in §3,
+write §6 with the prompt for chunk 8 (web notification improvements), and commit.
 ```
 
 ## 7. Verbatim opening prompt for next session
 
 ```
-Read docs/HANDOFF.md. You are continuing wave 3. Pick up chunk 6:
-MCP plugin. Design is fully specified in §5 Chunk 6.
+Read docs/HANDOFF.md. You are continuing wave 3. Pick up chunk 7:
+Bad word filter + category filtering. Design is fully specified in §5 Chunk 7.
 Steps:
-1. Create integrations/mcp/__init__.py — a built-in chatwire integration
-   that exposes chatwire as MCP tools using the `mcp` Python SDK.
-   Tools to implement:
-   a. send_message(handle: str, text: str) — send via chat_send.py
-      (check_send_guard source="mcp", then send_text_confirm).
-   b. read_messages(handle: str, since: int = 0, limit: int = 50) —
-      pull recent messages (reuse web.api_v1._history_for or call
-      history_for directly).
-   c. list_conversations(limit: int = 20) — active chats with last
-      message preview (reuse web.api_v1._list_conversations or call
-      list_conversations directly).
-   d. search_messages(query: str, handle: str = "") — full-text search
-      across chat.db using SQL LIKE on the message text column.
-   Transport: stdio only for now (SSE transport is wave 4).
-   The integration class should implement the Integration Protocol from
-   bridge.py (or a minimal subset) and register itself.
-2. Add a `chatwire mcp` subcommand to chatwire_cli.py (or however the
-   CLI is structured). Running it starts the MCP server in stdio mode,
-   reading JSON-RPC from stdin and writing to stdout.
-3. Settings schema: enabled toggle (default off), SETTINGS_SCHEMA with
-   a single boolean field "enabled".
-4. Write tests covering: send_message calls check_send_guard with
-   source="mcp"; search_messages returns matching rows; list_conversations
-   returns correct shape; tool definitions include all four tools.
-Run pytest. Commit. Then update HANDOFF.md: mark chunk 6 done in §3,
-write §6 with the prompt for chunk 7 (bad word filter), and commit.
+1. Create integrations/content_filter/__init__.py — a built-in chatwire
+   integration that filters inbound message text via the transform pipeline.
+   - NAME = "content_filter"
+   - Uses transform_inbound() to replace filtered words with random emoji.
+   - Original messages in chat.db are untouched (display-only transform).
+   - Ships with category word lists as JSON files under
+     integrations/content_filter/data/:
+       profanity.json, politics.json, religion.json, sex.json,
+       money.json, body.json, drugs.json, gossip.json, gambling.json,
+       social_media.json, gaming.json, dietary.json
+     Each file is a JSON array of strings (word/phrase patterns).
+     Keep the lists short but representative (5–15 entries per category
+     is enough for tests to be meaningful).
+   - Settings schema (SETTINGS_SCHEMA):
+       categories: object — one boolean key per category, all default false
+       custom_words: string — newline-separated custom word list
+       emoji_pool: string — space-separated emoji to sample from
+                            (default: "😤 🤬 💢 🙈 🚫 ⚠️ 🤐")
+       mode: string — enum ["exact", "loose"], default "exact"
+             loose mode also catches l33tspeak substitutions (e.g. a→@, e→3)
+       scope: string — enum ["all", "web"], default "all"
+              (maps to TRANSFORM_SCOPE)
+2. Implement transform_inbound(text, context) method:
+   - Build active word set from enabled categories + custom_words.
+   - In "exact" mode: whole-word case-insensitive match using regex \b.
+   - In "loose" mode: additionally normalise the text by substituting
+     common l33t chars (@ → a, 3 → e, 1 → i/l, 0 → o, $ → s, 5 → s)
+     before matching, then replace in the original text.
+   - Replace each match with a single randomly-chosen emoji from emoji_pool.
+   - Return the (possibly modified) text.
+   Set TRANSFORM_SCOPE = self._scope from config.
+3. Write tests covering:
+   a. transform_inbound replaces a word from an enabled category.
+   b. transform_inbound leaves text unchanged when category is disabled.
+   c. custom_words entries are respected.
+   d. loose mode catches a l33t-substituted word.
+   e. replacement is drawn from emoji_pool.
+   f. SETTINGS_SCHEMA has all 12 category keys.
+   g. ContentFilterIntegration satisfies NAME, SETTINGS_SCHEMA, start/stop/on_inbound.
+Run pytest. Commit. Then update HANDOFF.md: mark chunk 7 done in §3,
+write §6 with the prompt for chunk 8 (web notification improvements), and commit.
 ```
