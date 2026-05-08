@@ -38,9 +38,10 @@
 
 ## 3. Task list
 
-1. ☐ Plugin settings framework — extend base.py, add web discovery, auto-
+1. ☑ Plugin settings framework — extend base.py, add web discovery, auto-
    render template, add API routes (toggle, settings, browse)
-2. ☐ Browse plugins page + settings footer (version, bug report, sponsor)
+2. ☑ Browse plugins page + settings footer (version, bug report, sponsor)
+   (Done as part of chunk 1: footer in _settings.html, browse page created)
 3. ☐ ntfy plugin (new repo `chatwire-ntfy`, entry point, on_inbound)
 4. ☐ Favorites (config list, sidebar sort, star badge, settings UI)
 5. ☐ Stats plugin (built-in, SQL queries, HTML report, settings section)
@@ -241,15 +242,16 @@ Favorites pin. Stats generates. 168+ tests pass.
 
 ## 6. Next prompt
 
-Start chunk 1: Plugin settings framework. Read `integrations/base.py` (the
-Integration Protocol), `bridge.py:_discover_integration_classes()` (lines
-326-369), `web/main.py` settings route, and `web/templates/_settings.html`.
-Add `DISPLAY_NAME`/`DESCRIPTION`/`ICON` support to base.py, add plugin
-discovery + API routes to web/main.py, create `_plugin_settings.html` auto-
-render partial, and wire plugin sections into `_settings.html`. The webhook
-integration (already installed with title/description in its schema) is the
-test case — it should appear as an accordion section in Settings. Run pytest,
-commit, update §6 with chunk 2 prompt.
+Start chunk 3: ntfy plugin. Create a new directory `~/git/chatwire-ntfy/`
+with a Python package `chatwire_ntfy` containing `NtfyIntegration`. The class
+needs NAME="ntfy", DISPLAY_NAME, DESCRIPTION, ICON="🔔", and a SETTINGS_SCHEMA
+with: enabled (bool), server_url (string), topic (string), auth_token (string,
+x-ui-type=password), notify_mode (enum: all/whitelist_only), include_body
+(bool). Implement `on_inbound()` to POST to `{server_url}/{topic}` using
+httpx. Create `pyproject.toml` with entry point
+`ntfy = "chatwire_ntfy:NtfyIntegration"` under `chatwire.integrations`.
+Test by installing into chatwire's pipx venv on mbair. Run pytest on the
+core repo (should still pass). Commit both repos, update §6 with chunk 4.
 
 ## 7. Verbatim opening prompt for next session
 
