@@ -40,12 +40,21 @@
     </div>
   </div>
 
+  {# Auto-refresh: re-runs both probes every 30 s while this step is in the
+     DOM. The interval is cleaned up automatically when the element is removed
+     (e.g. after the user clicks Next →). #}
+  <div hidden
+       hx-post="/setup/check/permissions"
+       hx-target="#wizard"
+       hx-swap="innerHTML"
+       hx-trigger="every 30s"></div>
+
   <div class="wizard-actions">
     <sl-button type="button"
                hx-post="/setup/check/permissions"
                hx-target="#wizard"
                hx-swap="innerHTML">
-      Re-check
+      Refresh all
     </sl-button>
     <sl-button type="button"
                variant="primary"
@@ -59,8 +68,9 @@
 
   {% if fda.status != "ok" or automation.status != "ok" %}
   <p class="wizard-hint">
-    Both grants must show ✓ before you can advance. After granting, click
-    Re-check.
+    Both grants must show ✓ before you can advance. After granting in System
+    Settings, click Refresh all (or wait — the page checks automatically every
+    30 seconds).
   </p>
   {% endif %}
 </section>
