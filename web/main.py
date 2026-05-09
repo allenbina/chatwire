@@ -138,6 +138,9 @@ register_setup_routes(app, templates)
 from web.api_v1 import router as _api_v1_router  # noqa: E402
 app.include_router(_api_v1_router, prefix="/api/v1")
 
+from web.api_ui import router as _api_ui_router  # noqa: E402
+app.include_router(_api_ui_router, prefix="/api/ui")
+
 
 def _refresh_auth_state() -> None:
     """Reread `web.auth` from config into app.state. Called at startup and
