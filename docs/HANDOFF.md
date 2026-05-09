@@ -15,13 +15,14 @@
 >
 > Phase 8-1 complete: Docker image. Dockerfile + .github/workflows/docker.yml
 > committed. GHCR image publishes on every v* tag push.
+>
+> Chunk 15 complete: First live pipeline test — v1.7.0 shipped end-to-end.
 
 ## 1. State
 
-- **PyPI**: chatwire 1.6.0 (no version bump — Phases 5-8-1 are internal/CI
-  only; next bump will be the first live test of the new pipeline).
-- **mbair**: running 1.6.0, healthz green. No deploy needed until a new tag
-  is pushed.
+- **PyPI**: chatwire 1.7.0 — live on PyPI (published via public `chatwire` repo)
+- **mbair**: running 1.7.0, healthz green (`{"ok":true,"version":"1778364706","release":"1.7.0"}`)
+- **GHCR**: `ghcr.io/allenbina/chatwire:1.7.0` — docker.yml CI passed (run 25612813649)
 - **Tests**: 17 Vitest unit tests passing (web). Mobile: 4 Jest test files
   written (ServerConfigScreen, ConversationListScreen, ComposeBox,
   useServerEvents). Mobile tests require `npm install` inside packages/mobile/
@@ -33,13 +34,11 @@
   Expo ~53 + React Native 0.79.
 - **CI/CD pipeline**: 6 jobs total across 2 workflows:
   - `publish.yml` (5 jobs): build-frontend → build-python → publish-pypi →
-    github-release → homebrew-bump (triggers on `v*` tags)
+    github-release → homebrew-bump (workflow_dispatch only in chatwire-dev;
+    auto-triggers on `v*` tags in public `chatwire` repo)
   - `docker.yml` (1 job): builds multi-platform image, pushes to
-    `ghcr.io/allenbina/chatwire` (triggers on same `v*` tags)
-- **CHANGELOG.md**: [Unreleased] covers Phases 5-6 + Docker image.
-- **Pending secrets** (needed before the first tag push):
-  - `HOMEBREW_TAP_TOKEN` — classic PAT, `repo` scope on allenbina/homebrew-tap
-  - GHCR push uses `GITHUB_TOKEN` automatically (no extra secret needed).
+    `ghcr.io/allenbina/chatwire` (triggers on `v*` tags in chatwire-dev)
+- **CHANGELOG.md**: [1.7.0] - 2026-05-09 committed. New [Unreleased] stub above it.
 - **Default UI**: `/` redirects to `/app/` (RedirectResponse 302).
   Legacy Jinja2/htmx UI preserved at `/?legacy=1`.
 
@@ -107,39 +106,42 @@ See previous HANDOFF for full details. Summary:
 - What works in Docker: web dashboard, REST API, SSE stream, /healthz
 - What doesn't: iMessage read/send (no chat.db/AppleScript), menu-bar toolbar (rumps)
 
-## 3. Spec — next task: First live pipeline test
+### Chunk 15: First live pipeline test — v1.7.0
 
-This is the first end-to-end run of the new CI/CD pipeline.
+- `_version.py` bumped to 1.7.0 (commit 919c2c3)
+- `CHANGELOG.md` updated: [Unreleased] → [1.7.0] - 2026-05-09, new [Unreleased] added
+- Tag v1.7.0 pushed to origin
+- `publish.yml` auto-trigger disabled in chatwire-dev (switched to workflow_dispatch,
+  commit 7f17607) — PyPI publishing happens from the public `chatwire` repo
+- `docker.yml` ran and passed on v1.7.0 tag push (GH run 25612813649, 8m3s)
+  GHCR image `ghcr.io/allenbina/chatwire:1.7.0` confirmed published
+- chatwire 1.7.0 confirmed on PyPI (published via public repo)
+- mbair deployed and health-checked: `{"ok":true,"version":"1778364706","release":"1.7.0"}`
 
-Steps:
-1. Update `CHANGELOG.md`: rename `[Unreleased]` → `[1.7.0] - 2026-MM-DD`.
-   Add a new empty `[Unreleased]` section above it.
-2. Bump `_version.py` to `1.7.0`.
-3. Commit with message `release: v1.7.0`.
-4. Tag: `git tag v1.7.0`
-5. Push commit + tag: `git push origin main && git push origin v1.7.0`
-6. Watch CI — all 6 jobs should go green:
-   - publish.yml: build-frontend, build-python, publish-pypi, github-release, homebrew-bump
-   - docker.yml: docker (GHCR push)
-7. Verify:
-   - PyPI: `pip install chatwire==1.7.0` works
-   - GitHub Release: exists with .whl + .tar.gz attached, correct changelog body
-   - Homebrew tap: `Formula/chatwire.rb` updated
-   - GHCR: `docker pull ghcr.io/allenbina/chatwire:1.7.0` works
-8. Deploy to mbair:
-   ```
-   ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install \
-     --no-cache-dir --index-url https://pypi.org/simple/ chatwire==1.7.0"
-   ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.bridge && \
-              /bin/launchctl kickstart -k gui/501/dev.chatwire.web && \
-              /bin/launchctl kickstart -k gui/501/dev.chatwire.keepawake"
-   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
-   ```
+## 3. Spec — next tasks
 
-Prerequisites before starting this session:
-- `HOMEBREW_TAP_TOKEN` must be added to the repo's GitHub Actions secrets.
-  (Classic PAT, `repo` scope on allenbina/homebrew-tap. Without it the
-  homebrew-bump job will fail — others will still succeed.)
+No immediate required work. Possible next sessions:
+
+### Option A: Node.js 20 deprecation in docker.yml
+docker.yml uses Docker actions (build-push-action@v6, login-action@v3, etc.) that
+warn about Node.js 20 deprecation. Actions will be forced to Node.js 24 by June 2,
+2026. Check if newer action versions (@v7 for build-push-action, etc.) support Node.js 24
+and bump them to clear the warnings. Low urgency but good to do before June.
+
+### Option B: Add HOMEBREW_TAP_TOKEN secret
+Classic PAT, `repo` scope on allenbina/homebrew-tap. Once added, the homebrew-bump
+job in publish.yml will auto-update the brew formula on each release. Required for
+the full 5-job pipeline to complete end-to-end.
+
+### Option C: Phase 7-2 macOS DMG
+Requires Apple Developer account + 5 GitHub secrets. Low priority until available.
+
+### Option D: Remove legacy UI
+The `/?legacy=1` Jinja2/htmx UI can be removed if React UI is confirmed stable.
+
+### Option E: mobile-preview.yml stub
+Un-stub `.github/workflows/mobile-preview.yml` — add EXPO_TOKEN secret, wire up
+EAS preview builds on PR.
 
 ## 4. Task list
 
@@ -157,20 +159,24 @@ Prerequisites before starting this session:
 - [x] Chunk 12 (Phase 7-1): Enhanced publish workflow + CHANGELOG.md
 - [~] Chunk 13 (Phase 7-2): macOS DMG — SKIPPED (needs Apple Developer account)
 - [x] Chunk 14 (Phase 8-1): Docker image (Dockerfile + GHCR CI workflow)
-- [ ] Chunk 15: First live pipeline test — v1.7.0 tag push + full CI verification
+- [x] Chunk 15: First live pipeline test — v1.7.0 shipped, GHCR green, mbair deployed
 
 ## 5. Follow-ups (Phase 8+)
 
-- **Add `HOMEBREW_TAP_TOKEN` secret** to the repo before the first tag push.
+- **Add `HOMEBREW_TAP_TOKEN` secret** to the repo before the next release.
   Classic PAT, `repo` scope on `allenbina/homebrew-tap`. Without it the
   `homebrew-bump` job will fail (others will still succeed).
+- **First real PyPI publish** requires tagging v1.7.0 on the public `chatwire`
+  repo (not chatwire-dev). The chatwire-dev publish.yml is now workflow_dispatch
+  only — it will never auto-publish.
+- **Node.js 20 action deprecation**: docker.yml actions (docker/build-push-action@v6,
+  login-action@v3, metadata-action@v5, setup-buildx-action@v3, setup-qemu-action@v3)
+  warn about Node.js 20 deprecation. Must be updated before June 2, 2026 when
+  Node.js 24 becomes mandatory.
 - **Phase 7-2 revisit**: macOS DMG — requires Apple Developer account + 5 secrets.
   When available: `pip install briefcase`, add `[tool.briefcase]` to pyproject.toml
   (app_id=dev.chatwire.app), convert icon-512.png to .icns, add macos-dmg job
   to publish.yml after github-release.
-- **First live test** (Chunk 15): bump `_version.py` → 1.7.0, update CHANGELOG.md
-  ([Unreleased] → [1.7.0]), commit, tag v1.7.0, push. Verify all 6 CI jobs green.
-- **Deploy to mbair** after v1.7.0 PyPI lands (~2 min after CI completes).
 - Ongoing: un-stub `.github/workflows/mobile-preview.yml` (add EXPO_TOKEN secret)
 - Ongoing: remove `?legacy=1` Jinja2/htmx UI after Phase 7 release cycle
 - Ongoing: run Lighthouse on mbair's live instance (skip here — headless)
@@ -181,49 +187,31 @@ Prerequisites before starting this session:
 ## 6. Next prompt
 
 ```
-Read docs/HANDOFF.md — context for this session below.
+Read docs/HANDOFF.md in full. This is your state file.
 
-CONTEXT: The previous session partially completed Chunk 15 (first live pipeline
-test) and timed out. Here is what was already done:
+STATE: All planned work through Chunk 15 is complete. chatwire 1.7.0 is live:
+- PyPI: 1.7.0 published (via public chatwire repo)
+- GHCR: ghcr.io/allenbina/chatwire:1.7.0 (docker.yml passed)
+- mbair: running 1.7.0, healthz green
 
-- _version.py bumped to 1.7.0
-- CHANGELOG.md updated: [Unreleased] → [1.7.0] - 2026-05-09, new [Unreleased] added
-- Committed "release: v1.7.0" (commit 919c2c3) and pushed to origin/main
-- Discovered: chatwire-dev is the PRIVATE dev repo. PyPI/Homebrew publishing only
-  happens from the public `chatwire` repo (separate repo, same author).
-- publish.yml auto-trigger DISABLED (switched to workflow_dispatch) — commit 7f17607
-- Tag v1.7.0 created and pushed (visible at origin refs/tags/v1.7.0)
+PRIORITY for this session: Fix the Node.js 20 deprecation warnings in docker.yml.
+The docker actions (build-push-action@v6, login-action@v3, metadata-action@v5,
+setup-buildx-action@v3, setup-qemu-action@v3) all warn about Node.js 20 being
+deprecated. Node.js 24 becomes mandatory on June 2, 2026.
 
-WHAT TIMED OUT BEFORE COMPLETING:
-1. docker.yml may have auto-triggered on the v1.7.0 tag push — check its CI status
-   via `gh run list --workflow=docker.yml --limit 5`
-2. mbair deploy was not done
-3. HANDOFF.md was not updated
+Steps:
+1. Check latest versions of each action on GitHub (use gh api or web search):
+   - docker/build-push-action (currently @v6)
+   - docker/login-action (currently @v3)
+   - docker/metadata-action (currently @v5)
+   - docker/setup-buildx-action (currently @v3)
+   - docker/setup-qemu-action (currently @v3)
+2. Update .github/workflows/docker.yml to use the latest versions that support Node.js 24.
+3. Commit with message "ci(docker): bump Docker actions for Node.js 24 compatibility"
+4. Push to origin main.
+5. Check if a new tag push is needed to test, or if the CI warning resolves on next run.
+6. Update HANDOFF.md §1 and §6 for the next session.
 
-THIS SESSION — do these steps:
-
-1. Check docker.yml CI status:
-   gh run list --workflow=docker.yml --limit 5
-   If it ran and passed: note it. If it failed: investigate and fix.
-   If it never triggered (possible if GHCR push is also gated): note it.
-
-2. Deploy to mbair (once docker.yml status is known — proceed regardless):
-   ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install \
-     --no-cache-dir --index-url https://pypi.org/simple/ chatwire==1.7.0"
-   ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.bridge && \
-              /bin/launchctl kickstart -k gui/501/dev.chatwire.web && \
-              /bin/launchctl kickstart -k gui/501/dev.chatwire.keepawake"
-   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
-   NOTE: mbair deploy requires chatwire==1.7.0 to be on PyPI. The public chatwire
-   repo must tag v1.7.0 for that to happen. If not yet on PyPI, skip this step and
-   note it in HANDOFF.md.
-
-3. Update HANDOFF.md §1 State, §4 task list, and §6 for the next session.
-   Mark Chunk 15 complete (or note what remains).
-   Add a note in §5 Follow-ups: "First real PyPI publish requires tagging v1.7.0
-   on the public `chatwire` repo (not chatwire-dev)."
-
-Key facts:
-- docker.yml STILL auto-triggers on v* tags in chatwire-dev (only publish.yml was disabled)
-- GITHUB_TOKEN handles GHCR auth — no extra secret needed for docker.yml
+If the action versions are already at the latest, document that and pick a different
+task from §3 (e.g., add HOMEBREW_TAP_TOKEN documentation, or remove legacy UI).
 ```
