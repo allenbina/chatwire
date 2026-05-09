@@ -952,6 +952,8 @@ export function SettingsPage() {
             <span>·</span>
             <a href="https://github.com/sponsors/allenbina" target="_blank" rel="noopener"
                className="hover:text-[--color-text-primary]">♥ Sponsor</a>
+            <span>·</span>
+            <a href="/logout" className="hover:text-[--color-text-primary]">Sign out</a>
           </div>
         </div>
       </div>
