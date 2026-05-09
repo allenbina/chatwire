@@ -180,21 +180,13 @@ async def _auth_gate(request: Request, call_next):
             if cur_block is not None and cur_block["session_secret"] == block["session_secret"]:
                 _set_session_cookie(response, block["session_secret"])
         return response
-    # htmx fragments can't follow a 302 to a login page — they'd swap the
-    # form HTML into the messages list. Surface a 401 with HX-Redirect so
-    # the client kicks the whole window over to /login. Plain HTML
-    # navigations (full-page) get a normal redirect.
-    if request.headers.get("HX-Request") == "true":
-        resp = Response(status_code=401)
-        resp.headers["HX-Redirect"] = "/login"
-        return resp
-    target = "/login"
+    from urllib.parse import quote
+    target = "/app/login"
     nxt = request.url.path
     if request.url.query:
         nxt = f"{nxt}?{request.url.query}"
     if nxt and nxt != "/":
-        from urllib.parse import quote
-        target = f"/login?next={quote(nxt, safe='')}"
+        target = f"/app/login?next={quote(nxt, safe='')}"
     return RedirectResponse(target, status_code=302)
 
 
@@ -219,14 +211,6 @@ async def version():
 
 # ------- optional cookie-session auth -------
 
-# Sanity guard for `?next=`: only accept paths that point back into our own
-# UI. Anything else falls back to "/" so a crafted login link can't bounce
-# the user to a third-party host.
-def _safe_next(nxt: str) -> str:
-    if not nxt or not nxt.startswith("/") or nxt.startswith("//"):
-        return "/"
-    return nxt
-
 
 def _csrf_token() -> str:
     """Fresh signed CSRF token for the current request cycle."""
@@ -247,22 +231,6 @@ def _set_session_cookie(response: Response, secret: str) -> None:
     )
 
 
-@app.get("/login", response_class=HTMLResponse)
-async def login_form(request: Request, next: str = "/", error: str = ""):
-    # If auth isn't configured at all, /login has nothing to do — bounce
-    # to the main UI instead of showing a form that can't be submitted.
-    if getattr(app.state, "auth_block", None) is None:
-        return RedirectResponse("/", status_code=302)
-    return templates.TemplateResponse(request, "_login.html", {
-        "next": _safe_next(next),
-        "error": error,
-        "csrf_token": _csrf_token(),
-        "release_version": RELEASE_VERSION,
-        "version": APP_VERSION,
-        "web_theme": selected_theme(_bridge_config.load_config()),
-    })
-
-
 def _client_key(request: Request) -> str:
     """Bucket key for rate limiting. `request.client.host` is the immediate
     peer — for direct LAN access that's the user; behind a reverse proxy
@@ -274,43 +242,6 @@ def _client_key(request: Request) -> str:
     return (request.client.host if request.client else "") or "unknown"
 
 
-@app.post("/login")
-async def login_submit(
-    request: Request,
-    password: str = Form(""),
-    next: str = Form("/"),
-    csrf_token: str = Form(""),
-):
-    block = getattr(app.state, "auth_block", None)
-    if block is None:
-        # Race: password was cleared between form render and submit. Send
-        # the user on with no cookie set — auth's disabled now.
-        return RedirectResponse(_safe_next(next), status_code=303)
-    if not _auth.verify_csrf_token(csrf_token, app.state.csrf_secret):
-        from urllib.parse import urlencode
-        qs = urlencode({"next": _safe_next(next), "error": "Form expired — please try again."})
-        return RedirectResponse(f"/login?{qs}", status_code=303)
-    limiter: _auth.LoginRateLimiter = app.state.login_rate_limiter
-    key = _client_key(request)
-    locked = limiter.locked_for(key)
-    if locked:
-        from urllib.parse import urlencode
-        msg = f"Too many attempts. Try again in {_fmt_lockout(locked)}."
-        qs = urlencode({"next": _safe_next(next), "error": msg})
-        return RedirectResponse(f"/login?{qs}", status_code=303)
-    if not _auth.verify_password(password, block["password_hash"]):
-        limiter.record_fail(key)
-        # Re-render the form with an error. 303 → GET keeps the URL
-        # `?error=` simple and avoids resubmits.
-        from urllib.parse import urlencode
-        qs = urlencode({"next": _safe_next(next), "error": "Wrong password."})
-        return RedirectResponse(f"/login?{qs}", status_code=303)
-    limiter.record_success(key)
-    resp = RedirectResponse(_safe_next(next), status_code=303)
-    _set_session_cookie(resp, block["session_secret"])
-    return resp
-
-
 def _fmt_lockout(seconds: int) -> str:
     if seconds < 60:
         return f"{seconds}s"
@@ -320,7 +251,7 @@ def _fmt_lockout(seconds: int) -> str:
 
 @app.get("/logout")
 async def logout():
-    resp = RedirectResponse("/login", status_code=303)
+    resp = RedirectResponse("/app/login", status_code=303)
     resp.delete_cookie(_auth.COOKIE_NAME, samesite="lax")
     return resp
 

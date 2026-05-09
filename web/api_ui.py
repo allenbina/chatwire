@@ -79,6 +79,11 @@ class PasswordBody(BaseModel):
     clear: bool = False
 
 
+class LoginBody(BaseModel):
+    password: str = ""
+    next: str = "/"
+
+
 # ---------------------------------------------------------------------------
 # Endpoints
 # ---------------------------------------------------------------------------
@@ -381,6 +386,56 @@ async def ui_settings_password(body: PasswordBody, request: Request, response: R
     if new_block is not None:
         _set_session_cookie(response, new_block["session_secret"])
     return {"ok": True, "auth_enabled": True}
+
+
+# ---------------------------------------------------------------------------
+# Auth — public login endpoint (no session cookie required)
+# ---------------------------------------------------------------------------
+
+@router.post("/auth/login")
+async def ui_auth_login(body: LoginBody, request: Request, response: Response):
+    """Exchange a password for a session cookie.
+
+    This endpoint is on the public path list (``/api/ui/auth/login``) so the
+    auth-gate middleware never intercepts it.  Rate-limiting and password
+    verification use the same shared LoginRateLimiter as ``/login`` and
+    ``/api/ui/settings/password``.
+
+    Returns ``{"ok": true, "next": "<safe redirect url>"}`` on success.
+    On failure: 403 (wrong password) or 429 (rate-limited).
+    """
+    from web.main import (  # noqa: PLC0415
+        app as _app,
+        _client_key,
+        _fmt_lockout,
+        _set_session_cookie,
+    )
+    import web.auth as _auth  # noqa: PLC0415
+
+    block = getattr(_app.state, "auth_block", None)
+    if block is None:
+        # Auth is disabled — issue no cookie; redirect to app root.
+        return {"ok": True, "next": "/app/"}
+
+    limiter: _auth.LoginRateLimiter = _app.state.login_rate_limiter
+    key = _client_key(request)
+    locked = limiter.locked_for(key)
+    if locked:
+        raise HTTPException(429, f"Too many attempts. Try again in {_fmt_lockout(locked)}.")
+
+    if not _auth.verify_password(body.password, block["password_hash"]):
+        limiter.record_fail(key)
+        raise HTTPException(403, "Wrong password.")
+
+    limiter.record_success(key)
+    _set_session_cookie(response, block["session_secret"])
+
+    # Validate next: must be a path (starts with /) but not a protocol-relative
+    # URL (starts with //) — same guard as the old Jinja2 _safe_next().
+    nxt = body.next.strip()
+    if not nxt or not nxt.startswith("/") or nxt.startswith("//"):
+        nxt = "/app/"
+    return {"ok": True, "next": nxt}
 
 
 # ---------------------------------------------------------------------------
