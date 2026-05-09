@@ -319,3 +319,148 @@ async def ui_settings_advanced():
         "web_bind": web.get("bind", "127.0.0.1"),
         "web_proxy_headers": bool(web.get("proxy_headers", False)),
     }
+
+
+# ---------------------------------------------------------------------------
+# Stats JSON endpoint (consumed by the React StatsWidget plugin)
+# ---------------------------------------------------------------------------
+
+@router.get("/stats")
+async def ui_stats():
+    """Return messaging analytics as JSON for the React StatsWidget.
+
+    Reads the date_range from the stats integration config and returns the
+    same data that /plugins/stats/report renders as HTML.
+
+    Response::
+
+        {
+            "enabled": true,
+            "date_range": "30d",
+            "sent_total": 1234,
+            "received_total": 5678,
+            "top_contacts": [{"name": "Alice", "handle": "+1…", "count": 42}],
+            "top_groups": [{"name": "Family", "count": 100}],
+            "hour_counts": [0, 0, ..., 120, ...],  // 24 ints
+            "dow_counts": [45, 67, ..., 30]         // 7 ints Mon-Sun
+        }
+
+    Returns ``{"enabled": false}`` when the stats integration is disabled.
+    """
+    import time as _time  # noqa: PLC0415
+    import config as _cfg  # noqa: PLC0415
+
+    cfg = _cfg.load_config()
+    stats_cfg = cfg.get("integrations", {}).get("stats", {})
+    if not stats_cfg.get("enabled", False):
+        return {"enabled": False}
+
+    date_range = stats_cfg.get("date_range", "30d")
+
+    from web.main import _snapshot, APPLE_EPOCH_OFFSET, CONTACTS  # noqa: PLC0415
+
+    def _compute():
+        if date_range == "all":
+            cutoff_ns = None
+        else:
+            days = {"30d": 30, "90d": 90, "365d": 365}.get(date_range, 30)
+            cutoff_ns = int(
+                (_time.time() - days * 86400 - APPLE_EPOCH_OFFSET) * 1_000_000_000
+            )
+
+        cutoff_clause = "AND m.date >= :cutoff" if cutoff_ns is not None else ""
+        params: dict = {"cutoff": cutoff_ns} if cutoff_ns is not None else {}
+
+        conn = _snapshot()
+
+        # Sent vs received
+        totals_row = conn.execute(f"""
+            SELECT
+                SUM(CASE WHEN m.is_from_me = 1 THEN 1 ELSE 0 END) AS sent,
+                SUM(CASE WHEN m.is_from_me = 0 THEN 1 ELSE 0 END) AS received
+            FROM message m
+            WHERE 1=1 {cutoff_clause}
+        """, params).fetchone()
+        sent_total = int(totals_row["sent"] or 0)
+        received_total = int(totals_row["received"] or 0)
+
+        # Top 10 contacts (1:1)
+        top_contacts_rows = conn.execute(f"""
+            SELECT COALESCE(h.id, 'unknown') AS handle, COUNT(*) AS msg_count
+            FROM message m
+            LEFT JOIN handle h ON h.ROWID = m.handle_id
+            JOIN chat_message_join cmj ON cmj.message_id = m.ROWID
+            JOIN chat c ON c.ROWID = cmj.chat_id
+            WHERE c.style = 45 {cutoff_clause}
+            GROUP BY handle
+            ORDER BY msg_count DESC
+            LIMIT 10
+        """, params).fetchall()
+        top_contacts = [
+            {
+                "handle": r["handle"],
+                "name": CONTACTS.get(r["handle"].lower(), r["handle"]),
+                "count": int(r["msg_count"]),
+            }
+            for r in top_contacts_rows
+        ]
+
+        # Hour-of-day distribution (24 buckets)
+        hour_rows = conn.execute(f"""
+            SELECT
+                CAST(strftime('%H',
+                    datetime(m.date / 1000000000 + {APPLE_EPOCH_OFFSET},
+                             'unixepoch', 'localtime')) AS INTEGER) AS hour,
+                COUNT(*) AS msg_count
+            FROM message m
+            WHERE 1=1 {cutoff_clause}
+            GROUP BY hour ORDER BY hour
+        """, params).fetchall()
+        hour_counts = [0] * 24
+        for row in hour_rows:
+            if row["hour"] is not None:
+                hour_counts[row["hour"]] = int(row["msg_count"])
+
+        # Day-of-week distribution (7 buckets, Mon=0)
+        dow_rows = conn.execute(f"""
+            SELECT
+                CAST(strftime('%w',
+                    datetime(m.date / 1000000000 + {APPLE_EPOCH_OFFSET},
+                             'unixepoch', 'localtime')) AS INTEGER) AS dow_sun,
+                COUNT(*) AS msg_count
+            FROM message m
+            WHERE 1=1 {cutoff_clause}
+            GROUP BY dow_sun ORDER BY dow_sun
+        """, params).fetchall()
+        dow_counts = [0] * 7
+        for row in dow_rows:
+            if row["dow_sun"] is not None:
+                mon_idx = (row["dow_sun"] - 1) % 7
+                dow_counts[mon_idx] = int(row["msg_count"])
+
+        # Top 5 group chats
+        group_rows = conn.execute(f"""
+            SELECT COALESCE(c.display_name, c.chat_identifier, c.guid) AS name,
+                   COUNT(*) AS msg_count
+            FROM message m
+            JOIN chat_message_join cmj ON cmj.message_id = m.ROWID
+            JOIN chat c ON c.ROWID = cmj.chat_id
+            WHERE c.style != 45 {cutoff_clause}
+            GROUP BY c.ROWID ORDER BY msg_count DESC LIMIT 5
+        """, params).fetchall()
+        top_groups = [{"name": r["name"], "count": int(r["msg_count"])} for r in group_rows]
+
+        conn.close()
+
+        return {
+            "enabled": True,
+            "date_range": date_range,
+            "sent_total": sent_total,
+            "received_total": received_total,
+            "top_contacts": top_contacts,
+            "top_groups": top_groups,
+            "hour_counts": hour_counts,
+            "dow_counts": dow_counts,
+        }
+
+    return await asyncio.to_thread(_compute)
