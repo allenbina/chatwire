@@ -181,6 +181,7 @@ export function ComposeBox({ handle, isGroup = false }: ComposeBoxProps) {
           rows={1}
           placeholder="Message…"
           disabled={sending}
+          aria-label="Type a message"
           className="flex-1 resize-none bg-transparent text-sm text-[--color-text-primary]
                      placeholder:text-[--color-text-muted] outline-none leading-snug"
           style={{ maxHeight: '144px' }}

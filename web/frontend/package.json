@@ -21,6 +21,7 @@
     "zustand": "^5.0.2"
   },
   "devDependencies": {
+    "@axe-core/react": "^4.11.3",
     "@tailwindcss/vite": "^4.0.0",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.1.0",

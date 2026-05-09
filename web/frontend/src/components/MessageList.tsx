@@ -113,8 +113,12 @@ export function MessageList({ handle, isGroup = false }: MessageListProps) {
   return (
     <div className="relative flex-1 min-h-0">
       <div
+        id="messages"
         ref={scrollRef}
         onScroll={handleScroll}
+        role="log"
+        aria-live="polite"
+        aria-label="Conversation messages"
         className="absolute inset-0 overflow-y-auto flex flex-col gap-2 px-4 py-4"
       >
         {/* Load-older button */}
