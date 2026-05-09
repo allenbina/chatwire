@@ -84,7 +84,54 @@ You can eliminate the token entirely by switching to OIDC Trusted Publisher:
 
 ---
 
-## 3. No secret needed: Docker (`GITHUB_TOKEN`)
+## 3. `EXPO_TOKEN` (required for mobile preview builds)
+
+The `mobile-preview.yml` workflow builds an Android APK via EAS Build (Expo
+Application Services) and uploads it as a workflow artifact. The EAS steps are
+guarded by `if: env.EXPO_TOKEN != ''` — without this secret the `npm ci` and
+print steps still run (workflow stays green) but no APK is produced.
+
+### Prerequisites
+
+Before adding the secret, the EAS project must be registered on expo.dev:
+
+1. Install EAS CLI: `npm install -g eas-cli`
+2. Log in: `eas login`
+3. Inside `packages/mobile/`, run: `eas init`
+   - This creates a real project on expo.dev and writes the UUID into
+     `packages/mobile/app.json` under `extra.eas.projectId`.
+   - Commit the updated `app.json` (the UUID is not secret).
+
+### Steps
+
+1. Generate a token: `eas token:create` (or **expo.dev → Account → Access Tokens
+   → Create Token**). Select scope **"All access"** (EAS Build requires it).
+2. Copy the token (shown only once, starts with `expo-`).
+3. In the **`chatwire-dev`** repo: **Settings → Secrets → Actions → New
+   repository secret**
+   - Name: `EXPO_TOKEN`
+   - Value: paste the token
+4. (Optional) Repeat for the public `chatwire` repo if you add a production
+   build workflow there later.
+
+### What it does
+
+When `EXPO_TOKEN` is set:
+- `expo/expo-github-action@v8` logs in to EAS using the token.
+- `eas build --platform android --profile preview --non-interactive` submits
+  a cloud build to expo.dev and waits for the APK.
+- `actions/upload-artifact@v4` attaches the APK to the workflow run
+  (30-day retention) so reviewers can download and install it directly.
+
+### iOS builds
+
+iOS simulator builds require a macOS runner + Apple Developer account. That job
+is left commented in `mobile-preview.yml`. Revisit when the Apple Developer
+account is available (same account needed for Phase 7-2 macOS DMG).
+
+---
+
+## 4. No secret needed: Docker (`GITHUB_TOKEN`)
 
 `docker.yml` authenticates to GHCR using the built-in `GITHUB_TOKEN`. No
 additional secret is required. Ensure the repo has **Packages → Inherit
@@ -99,4 +146,5 @@ if the image visibility needs changing.
 |---------------------|------------------|--------------------------------|------------------|
 | `HOMEBREW_TAP_TOKEN`| chatwire + dev   | Bump brew formula on release   | **NOT YET ADDED**|
 | `PYPI_API_TOKEN`    | chatwire (public)| Publish wheel to PyPI          | Assumed present  |
+| `EXPO_TOKEN`        | chatwire-dev     | EAS Build Android APK preview  | **NOT YET ADDED**|
 | *(none)*            | chatwire-dev     | Docker → GHCR via GITHUB_TOKEN | Built-in, works  |
