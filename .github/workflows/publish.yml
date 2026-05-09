@@ -8,22 +8,26 @@ name: Publish to PyPI
 #                        body extracted from CHANGELOG.md
 #   5. homebrew-bump   — updates Formula/chatwire.rb in allenbina/homebrew-tap
 #
-# One-time PyPI setup (https://pypi.org/manage/account/publishing/):
-#   Project:    chatwire
-#   Owner:      allenbina
-#   Repository: chatwire
-#   Workflow:   publish.yml
-#   Environment: pypi
-# Add as a "pending publisher" if the project doesn't exist yet.
+# Authentication: API token (PYPI_API_TOKEN secret).
+#   To create one: https://pypi.org/manage/account/token/
+#   Scope: "Entire account" or limit to project "chatwire".
+#   Then add it to the repo: Settings → Secrets → Actions → PYPI_API_TOKEN
+#
+# Alternative (OIDC Trusted Publisher — no secret needed):
+#   https://pypi.org/manage/project/chatwire/settings/publishing/
+#   Owner: allenbina   Repository: chatwire-dev
+#   Workflow: publish.yml   Environment: pypi
+#   Then swap the publish step back to OIDC (see comment in job 3).
 #
 # Required secrets:
+#   PYPI_API_TOKEN     — PyPI API token scoped to the chatwire project
 #   HOMEBREW_TAP_TOKEN — classic PAT with `repo` scope on allenbina/homebrew-tap
 #                        (the default GITHUB_TOKEN can't write to other repos)
 
+# DISABLED: This is the private dev repo (chatwire-dev).
+# Publishing happens from the public chatwire repo only.
 on:
-  push:
-    tags:
-      - "v*"
+  workflow_dispatch:  # manual-only, never auto-triggers
 
 jobs:
   # ─────────────────────────────────────────────────────────────────────────────
@@ -99,8 +103,13 @@ jobs:
           retention-days: 7
 
   # ─────────────────────────────────────────────────────────────────────────────
-  # Job 3: Publish to PyPI via OIDC trusted publisher — no API token required.
-  # The PyPI environment gate provides an extra approval layer if configured.
+  # Job 3: Publish to PyPI via API token secret.
+  # Requires PYPI_API_TOKEN in the repo's GitHub Actions secrets.
+  #
+  # To switch back to OIDC Trusted Publisher (no secret needed):
+  #   1. Add the publisher on PyPI (see top-of-file comment for exact settings).
+  #   2. Remove `password:` from the publish step below.
+  #   3. Restore `id-token: write` permission and `environment: pypi`.
   # ─────────────────────────────────────────────────────────────────────────────
   publish-pypi:
     name: Publish to PyPI
@@ -110,7 +119,7 @@ jobs:
       name: pypi
       url: https://pypi.org/p/chatwire
     permissions:
-      id-token: write  # OIDC token for PyPI trusted publisher
+      id-token: write  # kept for optional OIDC attestation metadata
 
     steps:
       - name: Download dist artifacts
@@ -121,6 +130,8 @@ jobs:
 
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          password: ${{ secrets.PYPI_API_TOKEN }}
 
   # ─────────────────────────────────────────────────────────────────────────────
   # Job 4: Create a GitHub Release with the wheel + sdist attached.
