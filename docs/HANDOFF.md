@@ -1,16 +1,24 @@
-# Handoff — React Migration Phase 7: CI/CD Pipeline
+# Handoff — React Migration Phase 8: Distribution + First Live Pipeline Test
 
-> Phases 1-6 complete. Full PWA overhaul, Playwright E2E tests, axe a11y
+> Phases 1-7-1 complete. Full PWA overhaul, Playwright E2E tests, axe a11y
 > scans, virtualised message list, code splitting, / → /app/ redirect,
 > React Native + Expo mobile app (iOS + Android), shared TypeScript client
 > library. npm build clean, all 17 Vitest tests passing.
 >
 > Phase 7-1 complete: enhanced five-job publish pipeline live in
 > `.github/workflows/publish.yml`. CHANGELOG.md created.
+>
+> Phase 7-2 (macOS DMG / briefcase): SKIPPED — Apple Developer account
+> ($99/yr) not available. No .icns icon exists (resources/ dir absent);
+> icon-512.png is at web/static/icons/icon-512.png. Revisit if/when Allen
+> acquires a Developer account.
+>
+> Phase 8-1 complete: Docker image. Dockerfile + .github/workflows/docker.yml
+> committed. GHCR image publishes on every v* tag push.
 
 ## 1. State
 
-- **PyPI**: chatwire 1.6.0 (no version bump — Phases 5-7-1 are internal/CI
+- **PyPI**: chatwire 1.6.0 (no version bump — Phases 5-8-1 are internal/CI
   only; next bump will be the first live test of the new pipeline).
 - **mbair**: running 1.6.0, healthz green. No deploy needed until a new tag
   is pushed.
@@ -23,14 +31,15 @@
   bundle 315 KB gzip ~100 KB.
 - **Mobile app**: Phase 6 complete — all 5 chunks committed and pushed.
   Expo ~53 + React Native 0.79.
-- **CI/CD pipeline**: Phase 7-1 complete. `.github/workflows/publish.yml`
-  has 5 jobs (build-frontend → build-python → publish-pypi →
-  github-release → homebrew-bump). CHANGELOG.md created with [Unreleased]
-  covering Phases 5-6.
-- **Pending secret**: `HOMEBREW_TAP_TOKEN` must be added to the repo's
-  GitHub Actions secrets (classic PAT, `repo` scope on allenbina/homebrew-tap)
-  before the homebrew-bump job can succeed. The other four jobs work without
-  any new secrets (GITHUB_TOKEN covers them; OIDC handles PyPI).
+- **CI/CD pipeline**: 6 jobs total across 2 workflows:
+  - `publish.yml` (5 jobs): build-frontend → build-python → publish-pypi →
+    github-release → homebrew-bump (triggers on `v*` tags)
+  - `docker.yml` (1 job): builds multi-platform image, pushes to
+    `ghcr.io/allenbina/chatwire` (triggers on same `v*` tags)
+- **CHANGELOG.md**: [Unreleased] covers Phases 5-6 + Docker image.
+- **Pending secrets** (needed before the first tag push):
+  - `HOMEBREW_TAP_TOKEN` — classic PAT, `repo` scope on allenbina/homebrew-tap
+  - GHCR push uses `GITHUB_TOKEN` automatically (no extra secret needed).
 - **Default UI**: `/` redirects to `/app/` (RedirectResponse 302).
   Legacy Jinja2/htmx UI preserved at `/?legacy=1`.
 
@@ -45,7 +54,7 @@ See previous HANDOFF for full details. Summary:
 - Chunk 8 (Phase 6-2): Core mobile UI screens + tests
 - Chunk 9 (Phase 6-3): Real-time SSE, push notifications, background fetch
 - Chunk 10 (Phase 6-4): ImageViewer, VideoPlayer, haptics, Dracula tokens
-- Chunk 11 (Phase 6-5): EAS build config, distribution docs, mobile-preview.yml stub
+- Chunk 11 (Phase 6-5): EAS build config, distribution docs, GH Actions stub
 
 ### Phase 7-1 (Chunk 12): Enhanced publish workflow (commit d3964dc)
 
@@ -65,35 +74,72 @@ See previous HANDOFF for full details. Summary:
 - **`CHANGELOG.md`** created at repo root (Keep a Changelog format) with
   [Unreleased] section covering Phases 5-6 changes; stub entries for
   1.6.0 and 1.5.0
-- **`pyproject.toml`**: no change needed — `web/frontend/dist/**/*` already
-  included via `[tool.setuptools.package-data]`
 
-## 3. Spec — Phase 7-2: macOS DMG + code signing
+### Phase 7-2 (Chunk 13): macOS DMG — SKIPPED
 
-Requires Apple Developer account ($99/year). Steps:
+- Apple Developer account ($99/year) not available at time of session.
+- No `resources/icon.icns` exists — only `web/static/icons/icon-512.png`
+  and `web/frontend/public/icons/icon-512.png`. Would need `iconutil`
+  conversion on macOS before `briefcase` can build the DMG.
+- No `[tool.briefcase]` was added to pyproject.toml.
+- Revisit when Allen has an Apple Developer account and can provide:
+  `APPLE_DEVELOPER_CERT_P12`, `APPLE_DEVELOPER_CERT_PASSWORD`,
+  `APPLE_NOTARIZE_APPLE_ID`, `APPLE_NOTARIZE_TEAM_ID`,
+  `APPLE_NOTARIZE_PASSWORD` (5 GitHub secrets).
 
-1. **`briefcase`** added to dev deps or installed in CI step.
-2. **`pyproject.toml`** `[tool.briefcase]` section:
-   - `app_id = "dev.chatwire.app"`, `bundle_name = "chatwire"`
-   - macOS target: `python-build-standalone` bundled runtime
-   - Icons: `resources/icon.icns` (convert from icon-512.png with
-     `iconutil` or `sips`)
-3. **GH Actions job** (macOS runner added to `publish.yml`):
-   - `briefcase build macOS`
-   - Code sign with Apple Developer cert (P12 in GitHub secret)
-   - `xcrun notarytool submit` for notarization
-   - Upload `.dmg` to the GitHub Release (softprops/action-gh-release)
-4. **Required secrets**:
-   - `APPLE_DEVELOPER_CERT_P12` (base64-encoded P12)
-   - `APPLE_DEVELOPER_CERT_PASSWORD`
-   - `APPLE_NOTARIZE_APPLE_ID`
-   - `APPLE_NOTARIZE_TEAM_ID`
-   - `APPLE_NOTARIZE_PASSWORD` (app-specific password)
-5. **Note in docs**: Apple Developer account required ($99/year). DMG
-   build is optional — PyPI/Homebrew remain the primary install paths.
+### Phase 8-1 (Chunk 14): Docker image
 
-If the Apple Developer account is not available, skip Phase 7-2 and
-move directly to Phase 8 (Tauri desktop, Docker, npm wrapper).
+- **`Dockerfile`** — multi-stage build:
+  - Stage 1 (`frontend-builder`): `node:22-slim`, runs `npm ci && npm run build`
+    in `web/frontend/`, produces `dist/`
+  - Stage 2 (`runtime`): `python:3.13-slim`, installs Python deps (excl. rumps
+    which is macOS-only), copies source + embeds built frontend dist, exposes 8723
+  - Entry point: `python web/main.py` (self-adjusts sys.path via existing code)
+  - State/config at `/root/.chatwire` — mount a host directory to persist across restarts
+- **`.dockerignore`** — excludes node_modules, git history, test artifacts, dist/ (rebuilt in Docker)
+- **`.github/workflows/docker.yml`** — triggers on `v*` tags:
+  - QEMU + buildx for multi-platform (linux/amd64 + linux/arm64)
+  - Login to `ghcr.io` via `GITHUB_TOKEN` (no extra secret needed)
+  - `docker/metadata-action@v5` produces tags: `1.7.0`, `1.7`, `1`, `latest`
+  - Layer cache via `type=gha` for fast incremental rebuilds
+  - Image URL: `ghcr.io/allenbina/chatwire`
+- **`CHANGELOG.md`** updated: Docker image entry added to [Unreleased]
+- What works in Docker: web dashboard, REST API, SSE stream, /healthz
+- What doesn't: iMessage read/send (no chat.db/AppleScript), menu-bar toolbar (rumps)
+
+## 3. Spec — next task: First live pipeline test
+
+This is the first end-to-end run of the new CI/CD pipeline.
+
+Steps:
+1. Update `CHANGELOG.md`: rename `[Unreleased]` → `[1.7.0] - 2026-MM-DD`.
+   Add a new empty `[Unreleased]` section above it.
+2. Bump `_version.py` to `1.7.0`.
+3. Commit with message `release: v1.7.0`.
+4. Tag: `git tag v1.7.0`
+5. Push commit + tag: `git push origin main && git push origin v1.7.0`
+6. Watch CI — all 6 jobs should go green:
+   - publish.yml: build-frontend, build-python, publish-pypi, github-release, homebrew-bump
+   - docker.yml: docker (GHCR push)
+7. Verify:
+   - PyPI: `pip install chatwire==1.7.0` works
+   - GitHub Release: exists with .whl + .tar.gz attached, correct changelog body
+   - Homebrew tap: `Formula/chatwire.rb` updated
+   - GHCR: `docker pull ghcr.io/allenbina/chatwire:1.7.0` works
+8. Deploy to mbair:
+   ```
+   ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install \
+     --no-cache-dir --index-url https://pypi.org/simple/ chatwire==1.7.0"
+   ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.bridge && \
+              /bin/launchctl kickstart -k gui/501/dev.chatwire.web && \
+              /bin/launchctl kickstart -k gui/501/dev.chatwire.keepawake"
+   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
+   ```
+
+Prerequisites before starting this session:
+- `HOMEBREW_TAP_TOKEN` must be added to the repo's GitHub Actions secrets.
+  (Classic PAT, `repo` scope on allenbina/homebrew-tap. Without it the
+  homebrew-bump job will fail — others will still succeed.)
 
 ## 4. Task list
 
@@ -109,18 +155,22 @@ move directly to Phase 8 (Tauri desktop, Docker, npm wrapper).
 - [x] Chunk 10 (Phase 6-4): Media + polish
 - [x] Chunk 11 (Phase 6-5): Build + distribute
 - [x] Chunk 12 (Phase 7-1): Enhanced publish workflow + CHANGELOG.md
-- [ ] Chunk 13 (Phase 7-2): macOS DMG + code signing (needs Apple Developer acct)
+- [~] Chunk 13 (Phase 7-2): macOS DMG — SKIPPED (needs Apple Developer account)
+- [x] Chunk 14 (Phase 8-1): Docker image (Dockerfile + GHCR CI workflow)
+- [ ] Chunk 15: First live pipeline test — v1.7.0 tag push + full CI verification
 
-## 5. Follow-ups (Phase 7+)
+## 5. Follow-ups (Phase 8+)
 
 - **Add `HOMEBREW_TAP_TOKEN` secret** to the repo before the first tag push.
   Classic PAT, `repo` scope on `allenbina/homebrew-tap`. Without it the
   `homebrew-bump` job will fail (others will still succeed).
-- Phase 7-2: macOS DMG — requires Apple Developer account + 5 secrets (see §3)
-- Phase 8: Extras — Tauri desktop, Docker, npm wrapper
-- **First live test of pipeline**: bump `_version.py` to 1.7.0, update
-  CHANGELOG.md ([Unreleased] → [1.7.0]), commit, tag v1.7.0, push tag.
-  Verify all 5 CI jobs green and PyPI + GitHub Release + Homebrew tap updated.
+- **Phase 7-2 revisit**: macOS DMG — requires Apple Developer account + 5 secrets.
+  When available: `pip install briefcase`, add `[tool.briefcase]` to pyproject.toml
+  (app_id=dev.chatwire.app), convert icon-512.png to .icns, add macos-dmg job
+  to publish.yml after github-release.
+- **First live test** (Chunk 15): bump `_version.py` → 1.7.0, update CHANGELOG.md
+  ([Unreleased] → [1.7.0]), commit, tag v1.7.0, push. Verify all 6 CI jobs green.
+- **Deploy to mbair** after v1.7.0 PyPI lands (~2 min after CI completes).
 - Ongoing: un-stub `.github/workflows/mobile-preview.yml` (add EXPO_TOKEN secret)
 - Ongoing: remove `?legacy=1` Jinja2/htmx UI after Phase 7 release cycle
 - Ongoing: run Lighthouse on mbair's live instance (skip here — headless)
@@ -131,43 +181,38 @@ move directly to Phase 8 (Tauri desktop, Docker, npm wrapper).
 ## 6. Next prompt
 
 ```
-Read docs/HANDOFF.md — Phase 7-1 (enhanced publish workflow) is complete.
+Read docs/HANDOFF.md — Phase 8-1 (Docker image) is complete.
 
-This session: execute Phase 7-2 — macOS DMG + code signing.
+This session: first live pipeline test — bump to v1.7.0 and verify all CI jobs.
 
-Context:
-- briefcase is the build tool (pip install briefcase)
-- pyproject.toml needs a [tool.briefcase] section
-- The CI job runs on macos-latest and adds to the existing publish.yml
-- The DMG is uploaded to the GitHub Release (already created by the
-  github-release job in publish.yml)
+Steps:
+1. Update CHANGELOG.md: rename [Unreleased] → [1.7.0] - <today's date>.
+   Add a fresh empty [Unreleased] section above it.
+2. Bump _version.py to 1.7.0.
+3. Commit: "release: v1.7.0"
+4. Tag: git tag v1.7.0
+5. Push: git push origin main && git push origin v1.7.0
+6. Wait for CI (~5 min). Check publish.yml (5 jobs) and docker.yml (1 job).
+   All 6 should go green.
+7. Verify each artifact:
+   a. PyPI: wait_pypi.py script or manual curl; confirm chatwire==1.7.0 installable.
+   b. GitHub Release: check release exists with .whl + .tar.gz + correct body.
+   c. Homebrew tap: check allenbina/homebrew-tap Formula/chatwire.rb SHA + version.
+   d. GHCR: docker pull ghcr.io/allenbina/chatwire:1.7.0 (or check manifest via API).
+8. Deploy to mbair:
+   ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install \
+     --no-cache-dir --index-url https://pypi.org/simple/ chatwire==1.7.0"
+   ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.bridge && \
+              /bin/launchctl kickstart -k gui/501/dev.chatwire.web && \
+              /bin/launchctl kickstart -k gui/501/dev.chatwire.keepawake"
+   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
+9. Update HANDOFF.md.
 
-Before writing anything:
-  1. Check if `resources/icon.icns` exists. If not, check for icon-512.png
-     or similar — note what's available (don't create icons in CI, just
-     document what the human needs to provide).
-  2. Check if `[tool.briefcase]` already exists in pyproject.toml.
-  3. Confirm the publish.yml github-release job — the new macos-dmg job
-     should upload to the same release (use softprops/action-gh-release
-     with `tag_name: ${{ github.ref_name }}`).
+Prerequisites:
+- HOMEBREW_TAP_TOKEN must be set in GitHub Actions secrets before starting.
+  If not set, the homebrew-bump job will fail — proceed anyway and note it.
+- GHCR push uses GITHUB_TOKEN automatically — no extra secret needed.
 
-Key decisions:
-  - If Apple Developer account / secrets are NOT available, skip Chunk 13
-    entirely and move to Phase 8 (Tauri desktop app or Docker image).
-  - If proceeding: add `macos-dmg` job to publish.yml that runs on
-    macos-latest, needs: github-release, builds with briefcase, code-signs,
-    notarizes, uploads the .dmg.
-  - Required secrets to document (not to create):
-      APPLE_DEVELOPER_CERT_P12, APPLE_DEVELOPER_CERT_PASSWORD,
-      APPLE_NOTARIZE_APPLE_ID, APPLE_NOTARIZE_TEAM_ID,
-      APPLE_NOTARIZE_PASSWORD
-
-Do NOT bump _version.py or deploy to mbair in this session.
-Commit atomically with descriptive message. Push to origin main.
-
-After completing the work, update docs/HANDOFF.md:
-  - Mark Chunk 13 complete (or skipped with reason) in §4
-  - Update §1 with new state
-  - Write §6 with prompt for the next session (Phase 8 or first live
-    pipeline test: bump _version.py → 1.7.0, tag v1.7.0, verify CI)
+If homebrew-bump fails: note it in HANDOFF.md, continue with other verifications.
+If PyPI publish fails: stop, investigate, do NOT re-tag.
 ```

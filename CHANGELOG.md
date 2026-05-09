@@ -6,6 +6,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased]
 
 ### Added
+- Docker image published to GHCR (`ghcr.io/allenbina/chatwire`)
+  - Multi-stage Dockerfile: Node 22 builds the React frontend; Python 3.13-slim serves the app
+  - Multi-platform build (linux/amd64 + linux/arm64) via docker/build-push-action
+  - GitHub Actions workflow (`.github/workflows/docker.yml`) triggers on the same `v*` tags as `publish.yml`
+  - Serves the web dashboard, REST API, SSE stream, and /healthz inside Docker
+  - macOS-specific features (iMessage read/send, menu-bar toolbar) unavailable in Docker (documented)
+  - Layer cache backed by GitHub Actions cache for fast incremental rebuilds
 - React Native + Expo mobile app (iOS + Android)
   - Shared TypeScript client package (`@chatwire/shared`) with full API coverage
   - Core screens: ServerConfig, ConversationList, MessageList, Settings
