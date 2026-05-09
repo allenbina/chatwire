@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-05-09
+
 ### Added
 - Docker image published to GHCR (`ghcr.io/allenbina/chatwire`)
   - Multi-stage Dockerfile: Node 22 builds the React frontend; Python 3.13-slim serves the app
