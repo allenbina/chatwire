@@ -12,6 +12,7 @@
 import { ReactNode } from 'react'
 import { useChatStore } from '../store'
 import { ConversationList } from './ConversationList'
+import { SlotRenderer } from '../plugins/SlotRenderer'
 
 interface LayoutProps {
   children: ReactNode
@@ -59,6 +60,8 @@ export function Layout({ children }: LayoutProps) {
         {/* Conversation list */}
         <div className="flex-1 overflow-y-auto">
           <ConversationList />
+          {/* Plugin slot: panels below the conversation list */}
+          <SlotRenderer slot="sidebar.panel" />
         </div>
 
         {/* Sidebar footer */}

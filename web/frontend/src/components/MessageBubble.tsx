@@ -14,6 +14,7 @@
  */
 import type { Message, Attachment, LinkPreview } from '../api'
 import { MediaGallery, PendingAttachment } from './MediaGallery'
+import { SlotRenderer } from '../plugins/SlotRenderer'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -284,6 +285,8 @@ export function MessageBubble({ msg, pending = false }: MessageBubbleProps) {
           <DeliveryBadge status={msg.status} hint={(msg as Message & { hint?: string }).hint} />
         )}
         {pending && <span className="italic">sending&hellip;</span>}
+        {/* Plugin slot: extra toolbar items per message */}
+        <SlotRenderer slot="message.toolbar" msgRowid={msg.rowid} fromMe={isMine} />
       </div>
     </div>
   )

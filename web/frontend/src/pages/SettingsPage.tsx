@@ -11,6 +11,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { Layout } from '../components/Layout'
 import { useTheme } from '../hooks/useTheme'
+import { SlotRenderer } from '../plugins/SlotRenderer'
 
 // ---------------------------------------------------------------------------
 // Shared primitives
@@ -772,6 +773,9 @@ export function SettingsPage() {
             <AccordionSection title="About" icon={<InfoIcon />}>
               <AboutSection />
             </AccordionSection>
+
+            {/* Plugin slot: extra sections injected by installed plugins */}
+            <SlotRenderer slot="settings.page" />
           </div>
 
           {/* Footer */}
