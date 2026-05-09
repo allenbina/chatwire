@@ -1,0 +1,88 @@
+# .github/workflows/mobile-preview.yml
+#
+# Stub: builds a chatwire Android preview APK via EAS Build and uploads
+# it to GitHub Releases. Runs when packages/mobile/** changes on main.
+#
+# Prerequisites:
+#   1. Add EXPO_TOKEN secret (eas token:create) to this repo.
+#   2. Fill in eas.json submit.production.ios fields for TestFlight.
+#   3. Wire ANDROID_SERVICE_ACCOUNT secret for Play Store submission.
+#
+# NOTE: This workflow is a STUB. Uncomment the EAS build + upload steps
+# once an EAS project ID is provisioned.
+
+name: Mobile Preview Build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'packages/mobile/**'
+      - 'packages/shared/**'
+  workflow_dispatch:
+
+concurrency:
+  group: mobile-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-android:
+    name: Android APK (preview)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: packages/mobile/package-lock.json
+
+      - name: Install dependencies
+        working-directory: packages/mobile
+        run: npm ci
+
+      # Uncomment when EXPO_TOKEN is configured:
+      # - name: Set up EAS
+      #   uses: expo/expo-github-action@v8
+      #   with:
+      #     eas-version: latest
+      #     token: ${{ secrets.EXPO_TOKEN }}
+
+      # - name: EAS Build (Android APK)
+      #   working-directory: packages/mobile
+      #   run: eas build --platform android --profile preview --non-interactive --output ./chatwire-preview.apk
+
+      # - name: Upload APK to GitHub Release
+      #   uses: softprops/action-gh-release@v2
+      #   if: startsWith(github.ref, 'refs/tags/')
+      #   with:
+      #     files: packages/mobile/chatwire-preview.apk
+
+      - name: Stub — print build info
+        working-directory: packages/mobile
+        run: |
+          echo "chatwire mobile preview build stub"
+          echo "Expo project: $(cat app.json | python3 -c 'import sys,json; d=json.load(sys.stdin); print(d[\"expo\"][\"name\"])')"
+          echo "Version: $(cat app.json | python3 -c 'import sys,json; d=json.load(sys.stdin); print(d[\"expo\"][\"version\"])')"
+
+  # iOS simulator builds require macOS runner + Apple Developer cert.
+  # Uncomment and configure when those are available.
+  # build-ios:
+  #   name: iOS Simulator (preview)
+  #   runs-on: macos-latest
+  #   steps:
+  #     - uses: actions/checkout@v4
+  #     - uses: actions/setup-node@v4
+  #       with:
+  #         node-version: '22'
+  #     - working-directory: packages/mobile
+  #       run: npm ci
+  #     - uses: expo/expo-github-action@v8
+  #       with:
+  #         eas-version: latest
+  #         token: ${{ secrets.EXPO_TOKEN }}
+  #     - working-directory: packages/mobile
+  #       run: eas build --platform ios --profile preview --non-interactive
