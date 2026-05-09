@@ -10,6 +10,7 @@ import asyncio
 import concurrent.futures
 import functools
 import sys
+import uuid
 from pathlib import Path
 
 # asyncio.to_thread polyfill (Python 3.8)
@@ -24,10 +25,13 @@ if not hasattr(asyncio, "to_thread"):
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel
 
 router = APIRouter()
+
+# Temp dir for uploaded attachments; created on first use.
+_UPLOAD_DIR = Path.home() / ".chatwire" / "uploads"
 
 
 # ---------------------------------------------------------------------------
@@ -39,14 +43,24 @@ def _list_conversations() -> list:
     return list_conversations()
 
 
-def _history_for(handle: str):
+def _history_for(handle: str, before: tuple[int, int] | None = None):
     from web.main import history_for  # noqa: PLC0415
-    return history_for(handle)
+    return history_for(handle, before=before)
+
+
+def _history_for_group(guid: str, before: tuple[int, int] | None = None):
+    from web.main import history_for_group  # noqa: PLC0415
+    return history_for_group(guid, before=before)
 
 
 def _relay_handles() -> set:
     from web.main import relay_handles  # noqa: PLC0415
     return relay_handles()
+
+
+def _wl_all_groups() -> set:
+    from web.whitelist import all_groups  # noqa: PLC0415
+    return all_groups()
 
 
 # ---------------------------------------------------------------------------
@@ -56,6 +70,7 @@ def _relay_handles() -> set:
 class SendBody(BaseModel):
     handle: str
     text: str
+    guid: str = ""  # non-empty → send to group chat
 
 
 # ---------------------------------------------------------------------------
@@ -75,32 +90,69 @@ async def ui_conversations():
 
 @router.get("/messages")
 async def ui_messages(
-    handle: str = Query(...),
+    handle: str = Query(""),
+    guid: str = Query("", description="Group chat GUID; use instead of handle for group chats"),
     since: int = Query(0, ge=0, description="Return only messages with rowid > since"),
+    before_date: int = Query(0, ge=0, description="Load-older cursor: Apple date epoch of oldest visible msg"),
+    before_rowid: int = Query(0, ge=0, description="Load-older cursor: rowid of oldest visible msg"),
     limit: int = Query(50, ge=1, le=500),
 ):
-    """Message history for a 1:1 conversation (oldest-first).
+    """Message history for a 1:1 or group conversation (oldest-first).
 
-    Supports incremental polling via `since` (rowid cursor).
+    For 1:1 chats pass `handle`; for group chats pass `guid`.
+
+    Supports incremental polling via `since` (rowid cursor) and
+    reverse paging via `before_date` + `before_rowid` cursors.
     """
-    if handle.lower() not in _relay_handles():
-        raise HTTPException(403, "handle not in relay scope")
-    msgs, has_more = await asyncio.to_thread(_history_for, handle)
+    before = (before_date, before_rowid) if before_date and before_rowid else None
+
+    if guid:
+        if guid not in _wl_all_groups():
+            raise HTTPException(403, "guid not in group whitelist")
+        msgs, has_more = await asyncio.to_thread(_history_for_group, guid, before)
+        key = guid
+    elif handle:
+        if handle.lower() not in _relay_handles():
+            raise HTTPException(403, "handle not in relay scope")
+        msgs, has_more = await asyncio.to_thread(_history_for, handle, before)
+        key = handle
+    else:
+        raise HTTPException(400, "supply handle or guid")
+
     if since:
         msgs = [m for m in msgs if m["rowid"] > since]
     msgs = msgs[-limit:]
-    return {"handle": handle, "messages": msgs, "has_more": has_more}
+    return {"handle": key, "messages": msgs, "has_more": has_more}
 
 
 @router.post("/send")
 async def ui_send(body: SendBody):
-    """Send a text message through the existing anti-spam guardrails."""
+    """Send a text message through the existing anti-spam guardrails.
+
+    For group chats set `guid` instead of (or in addition to) `handle`.
+    """
     from chat_send import (  # noqa: PLC0415
         BroadcastBlockedError,
         RateLimitError,
         check_send_guard,
         send_text_confirm,
+        send_text_to_chat_confirm,
     )
+
+    if body.guid:
+        if body.guid not in _wl_all_groups():
+            raise HTTPException(403, "guid not in group whitelist")
+        try:
+            await asyncio.to_thread(check_send_guard, body.guid, body.text, "ui-group")
+        except RateLimitError as exc:
+            raise HTTPException(429, str(exc)) from exc
+        except BroadcastBlockedError as exc:
+            raise HTTPException(
+                429, {"error": str(exc), "retry_after": exc.retry_after}
+            ) from exc
+        result = await asyncio.to_thread(send_text_to_chat_confirm, body.guid, body.text)
+        return {"status": result.status, "hint": result.hint, "service": result.service}
+
     if body.handle.lower() not in _relay_handles():
         raise HTTPException(403, "handle not in relay scope")
     try:
@@ -112,6 +164,52 @@ async def ui_send(body: SendBody):
             429, {"error": str(exc), "retry_after": exc.retry_after}
         ) from exc
     result = await asyncio.to_thread(send_text_confirm, body.handle, body.text)
+    return {"status": result.status, "hint": result.hint, "service": result.service}
+
+
+@router.post("/upload")
+async def ui_upload(
+    handle: str = Form(""),
+    guid: str = Form(""),
+    file: UploadFile = File(...),
+):
+    """Upload a file and send it as an attachment.
+
+    Supply exactly one of `handle` (1:1) or `guid` (group).
+    The file is written to ~/.chatwire/uploads/, sent via Messages.app,
+    then deleted.  Max 50 MB.
+    """
+    from chat_send import (  # noqa: PLC0415
+        send_file_confirm,
+        send_file_to_chat_confirm,
+    )
+
+    MAX_BYTES = 50 * 1024 * 1024
+    data = await file.read(MAX_BYTES + 1)
+    if len(data) > MAX_BYTES:
+        raise HTTPException(413, "File exceeds 50 MB limit")
+
+    if not guid and not handle:
+        raise HTTPException(400, "supply handle or guid")
+    if guid and guid not in _wl_all_groups():
+        raise HTTPException(403, "guid not in group whitelist")
+    if handle and handle.lower() not in _relay_handles():
+        raise HTTPException(403, "handle not in relay scope")
+
+    _UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    # Preserve original extension for MIME detection by Messages.app
+    suffix = Path(file.filename or "upload").suffix
+    tmp = _UPLOAD_DIR / f"{uuid.uuid4().hex}{suffix}"
+    tmp.write_bytes(data)
+
+    try:
+        if guid:
+            result = await asyncio.to_thread(send_file_to_chat_confirm, guid, tmp)
+        else:
+            result = await asyncio.to_thread(send_file_confirm, handle, tmp)
+    finally:
+        tmp.unlink(missing_ok=True)
+
     return {"status": result.status, "hint": result.hint, "service": result.service}
 
 

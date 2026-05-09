@@ -4,13 +4,16 @@
  * the active handle in the zustand store.
  *
  * Data is fetched by react-query; refetched every 30 s in the background.
+ * Both 1:1 (kind=handle) and group (kind=group) conversations are rendered.
  */
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useParams } from 'react-router-dom'
-import { fetchConversations, type Conversation } from '../api'
+import { fetchConversations, convRouteKey, type Conversation } from '../api'
 import { useChatStore } from '../store'
 
-function avatar(name: string): string {
+function avatarLabel(convo: Conversation): string {
+  if (convo.kind === 'group') return '##'
+  const name = convo.name || convo.handle
   return (name.trim()[0] ?? '?').toUpperCase()
 }
 
@@ -20,13 +23,14 @@ function ConversationRow({ convo }: { convo: Conversation }) {
   const setActiveHandle = useChatStore((s) => s.setActiveHandle)
   const setSidebarOpen = useChatStore((s) => s.setSidebarOpen)
 
-  const isActive = activeHandle === encodeURIComponent(convo.handle)
-  const displayName = convo.name || convo.handle
+  const routeKey = convRouteKey(convo)
+  const isActive = activeHandle === encodeURIComponent(routeKey)
+  const displayName = convo.name || (convo.kind === 'handle' ? convo.handle : '(group)')
 
   function handleClick() {
-    setActiveHandle(convo.handle)
+    setActiveHandle(routeKey)
     setSidebarOpen(false) // close drawer on mobile
-    navigate(`/app/chat/${encodeURIComponent(convo.handle)}`)
+    navigate(`/app/chat/${encodeURIComponent(routeKey)}`)
   }
 
   return (
@@ -38,13 +42,16 @@ function ConversationRow({ convo }: { convo: Conversation }) {
         isActive ? 'bg-[--color-sidebar-active]' : '',
       ].join(' ')}
     >
-      {/* Avatar */}
+      {/* Avatar — round for 1:1, rounded-lg for groups */}
       <div
-        className="flex-shrink-0 w-9 h-9 rounded-full flex items-center justify-center
-                   bg-[--color-bg-secondary] text-[--color-accent] font-semibold text-sm"
+        className={[
+          'flex-shrink-0 w-9 h-9 flex items-center justify-center',
+          'bg-[--color-bg-secondary] text-[--color-accent] font-semibold text-sm',
+          convo.kind === 'group' ? 'rounded-lg' : 'rounded-full',
+        ].join(' ')}
         aria-hidden="true"
       >
-        {avatar(displayName)}
+        {avatarLabel(convo)}
       </div>
 
       {/* Name + preview */}
@@ -57,6 +64,7 @@ function ConversationRow({ convo }: { convo: Conversation }) {
             ].join(' ')}
           >
             {convo.is_favorite && <span className="mr-1 text-xs">&#9733;</span>}
+            {convo.kind === 'group' && <span className="mr-1 text-xs opacity-60">[G]</span>}
             {displayName}
           </span>
           <span className="flex-shrink-0 text-xs text-[--color-text-muted]">{convo.last}</span>
