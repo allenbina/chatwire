@@ -38,6 +38,9 @@
     auto-triggers on `v*` tags in public `chatwire` repo)
   - `docker.yml` (1 job): builds multi-platform image, pushes to
     `ghcr.io/allenbina/chatwire` (triggers on `v*` tags in chatwire-dev)
+- **Actions (Node.js 24-ready)**: all GH Actions in docker.yml and publish.yml
+  bumped to Node.js 24-compatible versions (commit fcf875f). Node.js 20
+  deprecation warnings cleared; mandatory cutover is 2026-06-02.
 - **CHANGELOG.md**: [1.7.0] - 2026-05-09 committed. New [Unreleased] stub above it.
 - **Default UI**: `/` redirects to `/app/` (RedirectResponse 302).
   Legacy Jinja2/htmx UI preserved at `/?legacy=1`.
@@ -106,6 +109,20 @@ See previous HANDOFF for full details. Summary:
 - What works in Docker: web dashboard, REST API, SSE stream, /healthz
 - What doesn't: iMessage read/send (no chat.db/AppleScript), menu-bar toolbar (rumps)
 
+### Chunk 16: Node.js 24 action bumps (commit fcf875f)
+
+- **`.github/workflows/docker.yml`** — all Docker actions bumped:
+  - `docker/setup-qemu-action@v3` → `v4.0.0`
+  - `docker/setup-buildx-action@v3` → `v4.0.0`
+  - `docker/login-action@v3` → `v4.1.0`
+  - `docker/metadata-action@v5` → `v6.0.0`
+  - `docker/build-push-action@v6` → `v7.1.0`
+  - `actions/checkout@v5` → `v6.0.2`
+- **`.github/workflows/publish.yml`** — `actions/checkout@v5` → `v6.0.2` (3 occurrences)
+- Node.js 20 deprecation warnings cleared. All actions now run on Node.js 24.
+  Mandatory cutover deadline: 2026-06-02.
+- No new tag push required — warning clears automatically on next `v*` tag run.
+
 ### Chunk 15: First live pipeline test — v1.7.0
 
 - `_version.py` bumped to 1.7.0 (commit 919c2c3)
@@ -122,11 +139,8 @@ See previous HANDOFF for full details. Summary:
 
 No immediate required work. Possible next sessions:
 
-### Option A: Node.js 20 deprecation in docker.yml
-docker.yml uses Docker actions (build-push-action@v6, login-action@v3, etc.) that
-warn about Node.js 20 deprecation. Actions will be forced to Node.js 24 by June 2,
-2026. Check if newer action versions (@v7 for build-push-action, etc.) support Node.js 24
-and bump them to clear the warnings. Low urgency but good to do before June.
+### ~~Option A: Node.js 20 deprecation in docker.yml~~ — DONE (Chunk 16)
+All Docker and checkout actions bumped to Node.js 24-compatible versions (commit fcf875f).
 
 ### Option B: Add HOMEBREW_TAP_TOKEN secret
 Classic PAT, `repo` scope on allenbina/homebrew-tap. Once added, the homebrew-bump
@@ -160,6 +174,7 @@ EAS preview builds on PR.
 - [~] Chunk 13 (Phase 7-2): macOS DMG — SKIPPED (needs Apple Developer account)
 - [x] Chunk 14 (Phase 8-1): Docker image (Dockerfile + GHCR CI workflow)
 - [x] Chunk 15: First live pipeline test — v1.7.0 shipped, GHCR green, mbair deployed
+- [x] Chunk 16: Node.js 24 action bumps — docker.yml + publish.yml (commit fcf875f)
 
 ## 5. Follow-ups (Phase 8+)
 
@@ -169,10 +184,8 @@ EAS preview builds on PR.
 - **First real PyPI publish** requires tagging v1.7.0 on the public `chatwire`
   repo (not chatwire-dev). The chatwire-dev publish.yml is now workflow_dispatch
   only — it will never auto-publish.
-- **Node.js 20 action deprecation**: docker.yml actions (docker/build-push-action@v6,
-  login-action@v3, metadata-action@v5, setup-buildx-action@v3, setup-qemu-action@v3)
-  warn about Node.js 20 deprecation. Must be updated before June 2, 2026 when
-  Node.js 24 becomes mandatory.
+- ~~**Node.js 20 action deprecation**~~: **RESOLVED** (Chunk 16). All actions in
+  docker.yml and publish.yml bumped to Node.js 24-compatible versions (2026-06-02 deadline cleared).
 - **Phase 7-2 revisit**: macOS DMG — requires Apple Developer account + 5 secrets.
   When available: `pip install briefcase`, add `[tool.briefcase]` to pyproject.toml
   (app_id=dev.chatwire.app), convert icon-512.png to .icns, add macos-dmg job
@@ -189,29 +202,29 @@ EAS preview builds on PR.
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: All planned work through Chunk 15 is complete. chatwire 1.7.0 is live:
-- PyPI: 1.7.0 published (via public chatwire repo)
-- GHCR: ghcr.io/allenbina/chatwire:1.7.0 (docker.yml passed)
-- mbair: running 1.7.0, healthz green
+STATE: Chunk 16 complete. All GH Actions in docker.yml and publish.yml are now
+on Node.js 24-compatible versions (commit fcf875f). No other blocking work.
 
-PRIORITY for this session: Fix the Node.js 20 deprecation warnings in docker.yml.
-The docker actions (build-push-action@v6, login-action@v3, metadata-action@v5,
-setup-buildx-action@v3, setup-qemu-action@v3) all warn about Node.js 20 being
-deprecated. Node.js 24 becomes mandatory on June 2, 2026.
+PRIORITY for this session: Pick ONE task from §3:
 
-Steps:
-1. Check latest versions of each action on GitHub (use gh api or web search):
-   - docker/build-push-action (currently @v6)
-   - docker/login-action (currently @v3)
-   - docker/metadata-action (currently @v5)
-   - docker/setup-buildx-action (currently @v3)
-   - docker/setup-qemu-action (currently @v3)
-2. Update .github/workflows/docker.yml to use the latest versions that support Node.js 24.
-3. Commit with message "ci(docker): bump Docker actions for Node.js 24 compatibility"
-4. Push to origin main.
-5. Check if a new tag push is needed to test, or if the CI warning resolves on next run.
-6. Update HANDOFF.md §1 and §6 for the next session.
+Option B — Add HOMEBREW_TAP_TOKEN documentation:
+  The homebrew-bump job in publish.yml requires a Classic PAT (repo scope on
+  allenbina/homebrew-tap) stored as the HOMEBREW_TAP_TOKEN secret. Document
+  the exact setup steps in docs/ or CONTRIBUTING.md so Allen can add it
+  before the next release. Also verify the brew tap formula at
+  github.com/allenbina/homebrew-tap is up to date for 1.7.0.
 
-If the action versions are already at the latest, document that and pick a different
-task from §3 (e.g., add HOMEBREW_TAP_TOKEN documentation, or remove legacy UI).
+Option D — Remove legacy UI:
+  The /?legacy=1 Jinja2/htmx UI in web/ can be removed if the React UI is
+  confirmed stable. Steps:
+  1. Identify all legacy templates, routes, and htmx JS in web/.
+  2. Remove them (keep the FastAPI app, just delete legacy Jinja2 routes).
+  3. Remove the `?legacy=1` redirect logic and the RedirectResponse import
+     if it's only used for that.
+  4. Ensure healthz and REST API routes are unaffected.
+  5. Run Vitest: cd web/frontend && npm test.
+  6. Commit + push.
+
+Pick whichever looks cleanest. If both seem risky or unclear, do Option B
+(documentation is always safe).
 ```
