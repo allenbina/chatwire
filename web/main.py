@@ -3521,6 +3521,27 @@ async def api_export_photos(handle: str = "", chat: str = "", since: str = ""):
     )
 
 
+# --- React SPA (v2 frontend, Phase 1+) ---
+_react_dist = Path(__file__).parent / "frontend" / "dist"
+
+if _react_dist.is_dir():
+    from starlette.staticfiles import StaticFiles as _SPA_Static
+
+    # Serve built assets (JS, CSS, images) at /app/assets/
+    app.mount(
+        "/app/assets",
+        _SPA_Static(directory=_react_dist / "assets"),
+        name="react-assets",
+    )
+
+    @app.get("/app/{path:path}")
+    @app.get("/app")
+    async def react_spa(request: Request, path: str = "") -> FileResponse:
+        """Serve React SPA — all /app/* routes return index.html,
+        letting React Router handle client-side routing."""
+        return FileResponse(_react_dist / "index.html")
+
+
 def main():
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=WEB_PORT, log_level="info")
