@@ -167,17 +167,20 @@ wait_for_awake_hours() {
 }
 
 # Assess confidence based on test results and git state
+# Writes results to a temp file to avoid stdout pollution from npm/pytest
 assess_confidence() {
     local pytest_result=0 vitest_result=0 build_result=0
     local completion="HIGH" readiness="HIGH"
     local details=""
+    local _conf_tmp
+    _conf_tmp="$(mktemp)"
 
-    # Check Python tests
+    # Check Python tests (redirect all output to /dev/null)
     cd "$REPO_DIR"
-    if python -m pytest tests/ -q --tb=no 2>/dev/null; then
+    if python3 -m pytest tests/ -q --tb=no >/dev/null 2>&1; then
         local test_count
-        test_count=$(python -m pytest tests/ -q --tb=no 2>/dev/null | tail -1 || echo "? passed")
-        details="Python tests: $test_count"
+        test_count=$(python3 -m pytest tests/ -q --tb=no 2>/dev/null | tail -1)
+        details="Python tests: ${test_count:-pass}"
     else
         pytest_result=1
         completion="MEDIUM"
@@ -188,7 +191,7 @@ assess_confidence() {
     if command -v node &>/dev/null && [[ -f "$REPO_DIR/web/frontend/package.json" ]]; then
         if [[ -d "$REPO_DIR/web/frontend/node_modules" ]]; then
             cd "$REPO_DIR/web/frontend"
-            if npm run build --silent 2>/dev/null; then
+            if npm run build >/dev/null 2>&1; then
                 details="$details\nReact build: clean"
             else
                 build_result=1
@@ -196,8 +199,10 @@ assess_confidence() {
                 details="$details\nReact build: FAILED"
             fi
 
-            if npm test --silent 2>/dev/null; then
-                details="$details\nVitest: pass"
+            if npm test >/dev/null 2>&1; then
+                local vtest_count
+                vtest_count=$(npm test 2>&1 | grep -oP '\d+ passed' | head -1)
+                details="$details\nVitest: ${vtest_count:-pass}"
             else
                 vitest_result=1
                 completion="MEDIUM"
@@ -221,9 +226,14 @@ assess_confidence() {
         readiness="LOW"
     fi
 
-    echo "$completion"
-    echo "$readiness"
-    echo -e "$details"
+    # Write to temp file to avoid stdout pollution
+    {
+        echo "$completion"
+        echo "$readiness"
+        echo -e "$details"
+    } > "$_conf_tmp"
+    cat "$_conf_tmp"
+    rm -f "$_conf_tmp"
 }
 
 # --- Failure trap ---
