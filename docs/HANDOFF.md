@@ -181,38 +181,49 @@ Prerequisites before starting this session:
 ## 6. Next prompt
 
 ```
-Read docs/HANDOFF.md — Phase 8-1 (Docker image) is complete.
+Read docs/HANDOFF.md — context for this session below.
 
-This session: first live pipeline test — bump to v1.7.0 and verify all CI jobs.
+CONTEXT: The previous session partially completed Chunk 15 (first live pipeline
+test) and timed out. Here is what was already done:
 
-Steps:
-1. Update CHANGELOG.md: rename [Unreleased] → [1.7.0] - <today's date>.
-   Add a fresh empty [Unreleased] section above it.
-2. Bump _version.py to 1.7.0.
-3. Commit: "release: v1.7.0"
-4. Tag: git tag v1.7.0
-5. Push: git push origin main && git push origin v1.7.0
-6. Wait for CI (~5 min). Check publish.yml (5 jobs) and docker.yml (1 job).
-   All 6 should go green.
-7. Verify each artifact:
-   a. PyPI: wait_pypi.py script or manual curl; confirm chatwire==1.7.0 installable.
-   b. GitHub Release: check release exists with .whl + .tar.gz + correct body.
-   c. Homebrew tap: check allenbina/homebrew-tap Formula/chatwire.rb SHA + version.
-   d. GHCR: docker pull ghcr.io/allenbina/chatwire:1.7.0 (or check manifest via API).
-8. Deploy to mbair:
+- _version.py bumped to 1.7.0
+- CHANGELOG.md updated: [Unreleased] → [1.7.0] - 2026-05-09, new [Unreleased] added
+- Committed "release: v1.7.0" (commit 919c2c3) and pushed to origin/main
+- Discovered: chatwire-dev is the PRIVATE dev repo. PyPI/Homebrew publishing only
+  happens from the public `chatwire` repo (separate repo, same author).
+- publish.yml auto-trigger DISABLED (switched to workflow_dispatch) — commit 7f17607
+- Tag v1.7.0 created and pushed (visible at origin refs/tags/v1.7.0)
+
+WHAT TIMED OUT BEFORE COMPLETING:
+1. docker.yml may have auto-triggered on the v1.7.0 tag push — check its CI status
+   via `gh run list --workflow=docker.yml --limit 5`
+2. mbair deploy was not done
+3. HANDOFF.md was not updated
+
+THIS SESSION — do these steps:
+
+1. Check docker.yml CI status:
+   gh run list --workflow=docker.yml --limit 5
+   If it ran and passed: note it. If it failed: investigate and fix.
+   If it never triggered (possible if GHCR push is also gated): note it.
+
+2. Deploy to mbair (once docker.yml status is known — proceed regardless):
    ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install \
      --no-cache-dir --index-url https://pypi.org/simple/ chatwire==1.7.0"
    ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.bridge && \
               /bin/launchctl kickstart -k gui/501/dev.chatwire.web && \
               /bin/launchctl kickstart -k gui/501/dev.chatwire.keepawake"
    ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
-9. Update HANDOFF.md.
+   NOTE: mbair deploy requires chatwire==1.7.0 to be on PyPI. The public chatwire
+   repo must tag v1.7.0 for that to happen. If not yet on PyPI, skip this step and
+   note it in HANDOFF.md.
 
-Prerequisites:
-- HOMEBREW_TAP_TOKEN must be set in GitHub Actions secrets before starting.
-  If not set, the homebrew-bump job will fail — proceed anyway and note it.
-- GHCR push uses GITHUB_TOKEN automatically — no extra secret needed.
+3. Update HANDOFF.md §1 State, §4 task list, and §6 for the next session.
+   Mark Chunk 15 complete (or note what remains).
+   Add a note in §5 Follow-ups: "First real PyPI publish requires tagging v1.7.0
+   on the public `chatwire` repo (not chatwire-dev)."
 
-If homebrew-bump fails: note it in HANDOFF.md, continue with other verifications.
-If PyPI publish fails: stop, investigate, do NOT re-tag.
+Key facts:
+- docker.yml STILL auto-triggers on v* tags in chatwire-dev (only publish.yml was disabled)
+- GITHUB_TOKEN handles GHCR auth — no extra secret needed for docker.yml
 ```
