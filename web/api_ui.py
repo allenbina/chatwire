@@ -222,3 +222,100 @@ async def ui_themes():
     themes = available_themes()
     current = selected_theme(cfg)
     return {"themes": themes, "current": current}
+
+
+@router.post("/themes")
+async def ui_themes_set(theme: str = Form(...)):
+    """Persist the selected theme to server config (same as /api/settings/theme)."""
+    from web.themes import available_themes  # noqa: PLC0415
+    import config as _cfg  # noqa: PLC0415, E402
+    if theme not in available_themes():
+        raise HTTPException(400, f"unknown theme: {theme!r}")
+    cfg = _cfg.load_config()
+    web = cfg.setdefault("web", {})
+    web["theme"] = theme
+    _cfg.save_config(cfg)
+    return {"ok": True, "theme": theme}
+
+
+# ---------------------------------------------------------------------------
+# Settings read endpoints for the React UI
+# ---------------------------------------------------------------------------
+
+@router.get("/settings/self_handles")
+async def ui_settings_self_handles():
+    """Return the SELF_HANDLES list from config."""
+    import config as _cfg  # noqa: PLC0415
+    cfg = _cfg.load_config()
+    return {"self_handles": cfg.get("self_handles") or []}
+
+
+@router.get("/settings/whitelist")
+async def ui_settings_whitelist():
+    """Return the whitelist rows and contact names for autocomplete."""
+    def _get():
+        from web.whitelist import all_entries  # noqa: PLC0415
+        from web.main import contact_names_for_autocomplete  # noqa: PLC0415
+        rows = [{"label": e, "value": e} for e in sorted(all_entries())]
+        names = sorted(contact_names_for_autocomplete())
+        return {"rows": rows, "contact_names": names}
+
+    try:
+        return await asyncio.to_thread(_get)
+    except Exception:
+        return {"rows": [], "contact_names": []}
+
+
+@router.get("/settings/api_key")
+async def ui_settings_api_key():
+    """Return the API key hint (masked) for display."""
+    import config as _cfg  # noqa: PLC0415
+    cfg = _cfg.load_config()
+    key = (cfg.get("api") or {}).get("key") or ""
+    if key:
+        hint = key[:4] + "…" + key[-4:] if len(key) > 8 else "set"
+    else:
+        hint = "Not set"
+    return {"api_key_hint": hint}
+
+
+@router.get("/settings/notifications")
+async def ui_settings_notifications():
+    """Return notification-related settings."""
+    import config as _cfg  # noqa: PLC0415
+    cfg = _cfg.load_config()
+    notif = cfg.get("notifications") or {}
+    return {
+        "notification_detail": notif.get("detail", "rich"),
+        "hiatus_enabled": bool(notif.get("hiatus_enabled", False)),
+        "hiatus_duration_minutes": int(notif.get("hiatus_duration_minutes", 10)),
+        "reminder_enabled": bool(notif.get("reminder_enabled", False)),
+        "reminder_days": int(notif.get("reminder_days", 7)),
+    }
+
+
+@router.get("/settings/antispam")
+async def ui_settings_antispam():
+    """Return anti-spam settings."""
+    import config as _cfg  # noqa: PLC0415
+    cfg = _cfg.load_config()
+    spam = cfg.get("spam") or {}
+    ntfy_topic = (cfg.get("notifications") or {}).get("ntfy_topic", "")
+    whitelist_entries = spam.get("whitelist") or []
+    return {
+        "spam_whitelist_text": "\n".join(whitelist_entries),
+        "ntfy_topic": ntfy_topic,
+    }
+
+
+@router.get("/settings/advanced")
+async def ui_settings_advanced():
+    """Return advanced server settings."""
+    import config as _cfg  # noqa: PLC0415
+    cfg = _cfg.load_config()
+    web = cfg.get("web") or {}
+    return {
+        "web_port": int(web.get("port", 8723)),
+        "web_bind": web.get("bind", "127.0.0.1"),
+        "web_proxy_headers": bool(web.get("proxy_headers", False)),
+    }
