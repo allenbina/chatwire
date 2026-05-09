@@ -5,6 +5,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-05-09
+
+### Added
+- Sign out link in the SettingsPage footer — `<a href="/logout">Sign out</a>` (Option H).
+
+### Removed
+- `POST /api/auth/password` endpoint and `_render_password_card()` helper removed from
+  `web/main.py` (htmx-era dead code, superseded by `POST /api/ui/settings/password` in v1.8.0).
+- `web/templates/_login.html` and `web/templates/_password_card.html` deleted
+  (replaced by React LoginPage and PasswordSection respectively).
+
 ## [1.9.0] - 2026-05-09
 
 ### Added
