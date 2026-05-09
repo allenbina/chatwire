@@ -1,210 +1,191 @@
-# Handoff — React Migration Phase 3: Feature Parity
+# Handoff — React Migration Phase 4: Plugin SDK
 
-> Phases 1-2 complete. React scaffold + core UI committed and building.
-> npm install/build/test verified manually — all passing.
-> Phase 3 goal: the React UI at /app does everything the Jinja2 UI does.
+> Phases 1-3 complete. Full feature parity between React UI and Jinja2 UI.
+> npm build clean, all Vitest tests passing.
 
 ## 1. State
 
-- **PyPI**: chatwire 1.6.0 (no version bump until Phase 3 complete).
-- **mbair**: running 1.6.0, healthz green. No deploy until Phase 3 done.
+- **PyPI**: chatwire 1.6.0 (no version bump until Phase 4+ ships).
+- **mbair**: running 1.6.0, healthz green. No deploy needed.
 - **Tests**: 781 Python tests + 2 Vitest tests passing.
 - **React build**: clean (npm run build succeeds, dist/ generated).
-- **React migration**: Phase 3 starting.
+- **React migration**: Phase 3 complete — full feature parity achieved.
 
-## 2. What shipped in Phases 1-2
+## 2. What shipped in Phase 3 (this session)
 
-- Vite 6 + React 18 + TypeScript scaffold at `web/frontend/`
-- Tailwind CSS 4 with Dracula design tokens
-- FastAPI dual-serving: Jinja2 at `/`, React SPA at `/app/*`
-- `/api/ui/*` JSON endpoints (conversations, messages, send, upload, themes)
-- ConversationList, MessageList, MessageBubble, ComposeBox, Layout
-- Zustand store, SSE hook with auto-reconnect, React Router
-- Group chats, photo upload, load-older pagination, contact header
-- CI updated for Node.js 22 + frontend build
+All 5 chunks committed and pushed to origin main.
 
-## 3. Spec — Phase 3 chunks
+### Chunk 1: Theme system (commit f427650)
+- `web/frontend/src/themes/index.ts`: all 21 selectable themes as TypeScript
+  design-token objects. Colors extracted from `web/static/themes/*.css` and
+  mapped to `--color-*` CSS variables used by the React frontend.
+- `web/frontend/src/hooks/useTheme.ts`: reads localStorage `chatwire-theme`,
+  reconciles with server on mount, applies CSS custom properties on `:root`,
+  handles `prefers-color-scheme` changes for the "System" theme.
+- `web/frontend/src/main.tsx`: applies saved theme before first render (no FOUC).
+- `web/frontend/src/pages/SettingsPage.tsx`: full accordion port of all Jinja2
+  settings sections — Self handles (read-only), Whitelist (add/remove/sync),
+  Appearance (theme picker with color swatches), Anti-spam, Notifications
+  (detail level, hiatus mode, reminder timers), Advanced (port, bind address,
+  proxy headers), API key (generate/revoke), About (version, links).
+- `web/api_ui.py`: added `POST /api/ui/themes` (persists theme to config) and
+  `GET /api/ui/settings/*` read endpoints for all settings sections.
 
-Phase 3 has 5 chunks. Complete them in order. Each chunk should be
-committed and pushed before starting the next.
+### Chunk 2: Media handling (commit e120f4e)
+- `web/frontend/src/components/MediaGallery.tsx`: 1/2/3/4+ image grid with
+  +N overflow badge; Radix Dialog lightbox with prev/next navigation.
+  `role="group" aria-label="Image gallery, N photos"`.
+- `web/frontend/src/components/MessageBubble.tsx`: rewritten with
+  `role="article" aria-label="<sender>, <ts>"`, gallery grid for ready images,
+  inline `<video>`/`<audio>` players with `aria-label`, file download links
+  with file size, sync-pending spinners, link preview, delivery status badges.
 
-### Chunk 1: Theme system — all 23 themes as design tokens
+### Chunk 3: Settings panel (shipped in Chunk 1 above)
 
-Convert the existing 23 CSS theme files in `web/static/themes/` into
-TypeScript theme token files.
+### Chunk 4: Export + popout + update banner (commit 5ee2b57)
+- `web/frontend/src/components/ExportDropdown.tsx`: conversation header dropdown
+  for JSON/TXT/CSV message export and bulk photos ZIP, all via existing
+  `/api/export/*` endpoints.
+- `web/frontend/src/components/UpdateBanner.tsx`: dismissible top banner polling
+  GitHub Releases API; dismissal persisted per version in localStorage.
+- `web/frontend/src/pages/PopoutPage.tsx`: minimal chat view at `/app/popout`
+  accepting `?handle=X` or `?chat=X`; matches `_popout.html` behaviour.
+- `web/frontend/src/pages/ChatPage.tsx`: adds export dropdown, update banner,
+  popout button, focus-management on conversation switch.
+- `web/frontend/src/App.tsx`: registers `/app/popout` route.
 
-1. Create `web/frontend/src/themes/` directory.
-2. For each `.css` file in `web/static/themes/` (except `_bridge.css`
-   and `system.css`), extract the CSS custom property values and create
-   a corresponding `.ts` file. Structure:
+### Chunk 5: Accessibility (commit 176f4b2)
+- `web/frontend/src/index.css`: `.sr-only` utility (position:absolute, clip)
+  with `:focus` reveal for keyboard users.
+- `web/frontend/src/components/Layout.tsx`: skip-nav link at top targeting
+  `#messages`; `<main aria-label="Chat">`; mobile overlay changed from
+  div+onClick to `<button>` (no non-semantic clickables).
+- `web/frontend/src/components/MessageList.tsx`: scroll container has
+  `id="messages"`, `role="log"`, `aria-live="polite"`,
+  `aria-label="Conversation messages"`.
+- `web/frontend/src/components/ComposeBox.tsx`: textarea
+  `aria-label="Type a message"`.
+- `web/frontend/src/components/ConversationList.tsx`: `<nav aria-label>`,
+  `<ul role="list">`, `<li role="listitem">`,
+  `aria-current="page"` on active row.
+- `package.json`: `@axe-core/react` devDependency; loaded conditionally in
+  dev mode via `main.tsx`.
+
+## 3. Spec — Phase 4 chunks
+
+Phase 4 has 3 chunks. Complete them in order. Each chunk should be committed
+and pushed before starting the next.
+
+### Chunk 1: chatwire-sdk Python package
+
+Create a new package `packages/sdk/` (inside this repo for now — split later).
+
+1. Scaffold `packages/sdk/pyproject.toml` as `chatwire-sdk` with setuptools.
+2. Create `packages/sdk/chatwire_sdk/__init__.py`:
+   - `BaseIntegration` abstract class with hooks:
+     `on_message_received(msg)`, `on_message_sent(msg)`, `on_startup()`,
+     `on_shutdown()`, `settings_schema() → dict`
+   - `PluginManifest` dataclass: `name`, `version`, `author`, `description`,
+     `settings_schema`
+   - `@chatwire_plugin` decorator that registers a class as a plugin
+3. Create `packages/sdk/chatwire_sdk/cli.py`:
+   - `chatwire plugin init <name>` command (using argparse or click)
+   - Generates a scaffolded plugin directory with:
+     - `pyproject.toml`
+     - `<name>_plugin/__init__.py` (integration class using SDK)
+     - `tests/test_plugin.py` (basic smoke test)
+     - `README.md`
+4. Add entry point `chatwire-plugin = chatwire_sdk.cli:main`
+5. Write unit tests in `packages/sdk/tests/`:
+   - test_base_integration.py: verify abstract class contract
+   - test_scaffold.py: run `plugin init` in a temp dir, verify files created
+6. Verify with `python -m pytest packages/sdk/tests/` — all pass.
+
+Do **not** publish to PyPI yet — that's Phase 7.
+
+### Chunk 2: Frontend plugin slot system
+
+Add a lightweight plugin slot system to the React frontend.
+
+1. Create `web/frontend/src/plugins/registry.ts`:
    ```typescript
-   export const dracula = {
-     name: 'dracula',
-     label: 'Dracula',
-     colors: {
-       'bg-primary': '#282a36',
-       'bg-secondary': '#44475a',
-       // ... all --app-color-* values from the CSS file
-     },
-   }
+   type SlotName = 'message.toolbar' | 'sidebar.panel' | 'settings.page' | 'compose.extension'
+   // registerSlot(), getSlots(), clearSlots()
+   export const chatwire = { registerSlot, getSlots }
+   // Expose on window.chatwire for plugin scripts
    ```
-3. Create `web/frontend/src/themes/index.ts` that exports all themes
-   as an array and a lookup map.
-4. Create a `useTheme` hook or zustand slice that:
-   - Reads the current theme from localStorage (key: `chatwire-theme`)
-   - Falls back to the server setting via `GET /api/ui/themes`
-   - Applies theme colors as CSS custom properties on `:root`
-   - Handles "System" theme (prefers-color-scheme → default/dracula)
-5. Update the SettingsPage theme picker to use the new theme system.
-   Show theme name + color preview swatch for each option.
-6. Persist theme choice to server via `POST /api/ui/themes` (add this
-   endpoint if it doesn't exist — it should call the existing
-   `set_theme()` function in `web/themes.py`).
+2. Create `web/frontend/src/plugins/SlotRenderer.tsx`:
+   - `<SlotRenderer slot="message.toolbar" props={...} />` renders all
+     components registered for a slot
+   - Wraps each in an error boundary to isolate crashes
+3. Wire up slot rendering in:
+   - `MessageBubble.tsx`: render `message.toolbar` slot after the timestamp
+   - `Layout.tsx` sidebar: render `sidebar.panel` slot below the conversation list
+   - `SettingsPage.tsx`: render `settings.page` slot as an extra accordion section
+   - `ComposeBox.tsx`: render `compose.extension` slot above the textarea
+4. Add `window.chatwire` type declaration in `vite-env.d.ts`
+5. Expose the registry in the global scope so plugin bundles loaded via
+   `<script>` can call `window.chatwire.registerSlot(...)`.
+6. Write Vitest tests for registry.ts: register + retrieve slots.
+7. Build must pass, all tests must pass.
 
-**Read the existing CSS files** to get the exact color values. Don't
-guess — extract them from the source.
+### Chunk 3: Port Stats integration to SDK + prove end-to-end
 
-### Chunk 2: Media handling
-
-Enhance MessageBubble to properly handle all media types:
-
-1. **Image gallery grid**: Match the existing Jinja2 layout from
-   `_messages.html`. 1 image = full width. 2 images = side by side.
-   3 images = 2+1 grid. 4+ images = 2x2 grid with +N overlay.
-   Add `role="group" aria-label="Image gallery, N photos"`.
-2. **Image lightbox**: Click an image to open full-size in a Radix
-   Dialog. Include navigation arrows for multi-image galleries.
-3. **Video player**: Inline HTML5 `<video>` with controls.
-   Add `aria-label` with filename.
-4. **Audio player**: Inline HTML5 `<audio>` with controls.
-   Add `aria-label` with filename.
-5. **File attachment**: Download link with filename + file size.
-6. **Attachment sync status**: Show a spinner overlay on images/files
-   where `attachment.ready === false`.
-7. **Thumbnail URLs**: Images should use `/thumb/<path>` for list view
-   and `/attachment/<path>` for full-size lightbox. Check the existing
-   API routes in `web/main.py` for the exact paths.
-
-### Chunk 3: Settings panel (full port)
-
-Port all settings from the Jinja2 accordion UI (`_settings.html`) to
-the React SettingsPage. Read `_settings.html` to understand every
-setting and its current UI.
-
-Required settings (all must work):
-- Theme selection (from Chunk 1)
-- Whitelist management (add/remove contacts & groups by name/number)
-- Self handles configuration (list of own phone numbers/emails)
-- API key generation and revocation
-- Notification settings (mute toggle, mode selector, detail level)
-- Port & bind address configuration
-- Proxy headers toggle
-- ntfy topic configuration
-- Hiatus mode (suppress notifications during time ranges)
-- Reminder settings (auto-check intervals per contact)
-- Spam whitelist management
-- History limit (pagination size)
-- Thumbnail max size selector
-- Time format selection
-- Custom CSS injection (textarea)
-
-Add any missing API endpoints to `web/api_ui.py`. The existing
-settings are stored via `config.py` — read that file to understand
-the getter/setter pattern.
-
-### Chunk 4: Export + special features
-
-1. **Export**: Add export buttons per conversation. Formats: JSON, TXT,
-   CSV. Also add bulk photo ZIP download. The existing endpoints are
-   in `web/api_v1.py` — use those directly (they return files, not
-   JSON). Add a dropdown menu on the conversation header.
-2. **Popout window**: Add route `/app/popout` that renders a minimal
-   chat view (no sidebar, no settings). Accept `?handle=X` or
-   `?chat=X` query params. Match the existing `_popout.html` behavior.
-3. **Update banner**: Poll GitHub Releases API for new versions.
-   Show a dismissible banner at the top. Persist dismissal per version
-   in localStorage. Use the existing logic from `web/version_check.py`
-   as reference.
-4. **Version display**: Show current version in settings footer. Read
-   from `/healthz` response.
-5. **Contact sync**: Add a "Refresh contacts" button in settings that
-   hits the existing contacts sync endpoint.
-
-### Chunk 5: Accessibility (port wave 6)
-
-Port all accessibility features from wave 6. Read
-`tests/test_accessibility.py` for the exact assertions.
-
-1. Message container: `role="log" aria-live="polite"
-   aria-label="Conversation messages"`
-2. Each message bubble: `role="article"
-   aria-label="{{ sender }}, {{ timestamp }}"`
-3. Sidebar: use `<nav aria-label="Conversations">`
-   (ConversationList already does this — verify)
-4. Main content: `<main aria-label="Chat">`
-5. Skip-nav link: `<a href="#messages" class="sr-only">Skip to
-   messages</a>` at top of Layout, visible on focus
-6. Compose box: `aria-label="Type a message"`
-7. Send button: `aria-label="Send message"`
-8. Active conversation: `aria-current="page"` on the active row
-9. Focus management: move focus to compose box after conversation
-   switch
-10. Gallery images: `alt="Image sent by {{ sender }}"`
-11. No div/span with onClick — all interactive elements must be
-    `<button>` or `<a>` (audit all components)
-12. Add `.sr-only` CSS utility (Tailwind's `sr-only` class works)
-13. Add `@axe-core/react` for development-time accessibility warnings:
-    ```bash
-    npm install -D @axe-core/react
-    ```
-    In `main.tsx`, conditionally import and run in dev mode only.
-
-After all 5 chunks: run `npm run build` and `npm test` to verify
-everything compiles and tests pass.
+1. Find the Stats integration in the codebase (search for "stats" in
+   `integrations/` or `web/`).
+2. Refactor it to use `BaseIntegration` from `chatwire-sdk`.
+3. Create a minimal React component `StatsWidget.tsx` that fetches stats
+   from the existing stats API endpoint and displays a summary.
+4. Register the widget in `sidebar.panel` slot by loading it as a bundled
+   JS snippet at app startup (read the stats endpoint URL from `/healthz`).
+5. Verify the slot renders correctly in the React UI.
+6. Write a brief developer guide at `docs/PLUGIN_DEVELOPMENT.md` covering:
+   - How to scaffold a plugin with `chatwire plugin init`
+   - How to register a frontend slot component
+   - The lifecycle hooks available in `BaseIntegration`
 
 ## 4. Task list
 
-- [ ] Chunk 1: Theme system — 23 themes as TS tokens + useTheme hook
-- [ ] Chunk 2: Media handling — gallery grid, lightbox, video, audio
-- [ ] Chunk 3: Settings panel — full port of all 16+ settings
-- [ ] Chunk 4: Export + popout + update banner + version display
-- [ ] Chunk 5: Accessibility — port wave 6, add axe-core
+- [ ] Chunk 1: chatwire-sdk Python package
+- [ ] Chunk 2: Frontend plugin slot system
+- [ ] Chunk 3: Port Stats integration + end-to-end proof
 
-## 5. Follow-ups (Phase 4+)
+## 5. Follow-ups (Phase 5+)
 
-- Phase 4: Plugin SDK — chatwire-sdk, frontend slots, scaffolding
-- Phase 5: Polish — PWA overhaul, Playwright E2E, performance, remove Jinja2
+- Phase 5: Polish — PWA overhaul (Workbox), Playwright E2E, perf (virtualized
+  list, code-splitting), Lighthouse 90+, remove Jinja2
 - Phase 6: Mobile — React Native + Expo (iOS + Android)
-- Phase 7: CI/CD — PyPI + DMG + Homebrew + GitHub Releases
+- Phase 7: CI/CD — PyPI publish, macOS DMG, Homebrew tap, GitHub Releases
 - Phase 8: Extras — Tauri desktop, Docker, npm wrapper
+- Ongoing: version bump + deploy to mbair once Phase 3 QA complete
 
 ## 6. Next prompt
 
 ```
-Read docs/HANDOFF.md — it describes Phase 3 of the React migration.
-Phase 3 is about FEATURE PARITY: making the React UI at /app do
-everything the Jinja2 UI at / currently does.
+Read docs/HANDOFF.md — it describes Phase 4 of the React migration.
+Phase 4 is the Plugin SDK: chatwire-sdk Python package, frontend slot
+system, and a proof-of-concept port of the Stats integration.
 
-Execute §3 chunks 1 through 5 in order. Each chunk has detailed
-instructions. Key points:
+Execute §3 chunks 1 through 3 in order. Key points:
 
-- npm/node are available. Run `npm install` if node_modules is missing.
-- Run `npm run build` after each chunk to verify TypeScript compiles.
-- Run `npm test` to verify Vitest tests still pass.
-- Read the existing Jinja2 templates and CSS files when porting features.
-  Don't guess at colors, layouts, or behavior — extract from source.
-- Read `web/static/themes/*.css` for exact theme color values.
-- Read `web/templates/_settings.html` for all settings UI.
-- Read `web/templates/_messages.html` for media gallery layout.
-- Read `tests/test_accessibility.py` for accessibility assertions.
-- Add new API endpoints to `web/api_ui.py` as needed.
-- Commit each chunk atomically with a descriptive message.
-- Push to origin main after each commit.
-- Do NOT bump _version.py or deploy to mbair.
+- Chunk 1 is Python only: create packages/sdk/ with BaseIntegration,
+  PluginManifest, @chatwire_plugin decorator, and a CLI scaffolding
+  command. Run pytest packages/sdk/tests/ — all must pass.
+- Chunk 2 is TypeScript only: plugin slot registry (registry.ts),
+  SlotRenderer with error boundary, and wire up 4 named slots in
+  MessageBubble, Layout, SettingsPage, ComposeBox.
+  Run npm run build and npm test — all must pass.
+- Chunk 3: find the existing Stats integration, port it to BaseIntegration,
+  create a StatsWidget React component, register it in the sidebar.panel
+  slot, and write docs/PLUGIN_DEVELOPMENT.md.
 
-When done with all 5 chunks, update this HANDOFF.md:
+Do NOT bump _version.py or deploy to mbair.
+Commit each chunk atomically with a descriptive message.
+Push to origin main after each commit.
+
+When done with all 3 chunks, update docs/HANDOFF.md:
 - Mark all chunks complete in §4
 - Update §1 with new state
-- Write §6 with the prompt for Phase 4 (Plugin SDK). Read
-  docs/master-migration-plan.md for the Phase 4 spec.
+- Write §6 with the prompt for Phase 5 (Polish). Read
+  docs/master-migration-plan.md for the Phase 5 spec.
 ```
