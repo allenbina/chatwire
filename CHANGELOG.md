@@ -5,6 +5,25 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-05-09
+
+### Added
+- React Settings — Password section: set, change, or remove the web UI
+  password directly from the Settings page without touching config files.
+  New JSON endpoints `GET /api/ui/settings/password` (auth status) and
+  `POST /api/ui/settings/password` (set / change / clear). Same rate-limit
+  and current-password verification as the existing login route. On
+  password change the response issues a fresh session cookie so the user
+  stays logged in.
+
+### Changed
+- Legacy Jinja2/htmx UI removed (Option D — Chunk 19). React SPA at
+  `/app/` is now the only UI; `GET /` always redirects to `/app/`.
+  `POST /whitelist/add`, `POST /whitelist/remove`, `POST /refresh_contacts`
+  now return JSON (`{"ok": true}`) instead of HTML fragments.
+  `POST /whitelist/remove` now accepts the `input` field that the React
+  SettingsPage sends (previously a silent no-op due to field name mismatch).
+
 ## [1.7.0] - 2026-05-09
 
 ### Added
