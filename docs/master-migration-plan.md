@@ -18,6 +18,7 @@
 | 6 | Mobile: React Native + Expo (iOS + Android) | 5-6 | Planned |
 | 7 | CI/CD: PyPI + DMG + Homebrew + GitHub Releases | 2 | Independent |
 | 8 | Extras: Tauri desktop, Docker, npm wrapper | 3 | Independent |
+| 9 | shadcn/ui: polish all UI components | 3 | After Phase 3+ |
 
 ---
 
@@ -304,6 +305,55 @@ chatwire-dev/
 
 ---
 
+## Phase 9: shadcn/ui Migration
+
+Goal: replace hand-rolled UI primitives with shadcn/ui components for
+a polished, consistent look across the entire app. shadcn/ui is built
+on Radix (already installed) + Tailwind (already configured).
+
+### Chunk 1: Initialize shadcn/ui + core components
+1. Run `npx shadcn@latest init` in `web/frontend/`
+   - Style: Default
+   - Base color: Slate (overridden by theme tokens)
+   - CSS variables: Yes (maps to our existing --color-* tokens)
+2. Configure `components.json` to use our existing Tailwind + path aliases
+3. Add core components:
+   ```bash
+   npx shadcn@latest add button input textarea dialog dropdown-menu
+   npx shadcn@latest add accordion select tooltip toast scroll-area
+   npx shadcn@latest add avatar badge separator sheet tabs
+   ```
+4. Wire the shadcn CSS variables to our theme token system so all 23
+   themes apply automatically to shadcn components
+5. Verify `npm run build` still passes
+
+### Chunk 2: Swap UI primitives across the app
+Replace hand-rolled elements with shadcn equivalents:
+- All `<button>` elements → `<Button>` (variants: default, ghost, outline)
+- Compose input → `<Textarea>` with auto-resize
+- Settings accordions → `<Accordion>`
+- Theme picker → `<Select>`
+- Export format picker → `<DropdownMenu>`
+- Image lightbox → `<Dialog>`
+- Mobile sidebar → `<Sheet>` (slide-over drawer)
+- Popout window → uses `<Dialog>` primitives
+- Notification toasts → `<Toast>` (sonner)
+- Tooltips on icon buttons → `<Tooltip>`
+- Conversation avatars → `<Avatar>` with fallback initials
+- Unread badges → `<Badge>`
+- Settings sections → `<Tabs>` or `<Accordion>`
+- Message list scroll → `<ScrollArea>` (custom scrollbar styling)
+
+### Chunk 3: Polish + dark/light consistency
+- Audit every component for theme consistency across all 23 themes
+- Ensure light themes (GitHub Light, One Light, Solarized Light, etc.)
+  look correct — shadcn defaults to dark, need to verify light mode
+- Update custom CSS injection to play nicely with shadcn's CSS layers
+- Add transition animations (shadcn components support this natively)
+- Verify accessibility — shadcn inherits Radix's a11y, should be free
+
+---
+
 ## Feature Parity Checklist
 
 Full checklist lives in `docs/greenfield-distribution-and-migration.md`
@@ -319,7 +369,7 @@ Full checklist lives in `docs/greenfield-distribution-and-migration.md`
 | Tailwind CSS 4 (build-time) | Already using Tailwind; move from CDN to build for tree-shaking |
 | Zustand (not Redux) | Lightweight, sufficient for chat state |
 | TanStack Query | Server state caching, pagination, background refetch |
-| Radix UI | Unstyled accessible primitives, style with Tailwind |
+| Radix UI → shadcn/ui | Radix primitives + shadcn polish; copy-paste components, theme-token compatible |
 | WebSocket (Phase 5) | Bidirectional needed for typing/presence; SSE is interim |
 | Expo (not bare RN) | Build pipeline, OTA updates, push notifications |
 | Briefcase (not PyInstaller) | Proper .app bundle, code signing, cross-platform |
