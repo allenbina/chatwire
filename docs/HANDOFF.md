@@ -30,6 +30,10 @@
 >
 > Chunk 22 complete: Sign out link (Option H) + htmx dead code cleanup.
 >                    v1.10.0 tagged and pushed to chatwire-dev.
+>
+> Chunk 23 complete: Legacy template cleanup — all 14 non-wizard Jinja2
+>                    templates deleted + 6 test files + 3 partial trims.
+>                    Test suite: 615 passing, 0 failing (was 779/2).
 
 ## 1. State
 
@@ -38,8 +42,8 @@
 - **mbair**: running 1.7.0 (healthz green). Deploy 1.10.0 after PyPI publishes.
 - **GHCR**: `ghcr.io/allenbina/chatwire:1.10.0` — docker.yml triggered by v1.10.0
   tag push (allow ~3 min for build to complete).
-- **Tests**: 17 Vitest unit tests passing (web). Build clean.
-  Main bundle 317 KB (gzip ~101 KB). SettingsPage chunk 31 KB (gzip ~7 KB).
+- **Tests**: 615 pytest tests passing, 0 failing. 17 Vitest unit tests passing.
+  Build clean. Main bundle 317 KB (gzip ~101 KB). SettingsPage chunk 31 KB.
 - **Mobile app**: Phase 6 complete — all 5 chunks committed and pushed.
   Expo ~53 + React Native 0.79.
 - **CI/CD pipeline**: 7 jobs total across 3 workflows (unchanged).
@@ -53,36 +57,45 @@
 - **Secrets documented**: `docs/secrets-setup.md` updated (commit adb2894).
   HOMEBREW_TAP_TOKEN and EXPO_TOKEN not yet added — see docs for exact steps.
   Formula/chatwire.rb in allenbina/homebrew-tap is still at v1.7.0.
+- **web/templates/**: Only `wizard/` subdir remains. All 14 legacy Jinja2
+  templates deleted (commit 11d7da2). `templates` object in main.py kept
+  because setup_wizard.py still uses the wizard/ subdir.
 
 ## 2. What shipped
+
+### Chunk 23: Legacy template + dead test cleanup (commit 11d7da2)
+
+- **Templates deleted** (14 files — no longer served by any route after Chunk 19):
+  `_appearance_card.html`, `_contact.html`, `_conversation.html`,
+  `_conversations.html`, `_favorites_rows.html`, `_history_page.html`,
+  `index.html`, `_messages.html`, `_plugins_browse.html`,
+  `_plugin_sections.html`, `_popout.html`, `_settings.html`,
+  `_stats_report.html`, `_whitelist_rows.html`
+- **Test files deleted** (6 — tested only the deleted templates):
+  `test_visual_spec.py`, `test_accessibility.py`, `test_custom_css.py`,
+  `test_popout.py`, `test_thumbnail_size.py`, `test_media_gallery.py`
+- **Test files trimmed** (removed only template-parsing test classes):
+  `test_export.py` — dropped `TestExportButtonInTemplate`
+  `test_marketplace.py` — dropped `TestPluginsBrowseTemplate`
+  `test_update_system.py` — dropped `TestPluginSectionsTemplate` + `TestSettingsFooterTemplate`
+- Test suite result: **615 passing, 0 failing** (was 779 passing, 2 failing).
+  The 164 fewer tests all tested removed template code.
 
 ### Chunk 22: Sign out link + htmx dead code cleanup (commits 34e5b6b, 1407cd4, 169c082)
 
 - **`web/frontend/src/pages/SettingsPage.tsx`**: Added `<a href="/logout">Sign out</a>`
-  in the settings page footer (next to "Report a bug" and "♥ Sponsor"). Points
-  to `GET /logout` which clears the session cookie and redirects to `/app/login`.
-  (Option H — no new endpoint needed.)
-- **Dead code removed**:
-  - `POST /api/auth/password` endpoint deleted from `web/main.py` (htmx form
-    handler, superseded by `POST /api/ui/settings/password` added in Chunk 20).
-  - `_render_password_card()` helper deleted from `web/main.py`.
-  - `web/templates/_login.html` deleted (replaced by React LoginPage in Chunk 21).
-  - `web/templates/_password_card.html` deleted (replaced by React PasswordSection
-    in Chunk 20).
+  in the settings page footer. Points to `GET /logout`.
+- **Dead code removed**: `POST /api/auth/password`, `_render_password_card()`,
+  `web/templates/_login.html`, `web/templates/_password_card.html`.
 - **v1.10.0**: `_version.py` bumped, CHANGELOG.md updated, tagged and pushed.
   GHCR docker.yml triggered automatically.
 
 ### Chunk 21: React login page + JSON auth endpoint (Option F) (commits edcca9a, 05f8519)
 
-- **`web/auth.py`**:
-  - `_PUBLIC_PATHS` now includes `/app/login` and `/api/ui/auth/login`.
-  - `_PUBLIC_PREFIXES` now includes `/app/assets/`.
-  - Removed `/login` from `_PUBLIC_PATHS` (old Jinja2 route).
-- **`web/main.py`**: Auth-gate redirects to `/app/login`; `GET /logout` redirects
-  there too. Removed `GET /login`, `POST /login` Jinja2 handlers, `_safe_next()`.
+- **`web/auth.py`**: `_PUBLIC_PATHS` now includes `/app/login` and `/api/ui/auth/login`.
+- **`web/main.py`**: Auth-gate redirects to `/app/login`.
 - **`web/api_ui.py`**: New `POST /api/ui/auth/login` JSON endpoint.
 - **`web/frontend/src/pages/LoginPage.tsx`**: New React page at `/app/login`.
-- **`web/frontend/src/App.tsx`**: Added `<Route path="/login" element={<LoginPage />} />`.
 - v1.9.0 tagged on chatwire-dev.
 
 ### Chunk 20: React password change UI + JSON endpoint (Option E) (commits e87b21f, 968a6d2)
@@ -129,12 +142,12 @@ commit, push.
 ### Option C: Phase 7-2 macOS DMG
 Requires Apple Developer account + 5 GitHub secrets. Low priority until available.
 
-### Further cleanup opportunities
-The `web/templates/` directory still contains many legacy Jinja2 templates
-(`_contact.html`, `_conversation.html`, `_messages.html`, etc.) that are no
-longer served by any Python route after Chunk 19. Only `setup_wizard.py` still
-uses templates (the `wizard/` subdirectory). A future cleanup commit could
-delete all remaining non-wizard templates that are no longer referenced.
+### Further work ideas
+- **Vitest coverage for LoginPage + PasswordSection**: Both React pages were
+  added without dedicated Vitest tests. Could add unit tests for form
+  submission, error display, and redirect behavior.
+- **E2E smoke test**: The Playwright suite uses route intercepts; consider
+  adding a test for the login → settings → logout flow.
 
 ## 4. Task list
 
@@ -160,6 +173,7 @@ delete all remaining non-wizard templates that are no longer referenced.
 - [x] Chunk 20: React password change UI — Option E (commits e87b21f, 968a6d2)
 - [x] Chunk 21: React login page + JSON auth endpoint — Option F (commits edcca9a, 05f8519)
 - [x] Chunk 22: Sign out link (Option H) + htmx dead code cleanup (commits 34e5b6b, 1407cd4, 169c082)
+- [x] Chunk 23: Legacy template cleanup — deleted 14 templates + 6 test files + 3 partial trims (commit 11d7da2)
 
 ## 5. Follow-ups (Phase 8+)
 
@@ -180,10 +194,7 @@ delete all remaining non-wizard templates that are no longer referenced.
 - ~~**Logout button in React UI**~~: **DONE** (Chunk 22, Option H).
 - ~~**`_login.html` template**~~: **DELETED** (Chunk 22).
 - ~~**`POST /api/auth/password` + `_password_card.html`**~~: **DELETED** (Chunk 22).
-- **Legacy Jinja2 templates** (`_contact.html`, `_conversation.html`, etc.):
-  still on disk in `web/templates/`. Not referenced by any live route. Safe to
-  bulk-delete in a future cleanup commit (keep `wizard/` subdir — setup_wizard.py
-  still uses it).
+- ~~**Legacy Jinja2 templates**~~: **DELETED** (Chunk 23 — all 14 non-wizard templates gone).
 - Ongoing: run Lighthouse on mbair's live instance (skip here — headless).
 - Note: E2E tests (`npm run e2e`) run in headless Chromium (Playwright route
   intercepts, no live FastAPI). Run from `web/frontend/`. Expect ~30s.
@@ -194,16 +205,17 @@ delete all remaining non-wizard templates that are no longer referenced.
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Chunk 22 complete. Sign out link + htmx dead code cleanup shipped.
-v1.10.0 tagged on chatwire-dev; GHCR docker.yml triggered.
-PyPI still has only 1.7.0 — Allen must tag v1.10.0 on the public
-`chatwire` repo (skip v1.8.0/1.9.0; publish 1.10.0 directly).
+STATE: Chunk 23 complete. Legacy template cleanup done.
+  - 14 Jinja2 templates deleted from web/templates/ (only wizard/ remains).
+  - 6 dead test files deleted; 3 test files trimmed.
+  - Test suite: 615 passing, 0 failing.
+  - v1.10.0 is on chatwire-dev but NOT on PyPI (Allen must tag public repo).
 
 STEP 1 — Check PyPI for v1.10.0:
   curl -sf https://pypi.org/pypi/chatwire/json | python3 -c \
     "import sys,json; d=json.load(sys.stdin); print('Latest:', d['info']['version'])"
 
-If 1.10.0 is live, deploy to mbair and health-check:
+If 1.10.0 is live on PyPI, deploy to mbair and health-check:
   ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install \
     --no-cache-dir --index-url https://pypi.org/simple/ chatwire==1.10.0"
   ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.bridge && \
@@ -211,19 +223,14 @@ If 1.10.0 is live, deploy to mbair and health-check:
     /bin/launchctl kickstart -k gui/501/dev.chatwire.keepawake"
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
-Then pick a follow-on task from §3:
+If PyPI still shows 1.7.0, skip mbair deploy and move to a follow-on task.
 
 Option G-remainder — homebrew-tap formula bump to 1.10.0 (if not auto-bumped):
   Clone allenbina/homebrew-tap on plinux, edit chatwire.rb, commit, push.
 
-Legacy template cleanup:
-  web/templates/ still contains Jinja2 templates no longer served by any route
-  (all htmx/Jinja2 routes were removed in Chunk 19). The wizard/ subdir is
-  still used by setup_wizard.py — keep that. Everything else can be bulk-deleted.
-  Templates to delete: _appearance_card.html, _contact.html, _conversation.html,
-  _conversations.html, _favorites_rows.html, _history_page.html, index.html,
-  _messages.html, _plugins_browse.html, _plugin_sections.html, _popout.html,
-  _settings.html, _stats_report.html, _whitelist_rows.html.
-  After deleting, verify no Python code references them (grep for get_template
-  and TemplateResponse outside setup_wizard.py).
+Option: Vitest coverage for LoginPage + PasswordSection:
+  Both React pages were added without unit tests. Add Vitest tests for:
+  - LoginPage: form submit, error display, redirect on success
+  - PasswordSection: form submit, error/success states
+  Run from web/frontend/ with `npm test`.
 ```
