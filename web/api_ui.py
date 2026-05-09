@@ -25,7 +25,7 @@ if not hasattr(asyncio, "to_thread"):
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Query, Request, Response, UploadFile
 from pydantic import BaseModel
 
 router = APIRouter()
@@ -71,6 +71,12 @@ class SendBody(BaseModel):
     handle: str
     text: str
     guid: str = ""  # non-empty → send to group chat
+
+
+class PasswordBody(BaseModel):
+    current_password: str = ""
+    new_password: str = ""
+    clear: bool = False
 
 
 # ---------------------------------------------------------------------------
@@ -319,6 +325,62 @@ async def ui_settings_advanced():
         "web_bind": web.get("bind", "127.0.0.1"),
         "web_proxy_headers": bool(web.get("proxy_headers", False)),
     }
+
+
+@router.get("/settings/password")
+async def ui_settings_password_status():
+    """Return whether a web UI password is currently set."""
+    from web.main import app as _app  # noqa: PLC0415
+    auth_enabled = getattr(_app.state, "auth_block", None) is not None
+    return {"auth_enabled": auth_enabled}
+
+
+@router.post("/settings/password")
+async def ui_settings_password(body: PasswordBody, request: Request, response: Response):
+    """Set, change, or clear the web UI password.
+
+    When auth is already enabled, ``current_password`` must be supplied and
+    correct before any change is accepted — same rate-limit bucket as /login.
+
+    - ``clear=true`` + valid ``current_password`` → disables auth, clears cookie.
+    - ``new_password`` (≥ 6 chars) → sets / changes the password.  On success
+      the response includes a fresh session cookie so the caller stays logged in
+      with the new secret.
+    """
+    from web.main import (  # noqa: PLC0415
+        app as _app,
+        _save_auth_block,
+        _client_key,
+        _fmt_lockout,
+        _set_session_cookie,
+    )
+    import web.auth as _auth  # noqa: PLC0415
+
+    block = getattr(_app.state, "auth_block", None)
+    if block is not None:
+        limiter: _auth.LoginRateLimiter = _app.state.login_rate_limiter
+        key = _client_key(request)
+        locked = limiter.locked_for(key)
+        if locked:
+            raise HTTPException(429, f"Too many attempts. Try again in {_fmt_lockout(locked)}.")
+        if not _auth.verify_password(body.current_password, block["password_hash"]):
+            limiter.record_fail(key)
+            raise HTTPException(403, "Wrong current password.")
+        limiter.record_success(key)
+
+    if body.clear:
+        _save_auth_block(None)
+        response.delete_cookie(_auth.COOKIE_NAME, samesite="lax")
+        return {"ok": True, "auth_enabled": False}
+
+    new_pw = body.new_password.strip()
+    if len(new_pw) < 6:
+        raise HTTPException(400, "Password must be at least 6 characters.")
+    _save_auth_block(new_pw)
+    new_block = getattr(_app.state, "auth_block", None)
+    if new_block is not None:
+        _set_session_cookie(response, new_block["session_secret"])
+    return {"ok": True, "auth_enabled": True}
 
 
 # ---------------------------------------------------------------------------
