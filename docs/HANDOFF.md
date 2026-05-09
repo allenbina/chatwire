@@ -1,117 +1,210 @@
-# Handoff — React Migration Chunk 7 Complete → Phase 3 Verification Pending
+# Handoff — React Migration Phase 3: Feature Parity
 
-> Phase 2 source + Chunk 7 feature parity are fully committed and pushed.
-> The one remaining manual step is still:
-> `cd web/frontend && npm install && npm run build && npm test`
-> npm install is blocked in headless sessions by permission settings.
-> Allen must run this once to compile the React app before it serves at /app.
+> Phases 1-2 complete. React scaffold + core UI committed and building.
+> npm install/build/test verified manually — all passing.
+> Phase 3 goal: the React UI at /app does everything the Jinja2 UI does.
 
 ## 1. State
 
-- **PyPI**: chatwire 1.6.0 (no version bump until Phase 3 verification passes).
-- **mbair**: running 1.6.0, healthz green. No deploy in Phase 2/Chunk 7.
-- **Tests**: 781 Python tests passing (confirmed this session).
-- **React migration**: Chunk 7 complete (source only; needs `npm install + build`).
+- **PyPI**: chatwire 1.6.0 (no version bump until Phase 3 complete).
+- **mbair**: running 1.6.0, healthz green. No deploy until Phase 3 done.
+- **Tests**: 781 Python tests + 2 Vitest tests passing.
+- **React build**: clean (npm run build succeeds, dist/ generated).
+- **React migration**: Phase 3 starting.
 
-### What was committed this session
+## 2. What shipped in Phases 1-2
 
-| Commit | Description |
-|--------|-------------|
-| `8345d3b` | feat(frontend): Chunk 7 — group chats, photo upload, load-older paging, contact header |
+- Vite 6 + React 18 + TypeScript scaffold at `web/frontend/`
+- Tailwind CSS 4 with Dracula design tokens
+- FastAPI dual-serving: Jinja2 at `/`, React SPA at `/app/*`
+- `/api/ui/*` JSON endpoints (conversations, messages, send, upload, themes)
+- ConversationList, MessageList, MessageBubble, ComposeBox, Layout
+- Zustand store, SSE hook with auto-reconnect, React Router
+- Group chats, photo upload, load-older pagination, contact header
+- CI updated for Node.js 22 + frontend build
 
-## 2. What Chunk 7 ships
+## 3. Spec — Phase 3 chunks
 
-### Backend (`web/api_ui.py`)
+Phase 3 has 5 chunks. Complete them in order. Each chunk should be
+committed and pushed before starting the next.
 
-| Change | Details |
-|--------|---------|
-| `GET /api/ui/messages` | New `guid` param (group chats); new `before_date` + `before_rowid` cursor params for reverse paging |
-| `POST /api/ui/send` | New `guid` field for group chat text sends (anti-spam guardrails still apply) |
-| `POST /api/ui/upload` | New endpoint: receives multipart file ≤50 MB, saves to `~/.chatwire/uploads/`, sends via Messages.app, deletes temp file |
+### Chunk 1: Theme system — all 23 themes as design tokens
 
-### Frontend (`web/frontend/src/`)
+Convert the existing 23 CSS theme files in `web/static/themes/` into
+TypeScript theme token files.
 
-| File | Change |
-|------|--------|
-| `api.ts` | `Conversation` is now a discriminated union (HandleConversation | GroupConversation); `convRouteKey()`; `Message.sender_handle/name`; `fetchMessages(id, isGroup)`; `fetchOlderMessages`; `sendMessage(id, text, isGroup)`; `sendFile` |
-| `ConversationList.tsx` | Group rows: rounded-lg avatar with `##`, `[G]` badge, routing via encoded guid |
-| `ComposeBox.tsx` | Paperclip button + hidden file input; `doUpload()` with optimistic placeholder; `isGroup` prop |
-| `MessageList.tsx` | `isGroup` prop; "Load older messages" button at top (fetches via `fetchOlderMessages`); sender_name label above incoming group bubbles |
-| `ChatPage.tsx` | `isGroupHandle()` detects GUIDs by `;`; `ConversationHeader` shows avatar + name; `isGroup` passed to children |
+1. Create `web/frontend/src/themes/` directory.
+2. For each `.css` file in `web/static/themes/` (except `_bridge.css`
+   and `system.css`), extract the CSS custom property values and create
+   a corresponding `.ts` file. Structure:
+   ```typescript
+   export const dracula = {
+     name: 'dracula',
+     label: 'Dracula',
+     colors: {
+       'bg-primary': '#282a36',
+       'bg-secondary': '#44475a',
+       // ... all --app-color-* values from the CSS file
+     },
+   }
+   ```
+3. Create `web/frontend/src/themes/index.ts` that exports all themes
+   as an array and a lookup map.
+4. Create a `useTheme` hook or zustand slice that:
+   - Reads the current theme from localStorage (key: `chatwire-theme`)
+   - Falls back to the server setting via `GET /api/ui/themes`
+   - Applies theme colors as CSS custom properties on `:root`
+   - Handles "System" theme (prefers-color-scheme → default/dracula)
+5. Update the SettingsPage theme picker to use the new theme system.
+   Show theme name + color preview swatch for each option.
+6. Persist theme choice to server via `POST /api/ui/themes` (add this
+   endpoint if it doesn't exist — it should call the existing
+   `set_theme()` function in `web/themes.py`).
 
-## 3. Spec — Phase 3: Build, verify, and version bump
+**Read the existing CSS files** to get the exact color values. Don't
+guess — extract them from the source.
 
-### Tasks
+### Chunk 2: Media handling
 
-1. **Run `npm install && npm run build && npm test`** (Allen must do this manually).
-   After this, visiting `/app` serves the compiled React SPA.
+Enhance MessageBubble to properly handle all media types:
 
-2. **Verify the React UI end-to-end on mbair**:
-   - `/app` loads the sidebar with 1:1 and group conversations
-   - `/app/chat/:handle` shows contact header, messages, ComposeBox
-   - Sending a text shows optimistically, SSE confirms
-   - Paperclip button opens file picker; upload reaches Messages.app
-   - "Load older messages" button appears and prepends messages
-   - `/app/settings` theme picker applies themes and reloads
-   - Mobile layout: hamburger opens sidebar, closes on selection
+1. **Image gallery grid**: Match the existing Jinja2 layout from
+   `_messages.html`. 1 image = full width. 2 images = side by side.
+   3 images = 2+1 grid. 4+ images = 2x2 grid with +N overlay.
+   Add `role="group" aria-label="Image gallery, N photos"`.
+2. **Image lightbox**: Click an image to open full-size in a Radix
+   Dialog. Include navigation arrows for multi-image galleries.
+3. **Video player**: Inline HTML5 `<video>` with controls.
+   Add `aria-label` with filename.
+4. **Audio player**: Inline HTML5 `<audio>` with controls.
+   Add `aria-label` with filename.
+5. **File attachment**: Download link with filename + file size.
+6. **Attachment sync status**: Show a spinner overlay on images/files
+   where `attachment.ready === false`.
+7. **Thumbnail URLs**: Images should use `/thumb/<path>` for list view
+   and `/attachment/<path>` for full-size lightbox. Check the existing
+   API routes in `web/main.py` for the exact paths.
 
-3. **Version bump → v2.0.0-alpha.1** once end-to-end verified:
-   - Bump `web/_version.py`
-   - Commit, tag v2.0.0-alpha.1, push tag
-   - Wait for PyPI CDN (~2 min)
-   - `ssh mbair` upgrade + restart launchd agents
-   - Update brew tap formula
-   - Visual QA screenshot (requires mbair GUI tools — note if skipped)
+### Chunk 3: Settings panel (full port)
+
+Port all settings from the Jinja2 accordion UI (`_settings.html`) to
+the React SettingsPage. Read `_settings.html` to understand every
+setting and its current UI.
+
+Required settings (all must work):
+- Theme selection (from Chunk 1)
+- Whitelist management (add/remove contacts & groups by name/number)
+- Self handles configuration (list of own phone numbers/emails)
+- API key generation and revocation
+- Notification settings (mute toggle, mode selector, detail level)
+- Port & bind address configuration
+- Proxy headers toggle
+- ntfy topic configuration
+- Hiatus mode (suppress notifications during time ranges)
+- Reminder settings (auto-check intervals per contact)
+- Spam whitelist management
+- History limit (pagination size)
+- Thumbnail max size selector
+- Time format selection
+- Custom CSS injection (textarea)
+
+Add any missing API endpoints to `web/api_ui.py`. The existing
+settings are stored via `config.py` — read that file to understand
+the getter/setter pattern.
+
+### Chunk 4: Export + special features
+
+1. **Export**: Add export buttons per conversation. Formats: JSON, TXT,
+   CSV. Also add bulk photo ZIP download. The existing endpoints are
+   in `web/api_v1.py` — use those directly (they return files, not
+   JSON). Add a dropdown menu on the conversation header.
+2. **Popout window**: Add route `/app/popout` that renders a minimal
+   chat view (no sidebar, no settings). Accept `?handle=X` or
+   `?chat=X` query params. Match the existing `_popout.html` behavior.
+3. **Update banner**: Poll GitHub Releases API for new versions.
+   Show a dismissible banner at the top. Persist dismissal per version
+   in localStorage. Use the existing logic from `web/version_check.py`
+   as reference.
+4. **Version display**: Show current version in settings footer. Read
+   from `/healthz` response.
+5. **Contact sync**: Add a "Refresh contacts" button in settings that
+   hits the existing contacts sync endpoint.
+
+### Chunk 5: Accessibility (port wave 6)
+
+Port all accessibility features from wave 6. Read
+`tests/test_accessibility.py` for the exact assertions.
+
+1. Message container: `role="log" aria-live="polite"
+   aria-label="Conversation messages"`
+2. Each message bubble: `role="article"
+   aria-label="{{ sender }}, {{ timestamp }}"`
+3. Sidebar: use `<nav aria-label="Conversations">`
+   (ConversationList already does this — verify)
+4. Main content: `<main aria-label="Chat">`
+5. Skip-nav link: `<a href="#messages" class="sr-only">Skip to
+   messages</a>` at top of Layout, visible on focus
+6. Compose box: `aria-label="Type a message"`
+7. Send button: `aria-label="Send message"`
+8. Active conversation: `aria-current="page"` on the active row
+9. Focus management: move focus to compose box after conversation
+   switch
+10. Gallery images: `alt="Image sent by {{ sender }}"`
+11. No div/span with onClick — all interactive elements must be
+    `<button>` or `<a>` (audit all components)
+12. Add `.sr-only` CSS utility (Tailwind's `sr-only` class works)
+13. Add `@axe-core/react` for development-time accessibility warnings:
+    ```bash
+    npm install -D @axe-core/react
+    ```
+    In `main.tsx`, conditionally import and run in dev mode only.
+
+After all 5 chunks: run `npm run build` and `npm test` to verify
+everything compiles and tests pass.
 
 ## 4. Task list
 
-- [x] Chunk 1: Phase 1 scaffold (Vite + React + TypeScript + FastAPI serving)
-- [x] Chunk 2: Backend /api/ui/* router + package.json deps + Vite proxy
-- [x] Chunk 3: api.ts + store.ts + useSSE + Layout + ConversationList
-- [x] Chunk 4: MessageBubble + MessageList + ComposeBox
-- [x] Chunk 5: ChatPage + SettingsPage + Router wiring + App.tsx + tests
-- [ ] Chunk 6: npm install + build + verify on mbair (manual step — blocked headless)
-- [x] Chunk 7: Phase 3 feature parity (group chats, photo upload, load-older, contact header)
-- [ ] Chunk 8: v2.0.0-alpha.1 — tag + PyPI + mbair deploy (blocked on Chunk 6)
+- [ ] Chunk 1: Theme system — 23 themes as TS tokens + useTheme hook
+- [ ] Chunk 2: Media handling — gallery grid, lightbox, video, audio
+- [ ] Chunk 3: Settings panel — full port of all 16+ settings
+- [ ] Chunk 4: Export + popout + update banner + version display
+- [ ] Chunk 5: Accessibility — port wave 6, add axe-core
 
 ## 5. Follow-ups (Phase 4+)
 
-- Phase 4: Feature parity — all 23 themes applied via CSS injection, media gallery, export, PWA
-- Phase 5: Plugin SDK — chatwire-sdk, frontend slots for plugin UIs
-- Phase 6: Polish — axe-core accessibility, Playwright E2E
-- Phase 7: Mobile — React Native + Expo
-- Phase 8: CI/CD — DMG (.app bundle via Briefcase), GitHub Releases
+- Phase 4: Plugin SDK — chatwire-sdk, frontend slots, scaffolding
+- Phase 5: Polish — PWA overhaul, Playwright E2E, performance, remove Jinja2
+- Phase 6: Mobile — React Native + Expo (iOS + Android)
+- Phase 7: CI/CD — PyPI + DMG + Homebrew + GitHub Releases
+- Phase 8: Extras — Tauri desktop, Docker, npm wrapper
 
 ## 6. Next prompt
 
 ```
-Read docs/HANDOFF.md — Chunk 7 (group chats, photo upload, load-older paging,
-contact header) is complete and pushed. React source is feature-complete.
+Read docs/HANDOFF.md — it describes Phase 3 of the React migration.
+Phase 3 is about FEATURE PARITY: making the React UI at /app do
+everything the Jinja2 UI at / currently does.
 
-The one remaining blocker is the npm build:
-  cd web/frontend && npm install && npm run build && npm test
+Execute §3 chunks 1 through 5 in order. Each chunk has detailed
+instructions. Key points:
 
-If Allen has already run this (dist/ directory exists under web/frontend/):
-  1. Health-check mbair: ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
-  2. Visit http://mbair:8723/app in your browser to confirm the React UI loads.
-     Check: sidebar shows conversations, /app/chat/:handle opens with header,
-     "Load older messages" button appears, paperclip upload button visible,
-     group chats show [G] badge.
-  3. If all OK: bump web/_version.py to 2.0.0-alpha.1, commit, tag, push tag,
-     wait ~2 min for PyPI CDN, then:
-       ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install \
-         --no-cache-dir --index-url https://pypi.org/simple/ chatwire==2.0.0a1"
-       ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.bridge \
-         && /bin/launchctl kickstart -k gui/501/dev.chatwire.web \
-         && /bin/launchctl kickstart -k gui/501/dev.chatwire.keepawake"
-     Update brew tap formula.
-  4. Update HANDOFF.md with the final state.
+- npm/node are available. Run `npm install` if node_modules is missing.
+- Run `npm run build` after each chunk to verify TypeScript compiles.
+- Run `npm test` to verify Vitest tests still pass.
+- Read the existing Jinja2 templates and CSS files when porting features.
+  Don't guess at colors, layouts, or behavior — extract from source.
+- Read `web/static/themes/*.css` for exact theme color values.
+- Read `web/templates/_settings.html` for all settings UI.
+- Read `web/templates/_messages.html` for media gallery layout.
+- Read `tests/test_accessibility.py` for accessibility assertions.
+- Add new API endpoints to `web/api_ui.py` as needed.
+- Commit each chunk atomically with a descriptive message.
+- Push to origin main after each commit.
+- Do NOT bump _version.py or deploy to mbair.
 
-If dist/ does NOT exist: note the blocker in HANDOFF.md and work on
-Phase 4 items (CSS theme injection, media gallery) from the task list.
-
-Key paths:
-- React source: web/frontend/src/
-- Backend UI API: web/api_ui.py (mounted at /api/ui/)
-- Deploy: see §Deployment in HANDOFF.md
+When done with all 5 chunks, update this HANDOFF.md:
+- Mark all chunks complete in §4
+- Update §1 with new state
+- Write §6 with the prompt for Phase 4 (Plugin SDK). Read
+  docs/master-migration-plan.md for the Phase 4 spec.
 ```
