@@ -1346,14 +1346,19 @@ def _delivery_status(r) -> dict:
 
 @app.get("/", response_class=HTMLResponse)
 async def index(request: Request):
-    return templates.TemplateResponse(request, "index.html", {
-        "version": APP_VERSION,
-        "release_version": RELEASE_VERSION,
-        "update_check_repo": UPDATE_CHECK_REPO,
-        "web_theme": selected_theme(_bridge_config.load_config()),
-        "custom_css": _selected_custom_css(),
-        "thumbnail_max_size": _selected_thumbnail_max_size(),
-    })
+    # Default: redirect to the React SPA.
+    # Legacy Jinja2/htmx UI is still available via ?legacy=1 for the current
+    # release cycle; it will be removed once the React UI is fully validated.
+    if request.query_params.get("legacy") == "1":
+        return templates.TemplateResponse(request, "index.html", {
+            "version": APP_VERSION,
+            "release_version": RELEASE_VERSION,
+            "update_check_repo": UPDATE_CHECK_REPO,
+            "web_theme": selected_theme(_bridge_config.load_config()),
+            "custom_css": _selected_custom_css(),
+            "thumbnail_max_size": _selected_thumbnail_max_size(),
+        })
+    return RedirectResponse(url="/app/", status_code=302)
 
 
 @app.get("/conversations", response_class=HTMLResponse)

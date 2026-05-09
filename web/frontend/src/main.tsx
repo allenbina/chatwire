@@ -5,18 +5,18 @@ import './index.css'
 import App from './App.tsx'
 import { applyTheme } from './hooks/useTheme.ts'
 import { registerSlot } from './plugins/registry.ts'
-import { StatsWidget } from './plugins/StatsWidget.tsx'
 
 // Apply the persisted theme immediately (before first render) to avoid FOUC.
 const saved = localStorage.getItem('chatwire-theme')
 applyTheme(saved ?? 'dracula')
 
 // ---------------------------------------------------------------------------
-// Built-in plugin registrations
-// StatsWidget is a web-only plugin — it fetches /api/ui/stats and renders
-// nothing when the stats integration is disabled in config.json.
+// Built-in plugin registrations (lazy — not in the main bundle)
+// StatsWidget fetches /api/ui/stats and renders nothing when disabled.
 // ---------------------------------------------------------------------------
-registerSlot('sidebar.panel', StatsWidget, { key: 'stats-widget' })
+import('./plugins/StatsWidget.tsx').then(({ StatsWidget }) => {
+  registerSlot('sidebar.panel', StatsWidget, { key: 'stats-widget' })
+})
 
 // Conditionally load axe-core in development for a11y warnings in the console.
 if (import.meta.env.DEV) {

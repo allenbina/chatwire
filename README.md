@@ -122,6 +122,56 @@ the first install, and it's the same on every Mac.
 `scripts/check-permissions.sh` (or `chatwire doctor`) will tell you
 which prompts you still need to click.
 
+## React UI
+
+chatwire ships a full-featured React SPA at `/app/` alongside the legacy
+server-rendered UI. The React UI is the default — navigating to `/` redirects
+to `/app/` automatically.
+
+### Features
+
+- **Real-time chat** — SSE stream + react-query polling, optimistic sends,
+  group chat with sender names.
+- **Full settings** — all settings sections ported from the Jinja2 UI: themes,
+  notifications, whitelist, plugins, export, and more.
+- **PWA** — installable on desktop and mobile. Workbox service worker handles
+  offline access (cached conversations and messages), background sync (unsent
+  messages are queued and retried on reconnect), and auto-update notifications.
+- **Plugin slot system** — third-party plugins can register React components
+  into named slots (`sidebar.panel`, `message.toolbar`, `compose.extension`,
+  `settings.page`). The built-in StatsWidget uses the `sidebar.panel` slot.
+- **Performance** — message list is virtualised with `@tanstack/react-virtual`
+  (renders ≤ 30 DOM nodes regardless of conversation length). Settings and
+  Popout pages are lazy-loaded (separate chunks, not in the main bundle).
+
+### PWA install
+
+Visit `/app/` in Chrome or Edge and click the install icon in the address bar
+(or use the browser's "Add to Home Screen" on mobile). Once installed,
+chatwire appears as a standalone window with no browser chrome.
+
+### Legacy UI
+
+The original htmx/Jinja2 UI is still available at `/?legacy=1` for one more
+release cycle, then will be removed. If you relied on the legacy UI for any
+integrations or automations, migrate to `/app/` before the next major version.
+
+### Plugin slot system
+
+Build a frontend plugin by registering a React component via the `window.chatwire` API:
+
+```html
+<!-- load your plugin script after the chatwire app boots -->
+<script>
+window.addEventListener('chatwire:ready', () => {
+  window.chatwire.registerSlot('sidebar.panel', MyWidget, { key: 'my-widget' })
+})
+</script>
+```
+
+See [`docs/PLUGIN_DEVELOPMENT.md`](docs/PLUGIN_DEVELOPMENT.md) for the full
+slot reference, `BaseIntegration` hook table, and an end-to-end example.
+
 ## Web UI access
 
 By default the web UI has no auth — anyone who can reach the URL can read
@@ -166,11 +216,18 @@ echo_log.py           cross-process echo dedup
 whitelist.py          runtime-mutable contact allowlist
 _version.py           semver source of truth
 integrations/         built-in plugins (web, webhook, stats, favorites)
-web/                  FastAPI web UI + setup wizard + plugin settings
+packages/sdk/         chatwire-sdk Python package (BaseIntegration, plugin CLI)
+web/                  FastAPI server: REST API, SSE stream, SPA host
+web/frontend/         React SPA (TypeScript, Vite, TanStack Query, Zustand)
+  src/components/     UI components (MessageList, ComposeBox, Layout, …)
+  src/pages/          Route-level pages (ChatPage, SettingsPage, PopoutPage)
+  src/plugins/        Plugin slot system (registry, SlotRenderer, StatsWidget)
+  e2e/                Playwright E2E + axe accessibility tests
 migrations/           config-schema migration runner
 templates/launchd/    plist templates rendered by install-agents
 scripts/              install.sh, chatwire-loop.sh (dev automation)
-docs/                 OPEN_SOURCE_PLAN.md, REFERENCE_INSTALL.md, HANDOFF.md
+docs/                 OPEN_SOURCE_PLAN.md, REFERENCE_INSTALL.md, HANDOFF.md,
+                      PLUGIN_DEVELOPMENT.md, master-migration-plan.md
 ```
 
 ## Trademarks
