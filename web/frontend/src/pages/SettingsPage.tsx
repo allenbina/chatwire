@@ -669,7 +669,7 @@ function AdvancedSection() {
 // Password section
 // ---------------------------------------------------------------------------
 
-function PasswordSection() {
+export function PasswordSection() {
   const qc = useQueryClient()
   const { data } = useQuery<{ auth_enabled: boolean }>({
     queryKey: ['settings-password-status'],
