@@ -1,217 +1,196 @@
-# Handoff — Wave 5: Polish & Documentation (3 chunks)
+# Handoff — Wave 6: Accessibility / Screen Reader Support (1 chunk)
 
-> Mac toolbar icon, onboarding docs, plugin READMEs. Ship as v1.5.0.
-> Allen will do a fresh install on a clean Mac and capture screenshots
-> for onboarding docs during this wave.
+> Make the web UI screen-reader friendly. No visual changes for sighted
+> users. No separate "accessible mode" — the main UI just works with
+> VoiceOver / NVDA / JAWS. Ship as v1.6.0.
 
 ## 1. State
 
-- **PyPI**: chatwire 1.4.0 (wave 4 shipped: custom CSS, smart notifications,
-  export, Home Assistant, media improvements, XMPP relay).
-- **mbair**: running 1.4.0, healthz green.
-- **Tests**: 770 passing (all green after chunk 2).
-- **Wave 5 progress**: chunk 1 done (toolbar — ab546db), chunk 2 done
-  (onboarding docs — d8b2a78, pushed to main).
-- **Full feature set**: web UI, Telegram, XMPP, ntfy, REST API, MCP,
-  stats, favorites, export, content filter, tinfoil hat, HA integration,
-  smart notifications, gallery/lightbox, PWA, popout, custom CSS,
-  advanced settings, anti-spam guardrails, macOS toolbar icon.
+- **PyPI**: chatwire 1.5.0 (wave 5 shipped: toolbar, onboarding docs, plugin READMEs).
+- **mbair**: running 1.5.0, healthz green.
+- **Tests**: 770 passing (all green).
+- **Wave 6 progress**: not started.
 
 ## 2. Architecture decisions
 
-All prior decisions carry forward. No new architecture in this wave — it's
-polish and documentation.
+No new architecture. This wave is additive HTML attribute changes and
+minor template refactoring. No new dependencies. No JS behavior changes
+for sighted users.
 
 ## 3. Task list
 
-1. [x] Mac toolbar icon — rumps library, macOS menu bar app (shipped ab546db)
-2. [x] Onboarding docs — full walkthrough with screenshot placeholders (shipped d8b2a78)
-3. [ ] Plugin READMEs — each plugin gets install + config + troubleshooting
+1. [ ] Accessibility pass on web UI templates + JS
 
 ## 4. Follow-ups
 
-None planned. This is the final wave of the current roadmap.
+None planned after this wave ships.
 
 ## 5. Chunks
 
-### Chunk 1: Mac toolbar icon
+### Chunk 1: Accessibility pass
 
-**Goal**: macOS menu bar icon for quick access and status.
+**Goal**: Make the chat UI work well with screen readers (VoiceOver, NVDA,
+JAWS) without changing the visual appearance for sighted users.
 
-**Design**:
-- Uses `rumps` library (lightweight macOS menu bar apps in Python).
-- Menu items:
-  - Status line: "chatwire v1.5.0 — running" or "stopped"
-  - Separator
-  - "Open web UI" → opens browser to localhost:8723
-  - "Services" submenu:
-    - Bridge: running/stopped + restart button
-    - Web: running/stopped + restart button
-    - Keepawake: running/stopped + toggle
-  - "Plugins" submenu: list installed plugins
-  - Separator
-  - "Settings" → opens browser to settings page
-  - "Quit" → stops menu bar app (not services)
-- Icon: small wire/chat icon in menu bar (SF Symbols or bundled PNG).
-- Runs as a separate process, optional. Not a launchd agent by default
-  but can be added with `chatwire install-agents --toolbar`.
-- Checks service status via launchctl list and healthz endpoint.
+**Changes — templates**:
 
-**Files**: `chatwire_toolbar.py` (new, rumps app), `pyproject.toml`
-(add rumps dependency, add `chatwire-toolbar` console script entry point),
-optionally a launchd plist template
+1. **Message container** (`_conversation.html`):
+   - Change `<div class="messages" id="messages">` to
+     `<div class="messages" id="messages" role="log" aria-live="polite" aria-label="Conversation messages">`.
+   - `role="log"` tells screen readers this is a live-updating log region.
+   - `aria-live="polite"` announces new messages without interrupting.
 
-**Verify**: Run `chatwire-toolbar`. Icon appears in menu bar. Menu items
-work. Status reflects actual service state. Tests pass (unit tests for
-status checking logic, not the GUI).
+2. **Individual messages** (`_messages.html`):
+   - Add `role="article"` to each `<div class="msg ...">`.
+   - Add `aria-label` with sender + timestamp context, e.g.
+     `aria-label="{{ m.sender_name or 'You' }}, {{ m.date_str }}"`.
+   - This gives screen readers a useful summary when navigating messages.
 
----
+3. **Compose input** (`_conversation.html`):
+   - Ensure the textarea/input has `<label>` or `aria-label="Type a message"`.
+   - Ensure the send button has `aria-label="Send message"`.
 
-### Chunk 2: Onboarding docs
+4. **Conversation list** (`_conversations.html`):
+   - Add `role="list"` to the conversation container.
+   - Add `role="listitem"` to each conversation entry.
+   - Add `aria-label` with contact name + last message preview.
+   - Mark the active conversation with `aria-current="true"`.
 
-**Goal**: Full installation + setup walkthrough with screenshot placeholders.
+5. **Images and media** (`_messages.html`):
+   - Images already have `alt="{{ a.name }}"` — verify this is meaningful
+     (filename is OK but "Image from Alice" is better). For user-uploaded
+     images without descriptions, use `alt="Image sent by {{ m.sender_name or 'You' }}"`.
+   - Video/audio elements: add `aria-label` with filename.
+   - Gallery grid: add `aria-label="Image gallery, {{ n }} photos"`.
 
-**Design**:
-- `docs/onboarding.md` — step-by-step guide:
-  1. Prerequisites (macOS version, Python)
-  2. Run `chatwire doctor` — pre-flight checks
-  3. Install: `pipx install chatwire`
-  4. `chatwire install-agents` — set up launchd services
-  5. `chatwire setup` — wizard walkthrough:
-     - Permissions step (FDA + Automation grants)
-     - Identity step (your phone number / email)
-     - Whitelist step (add contacts)
-     - Security step (optional password)
-  6. First web login
-  7. Sending your first message
-  8. Installing a plugin: `pipx inject chatwire chatwire-ntfy`
-  9. Configuring a plugin in Settings
-  10. Mobile setup (PWA add-to-homescreen)
-- Each step has a screenshot placeholder: `![Step N: description](img/onboarding-N.png)`
-- Allen will take the actual screenshots during a fresh install and
-  replace the placeholders.
-- `docs/img/` directory for screenshot files.
+6. **Modals and popups** (`_settings.html`, `_popout.html`, etc.):
+   - Add `role="dialog"` and `aria-modal="true"` to modal containers.
+   - Add `aria-label` to each dialog.
+   - Ensure Escape closes modals (likely already works).
 
-**Files**: `docs/onboarding.md` (new), `docs/img/.gitkeep` (new)
+7. **Navigation landmarks** (`index.html`):
+   - Wrap the sidebar in `<nav aria-label="Conversations">`.
+   - Wrap the main chat area in `<main aria-label="Chat">`.
+   - Add skip-nav link: `<a href="#messages" class="sr-only focus:not-sr-only">Skip to messages</a>` at the top.
+   - Add a Tailwind `sr-only` utility if not already present (`.sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); border:0; }`).
 
-**Verify**: Markdown renders correctly. All steps are accurate against
-current codebase. No broken links. Tests pass.
+8. **Interactive elements audit**:
+   - Grep for `<div onclick`, `<span onclick`, or any non-semantic clickable
+     elements. Replace with `<button>` where appropriate or add
+     `role="button" tabindex="0"` + keyboard handler.
+   - Ensure all `<button>` and `<a>` elements have accessible text
+     (visible label, `aria-label`, or `aria-labelledby`).
+   - SVG icons used as buttons must have `aria-hidden="true"` if the
+     parent has a label, or `aria-label` if standalone.
 
----
+**Changes — JavaScript** (`web/static/js/`):
 
-### Chunk 3: Plugin READMEs
+9. **New message announcements**:
+   - The `aria-live="polite"` on the message container should handle this
+     automatically when new message DOM nodes are appended. Verify that
+     htmx swaps (hx-swap) trigger the live region. If not, add a small
+     helper that sets a visually-hidden `aria-live` announcer div with
+     "New message from [sender]" text after each append.
 
-**Goal**: Each plugin gets documentation.
+10. **Focus management**:
+    - After sending a message, keep focus in the compose box (don't let
+      it jump to the new message).
+    - After switching conversations, move focus to the compose box.
 
-**Plugins to document**:
+**Changes — CSS**:
+11. Add `sr-only` class if not already present. No other CSS changes.
 
-**Built-in plugins** (in main repo under `docs/plugins/`):
-- `docs/plugins/stats.md` — what stats are shown, how to generate
-- `docs/plugins/favorites.md` — how to add/remove favorites
-- `docs/plugins/content-filter.md` — categories, custom words, modes
-- `docs/plugins/export.md` — formats, options, how to use
-- `docs/plugins/mcp.md` — setup for Claude Code, available tools
-- `docs/plugins/tinfoil.md` — how E2E works, key setup, limitations
-- `docs/plugins/smart-notifications.md` — hiatus, reminders, contact picker
-- `docs/plugins/popout.md` — how to use popout view
+**Testing**:
+- Run `pytest` — all existing tests must pass.
+- Add a test that renders `_messages.html` and checks for `role="log"`,
+  `aria-live`, and `aria-label` attributes on the container.
+- Add a test that verifies individual messages have `role="article"` and
+  `aria-label`.
+- Add a test for the skip-nav link.
+- Grep the codebase for any remaining `<div onclick` or `<span onclick`
+  after the audit.
 
-**Separate repos** (README.md in each):
-- `chatwire-ntfy` — ntfy.sh setup, topic creation, auth
-- `chatwire-telegram` — BotFather setup, user ID, group support
-- `chatwire-xmpp` — server setup, JID config, MUC mapping
-- `chatwire-ha` — HA access token, command mapping examples
+**Verify**: All tests pass. `git grep 'role="log"'` returns the message
+container. `git grep 'aria-live'` returns at least one hit. `git grep
+'<div onclick\|<span onclick'` returns zero hits. No visual changes
+(the only new visible element is the skip-nav link, which is sr-only
+unless focused).
 
-Each README follows the same structure:
-1. What it does (one paragraph)
-2. Install command
-3. Configuration walkthrough
-4. Plugin-specific setup guide
-5. Settings reference (all fields explained)
-6. Troubleshooting / FAQ
-
-**Files**: `docs/plugins/*.md` (new), README.md in each plugin repo
-
-**Verify**: All docs render correctly. Install commands are accurate.
-Settings field descriptions match actual schemas. Tests pass.
+**Ship**: Bump `_version.py` to 1.6.0, commit, tag v1.6.0, push tag.
+Upgrade mbair, restart launchd agents, health-check. Skip visual QA
+(headless — these are attribute-only changes, no layout impact). Update
+HANDOFF.md to reflect wave 6 complete.
 
 ## 6. Next prompt
 
 ```
-Read docs/HANDOFF.md. You are continuing wave 5 (final wave). Chunks 1
-and 2 are done. Pick up chunk 3: plugin READMEs.
+Read docs/HANDOFF.md. You are starting wave 6: accessibility / screen
+reader support. This is a single-chunk wave.
 
-Built-in plugin docs go in docs/plugins/ (create the directory). Write
-one Markdown file per built-in plugin: stats.md, favorites.md,
-content-filter.md, export.md, mcp.md, tinfoil.md, smart-notifications.md,
-popout.md. Each follows this structure:
-  1. What it does (one paragraph)
-  2. Install command (note: built-ins ship with chatwire, no inject needed)
-  3. Configuration walkthrough
-  4. Plugin-specific usage guide
-  5. Settings reference (all fields explained)
-  6. Troubleshooting / FAQ
+Follow the spec in §5 chunk 1 exactly. The changes are all additive HTML
+attributes (role, aria-live, aria-label) and minor semantic tag swaps.
+No visual changes for sighted users.
 
-Verify field names against the actual schemas: read
-integrations/stats.py, integrations/content_filter.py, etc., and the
-settings templates in web/templates/_settings.html and
-web/templates/_plugin_sections.html as needed. Run pytest to confirm no
-regressions. Commit docs/plugins/*.md.
+Key files to edit:
+- web/templates/_conversation.html (message container, compose input)
+- web/templates/_messages.html (individual message bubbles, media)
+- web/templates/_conversations.html (sidebar conversation list)
+- web/templates/index.html (landmarks, skip-nav)
+- web/templates/_settings.html (modal roles)
+- web/templates/_popout.html (modal roles)
+- web/static/js/ (focus management, live region verification)
+- web/static/css/ or tailwind config (sr-only class)
 
-Then write README.md files for the four separate plugin repos. These
-repos live outside this repo — write the READMEs as files inside
-chatwire-plugins/ (a directory in the main repo) so Allen can copy them
-over: chatwire-plugins/chatwire-ntfy.md, chatwire-plugins/chatwire-telegram.md,
-chatwire-plugins/chatwire-xmpp.md, chatwire-plugins/chatwire-ha.md.
-Same 6-section structure. Verify plugin config keys against the
-integration source files (integrations/ntfy.py, integrations/telegram.py,
-integrations/xmpp_relay.py, integrations/home_assistant.py).
-
-After all docs are written and pytest passes: bump _version.py to 1.5.0,
-commit and tag v1.5.0, push tag (triggers PyPI CI), wait ~2 min for
-PyPI CDN, upgrade mbair (ssh mbair
-"~/.local/pipx/venvs/chatwire/bin/python -m pip install --no-cache-dir
---index-url https://pypi.org/simple/ chatwire==1.5.0"), restart launchd
-agents, health-check. Skip visual QA (headless). Update HANDOFF.md to
-reflect wave 5 complete and v1.5.0 shipped.
+Steps:
+1. Read each template file listed above before editing.
+2. Apply the 11 changes described in §5.
+3. Audit for any remaining <div onclick or <span onclick — fix them.
+4. Run pytest. Fix any failures.
+5. Add the 3 new accessibility tests described in the spec.
+6. Run pytest again — all green.
+7. Bump _version.py to 1.6.0.
+8. Commit all changes, tag v1.6.0, push tag.
+9. Wait ~2min for PyPI, upgrade mbair:
+   ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install --no-cache-dir --index-url https://pypi.org/simple/ chatwire==1.6.0"
+10. Restart launchd:
+    ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.bridge && /bin/launchctl kickstart -k gui/501/dev.chatwire.web && /bin/launchctl kickstart -k gui/501/dev.chatwire.keepawake"
+11. Health check: ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
+12. Update HANDOFF.md: mark wave 6 complete, clear §6.
 ```
 
 ## 7. Verbatim opening prompt for next session
 
 ```
-Read docs/HANDOFF.md. You are continuing wave 5 (final wave). Chunks 1
-and 2 are done. Pick up chunk 3: plugin READMEs.
+Read docs/HANDOFF.md. You are starting wave 6: accessibility / screen
+reader support. This is a single-chunk wave.
 
-Built-in plugin docs go in docs/plugins/ (create the directory). Write
-one Markdown file per built-in plugin: stats.md, favorites.md,
-content-filter.md, export.md, mcp.md, tinfoil.md, smart-notifications.md,
-popout.md. Each follows this structure:
-  1. What it does (one paragraph)
-  2. Install command (note: built-ins ship with chatwire, no inject needed)
-  3. Configuration walkthrough
-  4. Plugin-specific usage guide
-  5. Settings reference (all fields explained)
-  6. Troubleshooting / FAQ
+Follow the spec in §5 chunk 1 exactly. The changes are all additive HTML
+attributes (role, aria-live, aria-label) and minor semantic tag swaps.
+No visual changes for sighted users.
 
-Verify field names against the actual schemas: read
-integrations/stats.py, integrations/content_filter.py, etc., and the
-settings templates in web/templates/_settings.html and
-web/templates/_plugin_sections.html as needed. Run pytest to confirm no
-regressions. Commit docs/plugins/*.md.
+Key files to edit:
+- web/templates/_conversation.html (message container, compose input)
+- web/templates/_messages.html (individual message bubbles, media)
+- web/templates/_conversations.html (sidebar conversation list)
+- web/templates/index.html (landmarks, skip-nav)
+- web/templates/_settings.html (modal roles)
+- web/templates/_popout.html (modal roles)
+- web/static/js/ (focus management, live region verification)
+- web/static/css/ or tailwind config (sr-only class)
 
-Then write README.md files for the four separate plugin repos. These
-repos live outside this repo — write the READMEs as files inside
-chatwire-plugins/ (a directory in the main repo) so Allen can copy them
-over: chatwire-plugins/chatwire-ntfy.md, chatwire-plugins/chatwire-telegram.md,
-chatwire-plugins/chatwire-xmpp.md, chatwire-plugins/chatwire-ha.md.
-Same 6-section structure. Verify plugin config keys against the
-integration source files (integrations/ntfy.py, integrations/telegram.py,
-integrations/xmpp_relay.py, integrations/home_assistant.py).
-
-After all docs are written and pytest passes: bump _version.py to 1.5.0,
-commit and tag v1.5.0, push tag (triggers PyPI CI), wait ~2 min for
-PyPI CDN, upgrade mbair (ssh mbair
-"~/.local/pipx/venvs/chatwire/bin/python -m pip install --no-cache-dir
---index-url https://pypi.org/simple/ chatwire==1.5.0"), restart launchd
-agents, health-check. Skip visual QA (headless). Update HANDOFF.md to
-reflect wave 5 complete and v1.5.0 shipped.
+Steps:
+1. Read each template file listed above before editing.
+2. Apply the 11 changes described in §5.
+3. Audit for any remaining <div onclick or <span onclick — fix them.
+4. Run pytest. Fix any failures.
+5. Add the 3 new accessibility tests described in the spec.
+6. Run pytest again — all green.
+7. Bump _version.py to 1.6.0.
+8. Commit all changes, tag v1.6.0, push tag.
+9. Wait ~2min for PyPI, upgrade mbair:
+   ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install --no-cache-dir --index-url https://pypi.org/simple/ chatwire==1.6.0"
+10. Restart launchd:
+    ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.bridge && /bin/launchctl kickstart -k gui/501/dev.chatwire.web && /bin/launchctl kickstart -k gui/501/dev.chatwire.keepawake"
+11. Health check: ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
+12. Update HANDOFF.md: mark wave 6 complete, clear §6.
 ```
