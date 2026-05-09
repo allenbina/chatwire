@@ -34,6 +34,9 @@
 > Chunk 23 complete: Legacy template cleanup — all 14 non-wizard Jinja2
 >                    templates deleted + 6 test files + 3 partial trims.
 >                    Test suite: 615 passing, 0 failing (was 779/2).
+>
+> Chunk 24 complete: Vitest coverage for LoginPage + PasswordSection.
+>                    39 Vitest tests passing (was 17). No pytest regressions.
 
 ## 1. State
 
@@ -42,7 +45,7 @@
 - **mbair**: running 1.7.0 (healthz green). Deploy 1.10.0 after PyPI publishes.
 - **GHCR**: `ghcr.io/allenbina/chatwire:1.10.0` — docker.yml triggered by v1.10.0
   tag push (allow ~3 min for build to complete).
-- **Tests**: 615 pytest tests passing, 0 failing. 17 Vitest unit tests passing.
+- **Tests**: 615 pytest tests passing, 0 failing. **39 Vitest unit tests passing.**
   Build clean. Main bundle 317 KB (gzip ~101 KB). SettingsPage chunk 31 KB.
 - **Mobile app**: Phase 6 complete — all 5 chunks committed and pushed.
   Expo ~53 + React Native 0.79.
@@ -60,8 +63,34 @@
 - **web/templates/**: Only `wizard/` subdir remains. All 14 legacy Jinja2
   templates deleted (commit 11d7da2). `templates` object in main.py kept
   because setup_wizard.py still uses the wizard/ subdir.
+- **PasswordSection**: exported from SettingsPage.tsx (commit 7db3a60) to
+  allow direct unit testing without the full Layout/Router context.
 
 ## 2. What shipped
+
+### Chunk 24: Vitest coverage for LoginPage + PasswordSection (commit 7db3a60)
+
+- **`web/frontend/src/pages/LoginPage.test.tsx`** (12 tests):
+  - renders heading, password field, sign-in button
+  - busy state ("Signing in…") while fetch is in-flight + button disabled
+  - redirects `window.location.href` to `data.next` on 200
+  - falls back to `/app/` when `data.next` is absent
+  - forwards `?next=` search param in POST body + uses it for redirect
+  - error banner on 403 — default "Sign in failed." and `detail` field variants
+  - error banner on 429 rate-limit with `detail` message
+  - "Network error" banner on fetch rejection
+  - clears error banner on subsequent successful submit
+- **`web/frontend/src/pages/PasswordSection.test.tsx`** (10 tests):
+  - `auth_enabled: false` → "Set password" button, 2 inputs, no current-pw field
+  - `auth_enabled: true` → "Change password" + "Remove password" buttons, 3 inputs
+  - mismatch flash "Passwords do not match." — no POST issued
+  - "Password set." / "Password changed." success flash
+  - API error `detail` propagated to flash message
+  - "Password removed. Auth is now disabled." flash on clear
+  - `confirm()` returning false aborts the remove POST
+- **`web/frontend/src/pages/SettingsPage.tsx`**: `PasswordSection` function
+  exported (was private). No behaviour change — SettingsPage still renders it.
+- **All 39 Vitest tests pass.** 615 pytest tests unchanged.
 
 ### Chunk 23: Legacy template + dead test cleanup (commit 11d7da2)
 
@@ -79,7 +108,6 @@
   `test_marketplace.py` — dropped `TestPluginsBrowseTemplate`
   `test_update_system.py` — dropped `TestPluginSectionsTemplate` + `TestSettingsFooterTemplate`
 - Test suite result: **615 passing, 0 failing** (was 779 passing, 2 failing).
-  The 164 fewer tests all tested removed template code.
 
 ### Chunk 22: Sign out link + htmx dead code cleanup (commits 34e5b6b, 1407cd4, 169c082)
 
@@ -143,11 +171,11 @@ commit, push.
 Requires Apple Developer account + 5 GitHub secrets. Low priority until available.
 
 ### Further work ideas
-- **Vitest coverage for LoginPage + PasswordSection**: Both React pages were
-  added without dedicated Vitest tests. Could add unit tests for form
-  submission, error display, and redirect behavior.
 - **E2E smoke test**: The Playwright suite uses route intercepts; consider
-  adding a test for the login → settings → logout flow.
+  adding a test for the login → settings → logout flow end-to-end.
+- **PasswordSection label accessibility**: The form labels are not associated
+  to inputs via `htmlFor`/`id`. Low impact (screen reader issue) but worth
+  fixing when touching that component next.
 
 ## 4. Task list
 
@@ -174,6 +202,7 @@ Requires Apple Developer account + 5 GitHub secrets. Low priority until availabl
 - [x] Chunk 21: React login page + JSON auth endpoint — Option F (commits edcca9a, 05f8519)
 - [x] Chunk 22: Sign out link (Option H) + htmx dead code cleanup (commits 34e5b6b, 1407cd4, 169c082)
 - [x] Chunk 23: Legacy template cleanup — deleted 14 templates + 6 test files + 3 partial trims (commit 11d7da2)
+- [x] Chunk 24: Vitest coverage — LoginPage (12 tests) + PasswordSection (10 tests) (commit 7db3a60)
 
 ## 5. Follow-ups (Phase 8+)
 
@@ -195,6 +224,9 @@ Requires Apple Developer account + 5 GitHub secrets. Low priority until availabl
 - ~~**`_login.html` template**~~: **DELETED** (Chunk 22).
 - ~~**`POST /api/auth/password` + `_password_card.html`**~~: **DELETED** (Chunk 22).
 - ~~**Legacy Jinja2 templates**~~: **DELETED** (Chunk 23 — all 14 non-wizard templates gone).
+- ~~**Vitest coverage for LoginPage + PasswordSection**~~: **DONE** (Chunk 24 — 39 tests total).
+- **PasswordSection label a11y**: labels not associated via `htmlFor`/`id` — minor
+  screen reader issue, discovered during test authoring. Fix when next touching that component.
 - Ongoing: run Lighthouse on mbair's live instance (skip here — headless).
 - Note: E2E tests (`npm run e2e`) run in headless Chromium (Playwright route
   intercepts, no live FastAPI). Run from `web/frontend/`. Expect ~30s.
@@ -205,10 +237,10 @@ Requires Apple Developer account + 5 GitHub secrets. Low priority until availabl
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Chunk 23 complete. Legacy template cleanup done.
-  - 14 Jinja2 templates deleted from web/templates/ (only wizard/ remains).
-  - 6 dead test files deleted; 3 test files trimmed.
-  - Test suite: 615 passing, 0 failing.
+STATE: Chunk 24 complete. Vitest coverage added for LoginPage + PasswordSection.
+  - LoginPage.test.tsx: 12 tests (form submit, busy state, redirect, ?next=, errors)
+  - PasswordSection.test.tsx: 10 tests (set/change password, mismatch, API error, remove)
+  - All 39 Vitest tests passing. 615 pytest tests unchanged.
   - v1.10.0 is on chatwire-dev but NOT on PyPI (Allen must tag public repo).
 
 STEP 1 — Check PyPI for v1.10.0:
@@ -228,9 +260,15 @@ If PyPI still shows 1.7.0, skip mbair deploy and move to a follow-on task.
 Option G-remainder — homebrew-tap formula bump to 1.10.0 (if not auto-bumped):
   Clone allenbina/homebrew-tap on plinux, edit chatwire.rb, commit, push.
 
-Option: Vitest coverage for LoginPage + PasswordSection:
-  Both React pages were added without unit tests. Add Vitest tests for:
-  - LoginPage: form submit, error display, redirect on success
-  - PasswordSection: form submit, error/success states
-  Run from web/frontend/ with `npm test`.
+Option: PasswordSection label a11y fix:
+  The labels in PasswordSection (SettingsPage.tsx) don't use htmlFor/id to
+  associate with their inputs. This causes getByLabelText to fail in tests and
+  is a screen reader issue. Add htmlFor + id to each label/input pair:
+    - id="pw-current" / htmlFor="pw-current"
+    - id="pw-new" / htmlFor="pw-new"
+    - id="pw-confirm" / htmlFor="pw-confirm"
+  Update PasswordSection.test.tsx to use getByLabelText instead of DOM queries.
+  Run npm test to verify all 39 tests still pass.
+
+Option: E2E smoke test for login → settings → logout flow.
 ```
