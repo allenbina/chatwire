@@ -44,6 +44,10 @@
 - **CHANGELOG.md**: [1.7.0] - 2026-05-09 committed. New [Unreleased] stub above it.
 - **Default UI**: `/` redirects to `/app/` (RedirectResponse 302).
   Legacy Jinja2/htmx UI preserved at `/?legacy=1`.
+- **Secrets documented**: `docs/secrets-setup.md` added (commit 2da3a5a).
+  HOMEBREW_TAP_TOKEN not yet added to either repo — homebrew-bump job will
+  fail until Allen adds it. Formula/chatwire.rb in allenbina/homebrew-tap
+  is already at v1.7.0 (tap commit 3e9c8dd).
 
 ## 2. What shipped
 
@@ -109,6 +113,24 @@ See previous HANDOFF for full details. Summary:
 - What works in Docker: web dashboard, REST API, SSE stream, /healthz
 - What doesn't: iMessage read/send (no chat.db/AppleScript), menu-bar toolbar (rumps)
 
+### Chunk 17: HOMEBREW_TAP_TOKEN documentation (commit 2da3a5a)
+
+- **`docs/secrets-setup.md`** created — step-by-step instructions for all
+  required GitHub secrets:
+  - `HOMEBREW_TAP_TOKEN`: Classic PAT (repo scope on allenbina/homebrew-tap).
+    Explains exactly how to create the token, where to add it, and what the
+    `dawidd6/action-homebrew-bump-formula@v3` action does with it (updates
+    the GitHub archive URL + sha256 in Formula/chatwire.rb and pushes directly).
+  - `PYPI_API_TOKEN`: PyPI project-scoped token. Includes the OIDC alternative
+    (no-secret path) with setup instructions.
+  - Notes that `GITHUB_TOKEN` covers Docker/GHCR with no extra secret.
+- **Homebrew tap verified**: `allenbina/homebrew-tap` Formula/chatwire.rb is
+  already at v1.7.0 (tap commit 3e9c8dd — was bumped manually last session).
+  The `homebrew-bump` CI job will keep it in sync automatically once the token
+  is added.
+- **Summary table** in secrets-setup.md makes the "NOT YET ADDED" status of
+  `HOMEBREW_TAP_TOKEN` immediately visible.
+
 ### Chunk 16: Node.js 24 action bumps (commit fcf875f)
 
 - **`.github/workflows/docker.yml`** — all Docker actions bumped:
@@ -142,10 +164,12 @@ No immediate required work. Possible next sessions:
 ### ~~Option A: Node.js 20 deprecation in docker.yml~~ — DONE (Chunk 16)
 All Docker and checkout actions bumped to Node.js 24-compatible versions (commit fcf875f).
 
-### Option B: Add HOMEBREW_TAP_TOKEN secret
-Classic PAT, `repo` scope on allenbina/homebrew-tap. Once added, the homebrew-bump
-job in publish.yml will auto-update the brew formula on each release. Required for
-the full 5-job pipeline to complete end-to-end.
+### ~~Option B: HOMEBREW_TAP_TOKEN documentation~~ — DONE (Chunk 17)
+`docs/secrets-setup.md` created (commit 2da3a5a). Step-by-step instructions for
+HOMEBREW_TAP_TOKEN (Classic PAT, `repo` scope on allenbina/homebrew-tap) and
+PYPI_API_TOKEN. Formula/chatwire.rb confirmed at v1.7.0 in the tap.
+**Still required**: Allen must add `HOMEBREW_TAP_TOKEN` to both the `chatwire`
+and `chatwire-dev` repos before the next release triggers the homebrew-bump job.
 
 ### Option C: Phase 7-2 macOS DMG
 Requires Apple Developer account + 5 GitHub secrets. Low priority until available.
@@ -154,8 +178,8 @@ Requires Apple Developer account + 5 GitHub secrets. Low priority until availabl
 The `/?legacy=1` Jinja2/htmx UI can be removed if React UI is confirmed stable.
 
 ### Option E: mobile-preview.yml stub
-Un-stub `.github/workflows/mobile-preview.yml` — add EXPO_TOKEN secret, wire up
-EAS preview builds on PR.
+Un-stub `.github/workflows/mobile-preview.yml` — add EXPO_TOKEN secret instructions
+to `docs/secrets-setup.md`, wire up EAS preview builds on PR.
 
 ## 4. Task list
 
@@ -175,12 +199,14 @@ EAS preview builds on PR.
 - [x] Chunk 14 (Phase 8-1): Docker image (Dockerfile + GHCR CI workflow)
 - [x] Chunk 15: First live pipeline test — v1.7.0 shipped, GHCR green, mbair deployed
 - [x] Chunk 16: Node.js 24 action bumps — docker.yml + publish.yml (commit fcf875f)
+- [x] Chunk 17: HOMEBREW_TAP_TOKEN documentation — docs/secrets-setup.md (commit 2da3a5a)
 
 ## 5. Follow-ups (Phase 8+)
 
-- **Add `HOMEBREW_TAP_TOKEN` secret** to the repo before the next release.
-  Classic PAT, `repo` scope on `allenbina/homebrew-tap`. Without it the
-  `homebrew-bump` job will fail (others will still succeed).
+- **Add `HOMEBREW_TAP_TOKEN` secret** to both `chatwire` and `chatwire-dev`
+  repos. See `docs/secrets-setup.md` for exact steps. Classic PAT, `repo`
+  scope on `allenbina/homebrew-tap`. Without it the `homebrew-bump` job will
+  fail (others will still succeed).
 - **First real PyPI publish** requires tagging v1.7.0 on the public `chatwire`
   repo (not chatwire-dev). The chatwire-dev publish.yml is now workflow_dispatch
   only — it will never auto-publish.
@@ -202,29 +228,35 @@ EAS preview builds on PR.
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Chunk 16 complete. All GH Actions in docker.yml and publish.yml are now
-on Node.js 24-compatible versions (commit fcf875f). No other blocking work.
+STATE: Chunk 17 complete. docs/secrets-setup.md added (commit 2da3a5a) with
+step-by-step instructions for HOMEBREW_TAP_TOKEN and PYPI_API_TOKEN.
+Formula/chatwire.rb in allenbina/homebrew-tap is confirmed at v1.7.0.
+
+The only remaining actionable item before the next release is Allen adding
+HOMEBREW_TAP_TOKEN to both repos (docs/secrets-setup.md has the exact steps).
+That is a manual action, not something a session can do.
 
 PRIORITY for this session: Pick ONE task from §3:
-
-Option B — Add HOMEBREW_TAP_TOKEN documentation:
-  The homebrew-bump job in publish.yml requires a Classic PAT (repo scope on
-  allenbina/homebrew-tap) stored as the HOMEBREW_TAP_TOKEN secret. Document
-  the exact setup steps in docs/ or CONTRIBUTING.md so Allen can add it
-  before the next release. Also verify the brew tap formula at
-  github.com/allenbina/homebrew-tap is up to date for 1.7.0.
 
 Option D — Remove legacy UI:
   The /?legacy=1 Jinja2/htmx UI in web/ can be removed if the React UI is
   confirmed stable. Steps:
   1. Identify all legacy templates, routes, and htmx JS in web/.
-  2. Remove them (keep the FastAPI app, just delete legacy Jinja2 routes).
-  3. Remove the `?legacy=1` redirect logic and the RedirectResponse import
-     if it's only used for that.
-  4. Ensure healthz and REST API routes are unaffected.
+     Key files: web/templates/ (16 .html files + wizard/), web/static/ (htmx JS).
+     Key routes in web/main.py: ~600 lines of Jinja2 TemplateResponse handlers.
+     CAUTION: POST /api/settings/* routes return HTML fragments for htmx OOB
+     swaps — verify the React frontend uses /api/ui/* JSON endpoints instead
+     before deleting these. Read web/main.py thoroughly before removing.
+  2. Remove Jinja2 template routes (keep FastAPI app, healthz, REST API).
+  3. Remove the /?legacy=1 redirect branch; simplify GET / to always redirect.
+  4. Remove `from fastapi.templating import Jinja2Templates` and templates=
+     instantiation if no templates remain.
   5. Run Vitest: cd web/frontend && npm test.
   6. Commit + push.
 
-Pick whichever looks cleanest. If both seem risky or unclear, do Option B
-(documentation is always safe).
+Option E — Un-stub mobile-preview.yml:
+  Add EXPO_TOKEN secret instructions to docs/secrets-setup.md, then un-stub
+  .github/workflows/mobile-preview.yml to trigger EAS preview builds on PR.
+
+Pick whichever looks cleanest.
 ```
