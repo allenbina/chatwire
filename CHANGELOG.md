@@ -5,6 +5,27 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-05-09
+
+### Added
+- React login page at `/app/login` — replaces the Jinja2 `_login.html`
+  template. New JSON endpoint `POST /api/ui/auth/login` (public path, no
+  cookie required) verifies the password, sets the session cookie, and
+  returns `{"ok": true, "next": "<url>"}`. Same rate-limit bucket as the
+  old `/login` form. The auth-gate middleware now redirects unauthenticated
+  requests to `/app/login`; `/logout` redirects there too.
+
+### Changed
+- `web/auth.py`: `_PUBLIC_PREFIXES` now includes `/app/assets/` so the
+  React SPA JavaScript and CSS load correctly for unauthenticated users
+  (required for the login page to render). `/app/login` added to
+  `_PUBLIC_PATHS`.
+
+### Removed
+- Jinja2 `GET /login` and `POST /login` route handlers removed from
+  `web/main.py`. The `_login.html` template remains on disk but is no
+  longer served.
+
 ## [1.8.0] - 2026-05-09
 
 ### Added
