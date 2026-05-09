@@ -6,19 +6,27 @@
 # loops with the fresh prompt. Stops when §6 is unchanged, the iteration
 # cap is reached, or claude exits non-zero.
 #
-# Modeled on overnight-claude.sh but adds session chaining.
+# After each iteration cap (--max-iterations), sends an ntfy notification
+# with confidence levels and action buttons. User taps "Continue" or
+# "Stop" from their phone. If no response within the timeout (or during
+# sleep hours), the loop waits until the user responds.
 #
 # Usage:
 #   scripts/chatwire-loop.sh                         # defaults
 #   scripts/chatwire-loop.sh --max-iterations 5      # cap at 5 sessions
 #   scripts/chatwire-loop.sh --model opus             # model override
 #   scripts/chatwire-loop.sh --budget-usd 20          # per-session cap
+#   scripts/chatwire-loop.sh --phases 8               # run up to N approval cycles
 #   scripts/chatwire-loop.sh --dry-run                # show prompt, don't fire
 
 set -euo pipefail
 
 # --- PATH bootstrap (cron's PATH is bare) ---
 export PATH="$HOME/.local/bin:$HOME/.npm-global/bin:$HOME/bin:$PATH"
+
+# --- NVM bootstrap (for npm commands in headless mode) ---
+export NVM_DIR="$HOME/.nvm"
+[ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
 
 # --- Force subscription auth: never API key ---
 if [[ -n "${ANTHROPIC_API_KEY:-}" ]]; then
@@ -39,8 +47,12 @@ MODEL="sonnet"
 FALLBACK_MODEL="claude-opus-4-7"
 BUDGET_USD=""
 MAX_ITERATIONS=10
+MAX_PHASES=99            # how many approval cycles before hard stop
 SESSION_TIMEOUT_M=15     # kill session after N minutes; 0 = no timeout
 NTFY_TOPIC="p9SKpYzY70LlyK1N"
+APPROVAL_TIMEOUT_S=14400 # 4 hours to respond during awake hours
+SLEEP_START=22           # 10pm — don't notify after this
+SLEEP_END=6              # 6am — safe to notify after this
 DRY_RUN=0
 
 # --- Args ---
@@ -50,20 +62,21 @@ while [[ $# -gt 0 ]]; do
         --fallback-model)  FALLBACK_MODEL="$2"; shift 2 ;;
         --budget-usd)      BUDGET_USD="$2"; shift 2 ;;
         --max-iterations)  MAX_ITERATIONS="$2"; shift 2 ;;
+        --max-phases)      MAX_PHASES="$2"; shift 2 ;;
         --session-timeout) SESSION_TIMEOUT_M="$2"; shift 2 ;;
         --ntfy-topic)      NTFY_TOPIC="$2"; shift 2 ;;
         --dry-run)         DRY_RUN=1; shift ;;
         -h|--help)
             sed -n '2,6p' "$0"
             echo
-            echo "Usage: $0 [--model NAME] [--budget-usd N] [--max-iterations N] [--session-timeout M] [--ntfy-topic TOPIC] [--dry-run]"
+            echo "Usage: $0 [--model NAME] [--budget-usd N] [--max-iterations N] [--max-phases N] [--session-timeout M] [--ntfy-topic TOPIC] [--dry-run]"
             exit 0
             ;;
         *) echo "Unknown arg: $1" >&2; exit 2 ;;
     esac
 done
 
-# --- Ntfy helper ---
+# --- Ntfy helpers ---
 ntfy_send() {
     local title="$1" priority="${2:-default}" body="${3:-}"
     [[ "${#body}" -gt 4000 ]] && body="${body:0:4000}"$'\n...(truncated)'
@@ -73,6 +86,144 @@ ntfy_send() {
         -H "Tags: robot_face" \
         --data-binary "$body" \
         "https://ntfy.sh/$NTFY_TOPIC" >/dev/null 2>&1 || true
+}
+
+# Send approval request with action buttons and confidence levels
+ntfy_approval() {
+    local phase_name="$1" completion_conf="$2" readiness_conf="$3" next_phase="$4" details="$5"
+    local body="Completion: ${completion_conf}
+Next-phase readiness: ${readiness_conf}
+
+${details}
+
+Next: ${next_phase}
+Tap a button to respond:"
+
+    curl -fsS -X POST \
+        -H "Title: ${phase_name} Complete" \
+        -H "Priority: default" \
+        -H "Tags: robot_face,white_check_mark" \
+        -H "Actions: view, ✅ Continue, https://ntfy.sh/$NTFY_TOPIC/publish?message=CONTINUE, clear=true; view, 🛑 Stop, https://ntfy.sh/$NTFY_TOPIC/publish?message=STOP, clear=true" \
+        --data-binary "$body" \
+        "https://ntfy.sh/$NTFY_TOPIC" >/dev/null 2>&1 || true
+}
+
+# Wait for user to tap Continue or Stop
+# Returns 0 for CONTINUE, 1 for STOP, 2 for timeout
+wait_for_approval() {
+    local timeout_s="$1"
+    local start_time
+    start_time=$(date +%s)
+    local poll_since="$start_time"
+
+    echo "Waiting for approval (timeout: ${timeout_s}s)..." | tee -a "$LOG"
+
+    while true; do
+        local now
+        now=$(date +%s)
+        local elapsed=$(( now - start_time ))
+
+        if [[ $elapsed -ge $timeout_s ]]; then
+            echo "Approval timeout after ${timeout_s}s" | tee -a "$LOG"
+            return 2
+        fi
+
+        # Poll for response messages since we sent the approval request
+        local response
+        response=$(curl -fsS "https://ntfy.sh/$NTFY_TOPIC/json?poll=1&since=${poll_since}" 2>/dev/null || echo "")
+
+        if echo "$response" | grep -q '"message":"CONTINUE"'; then
+            echo "User approved: CONTINUE" | tee -a "$LOG"
+            return 0
+        fi
+
+        if echo "$response" | grep -q '"message":"STOP"'; then
+            echo "User chose: STOP" | tee -a "$LOG"
+            return 1
+        fi
+
+        sleep 30
+    done
+}
+
+# Wait until we're in awake hours before sending notifications
+wait_for_awake_hours() {
+    local hour
+    hour=$(date +%H)
+    hour=$((10#$hour))  # force base-10
+
+    if [[ $hour -ge $SLEEP_START || $hour -lt $SLEEP_END ]]; then
+        echo "Sleep hours (${SLEEP_START}:00-${SLEEP_END}:00). Waiting..." | tee -a "$LOG"
+        while true; do
+            hour=$(date +%H)
+            hour=$((10#$hour))
+            if [[ $hour -ge $SLEEP_END && $hour -lt $SLEEP_START ]]; then
+                echo "Awake hours — proceeding with notification." | tee -a "$LOG"
+                break
+            fi
+            sleep 300  # check every 5 min
+        done
+    fi
+}
+
+# Assess confidence based on test results and git state
+assess_confidence() {
+    local pytest_result=0 vitest_result=0 build_result=0
+    local completion="HIGH" readiness="HIGH"
+    local details=""
+
+    # Check Python tests
+    cd "$REPO_DIR"
+    if python -m pytest tests/ -q --tb=no 2>/dev/null; then
+        local test_count
+        test_count=$(python -m pytest tests/ -q --tb=no 2>/dev/null | tail -1 || echo "? passed")
+        details="Python tests: $test_count"
+    else
+        pytest_result=1
+        completion="MEDIUM"
+        details="Python tests: SOME FAILURES"
+    fi
+
+    # Check if frontend build works (if node available)
+    if command -v node &>/dev/null && [[ -f "$REPO_DIR/web/frontend/package.json" ]]; then
+        if [[ -d "$REPO_DIR/web/frontend/node_modules" ]]; then
+            cd "$REPO_DIR/web/frontend"
+            if npm run build --silent 2>/dev/null; then
+                details="$details\nReact build: clean"
+            else
+                build_result=1
+                completion="MEDIUM"
+                details="$details\nReact build: FAILED"
+            fi
+
+            if npm test --silent 2>/dev/null; then
+                details="$details\nVitest: pass"
+            else
+                vitest_result=1
+                completion="MEDIUM"
+                details="$details\nVitest: SOME FAILURES"
+            fi
+        else
+            details="$details\nReact: node_modules not installed (npm install needed)"
+            readiness="MEDIUM"
+        fi
+    fi
+
+    # Check for uncommitted changes
+    cd "$REPO_DIR"
+    if ! git diff --quiet 2>/dev/null; then
+        completion="MEDIUM"
+        details="$details\nWARNING: uncommitted changes in working tree"
+    fi
+
+    # If anything failed, readiness drops
+    if [[ $pytest_result -ne 0 || $build_result -ne 0 ]]; then
+        readiness="LOW"
+    fi
+
+    echo "$completion"
+    echo "$readiness"
+    echo -e "$details"
 }
 
 # --- Failure trap ---
@@ -99,10 +250,18 @@ extract_section6() {
         | sed -n '/^```$/,/^```$/ { /^```$/d; p; }'
 }
 
+# --- Extract phase name from HANDOFF.md §1 or title ---
+extract_phase_name() {
+    head -1 "$HANDOFF" | sed 's/^# Handoff — //' | sed 's/ *$//'
+}
+
+# --- Extract next phase from HANDOFF.md §5 ---
+extract_next_phase() {
+    sed -n '/^## 5\./,/^## 6\./ p' "$HANDOFF" | grep -m1 '^\- ' | sed 's/^- //' || echo "See HANDOFF.md §5"
+}
+
 # --- Permission scoping ---
-# Generous for chatwire dev work but still bounded. The agent needs git push
-# to main, ssh to mbair for deployment, gh for monitoring workflow status.
-ALLOWED_TOOLS="Read,Edit,Write,Glob,Grep,Agent,WebFetch,WebSearch,Bash(git *),Bash(gh *),Bash(ssh *),Bash(scp *),Bash(rsync *),Bash(python*),Bash(pip*),Bash(pytest*),Bash(curl *),Bash(cat *),Bash(head *),Bash(tail *),Bash(ls *),Bash(mkdir *),Bash(cp *),Bash(diff *),Bash(wc *),Bash(which *),Bash(sleep *),Bash(date *),Bash(md5sum *),Bash(sha256sum *)"
+ALLOWED_TOOLS="Read,Edit,Write,Glob,Grep,Agent,WebFetch,WebSearch,Bash(git *),Bash(gh *),Bash(ssh *),Bash(scp *),Bash(rsync *),Bash(python*),Bash(pip*),Bash(pytest*),Bash(npm*),Bash(npx*),Bash(node*),Bash(curl *),Bash(cat *),Bash(head *),Bash(tail *),Bash(ls *),Bash(mkdir *),Bash(cp *),Bash(diff *),Bash(wc *),Bash(which *),Bash(sleep *),Bash(date *),Bash(md5sum *),Bash(sha256sum *)"
 
 DISALLOWED_TOOLS="Bash(rm -rf /*),Bash(sudo*),Bash(kubectl*),Bash(helm*),Bash(docker*),Bash(ansible*)"
 
@@ -133,6 +292,13 @@ Deployment (mbair):
 - Brew tap update: clone/pull github.com/allenbina/homebrew-tap on plinux, edit the formula, commit, push.
 - Visual QA (screenshots) requires mbair GUI tools not available headless — skip and note in HANDOFF.md.
 
+Node.js / npm:
+- Node 22 is available via nvm. If `node` is not found, run:
+    export NVM_DIR="$HOME/.nvm"
+    [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
+- React frontend is at web/frontend/. Run `npm install` if node_modules is missing.
+- Run `npm run build` to produce dist/ and `npm test` for Vitest.
+
 Hard rules:
 - Never force-push. Never push to branches other than main.
 - Never delete user files or directories outside the repo.
@@ -152,7 +318,8 @@ LOG="$LOGS_DIR/$STAMP.log"
     if [[ -n "$BUDGET_USD" ]]; then echo "Budget:     \$$BUDGET_USD/session"
     else                            echo "Budget:     none (subscription rate-limit)"
     fi
-    echo "Max iter:   $MAX_ITERATIONS"
+    echo "Max iter:   $MAX_ITERATIONS per phase"
+    echo "Max phases: $MAX_PHASES"
     echo "Timeout:    ${SESSION_TIMEOUT_M}m/session (0=none)"
     echo "Auth:       subscription (ANTHROPIC_API_KEY unset)"
     if [[ -n "${_ANTHROPIC_API_KEY_WAS_SET:-}" ]]; then
@@ -162,67 +329,72 @@ LOG="$LOGS_DIR/$STAMP.log"
     echo
 } | tee "$LOG"
 
-iteration=0
-while [[ $iteration -lt $MAX_ITERATIONS ]]; do
-    iteration=$((iteration + 1))
-    echo "--- Session $iteration / $MAX_ITERATIONS ---" | tee -a "$LOG"
+phase=0
+while [[ $phase -lt $MAX_PHASES ]]; do
+    phase=$((phase + 1))
+    echo "========== PHASE $phase ==========" | tee -a "$LOG"
 
-    # Extract current §6
-    prompt_body="$(extract_section6)"
-    if [[ -z "$prompt_body" ]]; then
-        echo "§6 is empty — nothing to seed. Stopping." | tee -a "$LOG"
-        ntfy_send "chatwire-loop stopped (§6 empty after $iteration sessions)" "default" "HANDOFF.md §6 was empty. Loop halted."
-        NTFY_SENT=1
-        break
-    fi
+    iteration=0
+    while [[ $iteration -lt $MAX_ITERATIONS ]]; do
+        iteration=$((iteration + 1))
+        echo "--- Session $iteration / $MAX_ITERATIONS (Phase $phase) ---" | tee -a "$LOG"
 
-    # Record §6 hash to detect changes after session
-    section6_hash_before="$(echo "$prompt_body" | md5sum | cut -d' ' -f1)"
+        # Extract current §6
+        prompt_body="$(extract_section6)"
+        if [[ -z "$prompt_body" ]]; then
+            echo "§6 is empty — nothing to seed. Stopping." | tee -a "$LOG"
+            ntfy_send "chatwire-loop stopped (§6 empty)" "default" "HANDOFF.md §6 was empty. Loop halted."
+            NTFY_SENT=1
+            break 2
+        fi
 
-    # Compose full prompt
-    full_prompt="$PREAMBLE
+        # Record §6 hash to detect changes after session
+        section6_hash_before="$(echo "$prompt_body" | md5sum | cut -d' ' -f1)"
+
+        # Compose full prompt
+        full_prompt="$PREAMBLE
 
 $prompt_body"
 
-    if [[ $DRY_RUN -eq 1 ]]; then
-        echo "=== DRY RUN — would send this prompt ===" | tee -a "$LOG"
-        echo "$full_prompt" | tee -a "$LOG"
-        echo "=== END DRY RUN ===" | tee -a "$LOG"
-        exit 0
-    fi
+        if [[ $DRY_RUN -eq 1 ]]; then
+            echo "=== DRY RUN — would send this prompt ===" | tee -a "$LOG"
+            echo "$full_prompt" | tee -a "$LOG"
+            echo "=== END DRY RUN ===" | tee -a "$LOG"
+            exit 0
+        fi
 
-    echo "Firing claude -p ($(date -Iseconds))..." | tee -a "$LOG"
+        echo "Firing claude -p ($(date -Iseconds))..." | tee -a "$LOG"
 
-    # Fire
-    session_exit=0
-    budget_args=()
-    if [[ -n "$BUDGET_USD" ]]; then
-        budget_args=(--max-budget-usd "$BUDGET_USD")
-    fi
+        # Fire
+        session_exit=0
+        budget_args=()
+        if [[ -n "$BUDGET_USD" ]]; then
+            budget_args=(--max-budget-usd "$BUDGET_USD")
+        fi
 
-    timeout_args=()
-    if [[ $SESSION_TIMEOUT_M -gt 0 ]]; then
-        timeout_args=(timeout "${SESSION_TIMEOUT_M}m")
-    fi
+        timeout_args=()
+        if [[ $SESSION_TIMEOUT_M -gt 0 ]]; then
+            timeout_args=(timeout "${SESSION_TIMEOUT_M}m")
+        fi
 
-    "${timeout_args[@]}" claude -p "$full_prompt" \
-        --model "$MODEL" \
-        --fallback-model "$FALLBACK_MODEL" \
-        "${budget_args[@]}" \
-        --permission-mode acceptEdits \
-        --output-format text \
-        --allowedTools "$ALLOWED_TOOLS" \
-        --disallowedTools "$DISALLOWED_TOOLS" \
-        >> "$LOG" 2>&1 || session_exit=$?
+        "${timeout_args[@]}" claude -p "$full_prompt" \
+            --model "$MODEL" \
+            --fallback-model "$FALLBACK_MODEL" \
+            "${budget_args[@]}" \
+            --permission-mode acceptEdits \
+            --output-format text \
+            --allowedTools "$ALLOWED_TOOLS" \
+            --disallowedTools "$DISALLOWED_TOOLS" \
+            >> "$LOG" 2>&1 || session_exit=$?
 
-    echo "Session $iteration ended (exit=$session_exit, $(date -Iseconds))" | tee -a "$LOG"
+        echo "Session $iteration ended (exit=$session_exit, $(date -Iseconds))" | tee -a "$LOG"
 
-    # --- Timeout recovery (exit 124 = killed by timeout) ---
-    if [[ $session_exit -eq 124 ]]; then
-        echo "Session $iteration TIMED OUT after ${SESSION_TIMEOUT_M}m — spawning doctor" | tee -a "$LOG"
-        ntfy_send "chatwire-loop session $iteration timed out — diagnosing" "high" "Session hung for ${SESSION_TIMEOUT_M}m on iteration $iteration. Doctor session spawning."
+        # --- Timeout recovery (exit 124 = killed by timeout) ---
+        if [[ $session_exit -eq 124 ]]; then
+            echo "Session $iteration TIMED OUT after ${SESSION_TIMEOUT_M}m — spawning doctor" | tee -a "$LOG"
+            ntfy_send "chatwire-loop session $iteration timed out — diagnosing" "high" "Session hung for ${SESSION_TIMEOUT_M}m. Doctor session spawning."
 
-        doctor_prompt="DOCTOR MODE: The previous chatwire-loop session timed out after ${SESSION_TIMEOUT_M} minutes.
+            doctor_prompt="DOCTOR MODE: The previous chatwire-loop session timed out after ${SESSION_TIMEOUT_M} minutes.
 
 Working directory: $REPO_DIR
 
@@ -234,47 +406,45 @@ Your job:
 5. If the work is unrecoverable or you cannot diagnose the issue, write 'NEEDS_INTERVENTION' in §6 (inside a fenced code block) and stop.
 6. Be concise. Do not start implementing — just diagnose and set up the next attempt."
 
-        doctor_exit=0
-        timeout 5m claude -p "$doctor_prompt" \
-            --model "$MODEL" \
-            --fallback-model "$FALLBACK_MODEL" \
-            --permission-mode acceptEdits \
-            --output-format text \
-            --allowedTools "$ALLOWED_TOOLS" \
-            --disallowedTools "$DISALLOWED_TOOLS" \
-            >> "$LOG" 2>&1 || doctor_exit=$?
+            doctor_exit=0
+            timeout 5m claude -p "$doctor_prompt" \
+                --model "$MODEL" \
+                --fallback-model "$FALLBACK_MODEL" \
+                --permission-mode acceptEdits \
+                --output-format text \
+                --allowedTools "$ALLOWED_TOOLS" \
+                --disallowedTools "$DISALLOWED_TOOLS" \
+                >> "$LOG" 2>&1 || doctor_exit=$?
 
-        echo "Doctor session ended (exit=$doctor_exit)" | tee -a "$LOG"
+            echo "Doctor session ended (exit=$doctor_exit)" | tee -a "$LOG"
 
-        if [[ $doctor_exit -ne 0 ]]; then
-            echo "Doctor session also failed. Stopping." | tee -a "$LOG"
-            ntfy_send "chatwire-loop NEEDS INTERVENTION" "max" "Both session $iteration and doctor failed. Manual fix required."
-            NTFY_SENT=1
-            break
+            if [[ $doctor_exit -ne 0 ]]; then
+                echo "Doctor session also failed. Stopping." | tee -a "$LOG"
+                ntfy_send "chatwire-loop NEEDS INTERVENTION" "max" "Both session $iteration and doctor failed. Manual fix required."
+                NTFY_SENT=1
+                break 2
+            fi
+
+            new_s6="$(extract_section6)"
+            if echo "$new_s6" | grep -qi 'NEEDS_INTERVENTION'; then
+                echo "Doctor says: needs intervention. Stopping." | tee -a "$LOG"
+                ntfy_send "chatwire-loop NEEDS INTERVENTION" "max" "Doctor diagnosed but cannot self-heal."
+                NTFY_SENT=1
+                break 2
+            fi
+
+            echo "Doctor recovered — continuing loop with updated §6" | tee -a "$LOG"
+            ntfy_send "chatwire-loop doctor recovered" "default" "Self-healed after timeout. Continuing."
+            section6_hash_before="invalid-force-chain"
+            continue
         fi
 
-        # Check if doctor wrote NEEDS_INTERVENTION
-        new_s6="$(extract_section6)"
-        if echo "$new_s6" | grep -qi 'NEEDS_INTERVENTION'; then
-            echo "Doctor says: needs intervention. Stopping." | tee -a "$LOG"
-            ntfy_send "chatwire-loop NEEDS INTERVENTION" "max" "Doctor diagnosed but cannot self-heal. Check HANDOFF.md and logs."
-            NTFY_SENT=1
-            break
-        fi
+        # --- Non-timeout failure ---
+        if [[ $session_exit -ne 0 ]]; then
+            echo "Non-zero exit ($session_exit). Spawning doctor." | tee -a "$LOG"
+            ntfy_send "chatwire-loop session $iteration FAILED (exit $session_exit)" "high" "$(tail -10 "$LOG")"
 
-        # Doctor recovered — update hash and let the loop continue with new §6
-        echo "Doctor recovered — continuing loop with updated §6" | tee -a "$LOG"
-        ntfy_send "chatwire-loop doctor recovered session $iteration" "default" "Self-healed after timeout. Continuing."
-        section6_hash_before="invalid-force-chain"
-        continue
-    fi
-
-    # --- Non-timeout failure ---
-    if [[ $session_exit -ne 0 ]]; then
-        echo "Non-zero exit ($session_exit). Spawning doctor." | tee -a "$LOG"
-        ntfy_send "chatwire-loop session $iteration FAILED (exit $session_exit) — diagnosing" "high" "$(tail -10 "$LOG")"
-
-        doctor_prompt="DOCTOR MODE: The previous chatwire-loop session exited with code $session_exit (non-zero).
+            doctor_prompt="DOCTOR MODE: The previous chatwire-loop session exited with code $session_exit (non-zero).
 
 Working directory: $REPO_DIR
 
@@ -286,68 +456,113 @@ Your job:
 5. If the work is unrecoverable, write 'NEEDS_INTERVENTION' in §6 (inside a fenced code block).
 6. Be concise. Diagnose only — do not implement."
 
-        doctor_exit=0
-        timeout 5m claude -p "$doctor_prompt" \
-            --model "$MODEL" \
-            --fallback-model "$FALLBACK_MODEL" \
-            --permission-mode acceptEdits \
-            --output-format text \
-            --allowedTools "$ALLOWED_TOOLS" \
-            --disallowedTools "$DISALLOWED_TOOLS" \
-            >> "$LOG" 2>&1 || doctor_exit=$?
+            doctor_exit=0
+            timeout 5m claude -p "$doctor_prompt" \
+                --model "$MODEL" \
+                --fallback-model "$FALLBACK_MODEL" \
+                --permission-mode acceptEdits \
+                --output-format text \
+                --allowedTools "$ALLOWED_TOOLS" \
+                --disallowedTools "$DISALLOWED_TOOLS" \
+                >> "$LOG" 2>&1 || doctor_exit=$?
 
-        echo "Doctor session ended (exit=$doctor_exit)" | tee -a "$LOG"
+            echo "Doctor session ended (exit=$doctor_exit)" | tee -a "$LOG"
 
-        if [[ $doctor_exit -ne 0 ]]; then
-            echo "Doctor session also failed. Stopping." | tee -a "$LOG"
-            ntfy_send "chatwire-loop NEEDS INTERVENTION" "max" "Both session $iteration and doctor failed."
-            NTFY_SENT=1
-            break
+            if [[ $doctor_exit -ne 0 ]]; then
+                echo "Doctor session also failed. Stopping." | tee -a "$LOG"
+                ntfy_send "chatwire-loop NEEDS INTERVENTION" "max" "Both session $iteration and doctor failed."
+                NTFY_SENT=1
+                break 2
+            fi
+
+            new_s6="$(extract_section6)"
+            if echo "$new_s6" | grep -qi 'NEEDS_INTERVENTION'; then
+                echo "Doctor says: needs intervention. Stopping." | tee -a "$LOG"
+                ntfy_send "chatwire-loop NEEDS INTERVENTION" "max" "Doctor diagnosed but cannot self-heal."
+                NTFY_SENT=1
+                break 2
+            fi
+
+            echo "Doctor recovered — continuing loop" | tee -a "$LOG"
+            ntfy_send "chatwire-loop doctor recovered" "default" "Self-healed after error. Continuing."
+            section6_hash_before="invalid-force-chain"
+            continue
         fi
 
-        new_s6="$(extract_section6)"
-        if echo "$new_s6" | grep -qi 'NEEDS_INTERVENTION'; then
-            echo "Doctor says: needs intervention. Stopping." | tee -a "$LOG"
-            ntfy_send "chatwire-loop NEEDS INTERVENTION" "max" "Doctor diagnosed but cannot self-heal."
-            NTFY_SENT=1
-            break
+        # Safety net: commit any uncommitted HANDOFF.md changes the agent missed
+        if git -C "$REPO_DIR" diff --quiet -- docs/HANDOFF.md 2>/dev/null; then
+            : # clean
+        else
+            echo "HANDOFF.md has uncommitted changes — committing as safety net" | tee -a "$LOG"
+            git -C "$REPO_DIR" add docs/HANDOFF.md
+            git -C "$REPO_DIR" commit -m "chore: auto-commit HANDOFF.md after session $iteration"
         fi
 
-        echo "Doctor recovered — continuing loop" | tee -a "$LOG"
-        ntfy_send "chatwire-loop doctor recovered session $iteration" "default" "Self-healed after error. Continuing."
-        section6_hash_before="invalid-force-chain"
-        continue
-    fi
+        # Check if §6 changed
+        new_prompt_body="$(extract_section6)"
+        section6_hash_after="$(echo "$new_prompt_body" | md5sum | cut -d' ' -f1)"
 
-    # Safety net: commit any uncommitted HANDOFF.md changes the agent missed
-    if git -C "$REPO_DIR" diff --quiet -- docs/HANDOFF.md 2>/dev/null; then
-        : # clean
-    else
-        echo "HANDOFF.md has uncommitted changes — committing as safety net" | tee -a "$LOG"
-        git -C "$REPO_DIR" add docs/HANDOFF.md
-        git -C "$REPO_DIR" commit -m "chore: auto-commit HANDOFF.md after session $iteration"
-    fi
+        if [[ "$section6_hash_before" == "$section6_hash_after" ]]; then
+            echo "§6 unchanged — iteration block complete." | tee -a "$LOG"
+            break  # exit inner loop, go to approval
+        fi
 
-    # Check if §6 changed
-    new_prompt_body="$(extract_section6)"
-    section6_hash_after="$(echo "$new_prompt_body" | md5sum | cut -d' ' -f1)"
+        echo "§6 updated — will chain to session $((iteration + 1))" | tee -a "$LOG"
+        NTFY_SENT=0
+    done
 
-    if [[ "$section6_hash_before" == "$section6_hash_after" ]]; then
-        echo "§6 unchanged after session $iteration — work may be complete. Stopping." | tee -a "$LOG"
-        ntfy_send "chatwire-loop done ($iteration sessions, §6 stable)" "low" "HANDOFF.md §6 unchanged after last session. Loop complete."
-        NTFY_SENT=1
-        break
-    fi
+    # --- Phase approval checkpoint ---
+    echo "=== Phase $phase approval checkpoint ===" | tee -a "$LOG"
 
-    echo "§6 updated — will chain to session $((iteration + 1))" | tee -a "$LOG"
-    ntfy_send "chatwire-loop session $iteration complete" "low" "$(head -5 <<< "$new_prompt_body")"
-    NTFY_SENT=0  # reset so failure trap works for next iteration
+    # Assess confidence
+    phase_name="$(extract_phase_name)"
+    next_phase="$(extract_next_phase)"
+
+    # Run confidence assessment
+    conf_output="$(assess_confidence 2>&1)"
+    completion_conf="$(echo "$conf_output" | sed -n '1p')"
+    readiness_conf="$(echo "$conf_output" | sed -n '2p')"
+    conf_details="$(echo "$conf_output" | tail -n +3)"
+
+    echo "Completion: $completion_conf" | tee -a "$LOG"
+    echo "Readiness:  $readiness_conf" | tee -a "$LOG"
+    echo "Details:    $conf_details" | tee -a "$LOG"
+
+    # Wait for awake hours before notifying
+    wait_for_awake_hours
+
+    # Send approval request
+    ntfy_approval "$phase_name" "$completion_conf" "$readiness_conf" "$next_phase" "$conf_details"
+    NTFY_SENT=1
+
+    # Wait for response
+    approval_result=0
+    wait_for_approval "$APPROVAL_TIMEOUT_S" || approval_result=$?
+
+    case $approval_result in
+        0)  # CONTINUE
+            echo "User approved — continuing to next phase." | tee -a "$LOG"
+            NTFY_SENT=0
+            ;;
+        1)  # STOP
+            echo "User chose STOP. Exiting cleanly." | tee -a "$LOG"
+            ntfy_send "chatwire-loop stopped by user" "default" "Loop stopped at phase $phase after user chose STOP."
+            NTFY_SENT=1
+            break
+            ;;
+        2)  # TIMEOUT
+            echo "No response within timeout. Stopping safely." | tee -a "$LOG"
+            ntfy_send "chatwire-loop paused (no response)" "default" "No approval received within timeout. Run the loop again to continue."
+            NTFY_SENT=1
+            break
+            ;;
+    esac
 done
 
-# Iteration cap reached
-if [[ $iteration -ge $MAX_ITERATIONS && $NTFY_SENT -eq 0 ]]; then
-    echo "Iteration cap ($MAX_ITERATIONS) reached. Stopping." | tee -a "$LOG"
-    ntfy_send "chatwire-loop stopped (iteration cap $MAX_ITERATIONS)" "default" "Reached max iterations. Manual review recommended."
+# Phase cap reached
+if [[ $phase -ge $MAX_PHASES && $NTFY_SENT -eq 0 ]]; then
+    echo "Phase cap ($MAX_PHASES) reached. Stopping." | tee -a "$LOG"
+    ntfy_send "chatwire-loop stopped (phase cap $MAX_PHASES)" "default" "Reached max phases. Manual review recommended."
     NTFY_SENT=1
 fi
 
