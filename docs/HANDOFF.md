@@ -24,67 +24,74 @@
 >                    v1.8.0 tagged and pushed; docker.yml triggered on GHCR.
 >                    PyPI publish pending — Allen must tag v1.8.0 on the
 >                    public `chatwire` repo to trigger PyPI via publish.yml.
+>
+> Chunk 21 complete: React login page + POST /api/ui/auth/login (Option F).
+>                    v1.9.0 tagged and pushed to chatwire-dev.
 
 ## 1. State
 
-- **PyPI**: chatwire 1.7.0 — live. **1.8.0 NOT YET published** (see §3 below).
-- **mbair**: running 1.7.0 (healthz green). Deploy 1.8.0 after PyPI publishes.
-- **GHCR**: `ghcr.io/allenbina/chatwire:1.8.0` — docker.yml triggered by tag
-  push (allow ~3 min for the build to complete).
-- **Tests**: 17 Vitest unit tests passing (web). Mobile: 4 Jest test files
-  written (ServerConfigScreen, ConversationListScreen, ComposeBox,
-  useServerEvents). Mobile tests require `npm install` inside packages/mobile/
-  before running — node_modules not committed.
-- **React build**: clean. SettingsPage chunk 31.26 KB (was 27 KB after
-  PasswordSection added). dist/sw.js produced by VitePWA. Main bundle
-  314 KB gzip ~100 KB.
+- **PyPI**: chatwire 1.7.0 — live. **1.8.0 and 1.9.0 NOT yet published**
+  (Allen must tag on the public `chatwire` repo; see §3 IMMEDIATE).
+- **mbair**: running 1.7.0 (healthz green). Deploy 1.9.0 after PyPI publishes.
+- **GHCR**: `ghcr.io/allenbina/chatwire:1.9.0` — docker.yml triggered by v1.9.0
+  tag push (allow ~3 min for build to complete).
+- **Tests**: 17 Vitest unit tests passing (web). Build clean.
+  Main bundle 317 KB (gzip ~101 KB). LoginPage absorbed into main bundle
+  (small — no lazy split needed for a single-form page).
 - **Mobile app**: Phase 6 complete — all 5 chunks committed and pushed.
   Expo ~53 + React Native 0.79.
-- **CI/CD pipeline**: 7 jobs total across 3 workflows:
-  - `publish.yml` (5 jobs): build-frontend → build-python → publish-pypi →
-    github-release → homebrew-bump (workflow_dispatch only in chatwire-dev;
-    auto-triggers on `v*` tags in public `chatwire` repo)
-  - `docker.yml` (1 job): builds multi-platform image, pushes to
-    `ghcr.io/allenbina/chatwire` (triggers on `v*` tags in chatwire-dev)
-  - `mobile-preview.yml` (1 job): EAS Android APK preview build; triggers
-    on PRs and pushes to main that touch packages/mobile/** or packages/shared/**
-- **Actions (Node.js 24-ready)**: all GH Actions in docker.yml and publish.yml
-  bumped to Node.js 24-compatible versions (commit fcf875f). mobile-preview.yml
-  also uses checkout@v6. Node.js 20 deprecation warnings cleared; mandatory
-  cutover is 2026-06-02.
-- **CHANGELOG.md**: [1.8.0] - 2026-05-09 committed.
-- **Default UI**: `/` always redirects to `/app/` (302). Legacy Jinja2/htmx UI
-  removed (commit 1c99484). Only login form + setup wizard templates remain.
+- **CI/CD pipeline**: 7 jobs total across 3 workflows (unchanged).
+- **CHANGELOG.md**: [1.9.0] - 2026-05-09 committed.
+- **Default UI**: `/` always redirects to `/app/` (302). Only React SPA;
+  login at `/app/login`.
+- **Login flow**: Jinja2 login handlers removed. Auth middleware redirects
+  unauthenticated requests to `/app/login`. React LoginPage POSTs JSON to
+  `/api/ui/auth/login`. On success, cookie set + `window.location.href` redirect.
 - **Secrets documented**: `docs/secrets-setup.md` updated (commit adb2894).
   HOMEBREW_TAP_TOKEN and EXPO_TOKEN not yet added — see docs for exact steps.
   Formula/chatwire.rb in allenbina/homebrew-tap is still at v1.7.0.
 
 ## 2. What shipped
 
+### Chunk 21: React login page + JSON auth endpoint (Option F) (commits edcca9a, 05f8519)
+
+- **`web/auth.py`**:
+  - `_PUBLIC_PATHS` now includes `/app/login` (SPA login route) and
+    `/api/ui/auth/login` (JSON endpoint).
+  - `_PUBLIC_PREFIXES` now includes `/app/assets/` so the SPA JavaScript
+    and CSS load correctly for unauthenticated users (the login page would
+    be a blank screen without this).
+  - Removed `/login` from `_PUBLIC_PATHS` (old Jinja2 route no longer exists).
+- **`web/main.py`**:
+  - Auth-gate middleware redirects to `/app/login` (was `/login`); removed
+    htmx `HX-Redirect` logic.
+  - `GET /logout` redirects to `/app/login` (was `/login`).
+  - Removed `GET /login` Jinja2 handler, `POST /login` Jinja2 handler,
+    and `_safe_next()` helper.
+- **`web/api_ui.py`**:
+  - New `POST /api/ui/auth/login` JSON endpoint: verifies password against
+    the existing `LoginRateLimiter` (shared with settings/password), sets
+    a session cookie on success, returns `{"ok": true, "next": "<safe url>"}`.
+    Returns 403 (wrong password) or 429 (rate-locked). Auth-disabled → 200
+    with no cookie.
+- **`web/frontend/src/pages/LoginPage.tsx`**: New React page at `/app/login`
+  (React Router route `"/login"`, `basename="/app"`). Reads `?next=` from
+  URL search params, POSTs JSON, follows redirect on success. Styled with
+  `--color-*` CSS variables to match the app theme.
+- **`web/frontend/src/App.tsx`**: Added `<Route path="/login" element={<LoginPage />} />`.
+- **Vitest**: 17/17 passing. Build clean.
+- **v1.9.0**: `_version.py` bumped, CHANGELOG.md updated, tagged and pushed.
+  GHCR docker.yml triggered automatically.
+
 ### Chunk 20: React password change UI + JSON endpoint (Option E) (commits e87b21f, 968a6d2)
 
-- **`web/api_ui.py`** — two new endpoints under `/api/ui/settings/password`:
-  - `GET` → `{"auth_enabled": bool}` — lets the React UI show the right fields
-  - `POST` (JSON body: `{current_password, new_password, clear}`) — set/change/clear.
-    Same rate-limit bucket and current-password verification as `/login` and
-    `/api/auth/password`. On password change, the response issues a fresh
-    session cookie so the caller stays logged in with the new secret.
-    On clear, the cookie is deleted.
-- **`web/frontend/src/pages/SettingsPage.tsx`** — new `PasswordSection` component:
-  - When auth is disabled: shows new + confirm fields only.
-  - When auth is enabled: shows current + new + confirm fields, plus a
-    "Remove password" button (also requires current password).
-  - Inline success/error flash message (3 s auto-dismiss).
-  - Added `LockIcon` SVG; new "Password" accordion entry between API and About.
-- **Vitest**: 17/17 passing. Build clean (31.26 KB SettingsPage chunk).
-- **v1.8.0**: `_version.py` bumped, CHANGELOG.md updated, tagged and pushed.
-  GHCR docker.yml triggered automatically by tag push.
+- `web/api_ui.py` — two new endpoints under `/api/ui/settings/password`.
+- `web/frontend/src/pages/SettingsPage.tsx` — new `PasswordSection` component.
+- v1.8.0 tagged (chatwire-dev only; PyPI pending Allen's tag on public repo).
 
 ### Chunk 19: Remove legacy Jinja2/htmx UI (commit 1c99484)
 
-- **`web/main.py`** — 617 lines removed, React SPA is now the only UI.
-- **`web/frontend/src/plugins/StatsWidget.tsx`** — removed orphaned anchor link.
-- **Vitest**: 17/17 passing. React build clean.
+- `web/main.py` — 617 lines removed, React SPA is now the only UI.
 
 ### Phase 6 (Chunks 7-11) through Chunk 18
 
@@ -92,13 +99,13 @@ See previous HANDOFF content — all details preserved in git history.
 
 ### Phase 7-1 (Chunk 12): Enhanced publish workflow (commit d3964dc)
 
-- **`.github/workflows/publish.yml`** rewritten as a 5-job pipeline.
-- **`CHANGELOG.md`** created at repo root (Keep a Changelog format).
+- `.github/workflows/publish.yml` rewritten as a 5-job pipeline.
+- `CHANGELOG.md` created at repo root (Keep a Changelog format).
 
 ### Phase 8-1 (Chunk 14): Docker image
 
-- **`Dockerfile`** — multi-stage build (node:22-slim → python:3.13-slim).
-- **`.github/workflows/docker.yml`** — multi-platform GHCR publish on `v*` tags.
+- `Dockerfile` — multi-stage build (node:22-slim → python:3.13-slim).
+- `.github/workflows/docker.yml` — multi-platform GHCR publish on `v*` tags.
 
 ### Chunk 15: First live pipeline test — v1.7.0
 
@@ -120,31 +127,36 @@ See previous HANDOFF content — all details preserved in git history.
 
 ## 3. Spec — next tasks
 
-### IMMEDIATE: Ship v1.8.0 to PyPI + mbair (Option G — partial, manual step needed)
+### IMMEDIATE: Ship v1.9.0 (and v1.8.0) to PyPI + mbair
 
-The v1.8.0 tag is on `chatwire-dev`. To ship to PyPI and mbair:
+The v1.9.0 tag is on `chatwire-dev`. PyPI only has 1.7.0.
 
-1. **Allen must tag v1.8.0 on the public `chatwire` repo** — this triggers
+1. **Allen must tag v1.9.0 on the public `chatwire` repo** — triggers
    `publish.yml` automatically (build-frontend → build-python → publish-pypi
    → github-release → homebrew-bump).
-2. Once 1.8.0 is live on PyPI (~2 min after workflow completes), deploy to mbair:
+   (Skip tagging v1.8.0 separately — publish v1.9.0 directly.)
+2. Once 1.9.0 is live on PyPI (~2 min after workflow completes):
    ```
    ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install \
-     --no-cache-dir --index-url https://pypi.org/simple/ chatwire==1.8.0"
+     --no-cache-dir --index-url https://pypi.org/simple/ chatwire==1.9.0"
    ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.bridge && \
      /bin/launchctl kickstart -k gui/501/dev.chatwire.web && \
      /bin/launchctl kickstart -k gui/501/dev.chatwire.keepawake"
    ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
    ```
-3. Update homebrew-tap formula chatwire.rb to version 1.8.0 (if homebrew-bump
+3. Update homebrew-tap formula chatwire.rb to version 1.9.0 (if homebrew-bump
    job didn't run automatically — it requires HOMEBREW_TAP_TOKEN secret).
 
-### Option F: Template cleanup (login → React)
-Replace the Jinja2 login page with a React route at `/login`.
-- Add `/login` React route in App.tsx (username/password form).
-- Remove `GET /login` and `POST /login` Jinja2 routes from `main.py`.
-- Add `POST /api/auth/login` JSON endpoint (returns JSON + sets cookie).
-- Medium complexity; auth flow works fine as-is — low priority.
+### Option G-remainder: homebrew-tap formula bump
+Update allenbina/homebrew-tap chatwire.rb to 1.9.0 if the homebrew-bump
+CI job didn't run automatically. Clone homebrew-tap on plinux, edit formula,
+commit, push.
+
+### Option H: Logout button in React UI
+Add a "Sign out" link/button to the app UI (e.g., in SettingsPage or the
+sidebar header). Currently `/logout` exists as a GET endpoint — a simple
+`<a href="/logout">` or `window.location.href = '/logout'` would work.
+Low complexity.
 
 ### Option C: Phase 7-2 macOS DMG
 Requires Apple Developer account + 5 GitHub secrets. Low priority until available.
@@ -171,10 +183,11 @@ Requires Apple Developer account + 5 GitHub secrets. Low priority until availabl
 - [x] Chunk 18: Un-stub mobile-preview.yml + EXPO_TOKEN docs (commit adb2894)
 - [x] Chunk 19: Remove legacy Jinja2/htmx UI — Option D (commit 1c99484)
 - [x] Chunk 20: React password change UI — Option E (commits e87b21f, 968a6d2)
+- [x] Chunk 21: React login page + JSON auth endpoint — Option F (commits edcca9a, 05f8519)
 
 ## 5. Follow-ups (Phase 8+)
 
-- **IMMEDIATE: Publish v1.8.0 to PyPI** — Allen must tag v1.8.0 on the public
+- **IMMEDIATE: Publish v1.9.0 to PyPI** — Allen must tag v1.9.0 on the public
   `chatwire` repo. See §3 "IMMEDIATE" for exact steps.
 - **Add `HOMEBREW_TAP_TOKEN` secret** to both `chatwire` and `chatwire-dev`
   repos. See `docs/secrets-setup.md` §1 for exact steps. Classic PAT, `repo`
@@ -185,12 +198,16 @@ Requires Apple Developer account + 5 GitHub secrets. Low priority until availabl
   2. Add `EXPO_TOKEN` to chatwire-dev repo (see docs/secrets-setup.md §3)
 - ~~**Node.js 20 action deprecation**~~: **RESOLVED** (Chunk 16).
 - **Phase 7-2 revisit**: macOS DMG — requires Apple Developer account + 5 secrets.
-  When available: `pip install briefcase`, add `[tool.briefcase]` to pyproject.toml
-  (app_id=dev.chatwire.app), convert icon-512.png to .icns, add macos-dmg job
-  to publish.yml after github-release.
 - ~~**Remove `?legacy=1` Jinja2/htmx UI**~~: **DONE** (Chunk 19).
 - ~~**React Settings password change UI**~~: **DONE** (Chunk 20).
-- Ongoing: run Lighthouse on mbair's live instance (skip here — headless)
+- ~~**React login page**~~: **DONE** (Chunk 21, Option F).
+- **Option H**: Logout button in React UI — add `<a href="/logout">Sign out</a>`
+  or equivalent to the settings page / sidebar header. Very low complexity.
+- **`_login.html` template**: still on disk (unused). Safe to delete in a
+  future cleanup commit.
+- **`POST /api/auth/password` + `_password_card.html`**: dead code left from
+  the htmx era (removed in Chunk 19). Safe to delete in a future cleanup.
+- Ongoing: run Lighthouse on mbair's live instance (skip here — headless).
 - Note: E2E tests (`npm run e2e`) run in headless Chromium (Playwright route
   intercepts, no live FastAPI). Run from `web/frontend/`. Expect ~30s.
 - Note: Mobile tests require `npm install` inside packages/mobile/ first.
@@ -200,29 +217,33 @@ Requires Apple Developer account + 5 GitHub secrets. Low priority until availabl
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Chunk 20 complete. React password change UI shipped (Option E).
-v1.8.0 tagged on chatwire-dev; GHCR docker.yml triggered.
+STATE: Chunk 21 complete. React login page shipped (Option F).
+v1.9.0 tagged on chatwire-dev; GHCR docker.yml triggered.
+PyPI still has only 1.7.0 — Allen must tag v1.9.0 on the public
+`chatwire` repo (skip 1.8.0 tagging; publish 1.9.0 directly).
 
-IMMEDIATE ACTION NEEDED: v1.8.0 is NOT yet on PyPI. Allen must tag v1.8.0
-on the public `chatwire` repo to trigger publish.yml → PyPI. Once that
-completes (~2 min), deploy to mbair:
+STEP 1 — Check PyPI for v1.9.0:
+  curl -sf https://pypi.org/pypi/chatwire/json | python3 -c \
+    "import sys,json; d=json.load(sys.stdin); print('Latest:', d['info']['version'])"
 
+If 1.9.0 is live, deploy to mbair and health-check:
   ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install \
-    --no-cache-dir --index-url https://pypi.org/simple/ chatwire==1.8.0"
+    --no-cache-dir --index-url https://pypi.org/simple/ chatwire==1.9.0"
   ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.bridge && \
     /bin/launchctl kickstart -k gui/501/dev.chatwire.web && \
     /bin/launchctl kickstart -k gui/501/dev.chatwire.keepawake"
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
-If PyPI now has 1.8.0, complete the deploy + health check, then pick
-a follow-on task from §3:
+Then pick a follow-on task from §3:
 
-Option F — Template cleanup (login → React):
-  Replace Jinja2 /login with a React route + POST /api/auth/login JSON
-  endpoint. Medium complexity, low priority.
+Option G-remainder — homebrew-tap formula bump to 1.9.0 (if not auto-bumped):
+  Clone allenbina/homebrew-tap on plinux, edit chatwire.rb, commit, push.
 
-Option G-remainder — homebrew-tap formula bump:
-  Update allenbina/homebrew-tap chatwire.rb to 1.8.0 if the homebrew-bump
-  CI job didn't run automatically (requires HOMEBREW_TAP_TOKEN secret).
-  Clone homebrew-tap on plinux, edit formula, commit, push.
+Option H — Logout button in React UI:
+  Add "Sign out" link in SettingsPage (or sidebar). One anchor pointing
+  to /logout. Very low complexity.
+
+Dead code cleanup:
+  Remove unused _login.html template, POST /api/auth/password endpoint,
+  and _password_card.html template (htmx era leftovers from Chunk 19).
 ```
