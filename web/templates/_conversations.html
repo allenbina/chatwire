@@ -19,14 +19,15 @@
 {% endmacro %}
 
 <!-- Conversation list -->
-<ul class="convolist divide-y divide-app-border-subtle overflow-y-auto flex-1">
+<ul class="convolist divide-y divide-app-border-subtle overflow-y-auto flex-1" role="list">
   {% for c in convos %}
-  <li>
+  <li role="listitem">
     {% if c.kind == 'group' %}
     <a href="#"
        hx-get="/conversation?chat={{ c.guid | urlencode }}"
        hx-target="#main"
        hx-swap="innerHTML"
+       aria-label="{{ c.name }}{% if c.preview %}, {{ c.preview }}{% elif c.has_media %}, Photo{% endif %}{% if c.n %}, {{ c.n }} unread{% endif %}"
        class="flex items-center gap-3 px-4 py-2.5 hover:bg-app-surface-hover cursor-pointer">
       <!-- Group avatar: emoji fallback -->
       <div class="relative flex-shrink-0 w-10 h-10 rounded-full bg-app-surface-alt flex items-center justify-center text-base">
@@ -54,6 +55,7 @@
        hx-get="/conversation?handle={{ c.handle | urlencode }}"
        hx-target="#main"
        hx-swap="innerHTML"
+       aria-label="{{ c.name }}{% if c.preview %}, {{ c.preview }}{% elif c.has_media %}, Photo{% endif %}{% if c.n %}, {{ c.n }} unread{% endif %}"
        class="flex items-center gap-3 px-4 py-2.5 hover:bg-app-surface-hover cursor-pointer">
       <!-- Avatar with initials fallback -->
       <div class="relative flex-shrink-0">

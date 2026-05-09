@@ -75,7 +75,7 @@
   </header>
 
   <!-- Messages -->
-  <div class="messages popout-messages" id="messages">
+  <div class="messages popout-messages" id="messages" role="log" aria-live="polite" aria-label="Conversation messages">
     {% if has_more %}
     <div class="load-older flex justify-center py-4"
          hx-get="{{ next_url }}"
@@ -150,8 +150,10 @@
            })(this)">
     <input type="text" name="body" id="composer-body"
            class="flex-1 block py-2.5 px-4 text-sm text-app-text bg-app-surface-alt border border-app-border rounded-full focus:ring-blue-500 focus:border-blue-500"
-           placeholder="message {{ name }}…" autofocus>
-    <button type="submit" class="send-btn p-2 rounded-full bg-app-primary text-app-on-primary hover:bg-app-primary-hover focus:ring-4 focus:ring-blue-300">
+           placeholder="message {{ name }}…" autofocus
+           aria-label="Type a message">
+    <button type="submit" class="send-btn p-2 rounded-full bg-app-primary text-app-on-primary hover:bg-app-primary-hover focus:ring-4 focus:ring-blue-300"
+            aria-label="Send message">
       <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2"
            viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
         <line x1="22" y1="2" x2="11" y2="13"/>

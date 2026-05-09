@@ -2,7 +2,9 @@
    _history_page.html (load-older paging). Expects `msgs` (list, oldest-first)
    and `is_group` (bool). #}
 {% for m in msgs %}
-<div class="msg {{ 'me flex flex-col items-end' if m.from_me else 'them flex flex-col items-start' }} mb-3">
+<div class="msg {{ 'me flex flex-col items-end' if m.from_me else 'them flex flex-col items-start' }} mb-3"
+     role="article"
+     aria-label="{{ m.sender_name or 'You' }}, {{ m.ts }}">
   {% if is_group and not m.from_me and m.sender_name %}
     <div class="sender text-sm font-semibold text-app-text mb-0.5">{{ m.sender_name }}</div>
   {% endif %}
@@ -28,11 +30,13 @@
       {% set grid_cls = 'gallery-' ~ (n if n <= 4 else '5p') %}
       {% set shown   = ready_imgs[:4] %}
       {% set overflow = n - 4 if n > 4 else 0 %}
-      <div class="gallery-grid {{ grid_cls }} {{ 'rounded-br-sm' if m.from_me else 'rounded-bl-sm' }}">
+      <div class="gallery-grid {{ grid_cls }} {{ 'rounded-br-sm' if m.from_me else 'rounded-bl-sm' }}"
+           role="group" aria-label="Image gallery, {{ n }} photo{{ 's' if n != 1 else '' }}">
         {% for a in shown %}
           <div class="gallery-item">
-            <a class="media" href="/attachment?path={{ a.path | urlencode }}&dl={{ a.name | urlencode }}" target="_blank" download="{{ a.name }}">
-              <img src="/attachment?path={{ a.path | urlencode }}&size=thumb" alt="{{ a.name }}" loading="lazy">
+            <a class="media" href="/attachment?path={{ a.path | urlencode }}&dl={{ a.name | urlencode }}" target="_blank" download="{{ a.name }}"
+               aria-label="Image sent by {{ m.sender_name or 'You' }}">
+              <img src="/attachment?path={{ a.path | urlencode }}&size=thumb" alt="Image sent by {{ m.sender_name or 'You' }}" loading="lazy">
             </a>
             {% if loop.index == 4 and overflow > 0 %}
               <div class="gallery-overflow">+{{ overflow }}</div>
@@ -56,10 +60,13 @@
         </div>
       {% elif a.kind == 'video' %}
         <video class="media w-full" controls preload="metadata"
+               aria-label="{{ a.name }}"
                src="/attachment?path={{ a.path | urlencode }}&dl={{ a.name | urlencode }}"
                onerror="this.outerHTML = '<a class=&quot;bubble file-link text-sm text-app-text px-4 py-2&quot; href=&quot;/attachment?path={{ a.path | urlencode }}&amp;dl={{ a.name | urlencode }}&quot; target=&quot;_blank&quot;><svg class=&quot;w-4 h-4 inline mr-1&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;2&quot; viewBox=&quot;0 0 24 24&quot;><polygon points=&quot;23 7 16 12 23 17 23 7&quot;/><rect x=&quot;1&quot; y=&quot;5&quot; width=&quot;15&quot; height=&quot;14&quot; rx=&quot;2&quot;/></svg>{{ a.name }}</a>'"></video>
       {% elif a.kind == 'audio' %}
-        <audio class="media w-full px-2 py-2" controls preload="none" src="/attachment?path={{ a.path | urlencode }}&dl={{ a.name | urlencode }}"></audio>
+        <audio class="media w-full px-2 py-2" controls preload="none"
+               aria-label="{{ a.name }}"
+               src="/attachment?path={{ a.path | urlencode }}&dl={{ a.name | urlencode }}"></audio>
       {% else %}
         <a class="bubble file-link text-sm text-app-text px-4 py-2" href="/attachment?path={{ a.path | urlencode }}&dl={{ a.name | urlencode }}" target="_blank" download="{{ a.name }}">
           <svg class="w-4 h-4 inline mr-1 text-app-text-muted" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>{{ a.name }}

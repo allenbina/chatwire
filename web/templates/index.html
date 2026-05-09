@@ -71,6 +71,7 @@
   <script src="/static/update-check.js?v={{ version }}" defer></script>
 </head>
 <body>
+  <a href="#messages" class="sr-only focus:not-sr-only fixed top-0 left-0 z-[9999] px-4 py-2 bg-app-primary text-app-on-primary text-sm font-medium rounded-br-lg">Skip to messages</a>
   <div id="update-banner" class="update-banner" hidden>
     <span>
       <strong>Update available:</strong>
@@ -81,15 +82,16 @@
     <button class="update-banner-dismiss ml-auto bg-transparent border-0 text-white opacity-85 hover:opacity-100 cursor-pointer text-xl leading-none p-0" type="button" aria-label="Dismiss">&times;</button>
   </div>
 
-  <aside id="sidebar"
-         class="bg-app-surface border-r border-app-border flex flex-col overflow-hidden h-screen"
-         hx-get="/conversations"
-         hx-trigger="load, every 30s"
-         hx-swap="innerHTML">
+  <nav id="sidebar"
+       aria-label="Conversations"
+       class="bg-app-surface border-r border-app-border flex flex-col overflow-hidden h-screen"
+       hx-get="/conversations"
+       hx-trigger="load, every 30s"
+       hx-swap="innerHTML">
     <p class="px-4 py-3 text-sm text-app-text-faint">loading…</p>
-  </aside>
+  </nav>
 
-  <main id="main">
+  <main id="main" aria-label="Chat">
     <div class="placeholder flex items-center justify-center flex-1 text-sm text-app-text-faint">pick a conversation</div>
   </main>
 
@@ -282,7 +284,6 @@
       __updateTitle();
     });
     document.addEventListener('htmx:afterSettle', function(e) {
-      // If the user just opened a conversation, clear unread
       var target = e.detail && e.detail.target;
       if (target && target.id === 'main') {
         var main = document.getElementById('main');
@@ -292,6 +293,25 @@
           __unreadCount = 0;
           __updateTitle();
         }
+        // Focus compose box after conversation switch for screen-reader users
+        var composer = main && main.querySelector('#composer-body');
+        if (composer) { setTimeout(function() { composer.focus(); }, 50); }
+      }
+      // Mark active conversation with aria-current in the sidebar
+      if (target && target.id === 'sidebar') {
+        var main2 = document.getElementById('main');
+        var activeHandle = main2 && main2.dataset.handle;
+        var activeChat   = main2 && main2.dataset.chat;
+        document.querySelectorAll('#sidebar .convolist a').forEach(function(a) {
+          var url = a.getAttribute('hx-get') || '';
+          var isCurrent = (activeHandle && url.includes('handle=' + encodeURIComponent(activeHandle))) ||
+                          (activeChat   && url.includes('chat='   + encodeURIComponent(activeChat)));
+          if (isCurrent) {
+            a.setAttribute('aria-current', 'page');
+          } else {
+            a.removeAttribute('aria-current');
+          }
+        });
       }
     });
 
