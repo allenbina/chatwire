@@ -12,3 +12,7 @@ venv/
 build/
 dist/
 *.egg-info/
+
+# React frontend build artifacts
+web/frontend/node_modules/
+web/frontend/dist/
