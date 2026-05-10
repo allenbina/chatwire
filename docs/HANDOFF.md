@@ -1,172 +1,114 @@
-# Handoff — Phase 17: Ready-to-Build Features + v1.12.0 Release
+# Handoff — Phase 18: Automation Engine (#20) Planning + Follow-ups
 
-> Phases 11-16 complete. Plugin sandbox, HSL themes, read state tracking,
-> notification depth, contact info, URL slugs, accent picker, PWA icons,
-> custom CSS scoping — all shipped. 132 tests green.
+> Phases 11-17 complete. v1.12.0 shipped to PyPI, mbair deployed, Homebrew tap
+> bumped, GitHub Release created. All pipeline jobs green.
 
 ## 1. State
 
-- **mbair**: v1.11.0 + all Phase 11-16 features deployed.
+- **mbair**: v1.12.0 deployed and healthy (`{"ok":true,"release":"1.12.0"}`).
+- **PyPI**: chatwire 1.12.0 live.
+- **GitHub Release**: v1.12.0 created with wheel + sdist attached.
+- **Homebrew tap**: formula bumped to 1.12.0 by CI.
 - **Tests**: 132 Vitest, 15 E2E, 615 pytest. All green.
-- **Theme system**: HSL-native, 22 theme blocks in built CSS, no purging.
+- **CI fix**: publish.yml in public repo restored to push-on-tag trigger
+  (was overwritten by rsync with the manual-only dev version). Fixed in
+  commit bd96be6. Future rsyncs must not clobber `.github/workflows/publish.yml`
+  in the public repo — see §4 note.
 
-## 2. Chunks
+## 2. What shipped in Phase 17 (v1.12.0)
 
-### Chunk 1: Scoped API keys (#26)
+- **Chunk 1** — Scoped API keys (#26): `cwk_` prefixed keys, PBKDF2 hashing,
+  per-key scope enforcement, Settings UI with one-time reveal.
+- **Chunk 2** — Mark all read (#19): `POST /api/ui/read-state/all`, sidebar
+  button, `clearAppBadge()`, Shift+Escape shortcut.
+- **Chunk 3** — Settings appearance revamp (#9): structural theme picker,
+  color scheme picker, accent hex input, custom CSS override section.
+- **Chunk 4** — Sidebar footer quick-access (#10): Appearance quick-link,
+  hash-driven accordion scroll.
+- **Chunk 5** — v1.12.0 release: public repo synced, PyPI published, mbair
+  upgraded, notification sent.
 
-Multiple named API keys with per-key permission scoping.
+## 3. Follow-ups (priority order)
 
-1. **Create `web/api_keys.py`**:
-   - `APIKey` dataclass: `name: str`, `key_hash: str`, `scopes: list[str]`, `created_at: str`
-   - Scopes: `"trigger_actions"`, `"read_conversations"`, `"send_messages"`, `"manage_settings"`
-   - `generate_key()` → returns `cwk_` + 32 random hex chars
-   - `hash_key(key)` → PBKDF2-SHA256 (same as password hashing)
-   - `verify_key(key, key_hash)` → bool
-   - `load_keys()` / `save_keys()` → read/write `~/.chatwire/api_keys.json`
-   - `check_scope(key_hash, required_scope)` → bool
+| # | Issue | Notes |
+|---|-------|-------|
+| #20 | Automation engine | Core action tier — blocks #28, #27, #23 |
+| #28 | Trigger grammar | Depends on #20 |
+| #27 | MQTT output | Depends on #20 |
+| #23 | Data exposure warning | Depends on #20 |
+| #14 | Theme plugin registration | Standalone, moderate scope |
+| #21 | User documentation | Can start any time |
+| #22 | Dev/plugin documentation | Can start any time |
+| #24 | Discord server | Non-code task |
+| #25 | Uninstaller testing | QA task |
+| #1  | Mac DMG | Needs Apple Dev account |
+| #2  | Custom marketplaces | Deferred |
 
-2. **Add auth middleware** in `web/auth.py`:
-   - Check `Authorization: Bearer cwk_...` header
-   - If present: validate key, check scope for the requested route
-   - Route → scope mapping:
-     - `POST /api/v1/actions/*` → `trigger_actions`
-     - `GET /api/v1/conversations`, `GET /api/v1/messages` → `read_conversations`
-     - `POST /api/v1/send`, `POST /send` → `send_messages`
-     - `POST /api/ui/settings/*` → `manage_settings`
-   - If wrong scope → 403
-   - Cookie auth still works for web UI (no change)
+## 4. Known issues / gotchas
 
-3. **Settings UI** in `SettingsPage.tsx`:
-   - New "API Keys" accordion section
-   - Table: Name | Key (masked, copy button) | Scopes (checkboxes) | Delete
-   - "+ Add Key" button → generates key, shows it ONCE, user copies it
-   - Scopes: 4 checkboxes, all checked by default
-   - API endpoints: `GET/POST/DELETE /api/ui/api-keys`
+- **rsync clobbers publish.yml**: The Chunk 5 sync step (`rsync -av --exclude='.git'`)
+  overwrites `.github/workflows/publish.yml` in the public repo with the dev
+  version (manual-only trigger). Future release sessions must either:
+  - Exclude `.github/workflows/` from rsync, OR
+  - Re-apply the tag-trigger fix after rsync (as was done in Phase 17 retry).
+  Recommended: add `--exclude='.github/'` to the rsync command in §2 Chunk 5.
 
-4. Run tests. Commit. Push.
+## 5. Automation engine design notes (#20)
 
-### Chunk 2: Clear all notifications / mark all read (#19)
+High-level sketch for Phase 18 planning:
 
-1. **Backend**: `POST /api/ui/read-state/all` already exists from Phase 11.
-   Verify it works — should mark all conversations as seen.
-
-2. **Frontend**: Add "Mark all read" button in sidebar:
-   - Small button/icon at top of conversation list (next to where header was)
-   - Calls `POST /api/ui/read-state/all`
-   - Clears all unread badges immediately (optimistic update)
-   - Also calls `navigator.clearAppBadge()` if available
-   - Keyboard shortcut: `Shift+Escape`
-
-3. Add Vitest test for the button.
-4. Run tests. Commit. Push.
-
-### Chunk 3: Settings appearance revamp (#9)
-
-1. **Theme picker**: dropdown/select with 3 structural themes (default/compact/flat)
-   - Shows current selection
-   - Changing updates `data-style` attribute live
-
-2. **Color scheme picker**: dropdown/select with 21 color schemes
-   - Shows current selection
-   - Changing updates `data-theme` attribute live
-
-3. **Custom accent**: already shipped (hex input + swatch + native picker)
-   - Verify it works with HSL scheme system
-
-4. **Global CSS override**: single textarea
-   - Already exists — verify it's in the right section
-   - NOT per-theme (deferred to Discord feedback)
-
-5. Run tests. Commit. Push.
-
-### Chunk 4: Sidebar footer quick-access (#10)
-
-1. Bottom of sidebar already has "Settings" link
-2. Add "Appearance" quick-link next to it
-   - Navigates to `/settings` and scrolls to Appearance section
-   - Or: small theme/scheme dropdown right in the footer (pick live)
-3. Keep it minimal — don't clutter the footer.
-4. Run tests. Commit. Push.
-
-### Chunk 5: v1.12.0 release (#29)
-
-Ship everything to the public repo and PyPI.
-
-1. **Bump version**: update `_version.py` to `1.12.0`
-2. **Update CHANGELOG.md**: add [1.12.0] section with all Phase 11-17 features
-3. **Sync to public repo**:
-   ```bash
-   cd ~/git/chatwire
-   # Remove old files, rsync from chatwire-dev
-   git rm -rf . 2>/dev/null || true
-   rsync -av --exclude='.git' --exclude='node_modules' --exclude='__pycache__' \
-     ~/git/chatwire-dev/ ~/git/chatwire/
-   git add -A
-   git commit -m "feat: sync Phase 11-17 — plugin sandbox, HSL themes, read state, scoped API keys, v1.12.0"
-   git push
-   ```
-4. **Tag and push**: `git tag v1.12.0 && git push --tags`
-   - Triggers: PyPI publish, GitHub Release, Docker GHCR, Homebrew tap bump
-5. **Deploy to mbair** (once PyPI has 1.12.0):
-   ```bash
-   ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install --no-cache-dir chatwire==1.12.0"
-   ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.bridge && \
-     /bin/launchctl kickstart -k gui/501/dev.chatwire.web && \
-     /bin/launchctl kickstart -k gui/501/dev.chatwire.keepawake"
-   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
-   ```
-6. **Notify**:
-   ```bash
-   curl -s -d "v1.12.0 released — plugin sandbox, HSL themes, scoped API keys, read state tracking" ntfy.sh/p9SKpYzY70LlyK1N
-   ```
-
-## 3. Follow-ups (not in this phase)
-
-- #20 Automation engine (needs action tier)
-- #28 Trigger grammar (depends on #20)
-- #27 MQTT output (depends on #20)
-- #23 Data exposure warning (depends on #20)
-- #14 Theme plugin registration
-- #21, #22 Documentation
-- #24 Discord server
-- #25 Uninstaller testing
-- #1 Mac DMG (Apple Dev account)
-- #2 Custom marketplaces (deferred)
+- **Action tier**: a registry of named actions (send_message, run_script,
+  call_webhook, set_status, etc.) each with a typed parameter schema.
+- **Trigger grammar** (#28): YAML/TOML rules — `on: message_received`,
+  `if: contact == "Mom"`, `do: send_message(...)`.
+- **Execution**: rules evaluated per-event in a sandboxed subprocess (reuses
+  plugin sandbox from Phase 11).
+- Start small: implement 3-4 built-in actions, one trigger type, no external
+  grammar parser.
 
 ## 6. Next prompt
 
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Phase 17 — RETRY Chunk 5 (v1.12.0 release external steps).
-  All code chunks 1-4 are committed and pushed (dev repo is clean).
-  Tag v1.12.0 exists in the dev repo.
-  A previous session timed out (20 min) before completing the release steps.
+STATE: Phase 18 — Automation engine foundation (#20).
+  v1.12.0 is live on PyPI and mbair. Dev repo is clean. All tests green.
 
-DO NOT re-implement any code. Skip straight to verifying and completing
-the Chunk 5 release steps in §2 that were not yet finished:
+IMPORTANT: When running the Chunk 5 release rsync in future phases, add
+  --exclude='.github/' to prevent clobbering the public repo's publish.yml
+  (which has push-on-tag trigger). See §4 for details.
 
-STEP 1: Check whether public repo (~/git/chatwire) is up to date.
-  - cd ~/git/chatwire && git log --oneline -3
-  - If it lags behind dev, re-run the rsync + commit + push from §2 Chunk 5 step 3.
+TASK: Implement the automation engine foundation (#20).
 
-STEP 2: Check whether v1.12.0 tag is pushed to the public remote.
-  - cd ~/git/chatwire && git tag | grep v1.12.0
-  - If missing: git tag v1.12.0 && git push --tags
-  - This triggers PyPI publish, GitHub Release, Docker GHCR, Homebrew tap bump.
+Start with the minimum viable action tier:
+  1. Create `bridge/automation/` package:
+     - `actions.py`: ActionRegistry, base Action class, 3 built-in actions:
+       SendMessage, RunScript, CallWebhook
+     - `triggers.py`: TriggerRule dataclass, simple condition evaluator
+       (contact name match, keyword match, time-of-day)
+     - `engine.py`: AutomationEngine — loads rules from
+       ~/.chatwire/automations.json, evaluates triggers on each incoming
+       message event, dispatches matching actions.
+  2. Wire engine into the bridge message loop (bridge/bridge.py or wherever
+     incoming messages are processed).
+  3. Settings UI: new "Automations" accordion in SettingsPage.tsx
+     - List existing rules (name, trigger summary, action summary, enabled toggle)
+     - Add/edit rule form (basic — name, trigger type, condition, action type,
+       action params as JSON textarea)
+     - DELETE rule button
+     - API endpoints: GET/POST/PUT/DELETE /api/ui/automations
+  4. Tests: at least 5 pytest for engine + action dispatch, 2 Vitest for UI.
+  5. Run all tests. Commit. Push.
 
-STEP 3: Wait for PyPI 1.12.0 to be available (poll with pip index):
-  pip index versions chatwire 2>/dev/null | grep 1.12.0
-  Retry up to 5 minutes. Once available, proceed.
-
-STEP 4: Deploy to mbair per §2 Chunk 5 step 5:
-  ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install --no-cache-dir chatwire==1.12.0"
-  ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.bridge && ..."
-  ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
-
-STEP 5: Notify:
-  curl -s -d "v1.12.0 released — plugin sandbox, HSL themes, scoped API keys, read state tracking" ntfy.sh/p9SKpYzY70LlyK1N
-
-STEP 6: Update HANDOFF.md to reflect Phase 17 complete and set §6 for Phase 18.
-  See §3 for the follow-up issues to plan next.
+After code is done and tests pass:
+  - Bump version to 1.13.0 in _version.py
+  - Update CHANGELOG.md
+  - Sync public repo (rsync with --exclude='.github/')
+  - Tag v1.13.0 and push
+  - Trigger PyPI publish workflow manually:
+      gh -R allenbina/chatwire workflow run publish.yml --ref v1.13.0
+  - Wait for all 5 CI jobs to pass
+  - Deploy to mbair and health-check
+  - Notify via ntfy
+  - Update HANDOFF.md for Phase 19
 ```
