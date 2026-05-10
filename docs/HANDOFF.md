@@ -138,38 +138,35 @@ Ship everything to the public repo and PyPI.
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Phase 17 — Ready-to-Build Features + v1.12.0 Release.
-  132 Vitest, 15 E2E, 615 pytest — all green.
-  HSL themes live. Plugin sandbox live. Read state live.
+STATE: Phase 17 — RETRY Chunk 5 (v1.12.0 release external steps).
+  All code chunks 1-4 are committed and pushed (dev repo is clean).
+  Tag v1.12.0 exists in the dev repo.
+  A previous session timed out (20 min) before completing the release steps.
 
-PRIORITY: Chunk 1 — Scoped API keys.
+DO NOT re-implement any code. Skip straight to verifying and completing
+the Chunk 5 release steps in §2 that were not yet finished:
 
-STEP 1: Create web/api_keys.py
-  See §2 Chunk 1 step 1 for full spec.
-  Use PBKDF2-SHA256 for key hashing (same as password in auth.py).
-  Key format: cwk_ + 32 random hex chars.
-  Storage: ~/.chatwire/api_keys.json
+STEP 1: Check whether public repo (~/git/chatwire) is up to date.
+  - cd ~/git/chatwire && git log --oneline -3
+  - If it lags behind dev, re-run the rsync + commit + push from §2 Chunk 5 step 3.
 
-STEP 2: Update web/auth.py
-  Add Bearer token auth path alongside cookie auth.
-  Route → scope mapping per §2 Chunk 1 step 2.
+STEP 2: Check whether v1.12.0 tag is pushed to the public remote.
+  - cd ~/git/chatwire && git tag | grep v1.12.0
+  - If missing: git tag v1.12.0 && git push --tags
+  - This triggers PyPI publish, GitHub Release, Docker GHCR, Homebrew tap bump.
 
-STEP 3: Settings UI — API Keys accordion
-  Table with name, masked key, scope checkboxes, delete button.
-  "+ Add Key" generates and shows key once.
-  API: GET/POST/DELETE /api/ui/api-keys
+STEP 3: Wait for PyPI 1.12.0 to be available (poll with pip index):
+  pip index versions chatwire 2>/dev/null | grep 1.12.0
+  Retry up to 5 minutes. Once available, proceed.
 
-STEP 4: Tests + commit + push.
+STEP 4: Deploy to mbair per §2 Chunk 5 step 5:
+  ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install --no-cache-dir chatwire==1.12.0"
+  ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.bridge && ..."
+  ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
-Then continue to Chunks 2-5 in order. Read each chunk's spec before starting.
+STEP 5: Notify:
+  curl -s -d "v1.12.0 released — plugin sandbox, HSL themes, scoped API keys, read state tracking" ntfy.sh/p9SKpYzY70LlyK1N
 
-IMPORTANT — Chunk 5 is the v1.12.0 release. Follow the exact steps in
-§2 Chunk 5. Bump version, update changelog, sync to public repo, tag,
-push tag, wait for PyPI, deploy to mbair via pip install.
-
-After EACH chunk — commit, push, and notify:
-  curl -s -d "Phase 17 Chunk N complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
-
-The loop script auto-deploys frontend dist to mbair after each session.
-For Chunk 5 (v1.12.0), also do the full pip install deploy per the spec.
+STEP 6: Update HANDOFF.md to reflect Phase 17 complete and set §6 for Phase 18.
+  See §3 for the follow-up issues to plan next.
 ```
