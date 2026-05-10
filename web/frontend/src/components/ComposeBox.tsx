@@ -6,13 +6,13 @@
  * - Optimistic message added to zustand on submit; real message arrives
  *   via SSE / react-query refetch and the optimistic entry is cleared.
  * - Rate-limit / spam errors shown via Sonner toast.
- * - Paperclip button opens a file picker; selected file is uploaded and
+ * - ImagePlus button opens a file picker; selected file is uploaded and
  *   sent via POST /api/ui/upload with a pending indicator.
  */
 import { useState, useRef, KeyboardEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Paperclip, Send } from 'lucide-react'
+import { ImagePlus, Send } from 'lucide-react'
 import { sendMessage, sendFile } from '../api'
 import { useChatStore, nextOptimisticId } from '../store'
 import { SlotRenderer } from '../plugins/SlotRenderer'
@@ -158,7 +158,7 @@ export function ComposeBox({ handle, isGroup = false }: ComposeBoxProps) {
           className="flex-shrink-0 h-7 w-7 text-[--color-text-muted] hover:text-[--color-accent]
                      hover:bg-transparent"
         >
-          <Paperclip className="h-4 w-4" />
+          <ImagePlus className="h-4 w-4" />
         </Button>
 
         {/* Message textarea */}
