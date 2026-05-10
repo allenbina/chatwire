@@ -41,6 +41,10 @@
 > Chunk 25 complete: PasswordSection label a11y fix.
 >                    htmlFor/id pairs added to all 3 password inputs.
 >                    Tests updated to use getByLabelText. 39 tests still pass.
+>
+> Chunk 26 complete: E2E smoke test for login→settings→sign-out + infinite
+>                    render loop bug fix in MessageList.
+>                    15/15 Playwright tests passing. 39 Vitest unchanged.
 
 ## 1. State
 
@@ -50,7 +54,18 @@
 - **GHCR**: `ghcr.io/allenbina/chatwire:1.10.0` — docker.yml triggered by v1.10.0
   tag push (allow ~3 min for build to complete).
 - **Tests**: 615 pytest tests passing, 0 failing. **39 Vitest unit tests passing.**
-  Build clean. Main bundle 317 KB (gzip ~101 KB). SettingsPage chunk 31 KB.
+  **15/15 Playwright E2E tests passing.** Build clean.
+  Main bundle 317 KB (gzip ~101 KB). SettingsPage chunk 31 KB.
+- **E2E suite**: 15 Playwright tests across 5 spec files:
+  - `auth.spec.ts` (2): 401 redirect to /app/login
+  - `a11y.spec.ts` (2): axe-core scans of chat + settings pages
+  - `chat.spec.ts` (3): conversation list, click-to-open, send message
+  - `settings.spec.ts` (3): Appearance accordion, theme swatches, CSS vars
+  - `login-flow.spec.ts` (5): login form, submit redirect, settings render,
+    sign out link, full smoke flow
+- **MessageList bug fixed**: Infinite render loop caused by `useChatStore`
+  selector returning new `[]` on every render. Fixed with `EMPTY_OPTIMISTIC`
+  sentinel (commit d1d21fe).
 - **PasswordSection a11y**: All 3 password inputs now associated to labels via
   `htmlFor`/`id`. Tests use `getByLabelText` (commit 99b94d0).
 - **Mobile app**: Phase 6 complete — all 5 chunks committed and pushed.
@@ -73,6 +88,33 @@
   allow direct unit testing without the full Layout/Router context.
 
 ## 2. What shipped
+
+### Chunk 26: E2E smoke tests + MessageList render loop fix
+
+#### Commit 0d0fcf0 (partial — previous session)
+- **`web/frontend/e2e/login-flow.spec.ts`** (new — 5 tests):
+  - step 1: /app/login renders a labelled password input
+  - step 2: submitting the form redirects to /app/
+  - step 3: /app/settings renders after login
+  - step 4: "Sign out" link navigates to /logout
+  - full smoke: login → /app/ → settings → sign out in one flow
+- **`web/frontend/src/api.ts`**: 401 redirect changed from `/login` to `/app/login`.
+- **`web/frontend/src/components/ConversationList.tsx`**: navigate path
+  changed from `/app/chat/…` to `/chat/…` (BrowserRouter basename="/app"
+  prepends automatically).
+- **`web/frontend/e2e/mocks.ts`**: updated to current API shapes
+  (kind/name/preview/last_dt/n fields).
+- **`web/frontend/e2e/auth.spec.ts`**, **chat.spec.ts**, **a11y.spec.ts**,
+  **settings.spec.ts**: aligned with updated mocks.
+
+#### Commit d1d21fe (this session)
+- **`web/frontend/src/components/MessageList.tsx`**: Fixed infinite render
+  loop. `useChatStore((s) => s.optimistic[handle] ?? [])` was returning a
+  new `[]` on every render when no optimistic messages existed, triggering
+  React's "Maximum update depth exceeded" error and crashing ChatPage.
+  Fix: `EMPTY_OPTIMISTIC` constant defined outside the component so the
+  same array reference is always returned for the empty case.
+- **Result**: 15/15 Playwright E2E tests pass. 39 Vitest unit tests unchanged.
 
 ### Chunk 25: PasswordSection label a11y fix (commit 99b94d0)
 
@@ -189,9 +231,12 @@ commit, push.
 Requires Apple Developer account + 5 GitHub secrets. Low priority until available.
 
 ### Further work ideas
-- **E2E smoke test**: The Playwright suite uses route intercepts; consider
-  adding a test for the login → settings → logout flow end-to-end.
-- ~~**PasswordSection label accessibility**~~: **DONE** (Chunk 25 — `htmlFor`/`id` added, tests use `getByLabelText`).
+- **Vitest coverage for MessageList / ComposeBox / ConversationList**: the fix
+  in Chunk 26 would benefit from a unit test that confirms the stable-ref
+  pattern (mock useChatStore returning empty optimistic, verify no infinite loop).
+- **LoginPage a11y improvement**: LoginPage.tsx already has `htmlFor="password"`
+  + `id="password"`. All auth.spec.ts and login-flow.spec.ts tests use
+  `getByLabel('Password')` and pass.
 
 ## 4. Task list
 
@@ -220,6 +265,7 @@ Requires Apple Developer account + 5 GitHub secrets. Low priority until availabl
 - [x] Chunk 23: Legacy template cleanup — deleted 14 templates + 6 test files + 3 partial trims (commit 11d7da2)
 - [x] Chunk 24: Vitest coverage — LoginPage (12 tests) + PasswordSection (10 tests) (commit 7db3a60)
 - [x] Chunk 25: PasswordSection label a11y — htmlFor/id on all 3 inputs, tests use getByLabelText (commit 99b94d0)
+- [x] Chunk 26: E2E login→settings→sign-out smoke tests + MessageList render loop fix (commits 0d0fcf0, d1d21fe)
 
 ## 5. Follow-ups (Phase 8+)
 
@@ -243,6 +289,8 @@ Requires Apple Developer account + 5 GitHub secrets. Low priority until availabl
 - ~~**Legacy Jinja2 templates**~~: **DELETED** (Chunk 23 — all 14 non-wizard templates gone).
 - ~~**Vitest coverage for LoginPage + PasswordSection**~~: **DONE** (Chunk 24 — 39 tests total).
 - ~~**PasswordSection label a11y**~~: **DONE** (Chunk 25 — `htmlFor`/`id` added to all 3 inputs).
+- ~~**E2E smoke test for login→settings→logout**~~: **DONE** (Chunk 26 — 5 tests in login-flow.spec.ts).
+- ~~**MessageList infinite render loop**~~: **FIXED** (Chunk 26 — EMPTY_OPTIMISTIC sentinel).
 - Ongoing: run Lighthouse on mbair's live instance (skip here — headless).
 - Note: E2E tests (`npm run e2e`) run in headless Chromium (Playwright route
   intercepts, no live FastAPI). Run from `web/frontend/`. Expect ~30s.
@@ -253,48 +301,20 @@ Requires Apple Developer account + 5 GitHub secrets. Low priority until availabl
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Chunk 26 partially committed (doctor rescued — commit 0d0fcf0).
-  - login-flow.spec.ts added: 5 Playwright smoke tests for login→settings→sign-out.
-  - api.ts fixed: 401 redirect now points to /app/login (was /login).
-  - ConversationList.tsx fixed: navigate("/chat/...") not "/app/chat/..." (BrowserRouter
-    basename="/app" already prepends).
-  - mocks.ts updated to match current API shapes (kind/name/preview/last_dt/n).
-  - auth.spec.ts, chat.spec.ts, a11y.spec.ts, settings.spec.ts aligned with new mocks.
-  - Session timed out AGAIN before `npm run e2e` could verify — tests NOT confirmed passing.
+STATE: Chunk 26 complete (commits 0d0fcf0, d1d21fe).
+  - 15/15 Playwright E2E tests passing.
+  - 39/39 Vitest unit tests passing.
+  - Key bug fixed: MessageList was crashing with "Maximum update depth exceeded"
+    because useChatStore selector returned new [] on every render.
+    Fixed in d1d21fe with EMPTY_OPTIMISTIC sentinel.
+  - login-flow.spec.ts added: 5 smoke tests for login→settings→sign-out.
+  - PyPI still at 1.7.0 — Allen must tag v1.10.0 on the public chatwire repo.
 
-IMPORTANT: web/frontend/e2e/chat.spec.ts has UNCOMMITTED debug additions (console.log
-  dumps, pageerror listener, waitForTimeout). These were added during diagnosis.
-  Revert them before running E2E tests:
-    git checkout web/frontend/e2e/chat.spec.ts
-  The chat.spec.ts test checks page.waitForURL + compose box; the debug lines indicate
-  the compose box (getByRole textbox "type a message") may be failing to appear.
-
-STEP 0 — Revert debug noise:
-  git checkout web/frontend/e2e/chat.spec.ts
-
-STEP 1 — Verify the E2E suite passes with the new tests:
-  cd web/frontend && npm run e2e
-  (Headless Chromium, ~30s. Expects Vite dev server auto-started by playwright.config.ts.)
-
-If tests pass, mark Chunk 26 complete and update HANDOFF.md §2/§4/§5 accordingly.
-Then proceed to the next option.
-
-If tests fail, diagnose and fix. Common failure modes:
-  - LoginPage.tsx password input may be missing <label htmlFor="password"> + id="password".
-    step 1 test and auth.spec.ts both use page.getByLabel('Password') — this will fail
-    if htmlFor/id aren't in place. Fix: add htmlFor="password" to the label and
-    id="password" to the input in LoginPage.tsx; update LoginPage.test.tsx accordingly.
-  - Chat compose box (chat.spec.ts "clicking a conversation") — the debug code suggests
-    the textbox was not visible. Check ChatPage.tsx to ensure the compose textarea renders
-    its aria-label="Type a message" regardless of whether mock data is present.
-  - Virtual list (react-virtual) may hide messages — chat.spec.ts already avoids this
-    by checking URL instead of message text.
-
-STEP 2 — If Chunk 26 is verified: check PyPI for v1.10.0:
+STEP 1 — Check if PyPI now has v1.10.0:
   curl -sf https://pypi.org/pypi/chatwire/json | python3 -c \
     "import sys,json; d=json.load(sys.stdin); print('Latest:', d['info']['version'])"
 
-If 1.10.0 is live on PyPI, deploy to mbair and health-check:
+If 1.10.0 is live, deploy to mbair:
   ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install \
     --no-cache-dir --index-url https://pypi.org/simple/ chatwire==1.10.0"
   ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.bridge && \
@@ -302,8 +322,13 @@ If 1.10.0 is live on PyPI, deploy to mbair and health-check:
     /bin/launchctl kickstart -k gui/501/dev.chatwire.keepawake"
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
-STEP 3 — Option: Accessibility audit of LoginPage.
-  LoginPage.tsx likely missing htmlFor/id on the password field (step 1 test exposes this).
-  Add htmlFor="password" / id="password". Update LoginPage.test.tsx to use getByLabelText.
-  Then run: cd web/frontend && npm run test && npm run e2e
+STEP 2 — If PyPI is still at 1.7.0, pick any of these options:
+  Option A: Add a Vitest unit test for MessageList that confirms the
+    EMPTY_OPTIMISTIC fix (mock useChatStore, render without optimistic msgs,
+    verify no infinite loop, verify textarea renders).
+  Option B: Add a Vitest unit test for ConversationList (mock fetchConversations,
+    click a row, verify navigate was called with /chat/:handle).
+  Option C: homebrew-tap formula bump to 1.10.0 — clone
+    allenbina/homebrew-tap on plinux, edit chatwire.rb, commit, push.
+    Only useful if the homebrew-bump CI job didn't run when Allen tags.
 ```
