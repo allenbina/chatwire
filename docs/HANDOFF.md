@@ -292,8 +292,8 @@ Read state is **core infrastructure**, not a plugin feature. All interfaces
 - [x] Chunk 1: Backend sandbox (SandboxedContext, ConversationMap, tier gating)
 - [x] Chunk 2: Frontend sandbox (PluginFrame iframe, CSP headers) — 30ee301
 - [x] Chunk 3: Consent UI + audit logging + tier badges — eb5c191
-- [ ] Chunk 4: UI polish — 3/4 done (8c26e8f); missing: notifications section (#15)
-- [ ] Chunk 5: Core read state tracking + clear all + unseen badges
+- [x] Chunk 4: UI polish — Notifications section + slug fixes — c56054a
+- [x] Chunk 5: Core read state tracking + clear all + unseen badges — 9700d16
 - [ ] Chunk 6: Per-plugin notification depth control
 
 ## 3. Follow-ups (not in this phase)
@@ -311,31 +311,32 @@ Read state is **core infrastructure**, not a plugin feature. All interfaces
 Read docs/HANDOFF.md in full. This is your state file.
 
 STATE: Phase 11 — Plugin Sandbox + UI Polish.
-  Chunks 1–3 SHIPPED. Chunk 4 partial (8c26e8f) — tests not yet run.
-  v1.11.0 on mbair.
+  Chunks 1–5 SHIPPED. Only Chunk 6 remains.
+  Last commit: 9700d16 (Chunk 5 — read state + unread pill).
+  v1.11.0 on mbair — deploy Chunk 6 when done.
 
-PRIORITY: Finish Chunk 4, then continue Chunks 5–6.
+PRIORITY: Implement Chunk 6 (per-plugin notification depth) — full spec in §C Chunk 6.
 
-STEP 1 (VERIFY): Run the frontend test suite first — prior session timed out
-  before tests were run on the partial Chunk 4 commit.
+STEP 1 (VERIFY): Run the full test suite before starting any new work.
+  pytest --tb=short -q
   cd web/frontend && npm run build && npm test -- --run
-  Fix any failures (photo icon, URL slug, Layout changes are in 8c26e8f).
+  Fix any failures before proceeding.
 
-STEP 2 (FINISH Chunk 4): Add "Notifications" section in settings (#15).
-  Read §B Chunk 4 item #4 in HANDOFF for the full spec:
-  - Move ntfy out of Anti-spam into its own "Notifications" accordion.
-  - List all TIER="notify" plugins with enable/disable toggles.
-  When green: commit, push, deploy to mbair, ntfy notification.
+STEP 2 (IMPLEMENT Chunk 6): Follow the spec in §C Chunk 6 exactly:
+  1. Add depth levels to notification config in ~/.chatwire/config.json.
+  2. Update SanitizedEvent with optional preview field (may already exist from Chunk 1).
+  3. Update bridge.py fan-out to read plugin depth config and populate fields.
+  4. Skip on_notify() for already-seen conversations (use get_last_seen()).
+  5. Settings UI: Notifications accordion with per-plugin depth dropdown.
+  Run all tests. Commit. Push.
 
-STEP 3: Continue Chunk 5 (read state tracking) — full spec in §C Chunk 5.
-
-STEP 4: Continue Chunk 6 (per-plugin notification depth) — full spec in §C Chunk 6.
-
-After EACH chunk — commit, push, deploy to mbair, notify:
+STEP 3 (DEPLOY):
   SITE="/Users/allen/.local/pipx/venvs/chatwire/lib/python3.14/site-packages/web"
   ssh mbair "rm -rf $SITE/frontend/dist"
   scp -r web/frontend/dist mbair:"$SITE/frontend/dist"
   ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.web"
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
-  curl -s -d "Phase 11 Chunk N complete + deployed — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+  curl -s -d "Phase 11 Chunk 6 complete + deployed — per-plugin notification depth" ntfy.sh/p9SKpYzY70LlyK1N
+
+STEP 4: Update HANDOFF.md task list to mark Chunk 6 done. Phase 11 is complete.
 ```
