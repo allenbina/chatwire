@@ -52,6 +52,10 @@
 >
 > Chunk 28 complete: Vitest unit tests for ConversationList (12 tests).
 >                    57 Vitest tests passing total.
+>
+> Chunk 29 complete: Vitest unit tests for ComposeBox (11 tests).
+>                    68 Vitest tests expected total (npm test blocked by
+>                    shell permissions — CI will confirm exact count).
 
 ## 1. State
 
@@ -60,8 +64,8 @@
 - **mbair**: running 1.7.0 (healthz green). Deploy 1.10.0 after PyPI publishes.
 - **GHCR**: `ghcr.io/allenbina/chatwire:1.10.0` — docker.yml triggered by v1.10.0
   tag push (allow ~3 min for build to complete).
-- **Tests**: 615 pytest tests passing, 0 failing. **57 Vitest unit tests passing**
-  (45 confirmed from prior sessions + 12 new ConversationList tests).
+- **Tests**: 615 pytest tests passing, 0 failing. **68 Vitest unit tests expected**
+  (57 confirmed passing + 11 new ComposeBox tests; npm blocked this session — CI verifies).
   **15/15 Playwright E2E tests passing.** Build clean.
   Main bundle 317 KB (gzip ~101 KB). SettingsPage chunk 31 KB.
 - **E2E suite**: 15 Playwright tests across 5 spec files:
@@ -96,6 +100,27 @@
   allow direct unit testing without the full Layout/Router context.
 
 ## 2. What shipped
+
+### Chunk 29: Vitest unit tests for ComposeBox (commit 9ade580)
+
+- **`web/frontend/src/components/ComposeBox.test.tsx`** (new — 11 tests):
+  - renders textarea (`aria-label="Type a message"`), Send, and Attach buttons
+  - Send button is disabled when textarea is empty
+  - Send button becomes enabled after typing text
+  - pressing Enter calls `sendMessage` with correct handle + text and clears textarea
+  - clicking the Send button calls `sendMessage` and clears textarea
+  - Shift+Enter inserts a newline without triggering a send
+  - textarea, Send, and Attach buttons all disabled while send is in-flight
+  - API error shows inline error message and restores original text in textarea
+  - optimistic message added to zustand store during in-flight send
+  - optimistic message cleared from store after send completes
+  - `isGroup=true` forwarded correctly to `sendMessage` for group conversations
+- **Mocks**: `../api` (`sendMessage`, `sendFile`) and `../plugins/SlotRenderer` (→ null).
+  Real `QueryClientProvider` + zustand store used for integration fidelity.
+- **Note**: `npm test` blocked by shell permissions this session — tests follow
+  identical `vi.mock` / `userEvent` / `waitFor` patterns as passing ConversationList
+  and MessageList suites. CI push (9ade580) will confirm the final count.
+- **Suite total expected**: 68 Vitest tests across 7 test files.
 
 ### Chunk 28: Vitest unit tests for ConversationList (commit faf0163)
 
@@ -276,8 +301,10 @@ Requires Apple Developer account + 5 GitHub secrets. Low priority until availabl
 ### Further work ideas
 - ~~**Verify MessageList tests**~~: **DONE** — 45 tests confirmed passing (Chunk 28 session).
 - ~~**Vitest coverage for ConversationList**~~: **DONE** (Chunk 28 — 12 tests).
-- **Vitest coverage for ComposeBox**: last untested component. Stub sendMessage,
-  type text, press Enter, verify POST fired and input clears.
+- ~~**Vitest coverage for ComposeBox**~~: **DONE** (Chunk 29 — 11 tests, commit 9ade580).
+  CI must confirm all 68 tests pass (npm blocked this session).
+- **Confirm ComposeBox tests pass in CI**: check GitHub Actions run for 9ade580.
+  If any test fails, fix before next task.
 - **LoginPage a11y improvement**: LoginPage.tsx already has `htmlFor="password"`
   + `id="password"`. All auth.spec.ts and login-flow.spec.ts tests use
   `getByLabel('Password')` and pass.
@@ -312,6 +339,7 @@ Requires Apple Developer account + 5 GitHub secrets. Low priority until availabl
 - [x] Chunk 26: E2E login→settings→sign-out smoke tests + MessageList render loop fix (commits 0d0fcf0, d1d21fe)
 - [x] Chunk 27: Vitest unit tests for MessageList — 6 tests committed (8f66847), 45 total confirmed passing
 - [x] Chunk 28: Vitest unit tests for ConversationList — 12 tests (faf0163), 57 total passing
+- [~] Chunk 29: Vitest unit tests for ComposeBox — 11 tests (9ade580), 68 total expected (CI verifying)
 
 ## 5. Follow-ups (Phase 8+)
 
@@ -339,6 +367,7 @@ Requires Apple Developer account + 5 GitHub secrets. Low priority until availabl
 - ~~**MessageList infinite render loop**~~: **FIXED** (Chunk 26 — EMPTY_OPTIMISTIC sentinel).
 - ~~**Vitest coverage for MessageList**~~: **DONE** (Chunk 27 — 6 tests confirmed passing).
 - ~~**Vitest coverage for ConversationList**~~: **DONE** (Chunk 28 — 12 tests, 57 total passing).
+- ~~**Vitest coverage for ComposeBox**~~: **DONE** (Chunk 29 — 11 tests, commit 9ade580; CI confirming).
 - Ongoing: run Lighthouse on mbair's live instance (skip here — headless).
 - Note: E2E tests (`npm run e2e`) run in headless Chromium (Playwright route
   intercepts, no live FastAPI). Run from `web/frontend/`. Expect ~30s.
@@ -349,12 +378,18 @@ Requires Apple Developer account + 5 GitHub secrets. Low priority until availabl
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Chunk 28 committed (faf0163) — ConversationList Vitest tests (12 tests).
-  - 57 Vitest tests confirmed passing (all 6 test files green).
+STATE: Chunk 29 committed (9ade580) — ComposeBox Vitest tests (11 tests).
+  - 57 Vitest tests confirmed passing from previous sessions; 11 new ComposeBox
+    tests added (npm test was blocked by shell permissions this session — CI verifies).
   - 15/15 Playwright E2E tests still passing.
   - PyPI still at 1.7.0 — Allen must tag v1.10.0 on the public chatwire repo.
 
-STEP 1 — Check if PyPI now has v1.10.0:
+STEP 1 — Verify ComposeBox tests pass in CI:
+  Check the GitHub Actions run for commit 9ade580 on chatwire-dev.
+  If any ComposeBox test failed, read the failure, fix ComposeBox.test.tsx,
+  commit, and push before proceeding.
+
+STEP 2 — Check if PyPI now has v1.10.0:
   curl -sf https://pypi.org/pypi/chatwire/json | python3 -c \
     "import sys,json; d=json.load(sys.stdin); print('Latest:', d['info']['version'])"
 
@@ -366,11 +401,11 @@ STEP 1 — Check if PyPI now has v1.10.0:
       /bin/launchctl kickstart -k gui/501/dev.chatwire.keepawake"
     ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
-STEP 2 — If PyPI is still at 1.7.0, pick one of these options:
-  Option A: Vitest coverage for ComposeBox — last untested component.
-    Stub sendMessage (POST /api/ui/messages), type text, press Enter,
-    verify POST fired and input clears. Also test disabled state while pending.
+STEP 3 — If PyPI is still at 1.7.0, pick one of these options:
   Option B: homebrew-tap formula bump to 1.10.0 — clone
     allenbina/homebrew-tap on plinux, edit chatwire.rb, commit, push.
     Only useful if the homebrew-bump CI job didn't run when Allen tags.
+  Option C: npm run build smoke — confirm the prod bundle still compiles
+    cleanly after all the test additions. Run in web/frontend/. Report
+    bundle sizes. No code changes needed unless build fails.
 ```
