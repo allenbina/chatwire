@@ -92,7 +92,7 @@ function ConversationHeader({ handle, isGroup, conversations }: HeaderProps) {
 
       {/* Popout button */}
       <a
-        href={`/app/popout${popoutParam}`}
+        href={`/popout${popoutParam}`}
         target="_blank"
         rel="noopener"
         aria-label="Open in popout window"

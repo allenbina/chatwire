@@ -181,12 +181,12 @@ async def _auth_gate(request: Request, call_next):
                 _set_session_cookie(response, block["session_secret"])
         return response
     from urllib.parse import quote
-    target = "/app/login"
+    target = "/login"
     nxt = request.url.path
     if request.url.query:
         nxt = f"{nxt}?{request.url.query}"
     if nxt and nxt != "/":
-        target = f"/app/login?next={quote(nxt, safe='')}"
+        target = f"/login?next={quote(nxt, safe='')}"
     return RedirectResponse(target, status_code=302)
 
 
@@ -251,7 +251,7 @@ def _fmt_lockout(seconds: int) -> str:
 
 @app.get("/logout")
 async def logout():
-    resp = RedirectResponse("/app/login", status_code=303)
+    resp = RedirectResponse("/login", status_code=303)
     resp.delete_cookie(_auth.COOKIE_NAME, samesite="lax")
     return resp
 
@@ -1208,11 +1208,6 @@ def _delivery_status(r) -> dict:
 
 
 # ------- routes -------
-
-@app.get("/")
-async def index():
-    return RedirectResponse(url="/app/", status_code=302)
-
 
 @app.get("/legacy")
 async def legacy_ui():
@@ -2798,17 +2793,16 @@ _react_dist = Path(__file__).parent / "frontend" / "dist"
 if _react_dist.is_dir():
     from starlette.staticfiles import StaticFiles as _SPA_Static
 
-    # Serve built assets (JS, CSS, images) at /app/assets/
+    # Serve built assets (JS, CSS, images) at /assets/
     app.mount(
-        "/app/assets",
+        "/assets",
         _SPA_Static(directory=_react_dist / "assets"),
         name="react-assets",
     )
 
-    @app.get("/app/{path:path}")
-    @app.get("/app")
+    @app.get("/{path:path}")
     async def react_spa(request: Request, path: str = "") -> FileResponse:
-        """Serve React SPA — all /app/* routes return index.html,
+        """Serve React SPA — all unmatched routes return index.html,
         letting React Router handle client-side routing."""
         return FileResponse(_react_dist / "index.html")
 
