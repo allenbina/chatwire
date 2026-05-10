@@ -1,114 +1,161 @@
-# Handoff — Phase 18: Automation Engine (#20) Planning + Follow-ups
+# Handoff — Phase 18: Bug Fixes
 
-> Phases 11-17 complete. v1.12.0 shipped to PyPI, mbair deployed, Homebrew tap
-> bumped, GitHub Release created. All pipeline jobs green.
+> v1.12.0 shipped. 132 Vitest, 15 E2E, 615 pytest — all green.
 
 ## 1. State
 
-- **mbair**: v1.12.0 deployed and healthy (`{"ok":true,"release":"1.12.0"}`).
-- **PyPI**: chatwire 1.12.0 live.
-- **GitHub Release**: v1.12.0 created with wheel + sdist attached.
-- **Homebrew tap**: formula bumped to 1.12.0 by CI.
+- **mbair**: v1.12.0 deployed and healthy.
 - **Tests**: 132 Vitest, 15 E2E, 615 pytest. All green.
-- **CI fix**: publish.yml in public repo restored to push-on-tag trigger
-  (was overwritten by rsync with the manual-only dev version). Fixed in
-  commit bd96be6. Future rsyncs must not clobber `.github/workflows/publish.yml`
-  in the public repo — see §4 note.
 
-## 2. What shipped in Phase 17 (v1.12.0)
+## 2. Bugs to fix
 
-- **Chunk 1** — Scoped API keys (#26): `cwk_` prefixed keys, PBKDF2 hashing,
-  per-key scope enforcement, Settings UI with one-time reveal.
-- **Chunk 2** — Mark all read (#19): `POST /api/ui/read-state/all`, sidebar
-  button, `clearAppBadge()`, Shift+Escape shortcut.
-- **Chunk 3** — Settings appearance revamp (#9): structural theme picker,
-  color scheme picker, accent hex input, custom CSS override section.
-- **Chunk 4** — Sidebar footer quick-access (#10): Appearance quick-link,
-  hash-driven accordion scroll.
-- **Chunk 5** — v1.12.0 release: public repo synced, PyPI published, mbair
-  upgraded, notification sent.
+### Chunk 1: Link previews + video fallback + popout window
 
-## 3. Follow-ups (priority order)
+1. **Link previews not rendering (#30)**:
+   - The backend returns a `link_preview` object on messages that have URLs:
+     `{url, domain, image_path}`
+   - The old Jinja2 template rendered these as cards with image + domain + URL
+   - Check `MessageBubble.tsx` — it likely ignores the `link_preview` field
+   - Fix: render a `<a>` card with preview image, domain text, and URL when
+     `msg.link_preview` exists
+   - Reference the old template: `git show a026de1:web/templates/_messages.html`
+     (search for `link_preview`)
 
-| # | Issue | Notes |
-|---|-------|-------|
-| #20 | Automation engine | Core action tier — blocks #28, #27, #23 |
-| #28 | Trigger grammar | Depends on #20 |
-| #27 | MQTT output | Depends on #20 |
-| #23 | Data exposure warning | Depends on #20 |
-| #14 | Theme plugin registration | Standalone, moderate scope |
-| #21 | User documentation | Can start any time |
-| #22 | Dev/plugin documentation | Can start any time |
-| #24 | Discord server | Non-code task |
-| #25 | Uninstaller testing | QA task |
-| #1  | Mac DMG | Needs Apple Dev account |
-| #2  | Custom marketplaces | Deferred |
+2. **Video fallback (#32)**:
+   - When a browser can't play HEVC video, show a download link instead of
+     the browser's error message
+   - Add `onError` handler to any `<video>` element in MessageBubble.tsx:
+     ```tsx
+     onError={(e) => {
+       const video = e.currentTarget
+       const link = document.createElement('a')
+       link.href = video.src
+       link.download = ''
+       link.className = '...'
+       link.textContent = 'Download video'
+       video.replaceWith(link)
+     }}
+     ```
+   - Or use React state: `const [videoError, setVideoError] = useState(false)`
+     and conditionally render download link vs video element
 
-## 4. Known issues / gotchas
+3. **Popout opens in tab instead of window (#35)**:
+   - In `ChatPage.tsx`, the popout link uses `<a href target="_blank">`
+   - Change to `onClick` handler with `window.open(url, '_blank', 'width=480,height=720')`
+   - Prevent default link behavior
 
-- **rsync clobbers publish.yml**: The Chunk 5 sync step (`rsync -av --exclude='.git'`)
-  overwrites `.github/workflows/publish.yml` in the public repo with the dev
-  version (manual-only trigger). Future release sessions must either:
-  - Exclude `.github/workflows/` from rsync, OR
-  - Re-apply the tag-trigger fix after rsync (as was done in Phase 17 retry).
-  Recommended: add `--exclude='.github/'` to the rsync command in §2 Chunk 5.
+4. Run: `npm run build && npm test -- --run`
+   Commit. Push.
 
-## 5. Automation engine design notes (#20)
+### Chunk 2: Bubble shapes + about section + contact photos
 
-High-level sketch for Phase 18 planning:
+1. **Bubble shapes lost (#33)**:
+   - The old UI had `rounded-2xl` with `rounded-br-sm` for sent and
+     `rounded-bl-sm` for received — the signature iMessage look
+   - Check `MessageBubble.tsx` current border-radius classes
+   - Restore: sent bubbles get `rounded-2xl rounded-br-sm`, received get
+     `rounded-2xl rounded-bl-sm`
+   - Should use structural theme var `--radius-bubble` for the main radius
+     but always use `rounded-br-sm` / `rounded-bl-sm` for the tail corner
 
-- **Action tier**: a registry of named actions (send_message, run_script,
-  call_webhook, set_status, etc.) each with a typed parameter schema.
-- **Trigger grammar** (#28): YAML/TOML rules — `on: message_received`,
-  `if: contact == "Mom"`, `do: send_message(...)`.
-- **Execution**: rules evaluated per-event in a sandboxed subprocess (reuses
-  plugin sandbox from Phase 11).
-- Start small: implement 3-4 built-in actions, one trigger type, no external
-  grammar parser.
+2. **About section out of accordion (#31)**:
+   - In `SettingsPage.tsx`, move the About info (version, Python, macOS,
+     uptime, license) out of the accordion
+   - Render it as plain text below the accordion, smaller font, muted color
+   - No collapse/expand needed — it's always visible
+
+3. **Contact photos not showing (#34)**:
+   - Check if `ConversationList.tsx` and `ChatPage.tsx` render `<img>` for
+     contact avatars using the `/avatar?handle=...` endpoint
+   - The backend serves contact photos from macOS Contacts.app
+   - If the `<img>` is missing or the endpoint isn't being called, add it
+   - Use the same fallback pattern as the old UI: show initials when no
+     photo available
+   - Check the Avatar component from shadcn — it has `AvatarImage` +
+     `AvatarFallback` which is exactly this pattern
+
+4. Run: `npm run build && npm test -- --run`
+   Commit. Push.
+
+### Chunk 3: Tests + deploy
+
+1. Add regression tests for each fix:
+   - Link preview renders when msg.link_preview exists
+   - Video element has onError handler
+   - Popout triggers window.open (mock window.open, verify called)
+   - Sent bubble has rounded-br-sm, received has rounded-bl-sm
+   - About section is NOT inside an accordion
+   - Avatar img src includes /avatar endpoint
+   ~6-8 new tests
+
+2. Run full suite: `npm run build && npm test -- --run`
+
+3. Deploy to mbair:
+   ```bash
+   SITE="/Users/allen/.local/pipx/venvs/chatwire/lib/python3.14/site-packages/web"
+   ssh mbair "rm -rf $SITE/frontend/dist"
+   scp -r web/frontend/dist mbair:"$SITE/frontend/dist"
+   ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.web"
+   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
+   ```
+
+4. Notify:
+   ```bash
+   curl -s -d "Phase 18 complete — 6 bugs fixed + deployed" ntfy.sh/p9SKpYzY70LlyK1N
+   ```
+
+## 3. Follow-ups (not in this phase)
+
+- #20 Automation engine
+- #28 Trigger grammar
+- #27 MQTT output
+- #23 Data exposure warning
+- #14 Theme plugin registration
+- #15 Per-theme custom CSS scoping
+- #36 Pinnable settings
+- #37 Theme picker dropdowns
+- #38 Photo CDN
+- #39 Full semantic color picker
+- #40 CSS library evaluation
+- #41 Demo app with sample data
+- #21, #22 Documentation
+- #24 Discord server
+- #25 Uninstaller
+- #1 Mac DMG
+- #2 Custom marketplaces
 
 ## 6. Next prompt
 
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Phase 18 — Automation engine foundation (#20).
-  v1.12.0 is live on PyPI and mbair. Dev repo is clean. All tests green.
+STATE: Phase 18 — Bug Fixes.
+  v1.12.0 on mbair. 132 Vitest, 15 E2E, 615 pytest — all green.
 
-IMPORTANT: When running the Chunk 5 release rsync in future phases, add
-  --exclude='.github/' to prevent clobbering the public repo's publish.yml
-  (which has push-on-tag trigger). See §4 for details.
+PRIORITY: Chunk 1 — Link previews + video fallback + popout window.
 
-TASK: Implement the automation engine foundation (#20).
+STEP 1: Fix link previews (#30)
+  Read MessageBubble.tsx. Check if it handles msg.link_preview.
+  If not, add a link preview card: image + domain + URL.
+  Reference old template: git show a026de1:web/templates/_messages.html
+  (search for link_preview).
 
-Start with the minimum viable action tier:
-  1. Create `bridge/automation/` package:
-     - `actions.py`: ActionRegistry, base Action class, 3 built-in actions:
-       SendMessage, RunScript, CallWebhook
-     - `triggers.py`: TriggerRule dataclass, simple condition evaluator
-       (contact name match, keyword match, time-of-day)
-     - `engine.py`: AutomationEngine — loads rules from
-       ~/.chatwire/automations.json, evaluates triggers on each incoming
-       message event, dispatches matching actions.
-  2. Wire engine into the bridge message loop (bridge/bridge.py or wherever
-     incoming messages are processed).
-  3. Settings UI: new "Automations" accordion in SettingsPage.tsx
-     - List existing rules (name, trigger summary, action summary, enabled toggle)
-     - Add/edit rule form (basic — name, trigger type, condition, action type,
-       action params as JSON textarea)
-     - DELETE rule button
-     - API endpoints: GET/POST/PUT/DELETE /api/ui/automations
-  4. Tests: at least 5 pytest for engine + action dispatch, 2 Vitest for UI.
-  5. Run all tests. Commit. Push.
+STEP 2: Fix video fallback (#32)
+  Add onError handler to <video> elements in MessageBubble.tsx.
+  On error, replace with a download link. Use React state approach:
+  const [videoError, setVideoError] = useState(false)
 
-After code is done and tests pass:
-  - Bump version to 1.13.0 in _version.py
-  - Update CHANGELOG.md
-  - Sync public repo (rsync with --exclude='.github/')
-  - Tag v1.13.0 and push
-  - Trigger PyPI publish workflow manually:
-      gh -R allenbina/chatwire workflow run publish.yml --ref v1.13.0
-  - Wait for all 5 CI jobs to pass
-  - Deploy to mbair and health-check
-  - Notify via ntfy
-  - Update HANDOFF.md for Phase 19
+STEP 3: Fix popout window (#35)
+  In ChatPage.tsx, change popout from <a target="_blank"> to
+  onClick with window.open(url, '_blank', 'width=480,height=720').
+
+STEP 4: npm run build && npm test -- --run
+  Fix any failures. Commit when green. Push.
+
+Then continue to Chunks 2 and 3 per specs above.
+
+After EACH chunk — commit, push, and notify:
+  curl -s -d "Phase 18 Chunk N complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+
+The loop script auto-deploys frontend dist to mbair after each session.
 ```
