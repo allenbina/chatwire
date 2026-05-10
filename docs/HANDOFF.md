@@ -383,36 +383,42 @@ Requires Apple Developer account + 5 GitHub secrets. Low priority until availabl
 
 ```
 Read docs/HANDOFF.md in full. This is your state file.
+Read docs/master-migration-plan.md — Phase 9 section for full spec.
 
-STATE: Chunk 31 complete — Playwright E2E job added to ci.yml (commit 6ba206a).
-  - ci.yml now has 3 parallel jobs: vitest (70 tests), pytest (615 tests), playwright (15 tests).
-  - Playwright job: Node 22, npm ci, npx playwright install --with-deps chromium, npm run e2e.
-  - CI run triggered by the push — check if it passed.
-  - PyPI still at 1.7.0 — Allen must tag v1.10.0 on the public chatwire repo.
+STATE: Chunks 1-31 complete. All prior phases done. Phase 9 (shadcn/ui) is next.
+  - 70 Vitest tests, 615 pytest tests, 15 Playwright E2E — all passing.
+  - Legacy UI snapshot added at /legacy (static HTML, no API deps).
+  - v1.10.0 deployed and live on mbair.
 
-STEP 1 — Check CI run status for commit 6ba206a:
-  gh run list --repo allenbina/chatwire-dev --limit 3
-  gh run view <run-id> --repo allenbina/chatwire-dev
+PRIORITY: Phase 9 — shadcn/ui migration (3 chunks from master plan).
 
-  If playwright job failed, diagnose and fix. Common failure modes:
-  - Vite dev server port conflict (unlikely — fresh runner)
-  - Missing chromium system deps (--with-deps should handle this)
-  - Timeout starting Vite (increase webServer timeout in playwright.config.ts)
+STEP 1 — Phase 9 Chunk 1: Initialize shadcn/ui + core components
+  cd web/frontend
+  npx shadcn@latest init
+  npx shadcn@latest add button input textarea dialog dropdown-menu \
+    accordion select tooltip toast scroll-area avatar badge separator sheet tabs
+  Wire shadcn CSS variables to existing theme token system (--app-color-*).
+  Verify all 23 themes work with shadcn components.
+  Run: npm run build && npm test -- --run
+  Commit when green.
 
-STEP 2 — Check if PyPI now has v1.10.0:
-  curl -sf https://pypi.org/pypi/chatwire/json | python3 -c \
-    "import sys,json; d=json.load(sys.stdin); print('Latest:', d['info']['version'])"
+STEP 2 — Phase 9 Chunk 2: Replace hand-rolled UI with shadcn components
+  - ComposeBox: shadcn Textarea + Button
+  - ConversationList: shadcn Avatar + Badge + ScrollArea
+  - SettingsPage: shadcn Accordion + Input + Button + Select + Tabs
+  - LoginPage: shadcn Input + Button
+  - MessageBubble: shadcn Badge for delivery status
+  - Layout: shadcn Sheet for mobile drawer, DropdownMenu for export
+  Run all tests after each component swap. Commit incrementally.
 
-  If 1.10.0 is live, deploy to mbair:
-    ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install \
-      --no-cache-dir --index-url https://pypi.org/simple/ chatwire==1.10.0"
-    ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.bridge && \
-      /bin/launchctl kickstart -k gui/501/dev.chatwire.web && \
-      /bin/launchctl kickstart -k gui/501/dev.chatwire.keepawake"
-    ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
+STEP 3 — Phase 9 Chunk 3: Polish + verify
+  - Light theme audit (shadcn defaults dark, verify light mode themes)
+  - Custom CSS injection compatibility with shadcn CSS layers
+  - Transition animations (shadcn supports natively)
+  - Accessibility verification (Radix a11y should be inherited)
+  - Full test suite: npm run build && npm test -- --run && npm run e2e
+  - Update HANDOFF.md with results.
 
-STEP 3 — If CI is fully green and PyPI is still blocked, pick next task from §3:
-  - homebrew-tap formula bump (requires PyPI 1.10.0 tarball SHA256 first)
-  - Add Vitest coverage for ChatPage or other uncovered components
-  - Lighthouse performance audit (skip if headless — note in HANDOFF)
+IMPORTANT: After each chunk, commit, push, and send an ntfy notification:
+  curl -s -d "Phase 9 Chunk N complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 ```
