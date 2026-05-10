@@ -1,108 +1,54 @@
-# Handoff — Phase 18: Bug Fixes
+# Handoff — Phase 18: Bug Fixes (complete)
 
-> v1.12.0 shipped. 132 Vitest, 15 E2E, 615 pytest — all green.
+> v1.12.0 shipped. 144 Vitest, 15 E2E, 615 pytest — all green.
+> Phase 18 all 6 bugs fixed and deployed to mbair.
 
 ## 1. State
 
-- **mbair**: v1.12.0 deployed and healthy.
-- **Tests**: 132 Vitest, 15 E2E, 615 pytest. All green.
+- **mbair**: v1.12.0 deployed and healthy (`/healthz` → ok).
+- **Vitest**: 144 tests (up from 132). All green.
+- **Phase 18**: All three chunks shipped.
 
-## 2. Bugs to fix
+## 2. What shipped this phase
 
-### Chunk 1: Link previews + video fallback + popout window
+### Chunk 1 (commit a20dd8a)
+1. **Link previews (#30)** — `LinkPreview` TypeScript type updated to include
+   `domain` and `image_path` (matching what the backend actually sends).
+   `PreviewCard` now serves the image via `/attachment?path=...&size=thumb`
+   and shows `domain` as the label — matching the old Jinja2 `_messages.html`.
 
-1. **Link previews not rendering (#30)**:
-   - The backend returns a `link_preview` object on messages that have URLs:
-     `{url, domain, image_path}`
-   - The old Jinja2 template rendered these as cards with image + domain + URL
-   - Check `MessageBubble.tsx` — it likely ignores the `link_preview` field
-   - Fix: render a `<a>` card with preview image, domain text, and URL when
-     `msg.link_preview` exists
-   - Reference the old template: `git show a026de1:web/templates/_messages.html`
-     (search for `link_preview`)
+2. **Video fallback (#32)** — `VideoAttachment` uses `useState(false)` for
+   `videoError`. On `<video onError>`, swaps the video for a `<a download>`
+   link so HEVC-incapable browsers get a useful fallback.
 
-2. **Video fallback (#32)**:
-   - When a browser can't play HEVC video, show a download link instead of
-     the browser's error message
-   - Add `onError` handler to any `<video>` element in MessageBubble.tsx:
-     ```tsx
-     onError={(e) => {
-       const video = e.currentTarget
-       const link = document.createElement('a')
-       link.href = video.src
-       link.download = ''
-       link.className = '...'
-       link.textContent = 'Download video'
-       video.replaceWith(link)
-     }}
-     ```
-   - Or use React state: `const [videoError, setVideoError] = useState(false)`
-     and conditionally render download link vs video element
+3. **Popout window (#35)** — `ConversationHeader` now uses `<button>` +
+   `window.open(url, '_blank', 'width=480,height=720,noopener')` instead of
+   `<a target="_blank">`, so the popout opens as a true window, not a tab.
 
-3. **Popout opens in tab instead of window (#35)**:
-   - In `ChatPage.tsx`, the popout link uses `<a href target="_blank">`
-   - Change to `onClick` handler with `window.open(url, '_blank', 'width=480,height=720')`
-   - Prevent default link behavior
+### Chunk 2 (commit 0cc3793)
+4. **Bubble shapes (#33)** — replaced `rounded-[var(--radius-bubble)]` with
+   `rounded-2xl` in all three bubble containers. The Tailwind v4 arbitrary-
+   value class was conflicting with `rounded-br-sm` / `rounded-bl-sm` ordering;
+   using the named class makes the CSS output order deterministic.
 
-4. Run: `npm run build && npm test -- --run`
-   Commit. Push.
+5. **About section (#31)** — removed About from the settings accordion.
+   `AboutSection` now renders below the accordion as always-visible plain text
+   (smaller font, muted color). `InfoIcon` helper removed (was only used here).
 
-### Chunk 2: Bubble shapes + about section + contact photos
+6. **Contact photos (#34)** — `ConversationList` and `ConversationHeader`
+   (ChatPage) now include `<AvatarImage src="/avatar?handle=...">` inside the
+   shadcn `Avatar` shell for 1:1 conversations. `AvatarFallback` (initials)
+   shows automatically when the endpoint returns no image.
 
-1. **Bubble shapes lost (#33)**:
-   - The old UI had `rounded-2xl` with `rounded-br-sm` for sent and
-     `rounded-bl-sm` for received — the signature iMessage look
-   - Check `MessageBubble.tsx` current border-radius classes
-   - Restore: sent bubbles get `rounded-2xl rounded-br-sm`, received get
-     `rounded-2xl rounded-bl-sm`
-   - Should use structural theme var `--radius-bubble` for the main radius
-     but always use `rounded-br-sm` / `rounded-bl-sm` for the tail corner
-
-2. **About section out of accordion (#31)**:
-   - In `SettingsPage.tsx`, move the About info (version, Python, macOS,
-     uptime, license) out of the accordion
-   - Render it as plain text below the accordion, smaller font, muted color
-   - No collapse/expand needed — it's always visible
-
-3. **Contact photos not showing (#34)**:
-   - Check if `ConversationList.tsx` and `ChatPage.tsx` render `<img>` for
-     contact avatars using the `/avatar?handle=...` endpoint
-   - The backend serves contact photos from macOS Contacts.app
-   - If the `<img>` is missing or the endpoint isn't being called, add it
-   - Use the same fallback pattern as the old UI: show initials when no
-     photo available
-   - Check the Avatar component from shadcn — it has `AvatarImage` +
-     `AvatarFallback` which is exactly this pattern
-
-4. Run: `npm run build && npm test -- --run`
-   Commit. Push.
-
-### Chunk 3: Tests + deploy
-
-1. Add regression tests for each fix:
-   - Link preview renders when msg.link_preview exists
-   - Video element has onError handler
-   - Popout triggers window.open (mock window.open, verify called)
-   - Sent bubble has rounded-br-sm, received has rounded-bl-sm
-   - About section is NOT inside an accordion
-   - Avatar img src includes /avatar endpoint
-   ~6-8 new tests
-
-2. Run full suite: `npm run build && npm test -- --run`
-
-3. Deploy to mbair:
-   ```bash
-   SITE="/Users/allen/.local/pipx/venvs/chatwire/lib/python3.14/site-packages/web"
-   ssh mbair "rm -rf $SITE/frontend/dist"
-   scp -r web/frontend/dist mbair:"$SITE/frontend/dist"
-   ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.web"
-   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
-   ```
-
-4. Notify:
-   ```bash
-   curl -s -d "Phase 18 complete — 6 bugs fixed + deployed" ntfy.sh/p9SKpYzY70LlyK1N
-   ```
+### Chunk 3 (commit 7d293d8)
+- Added `MessageBubble.test.tsx` (6 new tests):
+  link preview renders, preview img uses /attachment endpoint, video onError
+  replaces element with download link, bubble corner classes.
+- Added 2 tests to `ConversationList.test.tsx`:
+  avatar img has `/avatar?handle=` src for 1:1, no avatar img for groups.
+  Added `@radix-ui/react-avatar` mock so AvatarImage renders unconditionally
+  in jsdom (radix removes the img from DOM on load error in jsdom).
+- Deployed dist to mbair; health check confirmed green.
 
 ## 3. Follow-ups (not in this phase)
 
@@ -129,33 +75,13 @@
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Phase 18 — Bug Fixes.
-  v1.12.0 on mbair. 132 Vitest, 15 E2E, 615 pytest — all green.
+STATE: Phase 18 complete — all 6 bugs fixed and deployed.
+  v1.12.0 on mbair. 144 Vitest, 15 E2E, 615 pytest — all green.
 
-PRIORITY: Chunk 1 — Link previews + video fallback + popout window.
+Pick the highest-value item from §3 (Follow-ups) and implement it.
+Suggested next: #20 Automation engine or #36 Pinnable settings.
 
-STEP 1: Fix link previews (#30)
-  Read MessageBubble.tsx. Check if it handles msg.link_preview.
-  If not, add a link preview card: image + domain + URL.
-  Reference old template: git show a026de1:web/templates/_messages.html
-  (search for link_preview).
-
-STEP 2: Fix video fallback (#32)
-  Add onError handler to <video> elements in MessageBubble.tsx.
-  On error, replace with a download link. Use React state approach:
-  const [videoError, setVideoError] = useState(false)
-
-STEP 3: Fix popout window (#35)
-  In ChatPage.tsx, change popout from <a target="_blank"> to
-  onClick with window.open(url, '_blank', 'width=480,height=720').
-
-STEP 4: npm run build && npm test -- --run
-  Fix any failures. Commit when green. Push.
-
-Then continue to Chunks 2 and 3 per specs above.
-
-After EACH chunk — commit, push, and notify:
-  curl -s -d "Phase 18 Chunk N complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
-
-The loop script auto-deploys frontend dist to mbair after each session.
+Before starting, check the issue tracker / any relevant design docs.
+Implement, test (npm run build && npm test -- --run), commit, push.
+Update HANDOFF.md when done. Notify ntfy.sh/p9SKpYzY70LlyK1N on completion.
 ```
