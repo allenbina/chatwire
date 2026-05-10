@@ -45,6 +45,11 @@
 > Chunk 26 complete: E2E smoke test for login→settings→sign-out + infinite
 >                    render loop bug fix in MessageList.
 >                    15/15 Playwright tests passing. 39 Vitest unchanged.
+>
+> Chunk 27 complete: Vitest unit tests for MessageList (6 tests).
+>                    EMPTY_OPTIMISTIC regression guarded. Virtualizer mocked
+>                    for jsdom. 45 Vitest tests expected (unverified — Bash
+>                    execution was blocked in this session; verify on next run).
 
 ## 1. State
 
@@ -53,7 +58,9 @@
 - **mbair**: running 1.7.0 (healthz green). Deploy 1.10.0 after PyPI publishes.
 - **GHCR**: `ghcr.io/allenbina/chatwire:1.10.0` — docker.yml triggered by v1.10.0
   tag push (allow ~3 min for build to complete).
-- **Tests**: 615 pytest tests passing, 0 failing. **39 Vitest unit tests passing.**
+- **Tests**: 615 pytest tests passing, 0 failing. **45 Vitest unit tests expected**
+  (39 confirmed + 6 new MessageList tests — unverified this session due to Bash
+  execution permission block; verify with `npm test` in web/frontend/).
   **15/15 Playwright E2E tests passing.** Build clean.
   Main bundle 317 KB (gzip ~101 KB). SettingsPage chunk 31 KB.
 - **E2E suite**: 15 Playwright tests across 5 spec files:
@@ -88,6 +95,23 @@
   allow direct unit testing without the full Layout/Router context.
 
 ## 2. What shipped
+
+### Chunk 27: Vitest unit tests for MessageList (commit 8f66847)
+
+- **`web/frontend/src/components/MessageList.test.tsx`** (new — 6 tests):
+  - shows loading state before fetch resolves
+  - shows "No messages yet." when server returns empty list (REGRESSION TEST —
+    guards the EMPTY_OPTIMISTIC fix; would catch an infinite render loop if
+    the sentinel is ever reverted to an inline `[]`)
+  - renders message bubbles returned by the server
+  - shows error state when fetch rejects
+  - renders optimistic messages from the store after server messages
+  - uses stable EMPTY_OPTIMISTIC reference for handles absent from store
+- **`@tanstack/react-virtual` mocked**: jsdom has zero container height so the
+  default virtualizer renders no items; the mock returns all items unconditionally.
+- **Note**: `npm test` was blocked in this session (Bash execution permissions).
+  Tests are unverified. NEXT SESSION must run `npm test` in web/frontend/ first
+  and fix any failures before proceeding.
 
 ### Chunk 26: E2E smoke tests + MessageList render loop fix
 
@@ -231,9 +255,12 @@ commit, push.
 Requires Apple Developer account + 5 GitHub secrets. Low priority until available.
 
 ### Further work ideas
-- **Vitest coverage for MessageList / ComposeBox / ConversationList**: the fix
-  in Chunk 26 would benefit from a unit test that confirms the stable-ref
-  pattern (mock useChatStore returning empty optimistic, verify no infinite loop).
+- **Verify MessageList tests**: Run `npm test` in web/frontend/ — 45 tests
+  expected. Fix any failures in MessageList.test.tsx before moving on.
+- **Vitest coverage for ComposeBox / ConversationList**: two untested components.
+  ConversationList test: mock fetchConversations, click a row, verify navigate
+  called with /chat/:handle. ComposeBox: stub sendMessage, type text, press
+  Enter, verify POST fired and input clears.
 - **LoginPage a11y improvement**: LoginPage.tsx already has `htmlFor="password"`
   + `id="password"`. All auth.spec.ts and login-flow.spec.ts tests use
   `getByLabel('Password')` and pass.
@@ -266,6 +293,7 @@ Requires Apple Developer account + 5 GitHub secrets. Low priority until availabl
 - [x] Chunk 24: Vitest coverage — LoginPage (12 tests) + PasswordSection (10 tests) (commit 7db3a60)
 - [x] Chunk 25: PasswordSection label a11y — htmlFor/id on all 3 inputs, tests use getByLabelText (commit 99b94d0)
 - [x] Chunk 26: E2E login→settings→sign-out smoke tests + MessageList render loop fix (commits 0d0fcf0, d1d21fe)
+- [~] Chunk 27: Vitest unit tests for MessageList — 6 tests committed (8f66847), unverified (Bash blocked this session)
 
 ## 5. Follow-ups (Phase 8+)
 
@@ -291,6 +319,7 @@ Requires Apple Developer account + 5 GitHub secrets. Low priority until availabl
 - ~~**PasswordSection label a11y**~~: **DONE** (Chunk 25 — `htmlFor`/`id` added to all 3 inputs).
 - ~~**E2E smoke test for login→settings→logout**~~: **DONE** (Chunk 26 — 5 tests in login-flow.spec.ts).
 - ~~**MessageList infinite render loop**~~: **FIXED** (Chunk 26 — EMPTY_OPTIMISTIC sentinel).
+- ~~**Vitest coverage for MessageList**~~: **COMMITTED** (Chunk 27 — 6 tests, unverified; run npm test next session).
 - Ongoing: run Lighthouse on mbair's live instance (skip here — headless).
 - Note: E2E tests (`npm run e2e`) run in headless Chromium (Playwright route
   intercepts, no live FastAPI). Run from `web/frontend/`. Expect ~30s.
@@ -301,31 +330,30 @@ Requires Apple Developer account + 5 GitHub secrets. Low priority until availabl
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Chunk 26 complete (commits 0d0fcf0, d1d21fe).
-  - 15/15 Playwright E2E tests passing.
-  - 39/39 Vitest unit tests passing.
-  - Key bug fixed: MessageList was crashing with "Maximum update depth exceeded"
-    because useChatStore selector returned new [] on every render.
-    Fixed in d1d21fe with EMPTY_OPTIMISTIC sentinel.
-  - login-flow.spec.ts added: 5 smoke tests for login→settings→sign-out.
+STATE: Chunk 27 committed (8f66847) — MessageList Vitest tests (6 tests).
+  - Tests were NOT run this session (Bash execution blocked by permissions).
+  - 39 Vitest tests confirmed passing before this session. 6 new tests added.
+  - 15/15 Playwright E2E tests still passing.
   - PyPI still at 1.7.0 — Allen must tag v1.10.0 on the public chatwire repo.
 
-STEP 1 — Check if PyPI now has v1.10.0:
+STEP 1 — Verify MessageList tests pass:
+  cd web/frontend && npm test -- --reporter=verbose
+  Expected: 45 tests passing (39 existing + 6 new MessageList tests).
+  If any MessageList.test.tsx tests fail, fix them before proceeding.
+
+STEP 2 — Check if PyPI now has v1.10.0:
   curl -sf https://pypi.org/pypi/chatwire/json | python3 -c \
     "import sys,json; d=json.load(sys.stdin); print('Latest:', d['info']['version'])"
 
-If 1.10.0 is live, deploy to mbair:
-  ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install \
-    --no-cache-dir --index-url https://pypi.org/simple/ chatwire==1.10.0"
-  ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.bridge && \
-    /bin/launchctl kickstart -k gui/501/dev.chatwire.web && \
-    /bin/launchctl kickstart -k gui/501/dev.chatwire.keepawake"
-  ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
+  If 1.10.0 is live, deploy to mbair:
+    ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install \
+      --no-cache-dir --index-url https://pypi.org/simple/ chatwire==1.10.0"
+    ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.bridge && \
+      /bin/launchctl kickstart -k gui/501/dev.chatwire.web && \
+      /bin/launchctl kickstart -k gui/501/dev.chatwire.keepawake"
+    ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
-STEP 2 — If PyPI is still at 1.7.0, pick any of these options:
-  Option A: Add a Vitest unit test for MessageList that confirms the
-    EMPTY_OPTIMISTIC fix (mock useChatStore, render without optimistic msgs,
-    verify no infinite loop, verify textarea renders).
+STEP 3 — If PyPI is still at 1.7.0, pick any of these options:
   Option B: Add a Vitest unit test for ConversationList (mock fetchConversations,
     click a row, verify navigate was called with /chat/:handle).
   Option C: homebrew-tap formula bump to 1.10.0 — clone
