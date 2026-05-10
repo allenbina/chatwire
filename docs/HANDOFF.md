@@ -309,6 +309,13 @@ STEP 7: npm run build && npm test -- --run
   the new allSchemes from useTheme.
   Commit when green. Push.
 
-IMPORTANT: After each chunk, commit, push, and send an ntfy notification:
-  curl -s -d "Phase 10 Chunk N complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+IMPORTANT: After each chunk, commit, push, then deploy to mbair and notify:
+  # Build is already done (STEP 7). Deploy the dist:
+  SITE="/Users/allen/.local/pipx/venvs/chatwire/lib/python3.14/site-packages/web"
+  ssh mbair "rm -rf $SITE/frontend/dist"
+  scp -r web/frontend/dist mbair:"$SITE/frontend/dist"
+  ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.web"
+  ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
+  # Then notify:
+  curl -s -d "Phase 10 Chunk N complete + deployed — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 ```
