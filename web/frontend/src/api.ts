@@ -72,9 +72,51 @@ export interface GroupConversation {
 
 export type Conversation = HandleConversation | GroupConversation
 
-/** Returns the routing key (URL-safe identifier) for a conversation. */
+/** Convert a display name to a URL-safe slug (lowercase, hyphens, no specials). */
+function slugify(name: string): string {
+  return name
+    .toLowerCase()
+    .normalize('NFD')                     // decompose accented chars
+    .replace(/[\u0300-\u036f]/g, '')      // strip combining marks
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    || 'conversation'
+}
+
+/**
+ * Returns the routing key (URL path segment) for a conversation.
+ *
+ * When the conversation has a display name, a slugified version is used so
+ * URLs are human-readable (/chat/sarah-chen instead of /chat/%2B14695551234).
+ * Group GUIDs are always used as-is (they're already URL-safe opaque tokens).
+ */
 export function convRouteKey(c: Conversation): string {
-  return c.kind === 'group' ? c.guid : c.handle
+  const name = c.name?.trim()
+  if (c.kind === 'handle') {
+    return name ? slugify(name) : c.handle
+  }
+  // For groups: slugify the name if present, fall back to GUID.
+  return name ? slugify(name) : c.guid
+}
+
+/**
+ * Resolve a URL slug or raw handle/guid back to the conversation's real handle.
+ *
+ * If `param` already looks like a raw handle (+, @, or ; present), return it
+ * unchanged. Otherwise search `conversations` for a matching route key.
+ *
+ * Returns null when `conversations` is empty (still loading) or no match.
+ */
+export function resolveConvoHandle(
+  param: string,
+  conversations: Conversation[],
+): string | null {
+  if (!param) return null
+  // Already a raw handle — phone (+), email (@), or group GUID (;)
+  if (/[+@;]/.test(param)) return param
+  const convo = conversations.find((c) => convRouteKey(c) === param)
+  if (!convo) return null
+  return convo.kind === 'group' ? convo.guid : convo.handle
 }
 
 // ---------------------------------------------------------------------------

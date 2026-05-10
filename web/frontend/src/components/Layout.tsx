@@ -29,18 +29,15 @@ function SidebarContent() {
   const setSidebarOpen = useChatStore((s) => s.setSidebarOpen)
   return (
     <div className="flex flex-col h-full bg-[--color-sidebar-bg]">
-      {/* Sidebar header */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-[--color-border]">
-        <span className="font-semibold text-[--color-accent]">Chatwire</span>
-        <button
-          className="md:hidden text-[--color-text-secondary] hover:text-[--color-text-primary]"
-          onClick={() => setSidebarOpen(false)}
-          aria-label="Close sidebar"
-        >
-          &#x2715;
-        </button>
-      </div>
-      {/* Conversation list */}
+      {/* Mobile close button — hidden on desktop, sits in top-right corner */}
+      <button
+        className="md:hidden self-end mt-2 mr-3 text-[--color-text-secondary] hover:text-[--color-text-primary]"
+        onClick={() => setSidebarOpen(false)}
+        aria-label="Close sidebar"
+      >
+        &#x2715;
+      </button>
+      {/* Conversation list — starts immediately, no header */}
       <div className="flex-1 overflow-y-auto">
         <ConversationList />
         <SlotRenderer slot="sidebar.panel" />

@@ -11,7 +11,7 @@
  */
 import { useParams, Navigate } from 'react-router-dom'
 import { useQueryClient, useQuery } from '@tanstack/react-query'
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 import { Layout } from '../components/Layout'
 import { MessageList } from '../components/MessageList'
 import { ComposeBox } from '../components/ComposeBox'
@@ -19,7 +19,7 @@ import { ExportDropdown } from '../components/ExportDropdown'
 import { UpdateBanner } from '../components/UpdateBanner'
 import { useChatStore } from '../store'
 import { useSSE, type SSEEvent } from '../hooks/useSSE'
-import { fetchConversations, convRouteKey, type Conversation } from '../api'
+import { fetchConversations, convRouteKey, resolveConvoHandle, type Conversation } from '../api'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -134,16 +134,34 @@ function ConversationHeader({ handle, isGroup, conversations }: HeaderProps) {
   )
 }
 
-function ActiveConversation({ handle }: { handle: string }) {
+/**
+ * Renders the active conversation. `slugParam` is the decoded URL param —
+ * it may be a human-readable slug (e.g. "sarah-chen") or a raw handle.
+ * The real handle is resolved via the conversations list before any API call.
+ */
+function ActiveConversation({ slugParam }: { slugParam: string }) {
   const qc = useQueryClient()
   const clearOptimistic = useChatStore((s) => s.clearOptimistic)
-  const isGroup = isGroupHandle(handle)
+  const setActiveHandle = useChatStore((s) => s.setActiveHandle)
 
   const { data: conversations = [] } = useQuery({
     queryKey: ['conversations'],
     queryFn: fetchConversations,
     staleTime: 30_000,
   })
+
+  // Resolve slug → real handle. Falls back to slugParam while conversations load.
+  const handle = useMemo(
+    () => resolveConvoHandle(slugParam, conversations) ?? slugParam,
+    [slugParam, conversations],
+  )
+  const isGroup = isGroupHandle(handle)
+
+  // Keep Zustand in sync with the resolved real handle.
+  useEffect(() => {
+    setActiveHandle(handle)
+    return () => setActiveHandle(null)
+  }, [handle, setActiveHandle])
 
   useSSE({
     onEvent: (event: SSEEvent) => {
@@ -182,20 +200,17 @@ function ActiveConversation({ handle }: { handle: string }) {
 
 export function ChatPage() {
   const { handle: encodedHandle } = useParams<{ handle: string }>()
-  const setActiveHandle = useChatStore((s) => s.setActiveHandle)
 
-  const handle = encodedHandle ? decodeURIComponent(encodedHandle) : null
-
-  useEffect(() => {
-    setActiveHandle(handle)
-    return () => setActiveHandle(null)
-  }, [handle, setActiveHandle])
+  // URL param may be a slug (sarah-chen) or a raw handle (+14695551234).
+  // Resolution to the real handle happens inside ActiveConversation once
+  // the conversations list is available.
+  const slugParam = encodedHandle ? decodeURIComponent(encodedHandle) : null
 
   return (
     <Layout>
       <UpdateBanner />
-      {handle ? (
-        <ActiveConversation handle={handle} />
+      {slugParam ? (
+        <ActiveConversation slugParam={slugParam} />
       ) : (
         <AutoRedirect />
       )}
