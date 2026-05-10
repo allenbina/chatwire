@@ -6,6 +6,13 @@ Favicon design (from web/static/favicon.svg):
   - Corner radius = 7/32 of total size (matching SVG rx="7" on 32px viewBox)
   - Font: Lato-Bold (closest available to Inter/system-ui on this host)
 
+Also generates a maskable variant (icon-512-maskable.png):
+  - Full-bleed solid background (no rounded corners) so Android adaptive icon
+    masks (circle, squircle, etc.) can safely crop without showing transparent
+    edges.
+  - Glyph is scaled to ~55 % of canvas height, centred within the inner 60 %
+    safe zone (Android spec: radius = 40 % of icon size).
+
 Run: python3 scripts/gen_pwa_icons.py
 """
 
@@ -41,26 +48,13 @@ def rounded_rect_mask(size: int, radius: int) -> Image.Image:
     return mask
 
 
-def generate_icon(size: int) -> Image.Image:
-    radius = round(7 / 32 * size)
-
-    # Background layer (solid colour, will be composited through rounded mask)
-    bg = Image.new("RGBA", (size, size), BG_COLOR)
-
-    # Apply rounded corners via mask
-    mask = rounded_rect_mask(size, radius)
-    bg.putalpha(mask)
-
-    # Draw text on a separate layer so we can composite cleanly
-    overlay = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(overlay)
-
-    # Scale font so the "c" glyph fills ~68 % of the canvas height (matching
-    # the SVG font-size=22 on a 32px canvas: 22/32 ≈ 0.6875).
-    font_size = round(0.6875 * size)
+def _draw_glyph(img: Image.Image, font_scale: float) -> None:
+    """Draw the centred "c" glyph onto img in-place."""
+    size = img.size[0]
+    draw = ImageDraw.Draw(img)
+    font_size = round(font_scale * size)
     font = ImageFont.truetype(FONT_PATH, font_size)
 
-    # Measure glyph and centre it (textsize is the Pillow ≤ 9 API)
     try:
         # Pillow ≥ 8.2
         bbox = draw.textbbox((0, 0), "c", font=font)
@@ -72,22 +66,60 @@ def generate_icon(size: int) -> Image.Image:
         # Pillow < 8.2 fallback
         glyph_w, glyph_h = draw.textsize("c", font=font)
         x = (size - glyph_w) / 2
-        # textsize height tends to sit high; nudge down by ~8 % to optically centre
         y = (size - glyph_h) / 2 + round(0.08 * size)
 
     draw.text((x, y), "c", font=font, fill=TEXT_COLOR)
 
-    result = Image.alpha_composite(bg, overlay)
-    return result
+
+def generate_icon(size: int) -> Image.Image:
+    """Regular icon: rounded-rect background, glyph at ~68.75 % canvas height."""
+    radius = round(7 / 32 * size)
+
+    # Background layer (solid colour, will be composited through rounded mask)
+    bg = Image.new("RGBA", (size, size), BG_COLOR)
+
+    # Apply rounded corners via mask
+    mask = rounded_rect_mask(size, radius)
+    bg.putalpha(mask)
+
+    # Draw text on a separate overlay so we can composite cleanly
+    overlay = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    # Scale font so the "c" glyph fills ~68 % of the canvas height (matching
+    # the SVG font-size=22 on a 32px canvas: 22/32 ≈ 0.6875).
+    _draw_glyph(overlay, font_scale=0.6875)
+
+    return Image.alpha_composite(bg, overlay)
+
+
+def generate_maskable_icon(size: int) -> Image.Image:
+    """Maskable icon: full-bleed background, glyph within Android safe zone.
+
+    Android adaptive icons apply a circular or squircle mask at runtime.
+    The safe zone is a circle of radius = 40 % of the icon side; content
+    outside it may be cropped.  We use a full opaque square background
+    (no transparent corners) and scale the glyph to ~55 % of canvas height
+    so it sits comfortably within the inner 60 % safe-zone circle.
+    """
+    img = Image.new("RGBA", (size, size), BG_COLOR)
+    _draw_glyph(img, font_scale=0.55)
+    return img
 
 
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
+
+    # Regular icons
     for size in SIZES:
         icon = generate_icon(size)
         out_path = os.path.join(OUT_DIR, f"icon-{size}.png")
         icon.save(out_path, "PNG", optimize=True)
         print(f"  wrote {out_path}  ({size}×{size})")
+
+    # Maskable variant (512 only — Android uses the largest available)
+    maskable = generate_maskable_icon(512)
+    out_path = os.path.join(OUT_DIR, "icon-512-maskable.png")
+    maskable.save(out_path, "PNG", optimize=True)
+    print(f"  wrote {out_path}  (512×512, maskable)")
 
 
 if __name__ == "__main__":
