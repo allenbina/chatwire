@@ -17,6 +17,7 @@ doesn't relay our own send back through every integration.
 from __future__ import annotations
 
 import asyncio
+import atexit
 import json
 import logging
 import os
@@ -73,6 +74,58 @@ DEBUG_MIRROR_FILE = os.environ.get("DEBUG_MIRROR_FILE", "").strip() or None
 
 STATE_DIR.mkdir(parents=True, exist_ok=True)
 STATE_PATH = STATE_DIR / "state.json"
+_PID_LOCK_PATH = STATE_DIR / "bridge.pid"
+
+
+# ---------- single-instance lock ----------
+
+def acquire_pid_lock(lock_path: Path = _PID_LOCK_PATH) -> None:
+    """Ensure only one bridge process runs at a time.
+
+    Writes the current PID to *lock_path*. If a lock file already exists and
+    the recorded PID is alive, exit with a human-readable error. Stale lock
+    files (process dead or PID recycled) are silently replaced.
+
+    Registers ``release_pid_lock`` via ``atexit`` so the file is removed on
+    clean exit and on most unhandled-exception exits.
+    """
+    pid = os.getpid()
+
+    if lock_path.exists():
+        try:
+            old_pid = int(lock_path.read_text().strip())
+        except (ValueError, OSError):
+            old_pid = None
+
+        if old_pid is not None and old_pid != pid:
+            try:
+                os.kill(old_pid, 0)  # signal 0 = existence check, no signal sent
+                alive = True
+            except ProcessLookupError:
+                alive = False
+            except PermissionError:
+                # Process exists but belongs to another user — treat as alive.
+                alive = True
+
+            if alive:
+                raise SystemExit(
+                    f"chatwire bridge is already running (PID {old_pid}).\n"
+                    f"Stop the existing instance before starting a new one, or\n"
+                    f"remove {lock_path} if the process is genuinely gone."
+                )
+
+    lock_path.write_text(str(pid))
+    atexit.register(release_pid_lock, lock_path)
+
+
+def release_pid_lock(lock_path: Path = _PID_LOCK_PATH) -> None:
+    """Remove the PID lock file if it still contains our own PID."""
+    try:
+        if lock_path.exists() and lock_path.read_text().strip() == str(os.getpid()):
+            lock_path.unlink(missing_ok=True)
+    except OSError:
+        pass
+
 
 # ---------- relay scope ----------
 
@@ -735,6 +788,8 @@ _contacts_ref: dict[str, str] = {}
 # ---------- main ----------
 
 async def amain() -> None:
+    acquire_pid_lock()
+
     if not (SELF_HANDLES or wl_all()):
         raise SystemExit(
             "SELF_HANDLES or WHITELIST_HANDLES must contain at least one handle"
