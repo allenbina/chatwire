@@ -11,6 +11,7 @@
  *    are inherited from Radix automatically.
  */
 import { ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import { useChatStore } from '../store'
 import { ConversationList } from './ConversationList'
 import { SlotRenderer } from '../plugins/SlotRenderer'
@@ -46,19 +47,19 @@ function SidebarContent() {
       </div>
       {/* Sidebar footer */}
       <div className="px-4 py-2 border-t border-[--color-border] flex items-center gap-2">
-        <a
-          href="/settings"
+        <Link
+          to="/settings"
           className="text-xs text-[--color-text-muted] hover:text-[--color-accent] transition-colors"
         >
           Settings
-        </a>
+        </Link>
         <span className="text-[--color-border]">|</span>
-        <a
-          href="/app/settings"
+        <Link
+          to="/settings"
           className="text-xs text-[--color-text-muted] hover:text-[--color-accent] transition-colors"
         >
           Themes
-        </a>
+        </Link>
       </div>
     </div>
   )
