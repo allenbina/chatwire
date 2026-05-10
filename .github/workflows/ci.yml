@@ -1,0 +1,63 @@
+name: CI
+
+# Run on every push and pull request to main.
+# Jobs:
+#   1. vitest  — React unit tests (web/frontend/)
+#   2. pytest  — Python backend tests
+#
+# Both jobs run in parallel; the workflow fails fast if either fails.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  # ─────────────────────────────────────────────────────────────────────────────
+  # Job 1: Vitest unit tests
+  # ─────────────────────────────────────────────────────────────────────────────
+  vitest:
+    name: Vitest unit tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web/frontend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: web/frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests
+        run: npm test -- --run
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # Job 2: pytest backend tests
+  # ─────────────────────────────────────────────────────────────────────────────
+  pytest:
+    name: pytest backend tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -e ".[dev]"
+
+      - name: Run tests
+        run: pytest --tb=short -q
