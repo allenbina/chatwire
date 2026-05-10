@@ -52,10 +52,10 @@ function SidebarContent() {
         </Link>
         <span className="text-border">|</span>
         <Link
-          to="/settings"
+          to="/settings#appearance"
           className="text-xs text-muted-foreground hover:text-primary transition-colors"
         >
-          Themes
+          Appearance
         </Link>
       </div>
     </div>

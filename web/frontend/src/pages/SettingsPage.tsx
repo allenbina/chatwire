@@ -8,7 +8,7 @@
  */
 import { useState, useRef, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useLocation } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Layout } from '../components/Layout'
 import { useTheme } from '../hooks/useTheme'
@@ -1594,6 +1594,26 @@ function AboutSection() {
 
 export function SettingsPage() {
   const navigate = useNavigate()
+  const location = useLocation()
+
+  // Open the accordion section matching the URL hash on first render.
+  // e.g. /settings#appearance → open the "appearance" section.
+  const initialOpen = location.hash ? [location.hash.slice(1)] : []
+  const [openItems, setOpenItems] = useState<string[]>(initialOpen)
+
+  // When the hash changes (e.g. user clicks the Appearance link while already
+  // on settings) scroll the matching section into view.
+  useEffect(() => {
+    const section = location.hash.slice(1)
+    if (!section) return
+    setOpenItems((prev) => (prev.includes(section) ? prev : [...prev, section]))
+    // Give the accordion a frame to expand, then scroll.
+    requestAnimationFrame(() => {
+      document.getElementById(`accordion-${section}`)?.scrollIntoView({
+        behavior: 'smooth', block: 'start',
+      })
+    })
+  }, [location.hash])
 
   return (
     <Layout>
@@ -1616,7 +1636,7 @@ export function SettingsPage() {
 
         <div className="p-4">
           <div className="border border-border rounded-lg overflow-hidden max-w-2xl mx-auto">
-            <Accordion type="multiple">
+            <Accordion type="multiple" value={openItems} onValueChange={setOpenItems}>
               <AccordionItem value="self-handles">
                 <AccordionTrigger className="px-5 py-4 font-medium text-sm text-foreground bg-muted hover:bg-accent hover:no-underline transition-colors">
                   <span className="flex items-center gap-2">
@@ -1641,7 +1661,7 @@ export function SettingsPage() {
                 </AccordionContent>
               </AccordionItem>
 
-              <AccordionItem value="appearance">
+              <AccordionItem value="appearance" id="accordion-appearance">
                 <AccordionTrigger className="px-5 py-4 font-medium text-sm text-foreground bg-muted hover:bg-accent hover:no-underline transition-colors">
                   <span className="flex items-center gap-2">
                     <SunIcon />
