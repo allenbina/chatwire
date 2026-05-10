@@ -16,7 +16,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams } from 'react-router-dom'
 import { fetchConversations, markSeen, markAllSeen, convRouteKey, type Conversation } from '../api'
 import { useChatStore } from '../store'
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 
@@ -69,6 +69,12 @@ function ConversationRow({ convo }: { convo: Conversation }) {
           )}
           aria-hidden="true"
         >
+          {convo.kind === 'handle' && (
+            <AvatarImage
+              src={`/avatar?handle=${encodeURIComponent(convo.handle)}`}
+              alt={displayName}
+            />
+          )}
           <AvatarFallback
             className={cn(
               'bg-card text-primary font-semibold text-sm',

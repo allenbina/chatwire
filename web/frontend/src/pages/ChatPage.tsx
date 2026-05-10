@@ -10,6 +10,7 @@
  * MessageList and ComposeBox so they route API calls correctly.
  */
 import { useParams, Navigate, useNavigate } from 'react-router-dom'
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { useQueryClient, useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState, useCallback } from 'react'
 import { Layout } from '../components/Layout'
@@ -102,16 +103,28 @@ function ConversationHeader({ handle, isGroup, conversations, onInfoClick }: Hea
                    hover:opacity-80 transition-opacity focus-visible:outline-none
                    focus-visible:ring-2 focus-visible:ring-primary rounded"
       >
-        <div
+        <Avatar
           className={[
-            'flex-shrink-0 w-9 h-9 flex items-center justify-center',
-            'bg-card text-primary font-semibold text-sm',
+            'flex-shrink-0 h-9 w-9 bg-card',
             isGroup ? 'rounded-lg' : 'rounded-full',
           ].join(' ')}
           aria-hidden="true"
         >
-          {initials}
-        </div>
+          {!isGroup && (
+            <AvatarImage
+              src={`/avatar?handle=${encodeURIComponent(handle)}`}
+              alt={displayName}
+            />
+          )}
+          <AvatarFallback
+            className={[
+              'bg-card text-primary font-semibold text-sm',
+              isGroup ? 'rounded-lg' : 'rounded-full',
+            ].join(' ')}
+          >
+            {initials}
+          </AvatarFallback>
+        </Avatar>
         <div className="min-w-0">
           <p className="text-sm font-semibold text-foreground truncate">
             {displayName}
