@@ -51,7 +51,10 @@ export interface HandleConversation {
   preview: string
   has_media: boolean
   last_dt: number
+  last_rowid: number
+  last_seen_rowid: number
   n: number
+  unseen: boolean
   all_handles: string[]
   is_favorite: boolean
   last: string
@@ -65,7 +68,10 @@ export interface GroupConversation {
   preview: string
   has_media: boolean
   last_dt: number
+  last_rowid: number
+  last_seen_rowid: number
   n: number
+  unseen: boolean
   is_favorite: boolean
   last: string
 }
@@ -144,6 +150,18 @@ async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
 export async function fetchConversations(): Promise<Conversation[]> {
   const data = await fetchJson<{ conversations: Conversation[] }>('/api/ui/conversations')
   return data.conversations
+}
+
+export async function markSeen(conversationId: string, lastRowid: number): Promise<void> {
+  await fetchJson('/api/ui/read-state', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ conversation_id: conversationId, last_rowid: lastRowid }),
+  })
+}
+
+export async function markAllSeen(): Promise<void> {
+  await fetchJson('/api/ui/read-state/all', { method: 'POST' })
 }
 
 // ---------------------------------------------------------------------------

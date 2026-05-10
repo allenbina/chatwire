@@ -157,6 +157,14 @@ function ActiveConversation({ slugParam }: { slugParam: string }) {
   )
   const isGroup = isGroupHandle(handle)
 
+  // Last-seen rowid for this conversation — used by the unread pill in MessageList.
+  const lastSeenRowid = useMemo(() => {
+    const convo = conversations.find((c) =>
+      c.kind === 'handle' ? c.handle === handle : c.guid === handle,
+    )
+    return convo?.last_seen_rowid ?? 0
+  }, [conversations, handle])
+
   // Keep Zustand in sync with the resolved real handle.
   useEffect(() => {
     setActiveHandle(handle)
@@ -188,7 +196,7 @@ function ActiveConversation({ slugParam }: { slugParam: string }) {
         isGroup={isGroup}
         conversations={conversations}
       />
-      <MessageList handle={handle} isGroup={isGroup} />
+      <MessageList handle={handle} isGroup={isGroup} lastSeenRowid={lastSeenRowid} />
       <ComposeBox handle={handle} isGroup={isGroup} />
     </>
   )

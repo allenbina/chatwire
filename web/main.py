@@ -328,6 +328,7 @@ CONVOS_SQL = """
 SELECT
     h.id AS handle,
     MAX(m.date) AS last_dt,
+    MAX(m.ROWID) AS last_rowid,
     SUM(CASE WHEN m.is_read = 0 AND m.is_from_me = 0 THEN 1 ELSE 0 END) AS n,
     (SELECT COALESCE(SUBSTR(m2.text,1,80), '')
        FROM message m2
@@ -683,12 +684,14 @@ def _save_favorites(handles: list[str]) -> None:
 
 
 def list_conversations() -> list[dict]:
+    from read_state import get_all_last_seen  # noqa: PLC0415
     conn = _snapshot()
     try:
         rows = conn.execute(CONVOS_SQL).fetchall()
     finally:
         conn.close()
 
+    last_seen_map = get_all_last_seen()
     scope = relay_handles()
     seen: dict[str, dict] = {}
     for r in rows:
@@ -697,14 +700,17 @@ def list_conversations() -> list[dict]:
             continue
         name = CONTACTS.get(h.lower())
         key = name or h
+        last_rowid = int(r["last_rowid"] or 0)
         if key in seen:
             # First row per key wins because CONVOS_SQL orders by last_dt DESC.
             seen[key]["n"] += int(r["n"])
             seen[key]["all_handles"].append(h)
+            seen[key]["last_rowid"] = max(seen[key]["last_rowid"], last_rowid)
             continue
         raw_preview = r["preview"] or ""
         has_media = "￼" in raw_preview or "\ufffd" in raw_preview
         clean_preview = raw_preview.replace("￼", "").replace("\ufffd", "").strip()
+        last_seen = last_seen_map.get(h, 0)
         seen[key] = {
             "kind": "handle",
             "handle": h,
@@ -712,8 +718,11 @@ def list_conversations() -> list[dict]:
             "preview": clean_preview,
             "has_media": has_media,
             "last_dt": int(r["last_dt"] or 0),
+            "last_rowid": last_rowid,
+            "last_seen_rowid": last_seen,
             "n": int(r["n"]),
             "all_handles": [h],
+            "unseen": last_rowid > last_seen,
         }
 
     merged = list(seen.values()) + _list_group_convos()
@@ -750,6 +759,7 @@ def _list_group_convos() -> list[dict]:
             COALESCE(c.display_name, '') AS name,
             c.chat_identifier AS chat_identifier,
             MAX(m.date) AS last_dt,
+            MAX(m.ROWID) AS last_rowid,
             SUM(CASE WHEN m.is_read = 0 AND m.is_from_me = 0 THEN 1 ELSE 0 END) AS n,
             (SELECT COALESCE(SUBSTR(m2.text,1,80), '')
                FROM message m2
@@ -767,6 +777,8 @@ def _list_group_convos() -> list[dict]:
         rows = conn.execute(sql, list(guids)).fetchall()
     finally:
         conn.close()
+    from read_state import get_all_last_seen  # noqa: PLC0415
+    last_seen_map = get_all_last_seen()
     out: list[dict] = []
     for r in rows:
         fallback = (r["chat_identifier"] or "").removeprefix("chat")[-6:]
@@ -774,14 +786,20 @@ def _list_group_convos() -> list[dict]:
         raw_preview = r["preview"] or ""
         has_media = "￼" in raw_preview or "\ufffd" in raw_preview
         clean_preview = raw_preview.replace("￼", "").replace("\ufffd", "").strip()
+        last_rowid = int(r["last_rowid"] or 0)
+        guid = r["guid"]
+        last_seen = last_seen_map.get(guid, 0)
         out.append({
             "kind": "group",
-            "guid": r["guid"],
+            "guid": guid,
             "name": name,
             "preview": clean_preview,
             "has_media": has_media,
             "last_dt": int(r["last_dt"] or 0),
+            "last_rowid": last_rowid,
+            "last_seen_rowid": last_seen,
             "n": int(r["n"]),
+            "unseen": last_rowid > last_seen,
         })
     return out
 

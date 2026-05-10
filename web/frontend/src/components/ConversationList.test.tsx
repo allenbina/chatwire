@@ -77,7 +77,10 @@ function makeHandleConvo(overrides?: Partial<HandleConversation>): HandleConvers
     preview: 'Hey there',
     has_media: false,
     last_dt: 1_000_000,
+    last_rowid: 0,
+    last_seen_rowid: 0,
     n: 0,
+    unseen: false,
     all_handles: ['+15550001111'],
     is_favorite: false,
     last: '12:00 PM',
@@ -93,7 +96,10 @@ function makeGroupConvo(overrides?: Partial<GroupConversation>): GroupConversati
     preview: 'See you at 3',
     has_media: false,
     last_dt: 2_000_000,
+    last_rowid: 0,
+    last_seen_rowid: 0,
     n: 0,
+    unseen: false,
     is_favorite: false,
     last: '1:00 PM',
     ...overrides,
@@ -222,15 +228,15 @@ describe('ConversationList', () => {
     expect(mockNavigate).toHaveBeenCalledWith('/chat/team-chat')
   })
 
-  it('renders unread badge when n > 0', async () => {
-    mockedFetch.mockResolvedValue([makeHandleConvo({ name: 'Alice', n: 5 })])
+  it('renders unread badge when n > 0 and unseen', async () => {
+    mockedFetch.mockResolvedValue([makeHandleConvo({ name: 'Alice', n: 5, unseen: true })])
     renderList()
     await waitFor(() => expect(screen.getByText('Alice')).toBeInTheDocument())
     expect(screen.getByText('5')).toBeInTheDocument()
   })
 
-  it('truncates unread badge to "99+" when n > 99', async () => {
-    mockedFetch.mockResolvedValue([makeHandleConvo({ name: 'Alice', n: 150 })])
+  it('truncates unread badge to "99+" when n > 99 and unseen', async () => {
+    mockedFetch.mockResolvedValue([makeHandleConvo({ name: 'Alice', n: 150, unseen: true })])
     renderList()
     await waitFor(() => expect(screen.getByText('Alice')).toBeInTheDocument())
     expect(screen.getByText('99+')).toBeInTheDocument()

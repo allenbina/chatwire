@@ -12,16 +12,17 @@
  * Performance: the message list is virtualised with @tanstack/react-virtual
  * so only ~30 DOM nodes are rendered regardless of conversation length.
  */
-import { useEffect, useRef, useState, useCallback } from 'react'
+import { useEffect, useRef, useState, useCallback, useMemo } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { fetchMessages, fetchOlderMessages, type Message } from '../api'
+import { fetchMessages, fetchOlderMessages, markSeen, type Message } from '../api'
 import { useChatStore } from '../store'
 import { MessageBubble } from './MessageBubble'
 
 interface MessageListProps {
   handle: string
   isGroup?: boolean
+  lastSeenRowid?: number
 }
 
 // Stable empty array — avoids returning a new [] on every render when there
@@ -29,7 +30,7 @@ interface MessageListProps {
 // useSyncExternalStore's getSnapshot cache check.
 const EMPTY_OPTIMISTIC: never[] = []
 
-export function MessageList({ handle, isGroup = false }: MessageListProps) {
+export function MessageList({ handle, isGroup = false, lastSeenRowid = 0 }: MessageListProps) {
   const queryClient = useQueryClient()
   const optimistic = useChatStore((s) => s.optimistic[handle] ?? EMPTY_OPTIMISTIC)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -38,6 +39,10 @@ export function MessageList({ handle, isGroup = false }: MessageListProps) {
   const [olderMsgs, setOlderMsgs] = useState<Message[]>([])
   const [loadingOlder, setLoadingOlder] = useState(false)
   const [hasMore, setHasMore] = useState(false)
+  // Pill: captures last-seen rowid at mount so new SSE messages don't inflate count
+  const initialSeenRowidRef = useRef(lastSeenRowid)
+  const [showPill, setShowPill] = useState(false)
+  const pillTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ['messages', handle],
@@ -60,6 +65,55 @@ export function MessageList({ handle, isGroup = false }: MessageListProps) {
 
   const recentMessages: Message[] = data?.messages ?? []
   const allMessages = [...olderMsgs, ...recentMessages, ...optimistic]
+
+  // ---------------------------------------------------------------------------
+  // Unread pill — "N new messages ↓"
+  // ---------------------------------------------------------------------------
+
+  // New messages = those with rowid above the snapshot taken at mount.
+  const newMessageCount = useMemo(
+    () => allMessages.filter((m) => m.rowid > initialSeenRowidRef.current && !m.from_me).length,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [allMessages.length],
+  )
+  const firstNewIndex = useMemo(
+    () => allMessages.findIndex((m) => m.rowid > initialSeenRowidRef.current && !m.from_me),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [allMessages.length],
+  )
+
+  // Show pill once when messages first load and there are unseen ones and user isn't at bottom.
+  const pillShownRef = useRef(false)
+  useEffect(() => {
+    if (!pillShownRef.current && newMessageCount > 0 && allMessages.length > 0) {
+      pillShownRef.current = true
+      setShowPill(true)
+      pillTimerRef.current = setTimeout(() => {
+        setShowPill(false)
+        markSeen(handle, allMessages[allMessages.length - 1]?.rowid ?? 0)
+      }, 3000)
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allMessages.length])
+
+  // Capture lastSeenRowid snapshot on handle change
+  useEffect(() => {
+    initialSeenRowidRef.current = lastSeenRowid
+    pillShownRef.current = false
+    setShowPill(false)
+    if (pillTimerRef.current) clearTimeout(pillTimerRef.current)
+  }, [handle, lastSeenRowid])
+
+  function dismissPill() {
+    setShowPill(false)
+    if (pillTimerRef.current) clearTimeout(pillTimerRef.current)
+    if (firstNewIndex >= 0) {
+      virtualizer.scrollToIndex(firstNewIndex, { align: 'start' })
+    } else {
+      scrollToBottom()
+    }
+    markSeen(handle, allMessages[allMessages.length - 1]?.rowid ?? 0)
+  }
 
   // ---------------------------------------------------------------------------
   // Virtualiser — renders only the visible slice of allMessages
@@ -194,6 +248,20 @@ export function MessageList({ handle, isGroup = false }: MessageListProps) {
           })}
         </div>
       </div>
+
+      {/* New-messages pill */}
+      {showPill && newMessageCount > 0 && (
+        <button
+          onClick={dismissPill}
+          className="absolute top-3 left-1/2 -translate-x-1/2 z-10
+                     flex items-center gap-1.5 px-3 py-1.5 rounded-full shadow-md text-xs font-medium
+                     bg-[--color-accent] text-[--color-bg-primary]
+                     hover:opacity-90 transition-opacity"
+          aria-label={`${newMessageCount} new messages, scroll to first`}
+        >
+          {newMessageCount === 1 ? '1 new message' : `${newMessageCount} new messages`} ↓
+        </button>
+      )}
 
       {/* Scroll-to-bottom button */}
       {showScrollBtn && (

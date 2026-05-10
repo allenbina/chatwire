@@ -99,6 +99,40 @@ async def ui_conversations():
     return {"conversations": convos}
 
 
+# ---------------------------------------------------------------------------
+# Read-state endpoints
+# ---------------------------------------------------------------------------
+
+class ReadStateIn(BaseModel):
+    conversation_id: str
+    last_rowid: int
+
+
+@router.get("/read-state")
+async def ui_get_read_state():
+    """Return {conversation_id: last_seen_rowid} across all interfaces."""
+    from read_state import get_all_last_seen  # noqa: PLC0415
+    mapping = await asyncio.to_thread(get_all_last_seen)
+    return mapping
+
+
+@router.post("/read-state")
+async def ui_mark_seen(body: ReadStateIn):
+    """Mark a conversation as seen from the web interface up to last_rowid."""
+    from read_state import mark_seen  # noqa: PLC0415
+    await asyncio.to_thread(mark_seen, body.conversation_id, "web", body.last_rowid)
+    return {"ok": True}
+
+
+@router.post("/read-state/all")
+async def ui_mark_all_seen():
+    """Mark all conversations as seen (clear unread badges)."""
+    from read_state import mark_all_seen  # noqa: PLC0415
+    convos = await asyncio.to_thread(_list_conversations)
+    await asyncio.to_thread(mark_all_seen, "web", convos)
+    return {"ok": True}
+
+
 @router.get("/messages")
 async def ui_messages(
     handle: str = Query(""),

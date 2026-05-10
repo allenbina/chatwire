@@ -11,9 +11,9 @@
  *  - <ul role="list"> / <li role="listitem"> for semantic list structure
  *  - aria-current="page" on the active conversation row
  */
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams } from 'react-router-dom'
-import { fetchConversations, convRouteKey, type Conversation } from '../api'
+import { fetchConversations, markSeen, markAllSeen, convRouteKey, type Conversation } from '../api'
 import { useChatStore } from '../store'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
@@ -27,6 +27,7 @@ function avatarLabel(convo: Conversation): string {
 
 function ConversationRow({ convo }: { convo: Conversation }) {
   const navigate = useNavigate()
+  const qc = useQueryClient()
   const { handle: activeHandle } = useParams()
   const setActiveHandle = useChatStore((s) => s.setActiveHandle)
   const setSidebarOpen = useChatStore((s) => s.setSidebarOpen)
@@ -40,6 +41,12 @@ function ConversationRow({ convo }: { convo: Conversation }) {
     setActiveHandle(rawHandle)
     setSidebarOpen(false)
     navigate(`/chat/${encodeURIComponent(routeKey)}`)
+    // Mark as seen immediately — fire-and-forget, then refresh the list
+    if (convo.last_rowid) {
+      markSeen(rawHandle, convo.last_rowid).then(() => {
+        qc.invalidateQueries({ queryKey: ['conversations'] })
+      })
+    }
   }
 
   return (
@@ -108,7 +115,8 @@ function ConversationRow({ convo }: { convo: Conversation }) {
                 convo.preview || '\u00a0'
               )}
             </p>
-            {convo.n > 0 && (
+            {/* Show badge when unseen (cross-interface read state) or n > 0 (iMessage unread) */}
+            {(convo.unseen !== false && convo.n > 0) && (
               <Badge
                 className="flex-shrink-0 min-w-[1.25rem] h-5 rounded-full
                            bg-[--color-accent] text-[--color-bg-primary]
@@ -116,6 +124,13 @@ function ConversationRow({ convo }: { convo: Conversation }) {
               >
                 {convo.n > 99 ? '99+' : convo.n}
               </Badge>
+            )}
+            {/* Unseen dot: seen by other interface, no iMessage unread count, but we haven't opened it */}
+            {convo.unseen === true && convo.n === 0 && (
+              <span
+                className="flex-shrink-0 w-2 h-2 rounded-full bg-[--color-accent]"
+                aria-label="New messages"
+              />
             )}
           </div>
         </div>
@@ -125,12 +140,20 @@ function ConversationRow({ convo }: { convo: Conversation }) {
 }
 
 export function ConversationList() {
+  const qc = useQueryClient()
   const { data, isLoading, isError } = useQuery({
     queryKey: ['conversations'],
     queryFn: fetchConversations,
     refetchInterval: 30_000,
     staleTime: 10_000,
   })
+
+  const markAllMutation = useMutation({
+    mutationFn: markAllSeen,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['conversations'] }),
+  })
+
+  const hasUnseen = data?.some((c) => c.unseen) ?? false
 
   if (isLoading) {
     return (
@@ -158,6 +181,18 @@ export function ConversationList() {
 
   return (
     <nav aria-label="Conversations">
+      {hasUnseen && (
+        <div className="flex justify-end px-3 py-1 border-b border-[--color-border]">
+          <button
+            type="button"
+            onClick={() => markAllMutation.mutate()}
+            disabled={markAllMutation.isPending}
+            className="text-[10px] text-[--color-text-muted] hover:text-[--color-accent] transition-colors"
+          >
+            Mark all read
+          </button>
+        </div>
+      )}
       <ul role="list" className="py-1">
         {data.map((c) => (
           <ConversationRow key={convRouteKey(c)} convo={c} />
