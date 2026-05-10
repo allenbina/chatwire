@@ -74,8 +74,8 @@
   passing** (npm test --run locally verified this session).
   **15/15 Playwright E2E tests passing.** Build clean.
   Main bundle 317 KB (gzip ~101 KB). SettingsPage chunk 31.5 KB.
-- **CI**: `.github/workflows/ci.yml` added (Chunk 30, commit 9454ede).
-  Runs Vitest + pytest on every push/PR to main. First run queued.
+- **CI**: `.github/workflows/ci.yml` added (Chunk 30, commits 9454ede/c5b9a51/65a0539).
+  Runs Vitest + pytest on every push/PR to main. Both jobs green (run 25620961266).
 - **E2E suite**: 15 Playwright tests across 5 spec files:
   - `auth.spec.ts` (2): 401 redirect to /app/login
   - `a11y.spec.ts` (2): axe-core scans of chat + settings pages
@@ -124,7 +124,9 @@
     estimated. All pass.)
   - `npm run build`: clean — 317 KB main bundle, 31.5 KB SettingsPage chunk.
     Same sizes as before all test additions. TypeScript clean.
-- **First CI run**: queued (run ID 25620877141) immediately after push.
+- **CI confirmed green**: run ID 25620961266 — both vitest and pytest jobs passed.
+  Required fix: added `[project.optional-dependencies] dev = ["pytest>=7"]` to
+  pyproject.toml (commit 65a0539) since `[dev]` extra was undefined.
 
 ### Chunk 29: Vitest unit tests for ComposeBox (commit 9ade580)
 
@@ -368,17 +370,13 @@ Requires Apple Developer account + 5 GitHub secrets. Low priority until availabl
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Chunk 30 committed (9454ede) — CI workflow (Vitest + pytest on push/PR to main).
-  - 70 Vitest tests confirmed passing locally (npm test --run).
-  - Build clean: 317 KB main, 31.5 KB SettingsPage chunk.
+STATE: Chunk 30 complete — CI workflow confirmed green (run 25620961266).
+  - ci.yml: Vitest (70 tests) + pytest (615 tests) both pass on push/PR.
+  - 70 Vitest tests confirmed passing. Build clean: 317 KB main, 31.5 KB SettingsPage.
   - 15/15 Playwright E2E tests still passing.
   - PyPI still at 1.7.0 — Allen must tag v1.10.0 on the public chatwire repo.
 
-STEP 1 — Check if the ci.yml CI run (ID 25620877141) passed:
-  gh run view 25620877141 --repo allenbina/chatwire-dev
-  If it failed, read the logs, fix ci.yml or the failing test, commit, push.
-
-STEP 2 — Check if PyPI now has v1.10.0:
+STEP 1 — Check if PyPI now has v1.10.0:
   curl -sf https://pypi.org/pypi/chatwire/json | python3 -c \
     "import sys,json; d=json.load(sys.stdin); print('Latest:', d['info']['version'])"
 
@@ -390,13 +388,13 @@ STEP 2 — Check if PyPI now has v1.10.0:
       /bin/launchctl kickstart -k gui/501/dev.chatwire.keepawake"
     ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
-STEP 3 — If PyPI is still at 1.7.0 AND CI passed, add Playwright E2E to ci.yml:
+STEP 2 — If PyPI is still at 1.7.0, add Playwright E2E to ci.yml:
   Add a third job "playwright" to .github/workflows/ci.yml that:
     - uses actions/setup-node@v4 (Node 22)
     - npm ci in web/frontend/
     - npx playwright install --with-deps chromium
     - npm run e2e
   The E2E tests use Playwright route intercepts (no live server needed).
-  Test locally first: cd web/frontend && npm run e2e
+  Test locally first: cd web/frontend && npm run e2e (expect ~30s, 15 tests)
   Commit and push if green.
 ```
