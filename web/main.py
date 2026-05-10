@@ -69,6 +69,9 @@ from web.version_check import (  # noqa: E402
 )
 _VERSION_CACHE_FILE = STATE_DIR / "plugin_version_cache.json"
 
+# Plugin audit log
+from web.plugin_audit import log_event as _audit_log  # noqa: E402
+
 
 def _fetch_registry_blocking() -> list[dict]:
     """Thin wrapper: calls web.registry.fetch_registry with the app cache path."""
@@ -1941,6 +1944,8 @@ def _installed_plugins() -> list[dict]:
             "schema": schema,
             "config": plugin_cfg,
             "enabled": plugin_cfg.get("enabled", False),
+            # Sandbox tier — controls data access in the bridge fan-out.
+            "tier": getattr(cls, "TIER", "core"),
             # Third-party EP plugins carry dist metadata; built-ins don't.
             "dist_name": dist_name,
             "installed_version": installed_version,
@@ -2421,6 +2426,57 @@ async def api_plugins_update(request: Request):
     if signed:
         return {"ok": True, "signed": True}
     return {"ok": True, "signed": False, "warning": "unsigned"}
+
+
+@app.get("/api/plugins/installed")
+async def api_plugins_installed():
+    """Return all installed plugins with tier + enabled state.
+
+    Response: list of plugin dicts with name, display_name, description,
+    icon, tier, enabled, dist_name, installed_version.
+    """
+    plugins = await asyncio.to_thread(_installed_plugins)
+    # Return a clean subset (no schema or raw config — too noisy for UI).
+    return [
+        {
+            "name": p["name"],
+            "display_name": p["display_name"],
+            "description": p["description"],
+            "icon": p["icon"],
+            "tier": p.get("tier", "core"),
+            "enabled": p["enabled"],
+            "dist_name": p.get("dist_name"),
+            "installed_version": p.get("installed_version"),
+        }
+        for p in plugins
+    ]
+
+
+@app.post("/api/plugins/configure")
+async def api_plugins_configure(request: Request):
+    """Enable or disable a plugin, write an audit log entry.
+
+    Request body: ``{"name": "stats", "enabled": true}``
+    """
+    body = await request.json()
+    name: str = body.get("name", "").strip()
+    enabled: bool = bool(body.get("enabled", False))
+
+    if not name:
+        raise HTTPException(400, "name is required")
+
+    cfg = _bridge_config.load_config()
+    int_cfg: dict = cfg.setdefault("integrations", {})
+    plugin_entry: dict = int_cfg.setdefault(name, {})
+    was_enabled = plugin_entry.get("enabled", False)
+    plugin_entry["enabled"] = enabled
+    _bridge_config.save_config(cfg)
+
+    # Audit log for official/core plugin state changes (always write all tiers).
+    event = "plugin_enable" if enabled else "plugin_disable"
+    _audit_log(event, plugin=name, was_enabled=was_enabled)
+
+    return {"ok": True, "name": name, "enabled": enabled}
 
 
 @app.get("/api/chatwire/version-check")

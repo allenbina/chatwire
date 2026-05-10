@@ -23,6 +23,14 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 
 // ---------------------------------------------------------------------------
 // Shared primitives
@@ -790,6 +798,228 @@ export function PasswordSection() {
 // About / version section
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Plugin tier badges + consent
+// ---------------------------------------------------------------------------
+
+type PluginTier = 'core' | 'official' | 'notify' | 'ui'
+
+interface InstalledPlugin {
+  name: string
+  display_name: string
+  description: string
+  icon: string
+  tier: PluginTier
+  enabled: boolean
+  dist_name: string | null
+  installed_version: string | null
+}
+
+const TIER_META: Record<PluginTier, { label: string; badge: string; dot: string; info: string }> = {
+  core: {
+    label: 'core',
+    badge: 'bg-[--color-bg-tertiary] text-[--color-text-muted]',
+    dot: 'text-[--color-text-muted]',
+    info: 'Built-in system component',
+  },
+  official: {
+    label: 'official',
+    badge: 'bg-blue-500/10 text-blue-400',
+    dot: 'text-blue-400',
+    info: 'Reviewed & signed — message forwarding',
+  },
+  notify: {
+    label: 'notify',
+    badge: 'bg-yellow-500/10 text-yellow-400',
+    dot: 'text-yellow-400',
+    info: 'Notifications only (sender name, no message content)',
+  },
+  ui: {
+    label: 'ui',
+    badge: 'bg-green-500/10 text-green-400',
+    dot: 'text-green-400',
+    info: 'No data access — CSS, themes, and UI widgets only',
+  },
+}
+
+function TierBadge({ tier }: { tier: PluginTier }) {
+  const m = TIER_META[tier] ?? TIER_META.core
+  return (
+    <span
+      className={cn('inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded font-mono', m.badge)}
+      title={m.info}
+    >
+      <span aria-hidden="true">{'⚙️🔵🟡🟢'[['core','official','notify','ui'].indexOf(tier)] ?? '⚙️'}</span>
+      {m.label}
+    </span>
+  )
+}
+
+function ConsentDialog({
+  plugin,
+  onConfirm,
+  onCancel,
+}: {
+  plugin: InstalledPlugin
+  onConfirm: () => void
+  onCancel: () => void
+}) {
+  const tier = plugin.tier
+  if (tier === 'official') {
+    return (
+      <Dialog open onOpenChange={(open) => { if (!open) onCancel() }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Enable {plugin.display_name}?</DialogTitle>
+            <DialogDescription>
+              This plugin can read your message content and send messages on your behalf.
+              It has been reviewed and signed by the chatwire team.
+            </DialogDescription>
+          </DialogHeader>
+          <p className="text-xs text-[--color-text-muted] px-6">
+            Phone numbers and email addresses are never exposed. Plugins receive
+            display names only.
+          </p>
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={onCancel}>Cancel</Button>
+            <Button size="sm" onClick={onConfirm}>Enable</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    )
+  }
+  if (tier === 'notify') {
+    return (
+      <Dialog open onOpenChange={(open) => { if (!open) onCancel() }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Enable {plugin.display_name}?</DialogTitle>
+            <DialogDescription>
+              This plugin receives notification events. It only sees the sender's display
+              name — it cannot read message content, phone numbers, or email addresses.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={onCancel}>Cancel</Button>
+            <Button size="sm" onClick={onConfirm}>Enable</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    )
+  }
+  // ui tier: no consent required — call onConfirm immediately
+  onConfirm()
+  return null
+}
+
+function PluginsSection() {
+  const queryClient = useQueryClient()
+  const [consentFor, setConsentFor] = useState<InstalledPlugin | null>(null)
+
+  const { data: plugins = [], isLoading, isError } = useQuery<InstalledPlugin[]>({
+    queryKey: ['plugins-installed'],
+    queryFn: () => fetch('/api/plugins/installed', { credentials: 'same-origin' }).then((r) => r.json()),
+    staleTime: 30_000,
+  })
+
+  const toggleMutation = useMutation({
+    mutationFn: ({ name, enabled }: { name: string; enabled: boolean }) =>
+      fetch('/api/plugins/configure', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, enabled }),
+      }).then((r) => {
+        if (!r.ok) throw new Error(`${r.status}`)
+        return r.json()
+      }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['plugins-installed'] }),
+    onError: () => toast.error('Failed to update plugin state.'),
+  })
+
+  function handleToggle(plugin: InstalledPlugin, targetEnabled: boolean) {
+    if (targetEnabled && (plugin.tier === 'official' || plugin.tier === 'notify')) {
+      setConsentFor(plugin)
+    } else {
+      toggleMutation.mutate({ name: plugin.name, enabled: targetEnabled })
+    }
+  }
+
+  if (isLoading) return <p className="text-xs text-[--color-text-muted]">Loading…</p>
+  if (isError) return <p className="text-xs text-[--color-error]">Failed to load plugins.</p>
+
+  return (
+    <div className="space-y-3">
+      {plugins.length === 0 && (
+        <p className="text-xs text-[--color-text-muted]">No plugins installed.</p>
+      )}
+      {plugins.map((plugin) => (
+        <div
+          key={plugin.name}
+          className="flex items-start gap-3 py-2 border-b border-[--color-border] last:border-0"
+        >
+          {/* Icon */}
+          <span className="text-xl flex-shrink-0" aria-hidden="true">{plugin.icon || '🔌'}</span>
+
+          {/* Info */}
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-sm font-medium text-[--color-text-primary]">
+                {plugin.display_name}
+              </span>
+              <TierBadge tier={plugin.tier} />
+              {plugin.installed_version && (
+                <span className="text-[10px] text-[--color-text-muted]">
+                  v{plugin.installed_version}
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-[--color-text-muted] mt-0.5 truncate">{plugin.description}</p>
+            <p className="text-[10px] text-[--color-text-muted] mt-0.5 italic">
+              {TIER_META[plugin.tier]?.info ?? ''}
+            </p>
+          </div>
+
+          {/* Toggle */}
+          {plugin.tier !== 'core' && (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={plugin.enabled}
+              aria-label={`${plugin.enabled ? 'Disable' : 'Enable'} ${plugin.display_name}`}
+              onClick={() => handleToggle(plugin, !plugin.enabled)}
+              disabled={toggleMutation.isPending}
+              className={cn(
+                'flex-shrink-0 w-8 h-4 rounded-full transition-colors mt-1',
+                plugin.enabled ? 'bg-[--color-accent]' : 'bg-[--color-border]',
+              )}
+            >
+              <span
+                className={cn(
+                  'block w-3 h-3 rounded-full bg-white transition-transform mx-0.5',
+                  plugin.enabled ? 'translate-x-4' : 'translate-x-0',
+                )}
+              />
+            </button>
+          )}
+        </div>
+      ))}
+
+      {/* Consent dialog */}
+      {consentFor && (
+        <ConsentDialog
+          plugin={consentFor}
+          onConfirm={() => {
+            toggleMutation.mutate({ name: consentFor.name, enabled: true })
+            setConsentFor(null)
+          }}
+          onCancel={() => setConsentFor(null)}
+        />
+      )}
+    </div>
+  )
+}
+
 function AboutSection() {
   const { data } = useQuery({
     queryKey: ['health'],
@@ -974,6 +1204,18 @@ export function SettingsPage() {
                 </AccordionContent>
               </AccordionItem>
 
+              <AccordionItem value="plugins">
+                <AccordionTrigger className="px-5 py-4 font-medium text-sm text-[--color-text-primary] bg-[--color-bg-tertiary] hover:bg-[--color-sidebar-hover] hover:no-underline transition-colors">
+                  <span className="flex items-center gap-2">
+                    <PuzzleIcon />
+                    Plugins
+                  </span>
+                </AccordionTrigger>
+                <AccordionContent className="px-5 py-4 bg-[--color-bg-primary] text-sm text-[--color-text-primary]">
+                  <PluginsSection />
+                </AccordionContent>
+              </AccordionItem>
+
               <AccordionItem value="about">
                 <AccordionTrigger className="px-5 py-4 font-medium text-sm text-[--color-text-primary] bg-[--color-bg-tertiary] hover:bg-[--color-sidebar-hover] hover:no-underline transition-colors">
                   <span className="flex items-center gap-2">
@@ -1074,6 +1316,13 @@ function LockIcon() {
   return (
     <svg className="w-4 h-4 text-[--color-text-muted]" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" strokeLinecap="round" strokeLinejoin="round">
       <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+    </svg>
+  )
+}
+function PuzzleIcon() {
+  return (
+    <svg className="w-4 h-4 text-[--color-text-muted]" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M19.439 7.85c-.049.322.059.648.289.878l1.568 1.568c.47.47.706 1.087.706 1.704s-.235 1.233-.706 1.704l-1.611 1.611a.98.98 0 0 1-.837.276c-.47-.07-.802-.48-.968-.925a2.501 2.501 0 1 0-3.214 3.214c.445.166.855.497.925.968a.979.979 0 0 1-.276.837l-1.61 1.61a2.404 2.404 0 0 1-1.705.707 2.402 2.402 0 0 1-1.704-.706l-1.568-1.568a1.026 1.026 0 0 0-.877-.29c-.493.074-.84.504-1.02.968a2.5 2.5 0 1 1-3.237-3.237c.464-.18.894-.527.967-1.02a1.026 1.026 0 0 0-.289-.877l-1.568-1.568A2.402 2.402 0 0 1 1.998 12c0-.617.236-1.234.706-1.704L4.23 8.77c.24-.24.581-.353.917-.303.515.077.877.528 1.073 1.01a2.5 2.5 0 1 0 3.259-3.259c-.482-.196-.933-.558-1.01-1.073-.05-.336.062-.676.303-.917l1.525-1.525A2.402 2.402 0 0 1 12 2c.617 0 1.234.236 1.704.706l1.568 1.568c.23.23.556.338.877.29.493-.074.84-.504 1.02-.968a2.5 2.5 0 1 1 3.237 3.237c-.464.18-.894.527-.967 1.02z"/>
     </svg>
   )
 }

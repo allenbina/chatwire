@@ -44,6 +44,7 @@ from whitelist import all_groups as wl_all_groups, all_handles as wl_all
 from integrations.base import BridgeContext, SendOutcome, SendTarget
 from integrations.sandbox import ConversationMap, OfficialMessage, SanitizedEvent, SandboxedContext
 from verify import PluginNotTrusted, verify_plugin
+from web.plugin_audit import log_event as _audit_log
 
 logging.basicConfig(
     format="%(asctime)s %(name)s %(levelname)s %(message)s",
@@ -602,6 +603,9 @@ async def _fan_out(
             else:
                 # "core" or anything unrecognised: full access, on_inbound().
                 await integ.on_inbound(msg)
+        except PermissionError as exc:
+            log.warning("integration %s tier violation (tier=%s): %s", name, tier, exc)
+            _audit_log("tier_violation", plugin=name, tier=tier, detail=str(exc))
         except Exception:
             log.exception("integration %s fan-out failed (tier=%s)", name, tier)
 
