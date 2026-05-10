@@ -89,20 +89,25 @@
 >   E2E chat send test rewritten to use robust signals (API call +
 >   textarea cleared) instead of fragile virtualizer text check.
 >   Full suite: 70/70 Vitest, 15/15 E2E, npm build clean.
+>
+> Phase 9 follow-up: Sonner toasts wired (commit c4e8cda):
+>   <Toaster /> added to App.tsx root.
+>   ComposeBox/LoginPage/PasswordSection: inline error state replaced
+>   with toast.error() / toast.success() calls. 70/70 Vitest, build
+>   clean (396 KB / 124 KB gzip). mbair deployed to 1.10.0, healthz ok.
 
 ## 1. State
 
-- **PyPI**: chatwire 1.7.0 — live. **1.8.0–1.10.0 NOT yet published**
-  (Allen must tag on the public `chatwire` repo; see §3 IMMEDIATE).
-- **mbair**: running 1.7.0 (healthz green). Deploy 1.10.0 after PyPI publishes.
+- **PyPI**: chatwire 1.10.0 — live.
+- **mbair**: running 1.10.0 (healthz green — deployed this session).
 - **GHCR**: `ghcr.io/allenbina/chatwire:1.10.0` — docker.yml triggered by v1.10.0
   tag push (allow ~3 min for build to complete).
-- **Tests**: 615 pytest tests passing, 0 failing. **70 Vitest unit tests confirmed
-  passing** (npm test --run locally verified). **15/15 Playwright E2E tests passing.**
-  Build clean. Main bundle 360 KB (gzip ~114 KB). SettingsPage chunk 40 KB.
-  (Bundle grew ~43 KB raw / ~13 KB gzip from shadcn/ui + lucide-react additions.)
+- **Tests**: 615 pytest tests passing, 0 failing. **70 Vitest unit tests passing.**
+  **15/15 Playwright E2E tests passing.** Build clean.
+  Main bundle 396 KB (gzip ~124 KB). SettingsPage chunk 40 KB.
+  (Bundle grew ~79 KB raw / ~23 KB gzip vs pre-shadcn due to shadcn/ui + sonner.)
 - **CI**: `.github/workflows/ci.yml` — 3 parallel jobs: vitest + pytest + playwright.
-  Pushed 392917b — CI run pending.
+  Pushed c4e8cda.
 - **E2E suite**: 15 Playwright tests across 5 spec files:
   - `auth.spec.ts` (2): 401 redirect to /app/login
   - `a11y.spec.ts` (2): axe-core scans of chat + settings pages
@@ -110,6 +115,9 @@
   - `settings.spec.ts` (3): Appearance accordion, theme swatches, CSS vars
   - `login-flow.spec.ts` (5): login form, submit redirect, settings render,
     sign out link, full smoke flow
+- **Sonner toasts**: Fully wired. `<Toaster />` in App.tsx root. All inline
+  error/success state removed from ComposeBox, LoginPage, PasswordSection.
+  Tests assert `toast.error`/`toast.success` calls via `vi.mock('sonner')`.
 - **shadcn/ui**: Phase 9 complete. All components migrated.
   - Components installed: accordion, avatar, badge, button, dialog,
     dropdown-menu, input, scroll-area, select, separator, sheet,
@@ -144,6 +152,27 @@
   allow direct unit testing without the full Layout/Router context.
 
 ## 2. What shipped
+
+### Phase 9 follow-up: Sonner toasts (commit c4e8cda)
+
+- **`web/frontend/src/App.tsx`**: Added `<Toaster />` at root (inside
+  QueryClientProvider, outside BrowserRouter) so toasts work on every page
+  including LoginPage which doesn't use Layout.
+- **`web/frontend/src/components/ComposeBox.tsx`**: Removed `error` state,
+  inline `<p>` error element, and the render-side `setTimeout` hack. Now calls
+  `toast.error(message)` on send/upload failure. Error messages still restore
+  the textarea text on send failure.
+- **`web/frontend/src/pages/LoginPage.tsx`**: Removed `error` state and the
+  `role="alert"` inline banner. Now calls `toast.error(message)` for wrong
+  password, rate-limit, and network errors.
+- **`web/frontend/src/pages/SettingsPage.tsx`** (`PasswordSection`): Removed
+  `msg`/`setMsg` state, `flash()` helper, and inline `<span>`. Now calls
+  `toast.error()` for mismatch/API errors and `toast.success()` for password
+  set/changed/removed success events.
+- **3 test files updated**: `vi.mock('sonner', () => ({ toast: { error: vi.fn(),
+  success: vi.fn() } }))` added. Error/success assertions changed from
+  `findByText()/findByRole('alert')` to `expect(vi.mocked(toast.error)).toHaveBeenCalledWith(...)`.
+- **70/70 Vitest, build clean** (396 KB / 124 KB gzip).
 
 ### Phase 9 Chunk 3: Full suite verification + E2E robustness (commit 392917b)
 
@@ -205,47 +234,28 @@ See git history and previous HANDOFF content — all preserved in git log.
 
 ## 3. Spec — next tasks
 
-### IMMEDIATE: Ship v1.10.0 (and v1.8.0/1.9.0) to PyPI + mbair
-
-The v1.10.0 tag is on `chatwire-dev`. PyPI only has 1.7.0.
-
-1. **Allen must tag v1.10.0 on the public `chatwire` repo** — triggers
-   `publish.yml` automatically (build-frontend → build-python → publish-pypi
-   → github-release → homebrew-bump).
-   (Skip tagging v1.8.0 and v1.9.0 separately — publish v1.10.0 directly.)
-2. Once 1.10.0 is live on PyPI (~2 min after workflow completes):
-   ```
-   ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install \
-     --no-cache-dir --index-url https://pypi.org/simple/ chatwire==1.10.0"
-   ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.bridge && \
-     /bin/launchctl kickstart -k gui/501/dev.chatwire.web && \
-     /bin/launchctl kickstart -k gui/501/dev.chatwire.keepawake"
-   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
-   ```
-3. Update homebrew-tap formula chatwire.rb to version 1.10.0 (if homebrew-bump
-   job didn't run automatically — it requires HOMEBREW_TAP_TOKEN secret).
-
 ### Option G-remainder: homebrew-tap formula bump
-Update allenbina/homebrew-tap chatwire.rb to 1.10.0 if the homebrew-bump
-CI job didn't run automatically. Clone homebrew-tap on plinux, edit formula,
-commit, push. (Requires the PyPI tarball SHA256 — wait for PyPI 1.10.0 first.)
+Verify allenbina/homebrew-tap chatwire.rb is at 1.10.0. The `homebrew-bump`
+CI job requires HOMEBREW_TAP_TOKEN secret (not yet added). If it didn't run,
+clone homebrew-tap on plinux, edit formula, commit, push.
+(Requires the PyPI tarball SHA256 for chatwire 1.10.0.)
 
-### Phase 9 follow-ups (if desired)
+### Phase 9 polish (optional)
 
-- **Bundle size**: main bundle grew from 317 KB → 360 KB (+43 KB raw, +13 KB
-  gzip) due to shadcn + lucide-react. Acceptable for now. If bundle size
-  becomes a concern, tree-shake unused lucide icons or lazy-load heavy components.
-- **Transition animations**: shadcn Sheet/Accordion have built-in transitions via
-  Radix UI. Additional CSS transitions on message bubbles or navigation would be
-  Phase 9 polish work.
+- **Bundle size**: main bundle at 396 KB / 124 KB gzip. Acceptable. If it grows
+  past 400 KB gzip, tree-shake unused lucide icons or lazy-load heavy shadcn
+  components.
+- **Transition animations**: Additional CSS transitions on message bubbles or
+  navigation beyond what Radix UI Sheet/Accordion already provide.
 - **More shadcn components**: dialog (for lightbox), dropdown-menu (for per-message
   actions), select (for settings dropdowns), tabs (for settings sections) are
-  installed but not yet wired to components. Pick up as needed.
-- **Sonner toast**: `sonner.tsx` is installed. Could replace inline error messages
-  in ComposeBox / LoginPage / SettingsPage with toast notifications.
+  installed but not yet wired to any component. Pick up as needed.
 
 ### Option C: Phase 7-2 macOS DMG
 Requires Apple Developer account + 5 GitHub secrets. Low priority until available.
+
+### Next major feature
+Discuss with Allen — no specific Phase 10 plan yet.
 
 ## 4. Task list
 
@@ -284,11 +294,13 @@ Requires Apple Developer account + 5 GitHub secrets. Low priority until availabl
 - [x] Phase 9 Chunk 2: Component migrations — ComposeBox, ConversationList, Layout,
       LoginPage, SettingsPage, MessageBubble. vitest @/ alias fix. (51550fc + f2b09e9)
 - [x] Phase 9 Chunk 3: Polish + full suite verification. E2E test robustness fix. (392917b)
+- [x] Phase 9 follow-up: Sonner toasts — <Toaster /> in App.tsx, toast.error/success
+      in ComposeBox / LoginPage / PasswordSection. Tests updated. (c4e8cda)
+- [x] mbair deployment: upgraded to 1.10.0, healthz green.
 
 ## 5. Follow-ups (Phase 8+)
 
-- **IMMEDIATE: Publish v1.10.0 to PyPI** — Allen must tag v1.10.0 on the public
-  `chatwire` repo. See §3 "IMMEDIATE" for exact steps.
+- **PyPI 1.10.0**: Live. mbair deployed and healthz green. Done.
 - **Add `HOMEBREW_TAP_TOKEN` secret** to both `chatwire` and `chatwire-dev`
   repos. See `docs/secrets-setup.md` §1 for exact steps. Classic PAT, `repo`
   scope on `allenbina/homebrew-tap`. Without it the `homebrew-bump` job will
@@ -306,32 +318,30 @@ Requires Apple Developer account + 5 GitHub secrets. Low priority until availabl
 ## 6. Next prompt
 
 ```
-Phase 9 is complete. shadcn/ui migration done, 70/70 Vitest, 15/15 E2E,
-build clean. All pushed to origin main (head: 392917b).
+Phase 9 + Sonner toasts complete. mbair running 1.10.0. All pushed to
+origin main (head: c4e8cda).
 
 Read docs/HANDOFF.md in full. This is your state file.
 
 STATE:
-  - Phase 9 (shadcn/ui migration) is fully complete.
-  - 70/70 Vitest tests passing, 15/15 Playwright E2E tests passing.
-  - Build: 360 KB main bundle (gzip ~114 KB), clean TypeScript.
-  - PyPI still at 1.7.0 — Allen must tag v1.10.0 on public chatwire repo.
-  - mbair still at 1.7.0.
+  - Phase 9 (shadcn/ui migration) fully complete.
+  - Sonner toasts: <Toaster /> in App.tsx root; ComposeBox / LoginPage /
+    PasswordSection all use toast.error()/toast.success() — no inline state.
+  - 70/70 Vitest, 15/15 E2E. Build: 396 KB / 124 KB gzip, clean TypeScript.
+  - PyPI: 1.10.0 live. mbair: 1.10.0, healthz green.
 
 PRIORITIES (pick one):
-  1. IMMEDIATE (if PyPI 1.10.0 is now live — check first):
-       ssh mbair "/usr/bin/curl -sf https://pypi.org/pypi/chatwire/json | python3 -c 'import sys,json; print(json.load(sys.stdin)[\"info\"][\"version\"])'"
-     If 1.10.0: deploy to mbair + healthz check.
+  1. Homebrew-tap formula bump to 1.10.0 (if HOMEBREW_TAP_TOKEN is set).
+     Requires the PyPI tarball SHA256:
+       curl -s https://pypi.org/pypi/chatwire/1.10.0/json | python3 -c \
+         'import sys,json; d=json.load(sys.stdin); \
+          [print(f["digests"]["sha256"]) for f in d["urls"] if f["packagetype"]=="sdist"]'
+     Then clone allenbina/homebrew-tap on plinux, edit Formula/chatwire.rb,
+     commit, push.
 
-  2. Phase 9 follow-up — Sonner toasts:
-     Replace inline error messages in ComposeBox / LoginPage / SettingsPage
-     with shadcn Sonner toast. The sonner.tsx component is already installed.
-     Add <Toaster /> to Layout.tsx, use toast() calls in error handlers.
+  2. Phase 9 polish — more shadcn wiring:
+     dialog (lightbox for images), dropdown-menu (per-message actions),
+     or select (settings dropdowns) are installed but unused.
 
-  3. Phase 9 follow-up — Bundle size audit:
-     Run `npm run build` and check if bundle grew past 400 KB gzip.
-     If so, identify and tree-shake unused lucide-react icons or lazy-load
-     heavy shadcn components.
-
-  4. Next major feature (discuss with Allen).
+  3. Next major feature (discuss with Allen).
 ```
