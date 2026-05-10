@@ -11,6 +11,7 @@
  *  - <ul role="list"> / <li role="listitem"> for semantic list structure
  *  - aria-current="page" on the active conversation row
  */
+import { useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams } from 'react-router-dom'
 import { fetchConversations, markSeen, markAllSeen, convRouteKey, type Conversation } from '../api'
@@ -150,10 +151,29 @@ export function ConversationList() {
 
   const markAllMutation = useMutation({
     mutationFn: markAllSeen,
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['conversations'] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['conversations'] })
+      // Clear the app badge on supported browsers (PWA / mobile)
+      if ('clearAppBadge' in navigator) {
+        ;(navigator as Navigator & { clearAppBadge: () => Promise<void> })
+          .clearAppBadge()
+          .catch(() => {})
+      }
+    },
   })
 
   const hasUnseen = data?.some((c) => c.unseen) ?? false
+
+  // Shift+Escape — mark all read from anywhere in the app
+  useEffect(() => {
+    function handleKey(e: KeyboardEvent) {
+      if (e.shiftKey && e.key === 'Escape' && !markAllMutation.isPending) {
+        markAllMutation.mutate()
+      }
+    }
+    window.addEventListener('keydown', handleKey)
+    return () => window.removeEventListener('keydown', handleKey)
+  }, [markAllMutation])
 
   if (isLoading) {
     return (
