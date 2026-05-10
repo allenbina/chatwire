@@ -1,89 +1,82 @@
-# Handoff — Phase 15: PWA Icons + Favicon Fix
+# Handoff — Phase 16: Maskable PWA Icon
 
 > All plugin sandbox chunks (1, 2, 3) shipped in Phase 11.
 > Phase 12 (HSL theme system), Phase 13 (media Show all),
-> Phase 14 (custom CSS scoping), and Phase 15 (PWA icons + serving fix)
-> are committed, pushed, and deployed.
+> Phase 14 (custom CSS scoping), Phase 15 (PWA icons + serving fix), and
+> Phase 16 (maskable icon variant) are committed, pushed, and deployed.
 
 ## 1. State
 
-- **mbair**: DEPLOYED — Phase 15 live.
-  - Frontend dist SCP'd; `web/main.py` also SCP'd to package dir.
+- **mbair**: DEPLOYED — Phase 16 live.
+  - Frontend dist SCP'd to mbair; icons/icon-512-maskable.png verified 200 OK.
   - Health check: `{"ok":true,"version":"1778445029","release":"1.11.0"}`.
-- **Tests**: 132 green (790841e).
-- **Last commit**: `790841e` — feat(pwa): regenerate icons + fix PWA static file serving.
+- **Tests**: 132 green (873f1e5).
+- **Last commit**: `873f1e5` — feat(pwa): add maskable icon variant for Android adaptive icons.
 
-## 2. What shipped last session (790841e)
+## 2. What shipped last session (873f1e5)
 
-### Phase 15 — PWA icons regenerated + PWA serving fixed
+### Phase 16 — Maskable PWA icon
 
-- **Problem 1 (icons)**: `web/frontend/public/icons/icon-192.png` and
-  `icon-512.png` were stale placeholder images from the Vite scaffold. They
-  didn't match the chatwire favicon design.
-- **Fix 1**: New script `scripts/gen_pwa_icons.py` generates both PNGs from
-  the favicon spec (Lato-Bold, #bd93f9 rounded-rect, #282a36 "c") using
-  Pillow 7-compatible primitives. Both icons regenerated.
+- **Problem**: The web app manifest listed `icon-512.png` with `purpose: "any maskable"` — the combined value technically means the same image is used for both purposes. For Android adaptive icons, the OS applies a circle or squircle mask, and the rounded-corner transparent icon bleeds to empty at the edges.
 
-- **Problem 2 (favicon)**: `web/frontend/index.html` referenced `/app/vite.svg`
-  as the browser favicon — a path that never existed in this server setup.
-  The `apple-touch-icon` and `<link rel="manifest">` hrefs had the same stale
-  `/app/` prefix.
-- **Fix 2**: Updated `index.html` to use `/static/favicon.svg` (already served
-  by the `/static` mount) and removed the `/app/` prefixes.
+- **Fix**:
+  - Added `generate_maskable_icon()` to `scripts/gen_pwa_icons.py`:
+    - Full-bleed solid `#bd93f9` background (no rounded corners, no transparent edge).
+    - Glyph scaled to 55 % of canvas height (vs 68.75 % for regular icons), keeping it within Android's safe-zone circle (radius = 40 % of icon side).
+  - Refactored `_draw_glyph()` helper shared by both generators.
+  - Generates `web/frontend/public/icons/icon-512-maskable.png` (512×512, 6 KB).
+  - Updated `vite.config.ts` manifest to use two separate entries:
+    - `icon-512.png` → `purpose: "any"` (for browsers / iOS)
+    - `icon-512-maskable.png` → `purpose: "maskable"` (for Android adaptive icons)
+  - Manifest now has 4 icon entries. Verified on mbair:
+    - `/icons/icon-512-maskable.png` → 200 `image/png`
+    - `manifest.webmanifest` → correct separate `any` / `maskable` entries
 
-- **Problem 3 (PWA serving)**: `web/main.py` only mounted `/assets/` from the
-  React dist. The service worker (`/sw.js`), workbox chunk (`/workbox-*.js`),
-  PWA manifest (`/manifest.webmanifest`), `registerSW.js`, and icon directory
-  (`/icons/`) were all absorbed by the SPA catch-all and returned `index.html`
-  instead of their actual files — breaking installability.
-- **Fix 3**: Added `/icons` StaticFiles mount and explicit FileResponse routes
-  for `/manifest.webmanifest`, `/sw.js`, `/registerSW.js`, `/workbox-*.js`.
-  Verified all return 200 with correct content-types on mbair.
+- Visual QA (adaptive icon rendering on Android home screen) requires a physical device — note for Allen.
 
-- Visual QA (icon rendering on home screen) requires mbair GUI — note for Allen.
+## 3. Task list — Phase 16
 
-## 3. Task list — Phase 15
-
-- [x] Regenerate icon-192.png + icon-512.png (scripts/gen_pwa_icons.py)
-- [x] Fix index.html favicon path (/app/vite.svg → /static/favicon.svg)
-- [x] Fix index.html apple-touch-icon + manifest paths (drop /app/ prefix)
-- [x] Fix main.py: mount /icons, add routes for manifest/SW/workbox
+- [x] Add `generate_maskable_icon()` to gen_pwa_icons.py with full-bleed background
+- [x] Regenerate all icons (192, 512, 512-maskable)
+- [x] Split manifest icons: `any` vs `maskable` in vite.config.ts
 - [x] npm run build (clean, 132 tests green)
-- [x] Deploy dist + main.py to mbair, health check passes
-- [x] Verify /static/favicon.svg, /icons/icon-192.png, /manifest.webmanifest, /sw.js all return 200
+- [x] Deploy dist to mbair, health check passes
+- [x] Verify /icons/icon-512-maskable.png returns 200, manifest has separate entries
 
 ## 4. Other follow-ups (not yet done)
 
-- Visual QA of favicon on browser tab and PWA icon on iOS/macOS home screen
-  (requires mbair GUI — note for Allen)
-- Add `purpose: "maskable"` icon variant with safe-zone padding for Android
-  adaptive icons (currently 512×512 is reused for maskable without padding)
+- Visual QA of PWA icon rendering on iOS/macOS home screen and Android adaptive
+  icon (requires physical device — note for Allen)
+- Audit whether `navigateFallbackAllowlist: [/^\//]` in workbox config is too broad
+  (it catches API routes too; consider limiting to navigation-only patterns)
 
 ## 6. Next prompt
 
 ```
 Read docs/HANDOFF.md in full.
 
-STATE: Phase 15 (PWA icons + favicon fix) is committed, pushed, and deployed.
+STATE: Phase 16 (maskable PWA icon) is committed, pushed, and deployed.
   132 tests green. Health check passes.
-  All PWA static routes verified: /static/favicon.svg, /icons/icon-192.png,
-  /manifest.webmanifest, /sw.js all return 200 with correct content-types.
+  /icons/icon-512-maskable.png → 200 OK; manifest has separate any/maskable entries.
 
 STEP 1: Pick a follow-up from §4 or any quality improvement worth shipping.
-  Options:
-    a) Add a proper maskable icon variant for Android adaptive icons —
-       icon-512-maskable.png with ~20% safe-zone padding (background fills
-       the full square, glyph centred within inner 60% circle). Update
-       vite.config.ts manifest icons entry to reference it.
-    b) Any other polish or bug fix you can identify by reading the code.
+  Option A (workbox nav-fallback scope):
+    In vite.config.ts the workbox config uses:
+      navigateFallback: '/index.html'
+      navigateFallbackAllowlist: [/^\//]
+    The allowlist /^\// matches every URL including /api/* and /healthz.
+    This means API fetches that fail offline get silently served index.html
+    instead of a proper network error, which can confuse callers.
+    Fix: tighten the allowlist to only match navigation requests that
+    are NOT under /api/, /events, /healthz, /static, /icons, /send, /login, /logout.
+    Suggested pattern: /^\/(?!api\/|events|healthz|static|icons|send|login|logout)/
+  Option B: any other code quality improvement you can identify.
 
 STEP 2: Build + test (npm run build && npm test -- --run).
   If green, deploy:
     SITE="/Users/allen/.local/pipx/venvs/chatwire/lib/python3.14/site-packages/web"
     ssh mbair "rm -rf $SITE/frontend/dist"
     scp -r web/frontend/dist mbair:"$SITE/frontend/dist"
-    # If any Python files changed, also:
-    # scp web/<file>.py mbair:"$SITE/<file>.py"
     ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.web"
     ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
