@@ -37,6 +37,10 @@
 >
 > Chunk 24 complete: Vitest coverage for LoginPage + PasswordSection.
 >                    39 Vitest tests passing (was 17). No pytest regressions.
+>
+> Chunk 25 complete: PasswordSection label a11y fix.
+>                    htmlFor/id pairs added to all 3 password inputs.
+>                    Tests updated to use getByLabelText. 39 tests still pass.
 
 ## 1. State
 
@@ -47,6 +51,8 @@
   tag push (allow ~3 min for build to complete).
 - **Tests**: 615 pytest tests passing, 0 failing. **39 Vitest unit tests passing.**
   Build clean. Main bundle 317 KB (gzip ~101 KB). SettingsPage chunk 31 KB.
+- **PasswordSection a11y**: All 3 password inputs now associated to labels via
+  `htmlFor`/`id`. Tests use `getByLabelText` (commit 99b94d0).
 - **Mobile app**: Phase 6 complete — all 5 chunks committed and pushed.
   Expo ~53 + React Native 0.79.
 - **CI/CD pipeline**: 7 jobs total across 3 workflows (unchanged).
@@ -67,6 +73,18 @@
   allow direct unit testing without the full Layout/Router context.
 
 ## 2. What shipped
+
+### Chunk 25: PasswordSection label a11y fix (commit 99b94d0)
+
+- **`web/frontend/src/pages/SettingsPage.tsx`**: Added `htmlFor`/`id` pairs to
+  all three password inputs in `PasswordSection`:
+  - `id="pw-current"` / `htmlFor="pw-current"` (Current password)
+  - `id="pw-new"` / `htmlFor="pw-new"` (New password)
+  - `id="pw-confirm"` / `htmlFor="pw-confirm"` (Confirm new password)
+- **`web/frontend/src/pages/PasswordSection.test.tsx`**: Replaced DOM queries
+  (`querySelectorAll`, `querySelector`) with `getByLabelText` / `queryByLabelText`.
+  Removed the `passwordInputs()` and `currentPwInput()` helpers (no longer needed).
+- **All 39 Vitest tests still pass.** 615 pytest tests unchanged.
 
 ### Chunk 24: Vitest coverage for LoginPage + PasswordSection (commit 7db3a60)
 
@@ -173,9 +191,7 @@ Requires Apple Developer account + 5 GitHub secrets. Low priority until availabl
 ### Further work ideas
 - **E2E smoke test**: The Playwright suite uses route intercepts; consider
   adding a test for the login → settings → logout flow end-to-end.
-- **PasswordSection label accessibility**: The form labels are not associated
-  to inputs via `htmlFor`/`id`. Low impact (screen reader issue) but worth
-  fixing when touching that component next.
+- ~~**PasswordSection label accessibility**~~: **DONE** (Chunk 25 — `htmlFor`/`id` added, tests use `getByLabelText`).
 
 ## 4. Task list
 
@@ -203,6 +219,7 @@ Requires Apple Developer account + 5 GitHub secrets. Low priority until availabl
 - [x] Chunk 22: Sign out link (Option H) + htmx dead code cleanup (commits 34e5b6b, 1407cd4, 169c082)
 - [x] Chunk 23: Legacy template cleanup — deleted 14 templates + 6 test files + 3 partial trims (commit 11d7da2)
 - [x] Chunk 24: Vitest coverage — LoginPage (12 tests) + PasswordSection (10 tests) (commit 7db3a60)
+- [x] Chunk 25: PasswordSection label a11y — htmlFor/id on all 3 inputs, tests use getByLabelText (commit 99b94d0)
 
 ## 5. Follow-ups (Phase 8+)
 
@@ -225,8 +242,7 @@ Requires Apple Developer account + 5 GitHub secrets. Low priority until availabl
 - ~~**`POST /api/auth/password` + `_password_card.html`**~~: **DELETED** (Chunk 22).
 - ~~**Legacy Jinja2 templates**~~: **DELETED** (Chunk 23 — all 14 non-wizard templates gone).
 - ~~**Vitest coverage for LoginPage + PasswordSection**~~: **DONE** (Chunk 24 — 39 tests total).
-- **PasswordSection label a11y**: labels not associated via `htmlFor`/`id` — minor
-  screen reader issue, discovered during test authoring. Fix when next touching that component.
+- ~~**PasswordSection label a11y**~~: **DONE** (Chunk 25 — `htmlFor`/`id` added to all 3 inputs).
 - Ongoing: run Lighthouse on mbair's live instance (skip here — headless).
 - Note: E2E tests (`npm run e2e`) run in headless Chromium (Playwright route
   intercepts, no live FastAPI). Run from `web/frontend/`. Expect ~30s.
@@ -237,9 +253,9 @@ Requires Apple Developer account + 5 GitHub secrets. Low priority until availabl
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Chunk 24 complete. Vitest coverage added for LoginPage + PasswordSection.
-  - LoginPage.test.tsx: 12 tests (form submit, busy state, redirect, ?next=, errors)
-  - PasswordSection.test.tsx: 10 tests (set/change password, mismatch, API error, remove)
+STATE: Chunk 25 complete. PasswordSection label a11y fix shipped.
+  - htmlFor/id pairs added to all 3 password inputs (pw-current, pw-new, pw-confirm).
+  - PasswordSection.test.tsx updated to use getByLabelText — no more DOM queries.
   - All 39 Vitest tests passing. 615 pytest tests unchanged.
   - v1.10.0 is on chatwire-dev but NOT on PyPI (Allen must tag public repo).
 
@@ -260,15 +276,16 @@ If PyPI still shows 1.7.0, skip mbair deploy and move to a follow-on task.
 Option G-remainder — homebrew-tap formula bump to 1.10.0 (if not auto-bumped):
   Clone allenbina/homebrew-tap on plinux, edit chatwire.rb, commit, push.
 
-Option: PasswordSection label a11y fix:
-  The labels in PasswordSection (SettingsPage.tsx) don't use htmlFor/id to
-  associate with their inputs. This causes getByLabelText to fail in tests and
-  is a screen reader issue. Add htmlFor + id to each label/input pair:
-    - id="pw-current" / htmlFor="pw-current"
-    - id="pw-new" / htmlFor="pw-new"
-    - id="pw-confirm" / htmlFor="pw-confirm"
-  Update PasswordSection.test.tsx to use getByLabelText instead of DOM queries.
-  Run npm test to verify all 39 tests still pass.
-
 Option: E2E smoke test for login → settings → logout flow.
+  The Playwright suite at web/frontend/e2e/ uses route intercepts + headless Chromium.
+  Add a test file (e.g. login-flow.spec.ts) covering:
+    1. GET /app/ → redirected to /app/login (intercept auth middleware)
+    2. Fill username/password → POST /api/ui/auth/login → 200 → redirect to /app/
+    3. Navigate to /app/settings → SettingsPage renders
+    4. Click "Sign out" link → GET /logout (just verify navigation happens)
+  Run: npm run e2e  (from web/frontend/)
+
+Option: Accessibility audit of the Login page form.
+  LoginPage.tsx: check that the password field has an associated label (it may not).
+  Similar fix to Chunk 25 — add htmlFor/id. Update LoginPage.test.tsx accordingly.
 ```
