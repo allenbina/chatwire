@@ -95,180 +95,131 @@
 >   ComposeBox/LoginPage/PasswordSection: inline error state replaced
 >   with toast.error() / toast.success() calls. 70/70 Vitest, build
 >   clean (396 KB / 124 KB gzip). mbair deployed to 1.10.0, healthz ok.
+>
+> v1.11.0 (this session): MediaGallery lightbox migrated to shadcn Dialog
+>   + keyboard navigation + 14 new Vitest tests. 84/84 Vitest. Build clean.
+>   v1.11.0 tag pushed to both chatwire-dev and public chatwire repo.
+>   PyPI publish CI triggered. Homebrew tap bumped to v1.11.0.
 
 ## 1. State
 
-- **PyPI**: chatwire 1.10.0 — live.
-- **mbair**: running 1.10.0 (healthz green — deployed this session).
+- **PyPI**: chatwire 1.11.0 — publish CI triggered by v1.11.0 tag on
+  allenbina/chatwire. Allow ~6 min for GitHub Actions to complete.
+  If mbair upgrade shows "not found", wait and retry.
+- **mbair**: running 1.10.0 at session end — upgrade to 1.11.0 pending PyPI.
+  Once PyPI is live: run upgrade + restart (see §Deploy below).
 - **Homebrew tap**: `allenbina/homebrew-tap` Formula/chatwire.rb updated to
-  v1.10.0 (commit 8a71276, pushed). GitHub tarball SHA256:
-  `2e8ce6917f71c943015077c1c17d8450b224c2ce6d733e4679f10ba960d8c8cd`.
-  `brew upgrade chatwire` will now pull v1.10.0 on mbair.
-- **GHCR**: `ghcr.io/allenbina/chatwire:1.10.0` — docker.yml triggered by v1.10.0
-  tag push (allow ~3 min for build to complete).
-- **Tests**: 615 pytest tests passing, 0 failing. **70 Vitest unit tests passing.**
+  v1.11.0 (commit 8d4032c, pushed). SHA256:
+  `b83f9a1c4101c340cfe813c6c57ed1290253ce821db23b677316fcdc0ce07d65`.
+  `brew upgrade chatwire` will now pull v1.11.0.
+- **GHCR**: `ghcr.io/allenbina/chatwire:1.11.0` — docker.yml triggered by
+  v1.11.0 tag push on allenbina/chatwire. Allow ~3 min for build.
+- **Tests**: 615 pytest tests passing, 0 failing. **84 Vitest unit tests passing.**
   **15/15 Playwright E2E tests passing.** Build clean.
-  Main bundle 396 KB (gzip ~124 KB). SettingsPage chunk 40 KB.
-  (Bundle grew ~79 KB raw / ~23 KB gzip vs pre-shadcn due to shadcn/ui + sonner.)
+  Main bundle 398 KB (gzip ~125 KB). SettingsPage chunk 40 KB.
 - **CI**: `.github/workflows/ci.yml` — 3 parallel jobs: vitest + pytest + playwright.
-  Pushed c4e8cda.
-- **E2E suite**: 15 Playwright tests across 5 spec files:
-  - `auth.spec.ts` (2): 401 redirect to /app/login
-  - `a11y.spec.ts` (2): axe-core scans of chat + settings pages
-  - `chat.spec.ts` (3): conversation list, click-to-open, send (textarea cleared + API called)
-  - `settings.spec.ts` (3): Appearance accordion, theme swatches, CSS vars
-  - `login-flow.spec.ts` (5): login form, submit redirect, settings render,
-    sign out link, full smoke flow
-- **Sonner toasts**: Fully wired. `<Toaster />` in App.tsx root. All inline
-  error/success state removed from ComposeBox, LoginPage, PasswordSection.
-  Tests assert `toast.error`/`toast.success` calls via `vi.mock('sonner')`.
-- **shadcn/ui**: Phase 9 complete. All components migrated.
-  - Components installed: accordion, avatar, badge, button, dialog,
-    dropdown-menu, input, scroll-area, select, separator, sheet,
-    sonner, tabs, textarea, tooltip.
-  - CSS variable bridge: globals.css maps --color-* app tokens → shadcn
-    --background/--foreground/--primary/etc. 21 themes + system theme all
-    route through this bridge. No hard-coded colors in shadcn components.
-  - vitest.config.ts has resolve.alias @/ → src/ (matches vite.config.ts).
-- **MessageList bug fixed**: Infinite render loop caused by `useChatStore`
-  selector returning new `[]` on every render. Fixed with `EMPTY_OPTIMISTIC`
-  sentinel (commit d1d21fe).
-- **PasswordSection a11y**: All 3 password inputs now associated to labels via
-  `htmlFor`/`id`. Tests use `getByLabelText` (commit 99b94d0).
-- **Mobile app**: Phase 6 complete — all 5 chunks committed and pushed.
-  Expo ~53 + React Native 0.79.
-- **CI/CD pipeline**: 7 jobs total across 3 publish/docker/mobile workflows +
-  ci.yml (Vitest + pytest + playwright on every push).
-- **CHANGELOG.md**: [1.10.0] - 2026-05-09 committed.
-- **Default UI**: `/` always redirects to `/app/` (302). Only React SPA;
-  login at `/app/login`.
-- **Login flow**: Auth middleware redirects unauthenticated requests to
-  `/app/login`. React LoginPage POSTs JSON to `/api/ui/auth/login`. On
-  success, cookie set + `window.location.href` redirect. Settings page
-  footer now has a "Sign out" link → `GET /logout`.
-- **Secrets documented**: `docs/secrets-setup.md` updated (commit adb2894).
-  HOMEBREW_TAP_TOKEN and EXPO_TOKEN not yet added — see docs for exact steps.
-  Formula/chatwire.rb in allenbina/homebrew-tap is now at **v1.10.0** (bumped
-  this session via manual push).
-- **web/templates/**: Only `wizard/` subdir remains. All 14 legacy Jinja2
-  templates deleted (commit 11d7da2). `templates` object in main.py kept
-  because setup_wizard.py still uses the wizard/ subdir.
-- **PasswordSection**: exported from SettingsPage.tsx (commit 7db3a60) to
-  allow direct unit testing without the full Layout/Router context.
+  Latest push: 1779981 (feat(lightbox): migrate to shadcn Dialog).
+- **E2E suite**: 15 Playwright tests across 5 spec files (unchanged from 1.10.0).
+- **Sonner toasts**: Fully wired. `<Toaster />` in App.tsx root.
+- **shadcn/ui**: Phase 9 complete + lightbox wired to shadcn Dialog.
+  - Dialog components used: `Dialog`, `DialogPortal`, `DialogOverlay`,
+    `DialogClose`, `DialogTitle` from `@/components/ui/dialog`.
+  - `DialogPrimitive.Content` from raw Radix used for fullscreen layout
+    (shadcn `DialogContent` assumes centered card, not appropriate here).
+  - Visually-hidden `DialogTitle` added for screen-reader accessibility.
+  - All other installed components unchanged from 1.10.0.
+- **Keyboard navigation**: ArrowLeft/ArrowRight step through lightbox images.
+  Escape closes via Radix built-in. Both boundary-clamped (no wrap-around).
+- **Public chatwire repo** (allenbina/chatwire): synced to 1.11.0 in this
+  session. Was stale at Phase 1-8; now includes Phase 9 (shadcn), Sonner,
+  React auth/password/logout endpoints, lightbox, and all 1.11.0 changes.
+  Commit 2e1c42a — "feat: sync Phase 9 + lightbox to v1.11.0".
+- **CHANGELOG.md**: [1.11.0] - 2026-05-10 committed.
+
+## Deploy — upgrade mbair once PyPI is live
+
+```bash
+# 1. Wait until this returns 1.11.0 (retry every 30s, CI takes ~6 min):
+curl -sf https://pypi.org/pypi/chatwire/1.11.0/json | python3 -c "import sys,json; print(json.load(sys.stdin)['info']['version'])"
+
+# 2. Install on mbair:
+ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install --no-cache-dir --index-url https://pypi.org/simple/ chatwire==1.11.0"
+
+# 3. Restart services:
+ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.bridge && /bin/launchctl kickstart -k gui/501/dev.chatwire.web && /bin/launchctl kickstart -k gui/501/dev.chatwire.keepawake"
+
+# 4. Health check:
+ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
+```
 
 ## 2. What shipped
 
-### Homebrew-tap formula bump to v1.10.0 (commit 8a71276 on allenbina/homebrew-tap)
+### v1.11.0: MediaGallery lightbox → shadcn Dialog + keyboard nav (commit 1779981)
 
-- Cloned `allenbina/homebrew-tap` on plinux.
-- Updated `Formula/chatwire.rb`: URL bumped from v1.7.0 → v1.10.0; SHA256
-  updated to GitHub archive tarball hash
-  `2e8ce6917f71c943015077c1c17d8450b224c2ce6d733e4679f10ba960d8c8cd`.
-- Committed and pushed to origin main. `brew upgrade chatwire` on mbair
-  (or any fresh `brew install chatwire`) will now resolve 1.10.0.
-- No HOMEBREW_TAP_TOKEN CI automation was needed — manual clone + push
-  with existing SSH key was sufficient.
+- **`web/frontend/src/components/MediaGallery.tsx`**: Replaced raw
+  `@radix-ui/react-dialog` import with shadcn `Dialog`, `DialogPortal`,
+  `DialogOverlay`, `DialogClose`, `DialogTitle` from `@/components/ui/dialog`.
+  Added visually-hidden `DialogTitle` ("Image lightbox, N photos") so Radix
+  a11y requirement is satisfied without adding visual noise.
+  Raw `DialogPrimitive.Content` kept for fullscreen layout (the shadcn
+  `DialogContent` wrapper is centered-card only).
+  Added `useEffect` keyboard handler: `ArrowLeft` → prev, `ArrowRight` → next,
+  both clamped at boundaries (no wrap-around). Escape still handled by Radix.
+- **`web/frontend/src/components/MediaGallery.test.tsx`** (new — 14 tests):
+  - Gallery grid: 1 / 2 / 4 / 5+ images, overflow badge (+1)
+  - Lightbox open (click thumbnail), close (close button), correct alt text
+  - Next button, Prev button, ArrowRight key, ArrowLeft key
+  - Boundary clamping: ArrowLeft at first, ArrowRight at last
+  - Single image: no prev/next buttons shown
+- **84/84 Vitest, 15/15 E2E, build clean** (398 KB / 125 KB gzip).
+- **`_version.py`**: 1.10.0 → 1.11.0
+- **`CHANGELOG.md`**: [1.11.0] entry added.
+
+### Public chatwire repo sync (commit 2e1c42a on allenbina/chatwire)
+
+- Full sync from chatwire-dev including Phase 9, Sonner, React auth
+  endpoints, lightbox. Public repo was stale at Phase 1-8 (commit 47d8aed).
+- v1.11.0 tag pushed → triggers PyPI publish.yml and docker.yml.
+- Homebrew tap bumped to v1.11.0 separately (commit 8d4032c).
 
 ### Phase 9 follow-up: Sonner toasts (commit c4e8cda)
 
-- **`web/frontend/src/App.tsx`**: Added `<Toaster />` at root (inside
-  QueryClientProvider, outside BrowserRouter) so toasts work on every page
-  including LoginPage which doesn't use Layout.
-- **`web/frontend/src/components/ComposeBox.tsx`**: Removed `error` state,
-  inline `<p>` error element, and the render-side `setTimeout` hack. Now calls
-  `toast.error(message)` on send/upload failure. Error messages still restore
-  the textarea text on send failure.
-- **`web/frontend/src/pages/LoginPage.tsx`**: Removed `error` state and the
-  `role="alert"` inline banner. Now calls `toast.error(message)` for wrong
-  password, rate-limit, and network errors.
-- **`web/frontend/src/pages/SettingsPage.tsx`** (`PasswordSection`): Removed
-  `msg`/`setMsg` state, `flash()` helper, and inline `<span>`. Now calls
-  `toast.error()` for mismatch/API errors and `toast.success()` for password
-  set/changed/removed success events.
-- **3 test files updated**: `vi.mock('sonner', () => ({ toast: { error: vi.fn(),
-  success: vi.fn() } }))` added. Error/success assertions changed from
-  `findByText()/findByRole('alert')` to `expect(vi.mocked(toast.error)).toHaveBeenCalledWith(...)`.
-- **70/70 Vitest, build clean** (396 KB / 124 KB gzip).
+See previous HANDOFF for full detail.
 
-### Phase 9 Chunk 3: Full suite verification + E2E robustness (commit 392917b)
-
-- **`web/frontend/e2e/chat.spec.ts`**: Rewrote the "typing and submitting a
-  message" test to use robust signals:
-  - `page.waitForRequest('/api/ui/send')` — verifies the send API was called
-  - `expect(compose).toHaveValue('')` — verifies textarea was cleared after send
-  - Removed check for optimistic bubble text in virtual list (fragile: mock
-    resolves instantly, window between addOptimistic/clearOptimistic is sub-ms)
-  - Test description updated to match new assertions.
-- **CSS variable bridge audit**: globals.css `--color-*` → shadcn tokens
-  mapping verified. 21 themes (7 light, 14 dark) + system theme all route
-  through the bridge. Light themes (catppuccin-latte, default, github-light,
-  gruvbox-light, one-light, rose-pine-dawn, solarized-light, system.colors)
-  are explicitly defined and will apply correctly to shadcn components.
-- **Full suite**: 70/70 Vitest, 15/15 E2E, build clean.
-
-### Phase 9 Chunk 2 completion: vitest alias + MessageBubble (commit f2b09e9)
-
-- **`web/frontend/vitest.config.ts`**: Added `resolve.alias: { '@': src/ }`.
-  Vitest has its own bundled vite and doesn't inherit vite.config.ts's resolve
-  settings. Without this, all 5 test files importing `@/components/ui/*`
-  failed with "Does the file exist?" errors. All 70 tests now resolve correctly.
-- **`web/frontend/src/components/MessageBubble.tsx`**: Migrated `DeliveryBadge`
-  from hand-rolled `<span>` elements to shadcn `Badge` component:
-  - `failed` → `variant="destructive"`
-  - `sent` → `variant="secondary"`
-  - `ghost`/other → `variant="outline"` with `text-[--color-warning]` override
-
-### Phase 9 Chunk 2 partial: 5 component migrations (commit 51550fc)
-
-- **ComposeBox.tsx**: shadcn `Button` (ghost icon variant for attach, default
-  for send) + `Textarea`. lucide-react `Paperclip` + `Send` icons.
-- **ConversationList.tsx**: shadcn `Avatar` + `AvatarFallback` + `Badge` + `cn()`.
-- **Layout.tsx**: shadcn `Sheet` + `SheetContent` + `SheetTitle` for mobile
-  sidebar drawer (replaces hand-rolled absolute-positioned overlay).
-- **LoginPage.tsx**: shadcn `Input` + `Button`. Color tokens use shadcn
-  semantic vars (`bg-card`, `text-foreground`) bridged to app tokens.
-- **SettingsPage.tsx**: shadcn `Accordion` + `AccordionItem` + `AccordionTrigger`
-  + `AccordionContent` + `Button` + `Input` + `Textarea` + `cn()`.
-
-### Phase 9 Chunk 1: shadcn/ui initialized (commit 7a3ea7c)
-
-- **15 shadcn components installed**: accordion, avatar, badge, button, dialog,
-  dropdown-menu, input, scroll-area, select, separator, sheet, sonner, tabs,
-  textarea, tooltip.
-- **`web/frontend/src/index.css`**: CSS variable bridge + Tailwind v4 `@theme`
-  block mapping app `--color-*` tokens to shadcn semantic token names.
-- **`web/frontend/src/lib/utils.ts`**: `cn()` helper (clsx + tailwind-merge).
-- **`components.json`**: shadcn config (Tailwind v4 + CSS vars mode).
-
-### Chunk 31: Playwright E2E added to CI (commit 6ba206a)
+### Homebrew-tap formula bump to v1.10.0 (commit 8a71276 on allenbina/homebrew-tap)
 
 See previous HANDOFF for full detail.
 
-### Chunks 1–31
+### Chunks 1–31 + Phase 9 Chunks 1–3
 
 See git history and previous HANDOFF content — all preserved in git log.
 
 ## 3. Spec — next tasks
 
-### ~~Option G-remainder: homebrew-tap formula bump~~ DONE
-`allenbina/homebrew-tap` Formula/chatwire.rb is now at v1.10.0 (commit
-8a71276, pushed). Done this session via manual clone + push.
+### Deploy to mbair (immediate — once PyPI CDN propagates)
+
+See "Deploy" section above. Should be runnable within ~6 min of session end.
 
 ### Phase 9 polish (optional)
 
-- **Bundle size**: main bundle at 396 KB / 124 KB gzip. Acceptable. If it grows
-  past 400 KB gzip, tree-shake unused lucide icons or lazy-load heavy shadcn
-  components.
-- **Transition animations**: Additional CSS transitions on message bubbles or
-  navigation beyond what Radix UI Sheet/Accordion already provide.
-- **More shadcn components**: dialog (for lightbox), dropdown-menu (for per-message
-  actions), select (for settings dropdowns), tabs (for settings sections) are
-  installed but not yet wired to any component. Pick up as needed.
+- **Bundle size**: main bundle at 398 KB / 125 KB gzip. Acceptable.
+- **Transition animations**: `tailwindcss-animate` not installed — shadcn
+  overlay `animate-in`/`animate-out` classes are no-ops. To enable: add
+  `tailwindcss-animate` to package.json and wire it in tailwind config.
+  Low priority; the lightbox works fine without entry/exit animations.
+- **More shadcn components**: `dropdown-menu` (per-message actions) and
+  `select` (settings dropdowns) are installed but not yet wired. Lower
+  priority than the lightbox was.
+- **Wrap-around navigation**: Currently ArrowLeft at first image does
+  nothing; ArrowRight at last image does nothing. Could add wrap-around
+  (`setIdx(i => (i + 1) % images.length)`) if Allen wants it.
 
 ### Option C: Phase 7-2 macOS DMG
-Requires Apple Developer account + 5 GitHub secrets. Low priority until available.
+
+Requires Apple Developer account + 5 GitHub secrets. Low priority.
 
 ### Next major feature
+
 Discuss with Allen — no specific Phase 10 plan yet.
 
 ## 4. Task list
@@ -311,18 +262,23 @@ Discuss with Allen — no specific Phase 10 plan yet.
 - [x] Phase 9 follow-up: Sonner toasts — <Toaster /> in App.tsx, toast.error/success
       in ComposeBox / LoginPage / PasswordSection. Tests updated. (c4e8cda)
 - [x] mbair deployment: upgraded to 1.10.0, healthz green.
+- [x] v1.11.0: MediaGallery lightbox → shadcn Dialog + keyboard nav + 14 tests. (1779981)
+- [ ] mbair: upgrade to 1.11.0 (pending PyPI CDN — see Deploy section above)
 
 ## 5. Follow-ups (Phase 8+)
 
-- **PyPI 1.10.0**: Live. mbair deployed and healthz green. Done.
-- **Homebrew tap**: now at v1.10.0 via manual push. For future automated bumps,
-  add `HOMEBREW_TAP_TOKEN` secret to chatwire / chatwire-dev repos (Classic PAT,
+- **PyPI 1.11.0**: CI triggered, pending. Upgrade mbair once live (see Deploy).
+- **Public chatwire repo**: Now synced to 1.11.0 (commit 2e1c42a). Future
+  releases need a similar sync commit + tag push to allenbina/chatwire.
+- **Homebrew tap**: now at v1.11.0. For automated future bumps, add
+  `HOMEBREW_TAP_TOKEN` secret to chatwire / chatwire-dev repos (Classic PAT,
   `repo` scope on `allenbina/homebrew-tap`). See `docs/secrets-setup.md` §1.
 - **EAS mobile builds**: two manual steps before APKs appear on PRs:
   1. Run `eas init` inside packages/mobile/ → commit real UUID to app.json
   2. Add `EXPO_TOKEN` to chatwire-dev repo (see docs/secrets-setup.md §3)
 - **Phase 7-2 revisit**: macOS DMG — requires Apple Developer account + 5 secrets.
-- **Phase 9 polish** (optional): Sonner toasts, dialog lightbox, bundle trimming.
+- **Lightbox animations**: `tailwindcss-animate` not installed; shadcn overlay
+  `animate-in`/`animate-out` are no-ops. Low priority to add.
 - Ongoing: run Lighthouse on mbair's live instance (skip here — headless).
 - Note: E2E tests (`npm run e2e`) run in headless Chromium (Playwright route
   intercepts, no live FastAPI). Run from `web/frontend/`. Expect ~30s.
@@ -331,28 +287,34 @@ Discuss with Allen — no specific Phase 10 plan yet.
 ## 6. Next prompt
 
 ```
-Phase 9 + Sonner toasts complete. mbair running 1.10.0. Homebrew tap
-bumped to v1.10.0. All pushed to origin main.
+v1.11.0 shipped: MediaGallery lightbox migrated to shadcn Dialog, keyboard
+navigation added (ArrowLeft/ArrowRight), 14 new Vitest tests. 84/84 Vitest.
+
+Public chatwire repo synced to Phase 9 + lightbox (was stale at Phase 1-8).
+Homebrew tap bumped to v1.11.0.
+
+PyPI 1.11.0 publish was still in CI when this session ended.
+mbair may still be on 1.10.0.
 
 Read docs/HANDOFF.md in full. This is your state file.
 
+FIRST: check if mbair needs upgrading:
+  ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"  (check current version)
+  curl -sf https://pypi.org/pypi/chatwire/1.11.0/json | python3 -c "import sys,json; print(json.load(sys.stdin)['info']['version'])"
+
+If 1.11.0 is on PyPI and mbair is still 1.10.0, run the deploy commands
+from docs/HANDOFF.md §Deploy.
+
 STATE:
-  - Phase 9 (shadcn/ui migration) fully complete.
-  - Sonner toasts: <Toaster /> in App.tsx root; ComposeBox / LoginPage /
-    PasswordSection all use toast.error()/toast.success() — no inline state.
-  - 70/70 Vitest, 15/15 E2E. Build: 396 KB / 124 KB gzip, clean TypeScript.
-  - PyPI: 1.10.0 live. mbair: 1.10.0, healthz green.
-  - Homebrew tap: allenbina/homebrew-tap Formula/chatwire.rb at v1.10.0.
+  - 84/84 Vitest, 15/15 E2E. Build: 398 KB / 125 KB gzip.
+  - PyPI: 1.11.0 publish in progress. Homebrew tap at v1.11.0.
+  - shadcn Dialog fully wired to MediaGallery lightbox.
+  - Keyboard nav: ArrowLeft/ArrowRight in lightbox.
 
-PRIORITIES (pick one):
-  1. Phase 9 polish — more shadcn wiring:
-     dialog (lightbox for images), dropdown-menu (per-message actions),
-     or select (settings dropdowns) are installed but unused.
-     Start with one: dialog lightbox is the most user-visible.
-
-  2. Next major feature (discuss with Allen via ntfy if needed).
-
-  3. HOMEBREW_TAP_TOKEN CI automation — add the PAT secret to chatwire and
-     chatwire-dev repos so future formula bumps run automatically via CI.
-     See docs/secrets-setup.md §1 for steps.
+PRIORITIES (pick one after deploy):
+  1. tailwindcss-animate: install + wire so shadcn overlay fade-in/out
+     animations actually play in the lightbox and other dialogs.
+  2. dropdown-menu (per-message actions) — next unused shadcn component.
+  3. HOMEBREW_TAP_TOKEN CI automation — add PAT secret so future formula
+     bumps run automatically via CI. See docs/secrets-setup.md §1.
 ```
