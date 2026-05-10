@@ -51,8 +51,8 @@ MAX_PHASES=99            # how many approval cycles before hard stop
 SESSION_TIMEOUT_M=15     # kill session after N minutes; 0 = no timeout
 NTFY_TOPIC="p9SKpYzY70LlyK1N"
 APPROVAL_TIMEOUT_S=14400 # 4 hours to respond during awake hours
-SLEEP_START=22           # 10pm — don't notify after this
-SLEEP_END=6              # 6am — safe to notify after this
+SLEEP_START=25           # disabled — always send notifications
+SLEEP_END=0              # disabled — user's phone handles DND
 DRY_RUN=0
 
 # --- Args ---
