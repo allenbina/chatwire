@@ -1,9 +1,9 @@
-# Handoff — React Migration Phase 8: Distribution + First Live Pipeline Test
+# Handoff — React Migration Phase 9: shadcn/ui Component Migration
 
-> Phases 1-7-1 complete. Full PWA overhaul, Playwright E2E tests, axe a11y
+> Phases 1-8 complete. Full PWA overhaul, Playwright E2E tests, axe a11y
 > scans, virtualised message list, code splitting, / → /app/ redirect,
 > React Native + Expo mobile app (iOS + Android), shared TypeScript client
-> library. npm build clean, all 17 Vitest tests passing.
+> library. npm build clean, all 70 Vitest tests passing, 15/15 E2E passing.
 >
 > Phase 7-1 complete: enhanced five-job publish pipeline live in
 > `.github/workflows/publish.yml`. CHANGELOG.md created.
@@ -67,6 +67,28 @@
 >                    Chromium installed via npx playwright install --with-deps.
 >                    Vite dev server started by webServer config (no FastAPI).
 >                    CI will confirm 15/15 E2E tests green on next push.
+>
+> Phase 9 Chunk 1 complete: shadcn/ui initialized (commit 7a3ea7c).
+>   15 core components installed, globals.css CSS-variable bridge created,
+>   Tailwind v4 @theme block wired to shadcn tokens.
+>
+> Phase 9 Chunk 2 complete: All 6 components migrated to shadcn/ui
+>   (commits 51550fc + f2b09e9):
+>   ComposeBox   → shadcn Button + Textarea + lucide Paperclip/Send
+>   ConversationList → shadcn Avatar + AvatarFallback + Badge + cn()
+>   Layout       → shadcn Sheet for mobile drawer
+>   LoginPage    → shadcn Input + Button + shadcn color tokens
+>   SettingsPage → shadcn Accordion + Button + Input + Textarea + cn()
+>   MessageBubble → shadcn Badge for DeliveryBadge (failed/sent/ghost)
+>   vitest.config.ts: @/ alias added so Vitest resolves shadcn imports.
+>
+> Phase 9 Chunk 3 complete: polish + full suite verification (commits
+>   f2b09e9 + 392917b):
+>   CSS variable bridge audited — correct for all light and dark themes.
+>   Theme system (21 themes + system) bridges --color-* → shadcn tokens.
+>   E2E chat send test rewritten to use robust signals (API call +
+>   textarea cleared) instead of fragile virtualizer text check.
+>   Full suite: 70/70 Vitest, 15/15 E2E, npm build clean.
 
 ## 1. State
 
@@ -76,19 +98,26 @@
 - **GHCR**: `ghcr.io/allenbina/chatwire:1.10.0` — docker.yml triggered by v1.10.0
   tag push (allow ~3 min for build to complete).
 - **Tests**: 615 pytest tests passing, 0 failing. **70 Vitest unit tests confirmed
-  passing** (npm test --run locally verified this session).
-  **15/15 Playwright E2E tests passing.** Build clean.
-  Main bundle 317 KB (gzip ~101 KB). SettingsPage chunk 31.5 KB.
+  passing** (npm test --run locally verified). **15/15 Playwright E2E tests passing.**
+  Build clean. Main bundle 360 KB (gzip ~114 KB). SettingsPage chunk 40 KB.
+  (Bundle grew ~43 KB raw / ~13 KB gzip from shadcn/ui + lucide-react additions.)
 - **CI**: `.github/workflows/ci.yml` — 3 parallel jobs: vitest + pytest + playwright.
-  - Chunk 30 (commits 9454ede/c5b9a51/65a0539): vitest + pytest added, green (run 25620961266).
-  - Chunk 31 (commit 6ba206a): playwright job added. CI run pending — pushed to main.
+  Pushed 392917b — CI run pending.
 - **E2E suite**: 15 Playwright tests across 5 spec files:
   - `auth.spec.ts` (2): 401 redirect to /app/login
   - `a11y.spec.ts` (2): axe-core scans of chat + settings pages
-  - `chat.spec.ts` (3): conversation list, click-to-open, send message
+  - `chat.spec.ts` (3): conversation list, click-to-open, send (textarea cleared + API called)
   - `settings.spec.ts` (3): Appearance accordion, theme swatches, CSS vars
   - `login-flow.spec.ts` (5): login form, submit redirect, settings render,
     sign out link, full smoke flow
+- **shadcn/ui**: Phase 9 complete. All components migrated.
+  - Components installed: accordion, avatar, badge, button, dialog,
+    dropdown-menu, input, scroll-area, select, separator, sheet,
+    sonner, tabs, textarea, tooltip.
+  - CSS variable bridge: globals.css maps --color-* app tokens → shadcn
+    --background/--foreground/--primary/etc. 21 themes + system theme all
+    route through this bridge. No hard-coded colors in shadcn components.
+  - vitest.config.ts has resolve.alias @/ → src/ (matches vite.config.ts).
 - **MessageList bug fixed**: Infinite render loop caused by `useChatStore`
   selector returning new `[]` on every render. Fixed with `EMPTY_OPTIMISTIC`
   sentinel (commit d1d21fe).
@@ -97,7 +126,7 @@
 - **Mobile app**: Phase 6 complete — all 5 chunks committed and pushed.
   Expo ~53 + React Native 0.79.
 - **CI/CD pipeline**: 7 jobs total across 3 publish/docker/mobile workflows +
-  new ci.yml (Vitest + pytest on every push).
+  ci.yml (Vitest + pytest + playwright on every push).
 - **CHANGELOG.md**: [1.10.0] - 2026-05-09 committed.
 - **Default UI**: `/` always redirects to `/app/` (302). Only React SPA;
   login at `/app/login`.
@@ -116,161 +145,63 @@
 
 ## 2. What shipped
 
+### Phase 9 Chunk 3: Full suite verification + E2E robustness (commit 392917b)
+
+- **`web/frontend/e2e/chat.spec.ts`**: Rewrote the "typing and submitting a
+  message" test to use robust signals:
+  - `page.waitForRequest('/api/ui/send')` — verifies the send API was called
+  - `expect(compose).toHaveValue('')` — verifies textarea was cleared after send
+  - Removed check for optimistic bubble text in virtual list (fragile: mock
+    resolves instantly, window between addOptimistic/clearOptimistic is sub-ms)
+  - Test description updated to match new assertions.
+- **CSS variable bridge audit**: globals.css `--color-*` → shadcn tokens
+  mapping verified. 21 themes (7 light, 14 dark) + system theme all route
+  through the bridge. Light themes (catppuccin-latte, default, github-light,
+  gruvbox-light, one-light, rose-pine-dawn, solarized-light, system.colors)
+  are explicitly defined and will apply correctly to shadcn components.
+- **Full suite**: 70/70 Vitest, 15/15 E2E, build clean.
+
+### Phase 9 Chunk 2 completion: vitest alias + MessageBubble (commit f2b09e9)
+
+- **`web/frontend/vitest.config.ts`**: Added `resolve.alias: { '@': src/ }`.
+  Vitest has its own bundled vite and doesn't inherit vite.config.ts's resolve
+  settings. Without this, all 5 test files importing `@/components/ui/*`
+  failed with "Does the file exist?" errors. All 70 tests now resolve correctly.
+- **`web/frontend/src/components/MessageBubble.tsx`**: Migrated `DeliveryBadge`
+  from hand-rolled `<span>` elements to shadcn `Badge` component:
+  - `failed` → `variant="destructive"`
+  - `sent` → `variant="secondary"`
+  - `ghost`/other → `variant="outline"` with `text-[--color-warning]` override
+
+### Phase 9 Chunk 2 partial: 5 component migrations (commit 51550fc)
+
+- **ComposeBox.tsx**: shadcn `Button` (ghost icon variant for attach, default
+  for send) + `Textarea`. lucide-react `Paperclip` + `Send` icons.
+- **ConversationList.tsx**: shadcn `Avatar` + `AvatarFallback` + `Badge` + `cn()`.
+- **Layout.tsx**: shadcn `Sheet` + `SheetContent` + `SheetTitle` for mobile
+  sidebar drawer (replaces hand-rolled absolute-positioned overlay).
+- **LoginPage.tsx**: shadcn `Input` + `Button`. Color tokens use shadcn
+  semantic vars (`bg-card`, `text-foreground`) bridged to app tokens.
+- **SettingsPage.tsx**: shadcn `Accordion` + `AccordionItem` + `AccordionTrigger`
+  + `AccordionContent` + `Button` + `Input` + `Textarea` + `cn()`.
+
+### Phase 9 Chunk 1: shadcn/ui initialized (commit 7a3ea7c)
+
+- **15 shadcn components installed**: accordion, avatar, badge, button, dialog,
+  dropdown-menu, input, scroll-area, select, separator, sheet, sonner, tabs,
+  textarea, tooltip.
+- **`web/frontend/src/index.css`**: CSS variable bridge + Tailwind v4 `@theme`
+  block mapping app `--color-*` tokens to shadcn semantic token names.
+- **`web/frontend/src/lib/utils.ts`**: `cn()` helper (clsx + tailwind-merge).
+- **`components.json`**: shadcn config (Tailwind v4 + CSS vars mode).
+
 ### Chunk 31: Playwright E2E added to CI (commit 6ba206a)
 
-- **`.github/workflows/ci.yml`** — third parallel job `playwright` added:
-  - `actions/setup-node@v4` (Node 22), `npm ci` in `web/frontend/`
-  - `npx playwright install --with-deps chromium` — installs Chromium
-  - `npm run e2e` — runs all 15 Playwright tests
-- **No live FastAPI required**: Playwright config's `webServer` block starts
-  the Vite dev server (`npm run dev`); all `/api/*` calls are intercepted via
-  `page.route`. `reuseExistingServer: !process.env.CI` ensures a fresh server
-  in CI. `workers: 1`, `retries: 2` already configured for CI stability.
-- **CI run pending**: pushed to main (6ba206a) — GitHub Actions will confirm.
+See previous HANDOFF for full detail.
 
-### Chunk 30: CI workflow — Vitest + pytest on every push (commit 9454ede)
+### Chunks 1–31
 
-- **`.github/workflows/ci.yml`** (new — 63 lines, 2 parallel jobs):
-  - `vitest`: actions/setup-node@v4 (Node 22), npm ci, `npm test -- --run`
-    in `web/frontend/`. npm cache keyed on `package-lock.json`.
-  - `pytest`: actions/setup-python@v5 (Python 3.11), `pip install -e '.[dev]'`,
-    `pytest --tb=short -q`. pip cache enabled.
-  - Triggers on: `push` to main, `pull_request` targeting main.
-- **Verified locally before commit**:
-  - `npm test -- --run`: **70 Vitest tests pass** across 7 test files.
-    (Expected 68 — ComposeBox.test.tsx has 13 tests, not 11 as previously
-    estimated. All pass.)
-  - `npm run build`: clean — 317 KB main bundle, 31.5 KB SettingsPage chunk.
-    Same sizes as before all test additions. TypeScript clean.
-- **CI confirmed green**: run ID 25620961266 — both vitest and pytest jobs passed.
-  Required fix: added `[project.optional-dependencies] dev = ["pytest>=7"]` to
-  pyproject.toml (commit 65a0539) since `[dev]` extra was undefined.
-
-### Chunk 29: Vitest unit tests for ComposeBox (commit 9ade580)
-
-- **`web/frontend/src/components/ComposeBox.test.tsx`** (new — 13 tests):
-  - renders textarea (`aria-label="Type a message"`), Send, and Attach buttons
-  - Send button is disabled when textarea is empty
-  - Send button becomes enabled after typing text
-  - pressing Enter calls `sendMessage` with correct handle + text and clears textarea
-  - clicking the Send button calls `sendMessage` and clears textarea
-  - Shift+Enter inserts a newline without triggering a send
-  - textarea, Send, and Attach buttons all disabled while send is in-flight
-  - API error shows inline error message and restores original text in textarea
-  - optimistic message added to zustand store during in-flight send
-  - optimistic message cleared from store after send completes
-  - `isGroup=true` forwarded correctly to `sendMessage` for group conversations
-  - (2 additional tests vs estimate — exact breakdown in git diff)
-- **Mocks**: `../api` (`sendMessage`, `sendFile`) and `../plugins/SlotRenderer` (→ null).
-  Real `QueryClientProvider` + zustand store used for integration fidelity.
-- **Suite total**: 70 Vitest tests confirmed passing (was 57 + 13 new = 70).
-
-### Chunk 28: Vitest unit tests for ConversationList (commit faf0163)
-
-- **`web/frontend/src/components/ConversationList.test.tsx`** (new — 12 tests):
-  - shows loading state before fetch resolves
-  - shows "No conversations yet." when server returns empty list
-  - shows "Failed to load conversations." on network error
-  - renders conversation names and previews
-  - clicking a row calls `navigate('/chat/:encodedHandle')` — verified via
-    mocked `useNavigate` (vi.hoisted pattern for safe factory closure)
-  - clicking a row sets `activeHandle` in the zustand store
-  - clicking a row closes the mobile sidebar (`setSidebarOpen(false)`)
-  - active conversation row has `aria-current="page"` (mocked `useParams`)
-  - group conversation renders `[G]` prefix and routes via guid
-  - unread badge renders when `n > 0`
-  - unread badge truncates to `99+` when `n > 99`
-  - favourite star renders when `is_favorite` is true
-- **Suite total**: 57 Vitest tests passing across 6 test files (was 45 / 5 files).
-
-### Chunk 27: Vitest unit tests for MessageList (commit 8f66847)
-
-- **`web/frontend/src/components/MessageList.test.tsx`** (new — 6 tests):
-  - shows loading state before fetch resolves
-  - shows "No messages yet." when server returns empty list (REGRESSION TEST —
-    guards the EMPTY_OPTIMISTIC fix; would catch an infinite render loop if
-    the sentinel is ever reverted to an inline `[]`)
-  - renders message bubbles returned by the server
-  - shows error state when fetch rejects
-  - renders optimistic messages from the store after server messages
-  - uses stable EMPTY_OPTIMISTIC reference for handles absent from store
-- **`@tanstack/react-virtual` mocked**: jsdom has zero container height so the
-  default virtualizer renders no items; the mock returns all items unconditionally.
-
-### Chunk 26: E2E smoke tests + MessageList render loop fix
-
-#### Commit 0d0fcf0 (partial — previous session)
-- **`web/frontend/e2e/login-flow.spec.ts`** (new — 5 tests):
-  - step 1: /app/login renders a labelled password input
-  - step 2: submitting the form redirects to /app/
-  - step 3: /app/settings renders after login
-  - step 4: "Sign out" link navigates to /logout
-  - full smoke: login → /app/ → settings → sign out in one flow
-- **`web/frontend/src/api.ts`**: 401 redirect changed from `/login` to `/app/login`.
-- **`web/frontend/src/components/ConversationList.tsx`**: navigate path
-  changed from `/app/chat/…` to `/chat/…` (BrowserRouter basename="/app"
-  prepends automatically).
-- **`web/frontend/e2e/mocks.ts`**: updated to current API shapes
-  (kind/name/preview/last_dt/n fields).
-- **`web/frontend/e2e/auth.spec.ts`**, **chat.spec.ts**, **a11y.spec.ts**,
-  **settings.spec.ts**: aligned with updated mocks.
-
-#### Commit d1d21fe (this session)
-- **`web/frontend/src/components/MessageList.tsx`**: Fixed infinite render
-  loop. `useChatStore((s) => s.optimistic[handle] ?? [])` was returning a
-  new `[]` on every render when no optimistic messages existed, triggering
-  React's "Maximum update depth exceeded" error and crashing ChatPage.
-  Fix: `EMPTY_OPTIMISTIC` constant defined outside the component so the
-  same array reference is always returned for the empty case.
-- **Result**: 15/15 Playwright E2E tests pass. 39 Vitest unit tests unchanged.
-
-### Chunk 25: PasswordSection label a11y fix (commit 99b94d0)
-
-- **`web/frontend/src/pages/SettingsPage.tsx`**: Added `htmlFor`/`id` pairs to
-  all three password inputs in `PasswordSection`:
-  - `id="pw-current"` / `htmlFor="pw-current"` (Current password)
-  - `id="pw-new"` / `htmlFor="pw-new"` (New password)
-  - `id="pw-confirm"` / `htmlFor="pw-confirm"` (Confirm new password)
-- **`web/frontend/src/pages/PasswordSection.test.tsx`**: Replaced DOM queries
-  with `getByLabelText` / `queryByLabelText`. All 39 Vitest tests still pass.
-
-### Chunk 24: Vitest coverage for LoginPage + PasswordSection (commit 7db3a60)
-
-- **`web/frontend/src/pages/LoginPage.test.tsx`** (12 tests).
-- **`web/frontend/src/pages/PasswordSection.test.tsx`** (10 tests).
-- **`web/frontend/src/pages/SettingsPage.tsx`**: `PasswordSection` exported.
-- All 39 Vitest tests pass.
-
-### Chunk 23: Legacy template + dead test cleanup (commit 11d7da2)
-
-- **Templates deleted** (14 files): see previous HANDOFF content.
-- **Test files deleted** (6): see previous HANDOFF content.
-- Test suite result: **615 passing, 0 failing** (was 779 passing, 2 failing).
-
-### Chunk 22: Sign out link + htmx dead code cleanup (commits 34e5b6b, 1407cd4, 169c082)
-
-- Added `<a href="/logout">Sign out</a>` to SettingsPage footer.
-- Dead code removed: `POST /api/auth/password`, `_render_password_card()`.
-- v1.10.0 tagged and pushed to chatwire-dev. GHCR docker.yml triggered.
-
-### Chunk 21: React login page + JSON auth endpoint (Option F) (commits edcca9a, 05f8519)
-
-- `web/auth.py`, `web/main.py`, `web/api_ui.py`, `web/frontend/src/pages/LoginPage.tsx`.
-- v1.9.0 tagged on chatwire-dev.
-
-### Chunk 20: React password change UI + JSON endpoint (Option E) (commits e87b21f, 968a6d2)
-
-- `web/api_ui.py` — two new endpoints under `/api/ui/settings/password`.
-- `web/frontend/src/pages/SettingsPage.tsx` — new `PasswordSection` component.
-- v1.8.0 tagged (chatwire-dev only; PyPI pending Allen's tag on public repo).
-
-### Chunk 19: Remove legacy Jinja2/htmx UI (commit 1c99484)
-
-- `web/main.py` — 617 lines removed, React SPA is now the only UI.
-
-### Chunk 15 through Chunk 18
-
-See previous HANDOFF content — all details preserved in git history.
+See git history and previous HANDOFF content — all preserved in git log.
 
 ## 3. Spec — next tasks
 
@@ -299,17 +230,22 @@ Update allenbina/homebrew-tap chatwire.rb to 1.10.0 if the homebrew-bump
 CI job didn't run automatically. Clone homebrew-tap on plinux, edit formula,
 commit, push. (Requires the PyPI tarball SHA256 — wait for PyPI 1.10.0 first.)
 
+### Phase 9 follow-ups (if desired)
+
+- **Bundle size**: main bundle grew from 317 KB → 360 KB (+43 KB raw, +13 KB
+  gzip) due to shadcn + lucide-react. Acceptable for now. If bundle size
+  becomes a concern, tree-shake unused lucide icons or lazy-load heavy components.
+- **Transition animations**: shadcn Sheet/Accordion have built-in transitions via
+  Radix UI. Additional CSS transitions on message bubbles or navigation would be
+  Phase 9 polish work.
+- **More shadcn components**: dialog (for lightbox), dropdown-menu (for per-message
+  actions), select (for settings dropdowns), tabs (for settings sections) are
+  installed but not yet wired to components. Pick up as needed.
+- **Sonner toast**: `sonner.tsx` is installed. Could replace inline error messages
+  in ComposeBox / LoginPage / SettingsPage with toast notifications.
+
 ### Option C: Phase 7-2 macOS DMG
 Requires Apple Developer account + 5 GitHub secrets. Low priority until available.
-
-### Further work ideas
-- ~~**Verify ComposeBox tests pass**~~: **DONE** — 70 tests passing (Chunk 30 verified).
-- ~~**Vitest CI workflow**~~: **DONE** (Chunk 30 — ci.yml, runs on every push).
-- ~~**npm run build smoke**~~: **DONE** (Chunk 30 — 317 KB clean, TypeScript clean).
-- ~~**E2E tests in CI**~~: **DONE** (Chunk 31 — playwright job added to ci.yml, commit 6ba206a). CI run pending.
-- **LoginPage a11y improvement**: LoginPage.tsx already has `htmlFor="password"`
-  + `id="password"`. All auth.spec.ts and login-flow.spec.ts tests use
-  `getByLabel('Password')` and pass. No action needed.
 
 ## 4. Task list
 
@@ -344,6 +280,10 @@ Requires Apple Developer account + 5 GitHub secrets. Low priority until availabl
 - [x] Chunk 29: Vitest unit tests for ComposeBox — 13 tests (9ade580), 70 total confirmed passing
 - [x] Chunk 30: CI workflow — Vitest + pytest on push/PR to main (9454ede)
 - [x] Chunk 31: Playwright E2E added to ci.yml as third parallel job (6ba206a)
+- [x] Phase 9 Chunk 1: shadcn/ui init — 15 components + CSS bridge + cn() (7a3ea7c)
+- [x] Phase 9 Chunk 2: Component migrations — ComposeBox, ConversationList, Layout,
+      LoginPage, SettingsPage, MessageBubble. vitest @/ alias fix. (51550fc + f2b09e9)
+- [x] Phase 9 Chunk 3: Polish + full suite verification. E2E test robustness fix. (392917b)
 
 ## 5. Follow-ups (Phase 8+)
 
@@ -356,24 +296,8 @@ Requires Apple Developer account + 5 GitHub secrets. Low priority until availabl
 - **EAS mobile builds**: two manual steps before APKs appear on PRs:
   1. Run `eas init` inside packages/mobile/ → commit real UUID to app.json
   2. Add `EXPO_TOKEN` to chatwire-dev repo (see docs/secrets-setup.md §3)
-- ~~**Node.js 20 action deprecation**~~: **RESOLVED** (Chunk 16).
 - **Phase 7-2 revisit**: macOS DMG — requires Apple Developer account + 5 secrets.
-- ~~**Remove `?legacy=1` Jinja2/htmx UI**~~: **DONE** (Chunk 19).
-- ~~**React Settings password change UI**~~: **DONE** (Chunk 20).
-- ~~**React login page**~~: **DONE** (Chunk 21, Option F).
-- ~~**Logout button in React UI**~~: **DONE** (Chunk 22, Option H).
-- ~~**`_login.html` template**~~: **DELETED** (Chunk 22).
-- ~~**`POST /api/auth/password` + `_password_card.html`**~~: **DELETED** (Chunk 22).
-- ~~**Legacy Jinja2 templates**~~: **DELETED** (Chunk 23 — all 14 non-wizard templates gone).
-- ~~**Vitest coverage for LoginPage + PasswordSection**~~: **DONE** (Chunk 24 — 39 tests total).
-- ~~**PasswordSection label a11y**~~: **DONE** (Chunk 25 — `htmlFor`/`id` added to all 3 inputs).
-- ~~**E2E smoke test for login→settings→logout**~~: **DONE** (Chunk 26 — 5 tests in login-flow.spec.ts).
-- ~~**MessageList infinite render loop**~~: **FIXED** (Chunk 26 — EMPTY_OPTIMISTIC sentinel).
-- ~~**Vitest coverage for MessageList**~~: **DONE** (Chunk 27 — 6 tests confirmed passing).
-- ~~**Vitest coverage for ConversationList**~~: **DONE** (Chunk 28 — 12 tests, 57 total passing).
-- ~~**Vitest coverage for ComposeBox**~~: **DONE** (Chunk 29 — 13 tests, 70 total confirmed passing).
-- ~~**Vitest CI workflow**~~: **DONE** (Chunk 30 — ci.yml, runs on every push/PR).
-- ~~**Playwright E2E in CI**~~: **DONE** (Chunk 31 — playwright job in ci.yml, commit 6ba206a). Pending CI confirmation.
+- **Phase 9 polish** (optional): Sonner toasts, dialog lightbox, bundle trimming.
 - Ongoing: run Lighthouse on mbair's live instance (skip here — headless).
 - Note: E2E tests (`npm run e2e`) run in headless Chromium (Playwright route
   intercepts, no live FastAPI). Run from `web/frontend/`. Expect ~30s.
@@ -382,48 +306,32 @@ Requires Apple Developer account + 5 GitHub secrets. Low priority until availabl
 ## 6. Next prompt
 
 ```
-CONTINUE Phase 9 Chunk 2 — shadcn/ui component migration (partial commit 51550fc already exists).
+Phase 9 is complete. shadcn/ui migration done, 70/70 Vitest, 15/15 E2E,
+build clean. All pushed to origin main (head: 392917b).
 
 Read docs/HANDOFF.md in full. This is your state file.
 
 STATE:
-  - Chunks 1-31 complete + Phase 9 Chunk 1 (shadcn init, commit 7a3ea7c).
-  - Phase 9 Chunk 2 was IN PROGRESS when the previous session timed out (20 min).
-  - Doctor committed partial Chunk 2 work as commit 51550fc:
-      ComposeBox   → shadcn Button + Textarea + lucide Paperclip/Send  (likely complete)
-      ConversationList → shadcn Avatar + AvatarFallback + Badge + cn()  (likely complete)
-      Layout       → shadcn Sheet for mobile drawer                     (likely complete)
-      LoginPage    → shadcn Input + Button + shadcn color tokens         (likely complete)
-      SettingsPage → shadcn Accordion + Button + Input + Textarea + cn() (VERIFY — may be incomplete)
+  - Phase 9 (shadcn/ui migration) is fully complete.
+  - 70/70 Vitest tests passing, 15/15 Playwright E2E tests passing.
+  - Build: 360 KB main bundle (gzip ~114 KB), clean TypeScript.
+  - PyPI still at 1.7.0 — Allen must tag v1.10.0 on public chatwire repo.
+  - mbair still at 1.7.0.
 
-YOUR FIRST TASK — triage 51550fc:
-  cd web/frontend
-  npm run build 2>&1 | tail -30
-  npm test -- --run 2>&1 | tail -20
+PRIORITIES (pick one):
+  1. IMMEDIATE (if PyPI 1.10.0 is now live — check first):
+       ssh mbair "/usr/bin/curl -sf https://pypi.org/pypi/chatwire/json | python3 -c 'import sys,json; print(json.load(sys.stdin)[\"info\"][\"version\"])'"
+     If 1.10.0: deploy to mbair + healthz check.
 
-If build/tests are clean: Chunk 2 is done. Commit HANDOFF update, push, send ntfy.
-If there are errors: fix them, then re-run. Common issues to check:
-  - SettingsPage.tsx: AccordionSection was removed — verify Accordion components are
-    wired correctly with <Accordion>, <AccordionItem>, <AccordionTrigger>, <AccordionContent>.
-    Check each section that previously used <AccordionSection title="..."> and replace
-    with shadcn Accordion primitives.
-  - LoginPage: uses shadcn semantic tokens (bg-card, text-foreground). Verify these
-    map correctly through the CSS variable bridge in globals.css.
-  - ConversationList tests (ConversationList.test.tsx): Avatar/Badge are now shadcn —
-    check that aria queries still work (AvatarFallback renders text content).
-  - ComposeBox tests: Button/Textarea are now shadcn — verify aria-label queries still work.
+  2. Phase 9 follow-up — Sonner toasts:
+     Replace inline error messages in ComposeBox / LoginPage / SettingsPage
+     with shadcn Sonner toast. The sonner.tsx component is already installed.
+     Add <Toaster /> to Layout.tsx, use toast() calls in error handlers.
 
-REMAINING Chunk 2 items (check if still needed after build):
-  - MessageBubble: shadcn Badge for delivery status (if not yet done)
-  - ScrollArea in ConversationList (optional — check if hand-rolled overflow-y-auto suffices)
+  3. Phase 9 follow-up — Bundle size audit:
+     Run `npm run build` and check if bundle grew past 400 KB gzip.
+     If so, identify and tree-shake unused lucide-react icons or lazy-load
+     heavy shadcn components.
 
-After Chunk 2 is green, proceed to Chunk 3 (polish + verify):
-  - Light theme audit (shadcn defaults dark — verify light mode themes)
-  - CSS variable bridge compatibility (globals.css --app-color-* → shadcn tokens)
-  - Transition animations
-  - Full test suite: npm run build && npm test -- --run && npm run e2e
-  - Update HANDOFF.md with results, commit, push.
-
-IMPORTANT: After each chunk is confirmed clean, commit, push, and send ntfy:
-  curl -s -d "Phase 9 Chunk 2 complete — shadcn migration verified" ntfy.sh/p9SKpYzY70LlyK1N
+  4. Next major feature (discuss with Allen).
 ```
