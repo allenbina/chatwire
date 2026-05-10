@@ -199,6 +199,24 @@ async def _no_store_html(request: Request, call_next):
     return response
 
 
+@app.middleware("http")
+async def _csp_headers(request: Request, call_next):
+    """Attach Content-Security-Policy to every response.
+
+    - default-src 'self'      — only same-origin resources by default.
+    - frame-src 'self'        — plugin iframes must come from 'self' (srcdoc counts).
+    - script-src 'self' 'unsafe-inline'  — unsafe-inline is required for the
+      React/Vite bundle which inlines a small bootstrap snippet.
+    """
+    response = await call_next(request)
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; "
+        "frame-src 'self'; "
+        "script-src 'self' 'unsafe-inline'"
+    )
+    return response
+
+
 @app.get("/healthz")
 async def healthz():
     return {"ok": True, "version": APP_VERSION, "release": RELEASE_VERSION}
