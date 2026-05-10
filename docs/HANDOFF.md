@@ -294,7 +294,7 @@ Read state is **core infrastructure**, not a plugin feature. All interfaces
 - [x] Chunk 3: Consent UI + audit logging + tier badges — eb5c191
 - [x] Chunk 4: UI polish — Notifications section + slug fixes — c56054a
 - [x] Chunk 5: Core read state tracking + clear all + unseen badges — 9700d16
-- [ ] Chunk 6: Per-plugin notification depth control
+- [x] Chunk 6: Per-plugin notification depth control — 45e0a9f
 
 ## 3. Follow-ups (not in this phase)
 
@@ -310,33 +310,15 @@ Read state is **core infrastructure**, not a plugin feature. All interfaces
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Phase 11 — Plugin Sandbox + UI Polish.
-  Chunks 1–5 SHIPPED. Only Chunk 6 remains.
-  Last commit: 9700d16 (Chunk 5 — read state + unread pill).
-  v1.11.0 on mbair — deploy Chunk 6 when done.
+STATE: Phase 11 — Plugin Sandbox + UI Polish. ALL CHUNKS COMPLETE.
+  Last commit: 45e0a9f (Chunk 6 — per-plugin notification depth).
+  Phase 11 is fully shipped. Start Phase 12 or address follow-ups below.
 
-PRIORITY: Implement Chunk 6 (per-plugin notification depth) — full spec in §C Chunk 6.
-
-STEP 1 (VERIFY): Run the full test suite before starting any new work.
-  pytest --tb=short -q
-  cd web/frontend && npm run build && npm test -- --run
-  Fix any failures before proceeding.
-
-STEP 2 (IMPLEMENT Chunk 6): Follow the spec in §C Chunk 6 exactly:
-  1. Add depth levels to notification config in ~/.chatwire/config.json.
-  2. Update SanitizedEvent with optional preview field (may already exist from Chunk 1).
-  3. Update bridge.py fan-out to read plugin depth config and populate fields.
-  4. Skip on_notify() for already-seen conversations (use get_last_seen()).
-  5. Settings UI: Notifications accordion with per-plugin depth dropdown.
-  Run all tests. Commit. Push.
-
-STEP 3 (DEPLOY):
+DEPLOY (if not yet done):
   SITE="/Users/allen/.local/pipx/venvs/chatwire/lib/python3.14/site-packages/web"
   ssh mbair "rm -rf $SITE/frontend/dist"
   scp -r web/frontend/dist mbair:"$SITE/frontend/dist"
   ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.web"
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
-  curl -s -d "Phase 11 Chunk 6 complete + deployed — per-plugin notification depth" ntfy.sh/p9SKpYzY70LlyK1N
-
-STEP 4: Update HANDOFF.md task list to mark Chunk 6 done. Phase 11 is complete.
+  curl -s -d "Phase 11 complete — all 6 chunks shipped" ntfy.sh/p9SKpYzY70LlyK1N
 ```
