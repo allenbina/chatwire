@@ -260,7 +260,17 @@ STATE: Chunk 26 partially committed (doctor rescued — commit 0d0fcf0).
     basename="/app" already prepends).
   - mocks.ts updated to match current API shapes (kind/name/preview/last_dt/n).
   - auth.spec.ts, chat.spec.ts, a11y.spec.ts, settings.spec.ts aligned with new mocks.
-  - Session timed out before `npm run e2e` could verify — tests NOT confirmed passing.
+  - Session timed out AGAIN before `npm run e2e` could verify — tests NOT confirmed passing.
+
+IMPORTANT: web/frontend/e2e/chat.spec.ts has UNCOMMITTED debug additions (console.log
+  dumps, pageerror listener, waitForTimeout). These were added during diagnosis.
+  Revert them before running E2E tests:
+    git checkout web/frontend/e2e/chat.spec.ts
+  The chat.spec.ts test checks page.waitForURL + compose box; the debug lines indicate
+  the compose box (getByRole textbox "type a message") may be failing to appear.
+
+STEP 0 — Revert debug noise:
+  git checkout web/frontend/e2e/chat.spec.ts
 
 STEP 1 — Verify the E2E suite passes with the new tests:
   cd web/frontend && npm run e2e
@@ -274,6 +284,9 @@ If tests fail, diagnose and fix. Common failure modes:
     step 1 test and auth.spec.ts both use page.getByLabel('Password') — this will fail
     if htmlFor/id aren't in place. Fix: add htmlFor="password" to the label and
     id="password" to the input in LoginPage.tsx; update LoginPage.test.tsx accordingly.
+  - Chat compose box (chat.spec.ts "clicking a conversation") — the debug code suggests
+    the textbox was not visible. Check ChatPage.tsx to ensure the compose textarea renders
+    its aria-label="Type a message" regardless of whether mock data is present.
   - Virtual list (react-virtual) may hide messages — chat.spec.ts already avoids this
     by checking URL instead of message text.
 
