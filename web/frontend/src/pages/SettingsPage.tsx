@@ -470,78 +470,211 @@ function SelfHandlesSection() {
 }
 
 // ---------------------------------------------------------------------------
-// API key section
+// Scoped API keys section
 // ---------------------------------------------------------------------------
 
-function ApiKeySection() {
-  const { data, refetch } = useQuery<{ api_key_hint: string }>({
-    queryKey: ['settings-api-key'],
-    queryFn: () =>
-      fetch('/api/ui/settings/api_key', { credentials: 'same-origin' }).then((r) => r.json()),
-    staleTime: 30_000,
-  })
-  const [revealed, setRevealed] = useState<string | null>(null)
+const SCOPE_LABELS: Record<string, string> = {
+  trigger_actions: 'Trigger actions',
+  read_conversations: 'Read conversations',
+  send_messages: 'Send messages',
+  manage_settings: 'Manage settings',
+}
+const ALL_SCOPES = Object.keys(SCOPE_LABELS)
 
-  async function generate() {
-    const r = await fetch('/api/settings/api_key/generate', { method: 'POST', credentials: 'same-origin' })
-    if (r.ok) {
+interface ApiKeyInfo {
+  name: string
+  prefix: string
+  scopes: string[]
+  created_at: string
+}
+
+function ApiKeySection() {
+  const qc = useQueryClient()
+  const [newName, setNewName] = useState('')
+  const [newScopes, setNewScopes] = useState<string[]>([...ALL_SCOPES])
+  const [revealed, setRevealed] = useState<{ key: string; prefix: string } | null>(null)
+  const [adding, setAdding] = useState(false)
+
+  const { data } = useQuery<{ keys: ApiKeyInfo[] }>({
+    queryKey: ['ui-api-keys'],
+    queryFn: () =>
+      fetch('/api/ui/api-keys', { credentials: 'same-origin' }).then((r) => r.json()),
+    staleTime: 15_000,
+  })
+  const keys = data?.keys ?? []
+
+  async function handleCreate(e: React.FormEvent) {
+    e.preventDefault()
+    if (!newName.trim()) return
+    const r = await fetch('/api/ui/api-keys', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: newName.trim(), scopes: newScopes }),
+    })
+    if (!r.ok) {
       const d = await r.json()
-      setRevealed(d.key)
-      refetch()
+      toast.error(d.detail ?? 'Failed to create key.')
+      return
+    }
+    const d = await r.json()
+    setRevealed({ key: d.key, prefix: d.info.prefix })
+    setNewName('')
+    setNewScopes([...ALL_SCOPES])
+    setAdding(false)
+    qc.invalidateQueries({ queryKey: ['ui-api-keys'] })
+  }
+
+  async function handleDelete(prefix: string, name: string) {
+    if (!confirm(`Delete API key "${name}"? This cannot be undone.`)) return
+    const r = await fetch(`/api/ui/api-keys/${prefix}`, {
+      method: 'DELETE',
+      credentials: 'same-origin',
+    })
+    if (r.ok) {
+      qc.invalidateQueries({ queryKey: ['ui-api-keys'] })
+    } else {
+      toast.error('Failed to delete key.')
     }
   }
 
-  async function revoke() {
-    if (!confirm('Revoke the API key? Any integrations using it will stop working.')) return
-    const r = await fetch('/api/settings/api_key/revoke', { method: 'POST', credentials: 'same-origin' })
-    if (r.ok) {
-      setRevealed(null)
-      refetch()
-    }
+  function toggleScope(scope: string) {
+    setNewScopes((prev) =>
+      prev.includes(scope) ? prev.filter((s) => s !== scope) : [...prev, scope],
+    )
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <p className="text-xs text-muted-foreground">
-        REST API for programmatic access. Authenticate with{' '}
-        <code className="bg-muted px-1 rounded">X-API-Key: &lt;key&gt;</code> on
-        all <code className="bg-muted px-1 rounded">/api/v1/</code> requests.
+        Named API keys for programmatic access. Authenticate with{' '}
+        <code className="bg-muted px-1 rounded">Authorization: Bearer cwk_…</code> on
+        API requests. Each key has its own permission scopes.
       </p>
-      <div>
-        <p className="text-xs text-muted-foreground mb-1">Current API key</p>
-        <p className="text-sm font-mono text-foreground mb-3">
-          {data?.api_key_hint ?? 'Not set'}
-        </p>
-        {revealed && (
-          <div className="mb-3">
-            <p className="text-xs text-muted-foreground mb-1">
-              New key — copy now, it will not be shown again
-            </p>
+
+      {/* Revealed-key flash */}
+      {revealed && (
+        <div className="p-3 rounded-lg border border-primary/40 bg-primary/5 space-y-2">
+          <p className="text-xs font-semibold text-primary">
+            New key — copy it now. It will not be shown again.
+          </p>
+          <div className="flex items-center gap-2">
             <Input
               readOnly
-              value={revealed}
+              value={revealed.key}
               onClick={(e) => (e.target as HTMLInputElement).select()}
-              className="font-mono cursor-text"
+              className="font-mono text-xs cursor-text flex-1"
             />
-          </div>
-        )}
-        <div className="flex items-center gap-2">
-          <Button type="button" onClick={generate} size="sm">
-            Generate
-          </Button>
-          {data?.api_key_hint && data.api_key_hint !== 'Not set' && (
             <Button
               type="button"
-              onClick={revoke}
-              variant="outline"
               size="sm"
-              className="text-destructive border-destructive hover:bg-muted"
+              variant="outline"
+              onClick={() => {
+                navigator.clipboard.writeText(revealed.key).catch(() => {})
+                toast.success('Copied!')
+              }}
             >
-              Revoke
+              Copy
             </Button>
-          )}
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={() => setRevealed(null)}
+            className="text-xs"
+          >
+            Dismiss
+          </Button>
         </div>
-      </div>
+      )}
+
+      {/* Key table */}
+      {keys.length > 0 && (
+        <div className="divide-y divide-border border border-border rounded-lg overflow-hidden">
+          {keys.map((k) => (
+            <div key={k.prefix} className="px-4 py-3 flex items-start gap-3">
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-medium text-foreground">{k.name}</p>
+                <p className="text-xs text-muted-foreground font-mono">
+                  cwk_{k.prefix}…
+                </p>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  {k.scopes.map((s) => SCOPE_LABELS[s] ?? s).join(', ')}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 flex-shrink-0 mt-0.5">
+                <span className="text-[10px] text-muted-foreground">
+                  {k.created_at ? k.created_at.slice(0, 10) : ''}
+                </span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => handleDelete(k.prefix, k.name)}
+                  className="text-destructive hover:text-destructive h-auto py-1 px-2"
+                >
+                  Delete
+                </Button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Add key form */}
+      {adding ? (
+        <form onSubmit={handleCreate} className="space-y-3 p-3 border border-border rounded-lg bg-muted/30">
+          <div>
+            <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">
+              Key name
+            </label>
+            <Input
+              type="text"
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              placeholder="e.g. Home Assistant"
+              required
+              autoFocus
+            />
+          </div>
+          <div>
+            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">
+              Scopes
+            </p>
+            <div className="grid grid-cols-2 gap-1.5">
+              {ALL_SCOPES.map((scope) => (
+                <label key={scope} className="flex items-center gap-2 cursor-pointer text-sm">
+                  <input
+                    type="checkbox"
+                    checked={newScopes.includes(scope)}
+                    onChange={() => toggleScope(scope)}
+                    className="w-4 h-4 rounded border-border"
+                  />
+                  {SCOPE_LABELS[scope]}
+                </label>
+              ))}
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button type="submit" size="sm" disabled={!newName.trim() || newScopes.length === 0}>
+              Create key
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => { setAdding(false); setNewName(''); setNewScopes([...ALL_SCOPES]) }}
+            >
+              Cancel
+            </Button>
+          </div>
+        </form>
+      ) : (
+        <Button type="button" size="sm" variant="outline" onClick={() => setAdding(true)}>
+          + Add key
+        </Button>
+      )}
     </div>
   )
 }

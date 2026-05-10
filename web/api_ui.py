@@ -323,6 +323,110 @@ async def ui_settings_custom_css_get():
 
 
 # ---------------------------------------------------------------------------
+# Scoped API key management
+# ---------------------------------------------------------------------------
+
+class ApiKeyCreateBody(BaseModel):
+    name: str
+    scopes: list[str]
+
+
+class ApiKeyUpdateBody(BaseModel):
+    name: str
+    scopes: list[str]
+
+
+@router.get("/api-keys")
+async def ui_api_keys_list():
+    """Return all API keys (no hashes — safe for UI display)."""
+    from web.api_keys import load_keys  # noqa: PLC0415
+    keys = await asyncio.to_thread(load_keys)
+    return {"keys": [k.to_display() for k in keys]}
+
+
+@router.post("/api-keys")
+async def ui_api_keys_create(body: ApiKeyCreateBody):
+    """Create a new scoped API key.
+
+    Returns the plaintext key once — it is not recoverable after this call.
+    """
+    import time as _time  # noqa: PLC0415
+    from web.api_keys import ALL_SCOPES, APIKey, generate_key, hash_key, load_keys, save_keys  # noqa: PLC0415
+
+    name = body.name.strip()
+    if not name:
+        raise HTTPException(400, "name is required")
+    invalid = [s for s in body.scopes if s not in ALL_SCOPES]
+    if invalid:
+        raise HTTPException(400, f"unknown scopes: {invalid!r}")
+    if not body.scopes:
+        raise HTTPException(400, "at least one scope is required")
+
+    plaintext = await asyncio.to_thread(generate_key)
+    key_hash = await asyncio.to_thread(hash_key, plaintext)
+    prefix = plaintext[4:12]  # 8 hex chars after "cwk_"
+    entry = APIKey(
+        name=name,
+        key_hash=key_hash,
+        scopes=list(body.scopes),
+        created_at=_time.strftime("%Y-%m-%dT%H:%M:%SZ", _time.gmtime()),
+        prefix=prefix,
+    )
+
+    def _save():
+        from web.api_keys import load_keys as _load, save_keys as _save  # noqa: PLC0415
+        keys = _load()
+        keys.append(entry)
+        _save(keys)
+
+    await asyncio.to_thread(_save)
+    return {"key": plaintext, "info": entry.to_display()}
+
+
+@router.delete("/api-keys/{prefix}")
+async def ui_api_keys_delete(prefix: str):
+    """Delete the key whose prefix matches (8 hex chars)."""
+    def _delete():
+        from web.api_keys import load_keys, save_keys  # noqa: PLC0415
+        keys = load_keys()
+        new_keys = [k for k in keys if k.prefix != prefix]
+        if len(new_keys) == len(keys):
+            raise HTTPException(404, "key not found")
+        save_keys(new_keys)
+
+    await asyncio.to_thread(_delete)
+    return {"ok": True, "deleted": prefix}
+
+
+@router.patch("/api-keys/{prefix}")
+async def ui_api_keys_update(prefix: str, body: ApiKeyUpdateBody):
+    """Rename a key and/or update its scopes (identified by prefix)."""
+    from web.api_keys import ALL_SCOPES  # noqa: PLC0415
+    invalid = [s for s in body.scopes if s not in ALL_SCOPES]
+    if invalid:
+        raise HTTPException(400, f"unknown scopes: {invalid!r}")
+    if not body.scopes:
+        raise HTTPException(400, "at least one scope is required")
+    name = body.name.strip()
+    if not name:
+        raise HTTPException(400, "name is required")
+
+    def _update():
+        from web.api_keys import load_keys, save_keys  # noqa: PLC0415
+        keys = load_keys()
+        for k in keys:
+            if k.prefix == prefix:
+                k.name = name
+                k.scopes = list(body.scopes)
+                save_keys(keys)
+                return k.to_display()
+        raise HTTPException(404, "key not found")
+
+    result = await asyncio.to_thread(_update)
+    return {"ok": True, "key": result}
+
+
+# ---------------------------------------------------------------------------
 # Settings read endpoints for the React UI
 # ---------------------------------------------------------------------------
 

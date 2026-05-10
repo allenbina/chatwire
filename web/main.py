@@ -162,9 +162,41 @@ app.state.csrf_secret = _auth.new_session_secret()
 
 @app.middleware("http")
 async def _auth_gate(request: Request, call_next):
-    """Cookie-session auth gate. No-op when no password is configured."""
+    """Cookie-session + Bearer-token auth gate.
+
+    Bearer path: ``Authorization: Bearer cwk_<hex>`` — validated against
+    the scoped API key store.  The required scope is derived from the
+    request method + path; unguarded routes are allowed through.
+
+    Cookie path: unchanged — session cookie auth for the web UI.
+
+    When no password is configured the gate is a no-op for both paths
+    (the Bearer path still enforces scope when keys exist, but the cookie
+    path lets all requests through without a cookie).
+    """
+    path = request.url.path
+
+    # --- Bearer token path ---
+    auth_header = request.headers.get("Authorization", "")
+    if auth_header.startswith("Bearer "):
+        bearer = auth_header[len("Bearer "):]
+        from web.api_keys import authenticate_bearer, scope_for_request  # noqa: PLC0415
+        entry = authenticate_bearer(bearer)
+        if entry is None:
+            from fastapi.responses import JSONResponse  # noqa: PLC0415
+            return JSONResponse({"detail": "Invalid API key."}, status_code=401)
+        required = scope_for_request(request.method, path)
+        if required and required not in entry.scopes:
+            from fastapi.responses import JSONResponse  # noqa: PLC0415
+            return JSONResponse(
+                {"detail": f"API key lacks required scope: {required}"},
+                status_code=403,
+            )
+        return await call_next(request)
+
+    # --- Cookie path ---
     block = getattr(app.state, "auth_block", None)
-    if block is None or _auth.is_public_path(request.url.path):
+    if block is None or _auth.is_public_path(path):
         return await call_next(request)
     cookie = request.cookies.get(_auth.COOKIE_NAME)
     age = _auth.cookie_age(cookie, block["session_secret"])
@@ -185,7 +217,7 @@ async def _auth_gate(request: Request, call_next):
         return response
     from urllib.parse import quote
     target = "/login"
-    nxt = request.url.path
+    nxt = path
     if request.url.query:
         nxt = f"{nxt}?{request.url.query}"
     if nxt and nxt != "/":
