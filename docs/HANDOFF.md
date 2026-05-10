@@ -382,43 +382,48 @@ Requires Apple Developer account + 5 GitHub secrets. Low priority until availabl
 ## 6. Next prompt
 
 ```
+CONTINUE Phase 9 Chunk 2 — shadcn/ui component migration (partial commit 51550fc already exists).
+
 Read docs/HANDOFF.md in full. This is your state file.
-Read docs/master-migration-plan.md — Phase 9 section for full spec.
 
-STATE: Chunks 1-31 complete. All prior phases done. Phase 9 (shadcn/ui) is next.
-  - 70 Vitest tests, 615 pytest tests, 15 Playwright E2E — all passing.
-  - Legacy UI snapshot added at /legacy (static HTML, no API deps).
-  - v1.10.0 deployed and live on mbair.
+STATE:
+  - Chunks 1-31 complete + Phase 9 Chunk 1 (shadcn init, commit 7a3ea7c).
+  - Phase 9 Chunk 2 was IN PROGRESS when the previous session timed out (20 min).
+  - Doctor committed partial Chunk 2 work as commit 51550fc:
+      ComposeBox   → shadcn Button + Textarea + lucide Paperclip/Send  (likely complete)
+      ConversationList → shadcn Avatar + AvatarFallback + Badge + cn()  (likely complete)
+      Layout       → shadcn Sheet for mobile drawer                     (likely complete)
+      LoginPage    → shadcn Input + Button + shadcn color tokens         (likely complete)
+      SettingsPage → shadcn Accordion + Button + Input + Textarea + cn() (VERIFY — may be incomplete)
 
-PRIORITY: Phase 9 — shadcn/ui migration (3 chunks from master plan).
-
-STEP 1 — Phase 9 Chunk 1: Initialize shadcn/ui + core components
+YOUR FIRST TASK — triage 51550fc:
   cd web/frontend
-  npx shadcn@latest init
-  npx shadcn@latest add button input textarea dialog dropdown-menu \
-    accordion select tooltip toast scroll-area avatar badge separator sheet tabs
-  Wire shadcn CSS variables to existing theme token system (--app-color-*).
-  Verify all 23 themes work with shadcn components.
-  Run: npm run build && npm test -- --run
-  Commit when green.
+  npm run build 2>&1 | tail -30
+  npm test -- --run 2>&1 | tail -20
 
-STEP 2 — Phase 9 Chunk 2: Replace hand-rolled UI with shadcn components
-  - ComposeBox: shadcn Textarea + Button
-  - ConversationList: shadcn Avatar + Badge + ScrollArea
-  - SettingsPage: shadcn Accordion + Input + Button + Select + Tabs
-  - LoginPage: shadcn Input + Button
-  - MessageBubble: shadcn Badge for delivery status
-  - Layout: shadcn Sheet for mobile drawer, DropdownMenu for export
-  Run all tests after each component swap. Commit incrementally.
+If build/tests are clean: Chunk 2 is done. Commit HANDOFF update, push, send ntfy.
+If there are errors: fix them, then re-run. Common issues to check:
+  - SettingsPage.tsx: AccordionSection was removed — verify Accordion components are
+    wired correctly with <Accordion>, <AccordionItem>, <AccordionTrigger>, <AccordionContent>.
+    Check each section that previously used <AccordionSection title="..."> and replace
+    with shadcn Accordion primitives.
+  - LoginPage: uses shadcn semantic tokens (bg-card, text-foreground). Verify these
+    map correctly through the CSS variable bridge in globals.css.
+  - ConversationList tests (ConversationList.test.tsx): Avatar/Badge are now shadcn —
+    check that aria queries still work (AvatarFallback renders text content).
+  - ComposeBox tests: Button/Textarea are now shadcn — verify aria-label queries still work.
 
-STEP 3 — Phase 9 Chunk 3: Polish + verify
-  - Light theme audit (shadcn defaults dark, verify light mode themes)
-  - Custom CSS injection compatibility with shadcn CSS layers
-  - Transition animations (shadcn supports natively)
-  - Accessibility verification (Radix a11y should be inherited)
+REMAINING Chunk 2 items (check if still needed after build):
+  - MessageBubble: shadcn Badge for delivery status (if not yet done)
+  - ScrollArea in ConversationList (optional — check if hand-rolled overflow-y-auto suffices)
+
+After Chunk 2 is green, proceed to Chunk 3 (polish + verify):
+  - Light theme audit (shadcn defaults dark — verify light mode themes)
+  - CSS variable bridge compatibility (globals.css --app-color-* → shadcn tokens)
+  - Transition animations
   - Full test suite: npm run build && npm test -- --run && npm run e2e
-  - Update HANDOFF.md with results.
+  - Update HANDOFF.md with results, commit, push.
 
-IMPORTANT: After each chunk, commit, push, and send an ntfy notification:
-  curl -s -d "Phase 9 Chunk N complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+IMPORTANT: After each chunk is confirmed clean, commit, push, and send ntfy:
+  curl -s -d "Phase 9 Chunk 2 complete — shadcn migration verified" ntfy.sh/p9SKpYzY70LlyK1N
 ```
