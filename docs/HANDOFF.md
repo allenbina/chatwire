@@ -100,6 +100,10 @@
 
 - **PyPI**: chatwire 1.10.0 — live.
 - **mbair**: running 1.10.0 (healthz green — deployed this session).
+- **Homebrew tap**: `allenbina/homebrew-tap` Formula/chatwire.rb updated to
+  v1.10.0 (commit 8a71276, pushed). GitHub tarball SHA256:
+  `2e8ce6917f71c943015077c1c17d8450b224c2ce6d733e4679f10ba960d8c8cd`.
+  `brew upgrade chatwire` will now pull v1.10.0 on mbair.
 - **GHCR**: `ghcr.io/allenbina/chatwire:1.10.0` — docker.yml triggered by v1.10.0
   tag push (allow ~3 min for build to complete).
 - **Tests**: 615 pytest tests passing, 0 failing. **70 Vitest unit tests passing.**
@@ -144,7 +148,8 @@
   footer now has a "Sign out" link → `GET /logout`.
 - **Secrets documented**: `docs/secrets-setup.md` updated (commit adb2894).
   HOMEBREW_TAP_TOKEN and EXPO_TOKEN not yet added — see docs for exact steps.
-  Formula/chatwire.rb in allenbina/homebrew-tap is still at v1.7.0.
+  Formula/chatwire.rb in allenbina/homebrew-tap is now at **v1.10.0** (bumped
+  this session via manual push).
 - **web/templates/**: Only `wizard/` subdir remains. All 14 legacy Jinja2
   templates deleted (commit 11d7da2). `templates` object in main.py kept
   because setup_wizard.py still uses the wizard/ subdir.
@@ -152,6 +157,17 @@
   allow direct unit testing without the full Layout/Router context.
 
 ## 2. What shipped
+
+### Homebrew-tap formula bump to v1.10.0 (commit 8a71276 on allenbina/homebrew-tap)
+
+- Cloned `allenbina/homebrew-tap` on plinux.
+- Updated `Formula/chatwire.rb`: URL bumped from v1.7.0 → v1.10.0; SHA256
+  updated to GitHub archive tarball hash
+  `2e8ce6917f71c943015077c1c17d8450b224c2ce6d733e4679f10ba960d8c8cd`.
+- Committed and pushed to origin main. `brew upgrade chatwire` on mbair
+  (or any fresh `brew install chatwire`) will now resolve 1.10.0.
+- No HOMEBREW_TAP_TOKEN CI automation was needed — manual clone + push
+  with existing SSH key was sufficient.
 
 ### Phase 9 follow-up: Sonner toasts (commit c4e8cda)
 
@@ -234,11 +250,9 @@ See git history and previous HANDOFF content — all preserved in git log.
 
 ## 3. Spec — next tasks
 
-### Option G-remainder: homebrew-tap formula bump
-Verify allenbina/homebrew-tap chatwire.rb is at 1.10.0. The `homebrew-bump`
-CI job requires HOMEBREW_TAP_TOKEN secret (not yet added). If it didn't run,
-clone homebrew-tap on plinux, edit formula, commit, push.
-(Requires the PyPI tarball SHA256 for chatwire 1.10.0.)
+### ~~Option G-remainder: homebrew-tap formula bump~~ DONE
+`allenbina/homebrew-tap` Formula/chatwire.rb is now at v1.10.0 (commit
+8a71276, pushed). Done this session via manual clone + push.
 
 ### Phase 9 polish (optional)
 
@@ -301,10 +315,9 @@ Discuss with Allen — no specific Phase 10 plan yet.
 ## 5. Follow-ups (Phase 8+)
 
 - **PyPI 1.10.0**: Live. mbair deployed and healthz green. Done.
-- **Add `HOMEBREW_TAP_TOKEN` secret** to both `chatwire` and `chatwire-dev`
-  repos. See `docs/secrets-setup.md` §1 for exact steps. Classic PAT, `repo`
-  scope on `allenbina/homebrew-tap`. Without it the `homebrew-bump` job will
-  fail (others will still succeed).
+- **Homebrew tap**: now at v1.10.0 via manual push. For future automated bumps,
+  add `HOMEBREW_TAP_TOKEN` secret to chatwire / chatwire-dev repos (Classic PAT,
+  `repo` scope on `allenbina/homebrew-tap`). See `docs/secrets-setup.md` §1.
 - **EAS mobile builds**: two manual steps before APKs appear on PRs:
   1. Run `eas init` inside packages/mobile/ → commit real UUID to app.json
   2. Add `EXPO_TOKEN` to chatwire-dev repo (see docs/secrets-setup.md §3)
@@ -318,8 +331,8 @@ Discuss with Allen — no specific Phase 10 plan yet.
 ## 6. Next prompt
 
 ```
-Phase 9 + Sonner toasts complete. mbair running 1.10.0. All pushed to
-origin main (head: c4e8cda).
+Phase 9 + Sonner toasts complete. mbair running 1.10.0. Homebrew tap
+bumped to v1.10.0. All pushed to origin main.
 
 Read docs/HANDOFF.md in full. This is your state file.
 
@@ -329,19 +342,17 @@ STATE:
     PasswordSection all use toast.error()/toast.success() — no inline state.
   - 70/70 Vitest, 15/15 E2E. Build: 396 KB / 124 KB gzip, clean TypeScript.
   - PyPI: 1.10.0 live. mbair: 1.10.0, healthz green.
+  - Homebrew tap: allenbina/homebrew-tap Formula/chatwire.rb at v1.10.0.
 
 PRIORITIES (pick one):
-  1. Homebrew-tap formula bump to 1.10.0 (if HOMEBREW_TAP_TOKEN is set).
-     Requires the PyPI tarball SHA256:
-       curl -s https://pypi.org/pypi/chatwire/1.10.0/json | python3 -c \
-         'import sys,json; d=json.load(sys.stdin); \
-          [print(f["digests"]["sha256"]) for f in d["urls"] if f["packagetype"]=="sdist"]'
-     Then clone allenbina/homebrew-tap on plinux, edit Formula/chatwire.rb,
-     commit, push.
-
-  2. Phase 9 polish — more shadcn wiring:
+  1. Phase 9 polish — more shadcn wiring:
      dialog (lightbox for images), dropdown-menu (per-message actions),
      or select (settings dropdowns) are installed but unused.
+     Start with one: dialog lightbox is the most user-visible.
 
-  3. Next major feature (discuss with Allen).
+  2. Next major feature (discuss with Allen via ntfy if needed).
+
+  3. HOMEBREW_TAP_TOKEN CI automation — add the PAT secret to chatwire and
+     chatwire-dev repos so future formula bumps run automatically via CI.
+     See docs/secrets-setup.md §1 for steps.
 ```
