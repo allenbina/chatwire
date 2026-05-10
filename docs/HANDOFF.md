@@ -439,7 +439,7 @@ Read state is **core infrastructure**, not a plugin feature. All interfaces
 - Per-theme custom CSS scoping
 - Custom color picker UI
 
-## 4. Next prompt
+## 6. Next prompt
 
 ```
 Read docs/HANDOFF.md in full. This is your state file.
