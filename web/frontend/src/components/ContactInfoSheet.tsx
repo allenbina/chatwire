@@ -133,9 +133,16 @@ interface Props {
   /** Resolved real handle (1:1) or group GUID. */
   handle: string
   isGroup: boolean
+  /**
+   * Called after a successful "Remove from whitelist" deletion.
+   * If provided, it is called instead of `onClose` so the caller can
+   * navigate away from the now-removed conversation. Falls back to
+   * `onClose` when omitted (e.g. in tests that don't need navigation).
+   */
+  onRemoved?: () => void
 }
 
-export function ContactInfoSheet({ open, onClose, handle, isGroup }: Props) {
+export function ContactInfoSheet({ open, onClose, handle, isGroup, onRemoved }: Props) {
   const qc = useQueryClient()
 
   const { data, isLoading, isError } = useQuery({
@@ -149,7 +156,8 @@ export function ContactInfoSheet({ open, onClose, handle, isGroup }: Props) {
     mutationFn: () => removeFromWhitelist(handle, isGroup),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['conversations'] })
-      onClose()
+      // Prefer onRemoved (caller navigates away) over onClose (just hides sheet).
+      ;(onRemoved ?? onClose)()
     },
   })
 

@@ -9,9 +9,9 @@
  * The isGroup flag is derived from the decoded handle and passed down to
  * MessageList and ComposeBox so they route API calls correctly.
  */
-import { useParams, Navigate } from 'react-router-dom'
+import { useParams, Navigate, useNavigate } from 'react-router-dom'
 import { useQueryClient, useQuery } from '@tanstack/react-query'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, useCallback } from 'react'
 import { Layout } from '../components/Layout'
 import { MessageList } from '../components/MessageList'
 import { ComposeBox } from '../components/ComposeBox'
@@ -152,6 +152,7 @@ function ConversationHeader({ handle, isGroup, conversations, onInfoClick }: Hea
  */
 function ActiveConversation({ slugParam }: { slugParam: string }) {
   const qc = useQueryClient()
+  const navigate = useNavigate()
   const clearOptimistic = useChatStore((s) => s.clearOptimistic)
   const setActiveHandle = useChatStore((s) => s.setActiveHandle)
   const [infoOpen, setInfoOpen] = useState(false)
@@ -168,6 +169,23 @@ function ActiveConversation({ slugParam }: { slugParam: string }) {
     [slugParam, conversations],
   )
   const isGroup = isGroupHandle(handle)
+
+  /**
+   * Called when "Remove from whitelist" succeeds. Closes the info sheet
+   * and navigates to the next available conversation so the user is not
+   * left on a dead route for the just-removed contact.
+   */
+  const handleRemoved = useCallback(() => {
+    setInfoOpen(false)
+    const next = conversations.find((c) =>
+      c.kind === 'handle' ? c.handle !== handle : c.guid !== handle,
+    )
+    if (next) {
+      navigate(`/chat/${encodeURIComponent(convRouteKey(next))}`, { replace: true })
+    } else {
+      navigate('/', { replace: true })
+    }
+  }, [conversations, handle, navigate])
 
   // Last-seen rowid for this conversation — used by the unread pill in MessageList.
   const lastSeenRowid = useMemo(() => {
@@ -216,6 +234,7 @@ function ActiveConversation({ slugParam }: { slugParam: string }) {
         onClose={() => setInfoOpen(false)}
         handle={handle}
         isGroup={isGroup}
+        onRemoved={handleRemoved}
       />
     </>
   )

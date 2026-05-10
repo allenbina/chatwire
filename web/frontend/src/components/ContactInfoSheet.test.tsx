@@ -219,6 +219,31 @@ describe('ContactInfoSheet', () => {
     })
   })
 
+  it('calls onRemoved (not onClose) on successful deletion when onRemoved is provided', async () => {
+    const onClose = vi.fn()
+    const onRemoved = vi.fn()
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(okResponse(HANDLE_INFO))          // GET contact-info
+      .mockResolvedValueOnce(okResponse({ conversations: [] })) // invalidate conversations
+      .mockResolvedValue(deleteOkResponse())                    // DELETE whitelist
+
+    vi.stubGlobal('fetch', fetchMock)
+
+    renderSheet({ open: true, onClose, onRemoved })
+
+    await waitFor(() => {
+      expect(screen.getByText('Sarah Chen')).toBeInTheDocument()
+    })
+
+    fireEvent.click(screen.getByText('Remove from whitelist'))
+    fireEvent.click(screen.getByText('Remove'))
+
+    await waitFor(() => {
+      expect(onRemoved).toHaveBeenCalledTimes(1)
+    })
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
   it('cancels confirmation and stays on sheet when Cancel is clicked', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(okResponse(HANDLE_INFO)))
 
