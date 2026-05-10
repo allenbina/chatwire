@@ -1,1351 +1,922 @@
 /*
- * Color schemes — ported from web/static/themes/*.css
+ * Color schemes — HSL-native, shadcn convention.
  *
- * Each block sets --color-* tokens + shadcn bridge variables.
- * Dracula is the default (:root) and also available as [data-theme="dracula"].
+ * All values are space-separated HSL numbers WITHOUT the hsl() wrapper.
+ * This is required for Tailwind v4 utility generation:
+ *   bg-background → background-color: hsl(var(--background))
  *
- * Variable mapping (old → new):
- *   --app-color-bg              → --color-bg-primary
- *   --app-color-surface-alt     → --color-bg-tertiary / --color-sidebar-bg
- *   --app-color-border          → --color-border / --color-bg-secondary / --color-input-bg
- *   --app-color-surface-hover   → --color-sidebar-hover / --color-sidebar-active / --color-msg-me
- *   --app-color-text            → --color-text-primary
- *   --app-color-text-subtle     → --color-text-secondary
- *   --app-color-text-muted      → --color-text-muted
- *   --app-color-primary         → --color-accent
- *   --app-color-primary-hover   → --color-accent-hover
- *   --app-color-on-primary      → --primary-foreground (literal hex in each block)
- *   --app-color-bubble-them-bg  → --color-msg-them
- *   --app-color-success         → --color-success
- *   --app-color-warning         → --color-warning
- *   --app-color-danger          → --color-error
+ * Tailwind v4 does NOT purge CSS custom property definitions.
+ * [data-theme="nord"] blocks survive the build because they define
+ * properties (--background etc.), not utility classes.
+ *
+ * Standard shadcn variables: --background, --foreground, --primary, …
+ * Chatwire-specific: --msg-me, --msg-them, --sidebar-bg, --success, …
+ * Structural vars (--radius, --radius-bubble, etc.) live in themes.css.
  */
 
-/* ── Dracula (default) ──────────────────────────────────────────────────────
- * https://draculatheme.com/  (MIT)
- * Dracula is :root so it loads with zero JS — no FOUC.
- */
+/* ── dracula ─────────────────────────────────────────────────────────────── */
 :root,
 [data-theme="dracula"] {
-  /* Surfaces */
-  --color-bg-primary:     #282a36;
-  --color-bg-secondary:   #44475a;
-  --color-bg-tertiary:    #21222c;
-
-  /* Text */
-  --color-text-primary:   #f8f8f2;
-  --color-text-secondary: #d8d8d2;
-  --color-text-muted:     #a8a8a2;
-
-  /* Accent */
-  --color-accent:         #bd93f9;
-  --color-accent-hover:   #a679f0;
-
-  /* Status */
-  --color-success:        #50fa7b;
-  --color-warning:        #f1fa8c;
-  --color-error:          #ff5555;
-  --color-info:           #8be9fd;
-
-  /* UI chrome */
-  --color-border:         #44475a;
-  --color-input-bg:       #44475a;
-  --color-msg-me:         #343746;
-  --color-msg-them:       #44475a;
-  --color-sidebar-bg:     #21222c;
-  --color-sidebar-active: #44475a;
-  --color-sidebar-hover:  #343746;
-
-  /* shadcn bridge */
-  --background:                     var(--color-bg-primary);
-  --foreground:                     var(--color-text-primary);
-  --card:                           var(--color-bg-secondary);
-  --card-foreground:                var(--color-text-primary);
-  --popover:                        var(--color-bg-secondary);
-  --popover-foreground:             var(--color-text-primary);
-  --primary:                        var(--color-accent);
-  --primary-foreground:             #282a36;
-  --secondary:                      var(--color-bg-secondary);
-  --secondary-foreground:           var(--color-text-primary);
-  --muted:                          var(--color-bg-tertiary);
-  --muted-foreground:               var(--color-text-muted);
-  --accent:                         var(--color-bg-secondary);
-  --accent-foreground:              var(--color-text-primary);
-  --destructive:                    var(--color-error);
-  --destructive-foreground:         var(--color-text-primary);
-  --border:                         var(--color-border);
-  --input:                          var(--color-input-bg);
-  --ring:                           var(--color-accent);
-  --sidebar:                        var(--color-sidebar-bg);
-  --sidebar-foreground:             var(--color-text-primary);
-  --sidebar-primary:                var(--color-accent);
-  --sidebar-primary-foreground:     #282a36;
-  --sidebar-accent:                 var(--color-sidebar-active);
-  --sidebar-accent-foreground:      var(--color-text-primary);
-  --sidebar-border:                 var(--color-border);
-  --sidebar-ring:                   var(--color-accent);
+  /* shadcn standard */
+  --background:                  231 15% 18%;
+  --foreground:                  60 30% 96%;
+  --card:                        232 14% 31%;
+  --card-foreground:             60 30% 96%;
+  --popover:                     232 14% 31%;
+  --popover-foreground:          60 30% 96%;
+  --primary:                     265 89% 78%;
+  --primary-foreground:          231 15% 18%;
+  --secondary:                   232 14% 31%;
+  --secondary-foreground:        60 30% 96%;
+  --muted:                       235 14% 15%;
+  --muted-foreground:            60 3% 65%;
+  --accent:                      232 14% 31%;
+  --accent-foreground:           60 30% 96%;
+  --destructive:                 0 100% 67%;
+  --destructive-foreground:      60 30% 96%;
+  --border:                      232 14% 31%;
+  --input:                       232 14% 31%;
+  --ring:                        265 89% 78%;
+  /* Sidebar (shadcn sidebar tokens) */
+  --sidebar:                     235 14% 15%;
+  --sidebar-foreground:          60 30% 96%;
+  --sidebar-primary:             265 89% 78%;
+  --sidebar-primary-foreground:  231 15% 18%;
+  --sidebar-accent:              232 14% 31%;
+  --sidebar-accent-foreground:   60 30% 96%;
+  --sidebar-border:              232 14% 31%;
+  --sidebar-ring:                265 89% 78%;
+  /* Chatwire-specific */
+  --msg-me:                      230 15% 24%;
+  --msg-them:                    232 14% 31%;
+  --sidebar-bg:                  235 14% 15%;
+  --success:                     135 94% 65%;
+  --warning:                     65 92% 76%;
+  --info:                        191 97% 77%;
+  /* Legacy bridge — components using --color-* arbitrary syntax.
+   * Defined only in :root; inherits correct values from [data-theme] blocks
+   * at use-time because CSS var() is resolved at computed-style time.
+   * Remove in Chunk 2 after all components switch to shadcn utility classes. */
+  --color-bg-primary:     hsl(var(--background));
+  --color-bg-secondary:   hsl(var(--card));
+  --color-bg-tertiary:    hsl(var(--muted));
+  --color-text-primary:   hsl(var(--foreground));
+  --color-text-secondary: hsl(var(--muted-foreground));
+  --color-text-muted:     hsl(var(--muted-foreground));
+  --color-accent:         hsl(var(--primary));
+  --color-accent-hover:   hsl(var(--primary));
+  --color-error:          hsl(var(--destructive));
+  --color-border:         hsl(var(--border));
+  --color-input-bg:       hsl(var(--input));
+  --color-msg-me:         hsl(var(--msg-me));
+  --color-msg-them:       hsl(var(--msg-them));
+  --color-sidebar-bg:     hsl(var(--sidebar-bg));
+  --color-sidebar-active: hsl(var(--accent));
+  --color-sidebar-hover:  hsl(var(--accent));
+  --color-success:        hsl(var(--success));
+  --color-warning:        hsl(var(--warning));
+  --color-info:           hsl(var(--info));
 }
 
-/* ── Default (light blue) ────────────────────────────────────────────────── */
+/* ── default ─────────────────────────────────────────────────────────────── */
 [data-theme="default"] {
-  /* Surfaces */
-  --color-bg-primary:     #f7f7f8;
-  --color-bg-secondary:   #d4d4d8;
-  --color-bg-tertiary:    #fafbfc;
-
-  /* Text */
-  --color-text-primary:   #111827;
-  --color-text-secondary: #374151;
-  --color-text-muted:     #6b7280;
-
-  /* Accent */
-  --color-accent:         #3b82f6;
-  --color-accent-hover:   #2563eb;
-
-  /* Status */
-  --color-success:        #137333;
-  --color-warning:        #795700;
-  --color-error:          #b91c1c;
-  --color-info:           #0ea5e9;
-
-  /* UI chrome */
-  --color-border:         #d4d4d8;
-  --color-input-bg:       #d4d4d8;
-  --color-msg-me:         #eef2ff;
-  --color-msg-them:       #e5e5ea;
-  --color-sidebar-bg:     #fafbfc;
-  --color-sidebar-active: #d4d4d8;
-  --color-sidebar-hover:  #eef2ff;
-
-  /* shadcn bridge */
-  --background:                     var(--color-bg-primary);
-  --foreground:                     var(--color-text-primary);
-  --card:                           var(--color-bg-secondary);
-  --card-foreground:                var(--color-text-primary);
-  --popover:                        var(--color-bg-secondary);
-  --popover-foreground:             var(--color-text-primary);
-  --primary:                        var(--color-accent);
-  --primary-foreground:             #ffffff;
-  --secondary:                      var(--color-bg-secondary);
-  --secondary-foreground:           var(--color-text-primary);
-  --muted:                          var(--color-bg-tertiary);
-  --muted-foreground:               var(--color-text-muted);
-  --accent:                         var(--color-bg-secondary);
-  --accent-foreground:              var(--color-text-primary);
-  --destructive:                    var(--color-error);
-  --destructive-foreground:         var(--color-text-primary);
-  --border:                         var(--color-border);
-  --input:                          var(--color-input-bg);
-  --ring:                           var(--color-accent);
-  --sidebar:                        var(--color-sidebar-bg);
-  --sidebar-foreground:             var(--color-text-primary);
-  --sidebar-primary:                var(--color-accent);
-  --sidebar-primary-foreground:     #ffffff;
-  --sidebar-accent:                 var(--color-sidebar-active);
-  --sidebar-accent-foreground:      var(--color-text-primary);
-  --sidebar-border:                 var(--color-border);
-  --sidebar-ring:                   var(--color-accent);
+  /* shadcn standard */
+  --background:                  240 7% 97%;
+  --foreground:                  221 39% 11%;
+  --card:                        240 5% 84%;
+  --card-foreground:             221 39% 11%;
+  --popover:                     240 5% 84%;
+  --popover-foreground:          221 39% 11%;
+  --primary:                     217 91% 60%;
+  --primary-foreground:          0 0% 100%;
+  --secondary:                   240 5% 84%;
+  --secondary-foreground:        221 39% 11%;
+  --muted:                       210 25% 98%;
+  --muted-foreground:            220 9% 46%;
+  --accent:                      240 5% 84%;
+  --accent-foreground:           221 39% 11%;
+  --destructive:                 0 74% 42%;
+  --destructive-foreground:      221 39% 11%;
+  --border:                      240 5% 84%;
+  --input:                       240 5% 84%;
+  --ring:                        217 91% 60%;
+  /* Sidebar (shadcn sidebar tokens) */
+  --sidebar:                     210 25% 98%;
+  --sidebar-foreground:          221 39% 11%;
+  --sidebar-primary:             217 91% 60%;
+  --sidebar-primary-foreground:  0 0% 100%;
+  --sidebar-accent:              240 5% 84%;
+  --sidebar-accent-foreground:   221 39% 11%;
+  --sidebar-border:              240 5% 84%;
+  --sidebar-ring:                217 91% 60%;
+  /* Chatwire-specific */
+  --msg-me:                      226 100% 97%;
+  --msg-them:                    240 11% 91%;
+  --sidebar-bg:                  210 25% 98%;
+  --success:                     140 72% 26%;
+  --warning:                     43 100% 24%;
+  --info:                        199 89% 48%;
 }
 
-/* ── Catppuccin Frappé ───────────────────────────────────────────────────── */
+/* ── catppuccin-frappe ───────────────────────────────────────────────────── */
 [data-theme="catppuccin-frappe"] {
-  /* Surfaces */
-  --color-bg-primary:     #303446;
-  --color-bg-secondary:   #51576d;
-  --color-bg-tertiary:    #292c3c;
-
-  /* Text */
-  --color-text-primary:   #c6d0f5;
-  --color-text-secondary: #b5bfe2;
-  --color-text-muted:     #a5adce;
-
-  /* Accent */
-  --color-accent:         #ca9ee6;
-  --color-accent-hover:   #b288ce;
-
-  /* Status */
-  --color-success:        #a6d189;
-  --color-warning:        #e5c890;
-  --color-error:          #e78284;
-  --color-info:           #99d1db;
-
-  /* UI chrome */
-  --color-border:         #51576d;
-  --color-input-bg:       #51576d;
-  --color-msg-me:         #414559;
-  --color-msg-them:       #414559;
-  --color-sidebar-bg:     #292c3c;
-  --color-sidebar-active: #51576d;
-  --color-sidebar-hover:  #414559;
-
-  /* shadcn bridge */
-  --background:                     var(--color-bg-primary);
-  --foreground:                     var(--color-text-primary);
-  --card:                           var(--color-bg-secondary);
-  --card-foreground:                var(--color-text-primary);
-  --popover:                        var(--color-bg-secondary);
-  --popover-foreground:             var(--color-text-primary);
-  --primary:                        var(--color-accent);
-  --primary-foreground:             #303446;
-  --secondary:                      var(--color-bg-secondary);
-  --secondary-foreground:           var(--color-text-primary);
-  --muted:                          var(--color-bg-tertiary);
-  --muted-foreground:               var(--color-text-muted);
-  --accent:                         var(--color-bg-secondary);
-  --accent-foreground:              var(--color-text-primary);
-  --destructive:                    var(--color-error);
-  --destructive-foreground:         var(--color-text-primary);
-  --border:                         var(--color-border);
-  --input:                          var(--color-input-bg);
-  --ring:                           var(--color-accent);
-  --sidebar:                        var(--color-sidebar-bg);
-  --sidebar-foreground:             var(--color-text-primary);
-  --sidebar-primary:                var(--color-accent);
-  --sidebar-primary-foreground:     #303446;
-  --sidebar-accent:                 var(--color-sidebar-active);
-  --sidebar-accent-foreground:      var(--color-text-primary);
-  --sidebar-border:                 var(--color-border);
-  --sidebar-ring:                   var(--color-accent);
+  /* shadcn standard */
+  --background:                  229 19% 23%;
+  --foreground:                  227 70% 87%;
+  --card:                        227 15% 37%;
+  --card-foreground:             227 70% 87%;
+  --popover:                     227 15% 37%;
+  --popover-foreground:          227 70% 87%;
+  --primary:                     277 59% 76%;
+  --primary-foreground:          229 19% 23%;
+  --secondary:                   227 15% 37%;
+  --secondary-foreground:        227 70% 87%;
+  --muted:                       231 19% 20%;
+  --muted-foreground:            228 29% 73%;
+  --accent:                      227 15% 37%;
+  --accent-foreground:           227 70% 87%;
+  --destructive:                 359 68% 71%;
+  --destructive-foreground:      227 70% 87%;
+  --border:                      227 15% 37%;
+  --input:                       227 15% 37%;
+  --ring:                        277 59% 76%;
+  /* Sidebar (shadcn sidebar tokens) */
+  --sidebar:                     231 19% 20%;
+  --sidebar-foreground:          227 70% 87%;
+  --sidebar-primary:             277 59% 76%;
+  --sidebar-primary-foreground:  229 19% 23%;
+  --sidebar-accent:              227 15% 37%;
+  --sidebar-accent-foreground:   227 70% 87%;
+  --sidebar-border:              227 15% 37%;
+  --sidebar-ring:                277 59% 76%;
+  /* Chatwire-specific */
+  --msg-me:                      230 16% 30%;
+  --msg-them:                    230 16% 30%;
+  --sidebar-bg:                  231 19% 20%;
+  --success:                     96 44% 68%;
+  --warning:                     40 62% 73%;
+  --info:                        189 48% 73%;
 }
 
-/* ── Catppuccin Latte ────────────────────────────────────────────────────── */
+/* ── catppuccin-latte ────────────────────────────────────────────────────── */
 [data-theme="catppuccin-latte"] {
-  /* Surfaces */
-  --color-bg-primary:     #eff1f5;
-  --color-bg-secondary:   #bcc0cc;
-  --color-bg-tertiary:    #e6e9ef;
-
-  /* Text */
-  --color-text-primary:   #4c4f69;
-  --color-text-secondary: #5c5f77;
-  --color-text-muted:     #6c6f85;
-
-  /* Accent */
-  --color-accent:         #8839ef;
-  --color-accent-hover:   #6c2dc0;
-
-  /* Status */
-  --color-success:        #40a02b;
-  --color-warning:        #df8e1d;
-  --color-error:          #d20f39;
-  --color-info:           #04a5e5;
-
-  /* UI chrome */
-  --color-border:         #bcc0cc;
-  --color-input-bg:       #bcc0cc;
-  --color-msg-me:         #ccd0da;
-  --color-msg-them:       #ccd0da;
-  --color-sidebar-bg:     #e6e9ef;
-  --color-sidebar-active: #bcc0cc;
-  --color-sidebar-hover:  #ccd0da;
-
-  /* shadcn bridge */
-  --background:                     var(--color-bg-primary);
-  --foreground:                     var(--color-text-primary);
-  --card:                           var(--color-bg-secondary);
-  --card-foreground:                var(--color-text-primary);
-  --popover:                        var(--color-bg-secondary);
-  --popover-foreground:             var(--color-text-primary);
-  --primary:                        var(--color-accent);
-  --primary-foreground:             #ffffff;
-  --secondary:                      var(--color-bg-secondary);
-  --secondary-foreground:           var(--color-text-primary);
-  --muted:                          var(--color-bg-tertiary);
-  --muted-foreground:               var(--color-text-muted);
-  --accent:                         var(--color-bg-secondary);
-  --accent-foreground:              var(--color-text-primary);
-  --destructive:                    var(--color-error);
-  --destructive-foreground:         var(--color-text-primary);
-  --border:                         var(--color-border);
-  --input:                          var(--color-input-bg);
-  --ring:                           var(--color-accent);
-  --sidebar:                        var(--color-sidebar-bg);
-  --sidebar-foreground:             var(--color-text-primary);
-  --sidebar-primary:                var(--color-accent);
-  --sidebar-primary-foreground:     #ffffff;
-  --sidebar-accent:                 var(--color-sidebar-active);
-  --sidebar-accent-foreground:      var(--color-text-primary);
-  --sidebar-border:                 var(--color-border);
-  --sidebar-ring:                   var(--color-accent);
+  /* shadcn standard */
+  --background:                  220 23% 95%;
+  --foreground:                  234 16% 35%;
+  --card:                        225 14% 77%;
+  --card-foreground:             234 16% 35%;
+  --popover:                     225 14% 77%;
+  --popover-foreground:          234 16% 35%;
+  --primary:                     266 85% 58%;
+  --primary-foreground:          0 0% 100%;
+  --secondary:                   225 14% 77%;
+  --secondary-foreground:        234 16% 35%;
+  --muted:                       220 22% 92%;
+  --muted-foreground:            233 10% 47%;
+  --accent:                      225 14% 77%;
+  --accent-foreground:           234 16% 35%;
+  --destructive:                 347 87% 44%;
+  --destructive-foreground:      234 16% 35%;
+  --border:                      225 14% 77%;
+  --input:                       225 14% 77%;
+  --ring:                        266 85% 58%;
+  /* Sidebar (shadcn sidebar tokens) */
+  --sidebar:                     220 22% 92%;
+  --sidebar-foreground:          234 16% 35%;
+  --sidebar-primary:             266 85% 58%;
+  --sidebar-primary-foreground:  0 0% 100%;
+  --sidebar-accent:              225 14% 77%;
+  --sidebar-accent-foreground:   234 16% 35%;
+  --sidebar-border:              225 14% 77%;
+  --sidebar-ring:                266 85% 58%;
+  /* Chatwire-specific */
+  --msg-me:                      223 16% 83%;
+  --msg-them:                    223 16% 83%;
+  --sidebar-bg:                  220 22% 92%;
+  --success:                     109 58% 40%;
+  --warning:                     35 77% 49%;
+  --info:                        197 97% 46%;
 }
 
-/* ── Catppuccin Macchiato ────────────────────────────────────────────────── */
+/* ── catppuccin-macchiato ────────────────────────────────────────────────── */
 [data-theme="catppuccin-macchiato"] {
-  /* Surfaces */
-  --color-bg-primary:     #24273a;
-  --color-bg-secondary:   #494d64;
-  --color-bg-tertiary:    #1e2030;
-
-  /* Text */
-  --color-text-primary:   #cad3f5;
-  --color-text-secondary: #b8c0e0;
-  --color-text-muted:     #a5adcb;
-
-  /* Accent */
-  --color-accent:         #c6a0f6;
-  --color-accent-hover:   #ad88de;
-
-  /* Status */
-  --color-success:        #a6da95;
-  --color-warning:        #eed49f;
-  --color-error:          #ed8796;
-  --color-info:           #91d7e3;
-
-  /* UI chrome */
-  --color-border:         #494d64;
-  --color-input-bg:       #494d64;
-  --color-msg-me:         #363a4f;
-  --color-msg-them:       #363a4f;
-  --color-sidebar-bg:     #1e2030;
-  --color-sidebar-active: #494d64;
-  --color-sidebar-hover:  #363a4f;
-
-  /* shadcn bridge */
-  --background:                     var(--color-bg-primary);
-  --foreground:                     var(--color-text-primary);
-  --card:                           var(--color-bg-secondary);
-  --card-foreground:                var(--color-text-primary);
-  --popover:                        var(--color-bg-secondary);
-  --popover-foreground:             var(--color-text-primary);
-  --primary:                        var(--color-accent);
-  --primary-foreground:             #24273a;
-  --secondary:                      var(--color-bg-secondary);
-  --secondary-foreground:           var(--color-text-primary);
-  --muted:                          var(--color-bg-tertiary);
-  --muted-foreground:               var(--color-text-muted);
-  --accent:                         var(--color-bg-secondary);
-  --accent-foreground:              var(--color-text-primary);
-  --destructive:                    var(--color-error);
-  --destructive-foreground:         var(--color-text-primary);
-  --border:                         var(--color-border);
-  --input:                          var(--color-input-bg);
-  --ring:                           var(--color-accent);
-  --sidebar:                        var(--color-sidebar-bg);
-  --sidebar-foreground:             var(--color-text-primary);
-  --sidebar-primary:                var(--color-accent);
-  --sidebar-primary-foreground:     #24273a;
-  --sidebar-accent:                 var(--color-sidebar-active);
-  --sidebar-accent-foreground:      var(--color-text-primary);
-  --sidebar-border:                 var(--color-border);
-  --sidebar-ring:                   var(--color-accent);
+  /* shadcn standard */
+  --background:                  232 23% 18%;
+  --foreground:                  227 68% 88%;
+  --card:                        231 16% 34%;
+  --card-foreground:             227 68% 88%;
+  --popover:                     231 16% 34%;
+  --popover-foreground:          227 68% 88%;
+  --primary:                     267 83% 80%;
+  --primary-foreground:          232 23% 18%;
+  --secondary:                   231 16% 34%;
+  --secondary-foreground:        227 68% 88%;
+  --muted:                       233 23% 15%;
+  --muted-foreground:            227 27% 72%;
+  --accent:                      231 16% 34%;
+  --accent-foreground:           227 68% 88%;
+  --destructive:                 351 74% 73%;
+  --destructive-foreground:      227 68% 88%;
+  --border:                      231 16% 34%;
+  --input:                       231 16% 34%;
+  --ring:                        267 83% 80%;
+  /* Sidebar (shadcn sidebar tokens) */
+  --sidebar:                     233 23% 15%;
+  --sidebar-foreground:          227 68% 88%;
+  --sidebar-primary:             267 83% 80%;
+  --sidebar-primary-foreground:  232 23% 18%;
+  --sidebar-accent:              231 16% 34%;
+  --sidebar-accent-foreground:   227 68% 88%;
+  --sidebar-border:              231 16% 34%;
+  --sidebar-ring:                267 83% 80%;
+  /* Chatwire-specific */
+  --msg-me:                      230 19% 26%;
+  --msg-them:                    230 19% 26%;
+  --sidebar-bg:                  233 23% 15%;
+  --success:                     105 48% 72%;
+  --warning:                     40 70% 78%;
+  --info:                        189 59% 73%;
 }
 
-/* ── Catppuccin Mocha ────────────────────────────────────────────────────── */
+/* ── catppuccin-mocha ────────────────────────────────────────────────────── */
 [data-theme="catppuccin-mocha"] {
-  /* Surfaces */
-  --color-bg-primary:     #1e1e2e;
-  --color-bg-secondary:   #45475a;
-  --color-bg-tertiary:    #181825;
-
-  /* Text */
-  --color-text-primary:   #cdd6f4;
-  --color-text-secondary: #bac2de;
-  --color-text-muted:     #a6adc8;
-
-  /* Accent */
-  --color-accent:         #cba6f7;
-  --color-accent-hover:   #b290e0;
-
-  /* Status */
-  --color-success:        #a6e3a1;
-  --color-warning:        #f9e2af;
-  --color-error:          #f38ba8;
-  --color-info:           #89dceb;
-
-  /* UI chrome */
-  --color-border:         #45475a;
-  --color-input-bg:       #45475a;
-  --color-msg-me:         #313244;
-  --color-msg-them:       #313244;
-  --color-sidebar-bg:     #181825;
-  --color-sidebar-active: #45475a;
-  --color-sidebar-hover:  #313244;
-
-  /* shadcn bridge */
-  --background:                     var(--color-bg-primary);
-  --foreground:                     var(--color-text-primary);
-  --card:                           var(--color-bg-secondary);
-  --card-foreground:                var(--color-text-primary);
-  --popover:                        var(--color-bg-secondary);
-  --popover-foreground:             var(--color-text-primary);
-  --primary:                        var(--color-accent);
-  --primary-foreground:             #1e1e2e;
-  --secondary:                      var(--color-bg-secondary);
-  --secondary-foreground:           var(--color-text-primary);
-  --muted:                          var(--color-bg-tertiary);
-  --muted-foreground:               var(--color-text-muted);
-  --accent:                         var(--color-bg-secondary);
-  --accent-foreground:              var(--color-text-primary);
-  --destructive:                    var(--color-error);
-  --destructive-foreground:         var(--color-text-primary);
-  --border:                         var(--color-border);
-  --input:                          var(--color-input-bg);
-  --ring:                           var(--color-accent);
-  --sidebar:                        var(--color-sidebar-bg);
-  --sidebar-foreground:             var(--color-text-primary);
-  --sidebar-primary:                var(--color-accent);
-  --sidebar-primary-foreground:     #1e1e2e;
-  --sidebar-accent:                 var(--color-sidebar-active);
-  --sidebar-accent-foreground:      var(--color-text-primary);
-  --sidebar-border:                 var(--color-border);
-  --sidebar-ring:                   var(--color-accent);
+  /* shadcn standard */
+  --background:                  240 21% 15%;
+  --foreground:                  226 64% 88%;
+  --card:                        234 13% 31%;
+  --card-foreground:             226 64% 88%;
+  --popover:                     234 13% 31%;
+  --popover-foreground:          226 64% 88%;
+  --primary:                     267 84% 81%;
+  --primary-foreground:          240 21% 15%;
+  --secondary:                   234 13% 31%;
+  --secondary-foreground:        226 64% 88%;
+  --muted:                       240 21% 12%;
+  --muted-foreground:            228 24% 72%;
+  --accent:                      234 13% 31%;
+  --accent-foreground:           226 64% 88%;
+  --destructive:                 343 81% 75%;
+  --destructive-foreground:      226 64% 88%;
+  --border:                      234 13% 31%;
+  --input:                       234 13% 31%;
+  --ring:                        267 84% 81%;
+  /* Sidebar (shadcn sidebar tokens) */
+  --sidebar:                     240 21% 12%;
+  --sidebar-foreground:          226 64% 88%;
+  --sidebar-primary:             267 84% 81%;
+  --sidebar-primary-foreground:  240 21% 15%;
+  --sidebar-accent:              234 13% 31%;
+  --sidebar-accent-foreground:   226 64% 88%;
+  --sidebar-border:              234 13% 31%;
+  --sidebar-ring:                267 84% 81%;
+  /* Chatwire-specific */
+  --msg-me:                      237 16% 23%;
+  --msg-them:                    237 16% 23%;
+  --sidebar-bg:                  240 21% 12%;
+  --success:                     115 54% 76%;
+  --warning:                     41 86% 83%;
+  --info:                        189 71% 73%;
 }
 
-/* ── GitHub Dark ─────────────────────────────────────────────────────────── */
+/* ── github-dark ─────────────────────────────────────────────────────────── */
 [data-theme="github-dark"] {
-  /* Surfaces */
-  --color-bg-primary:     #0d1117;
-  --color-bg-secondary:   #3d444d;
-  --color-bg-tertiary:    #010409;
-
-  /* Text */
-  --color-text-primary:   #f0f6fc;
-  --color-text-secondary: #c9d1d9;
-  --color-text-muted:     #9198a1;
-
-  /* Accent */
-  --color-accent:         #4493f8;
-  --color-accent-hover:   #2f7ad8;
-
-  /* Status */
-  --color-success:        #3fb950;
-  --color-warning:        #d29922;
-  --color-error:          #f85149;
-  --color-info:           #4493f8;
-
-  /* UI chrome */
-  --color-border:         #3d444d;
-  --color-input-bg:       #3d444d;
-  --color-msg-me:         #151b23;
-  --color-msg-them:       #151b23;
-  --color-sidebar-bg:     #010409;
-  --color-sidebar-active: #3d444d;
-  --color-sidebar-hover:  #151b23;
-
-  /* shadcn bridge */
-  --background:                     var(--color-bg-primary);
-  --foreground:                     var(--color-text-primary);
-  --card:                           var(--color-bg-secondary);
-  --card-foreground:                var(--color-text-primary);
-  --popover:                        var(--color-bg-secondary);
-  --popover-foreground:             var(--color-text-primary);
-  --primary:                        var(--color-accent);
-  --primary-foreground:             #0d1117;
-  --secondary:                      var(--color-bg-secondary);
-  --secondary-foreground:           var(--color-text-primary);
-  --muted:                          var(--color-bg-tertiary);
-  --muted-foreground:               var(--color-text-muted);
-  --accent:                         var(--color-bg-secondary);
-  --accent-foreground:              var(--color-text-primary);
-  --destructive:                    var(--color-error);
-  --destructive-foreground:         var(--color-text-primary);
-  --border:                         var(--color-border);
-  --input:                          var(--color-input-bg);
-  --ring:                           var(--color-accent);
-  --sidebar:                        var(--color-sidebar-bg);
-  --sidebar-foreground:             var(--color-text-primary);
-  --sidebar-primary:                var(--color-accent);
-  --sidebar-primary-foreground:     #0d1117;
-  --sidebar-accent:                 var(--color-sidebar-active);
-  --sidebar-accent-foreground:      var(--color-text-primary);
-  --sidebar-border:                 var(--color-border);
-  --sidebar-ring:                   var(--color-accent);
+  /* shadcn standard */
+  --background:                  216 28% 7%;
+  --foreground:                  210 67% 96%;
+  --card:                        214 12% 27%;
+  --card-foreground:             210 67% 96%;
+  --popover:                     214 12% 27%;
+  --popover-foreground:          210 67% 96%;
+  --primary:                     214 93% 62%;
+  --primary-foreground:          216 28% 7%;
+  --secondary:                   214 12% 27%;
+  --secondary-foreground:        210 67% 96%;
+  --muted:                       218 80% 2%;
+  --muted-foreground:            214 8% 60%;
+  --accent:                      214 12% 27%;
+  --accent-foreground:           210 67% 96%;
+  --destructive:                 3 93% 63%;
+  --destructive-foreground:      210 67% 96%;
+  --border:                      214 12% 27%;
+  --input:                       214 12% 27%;
+  --ring:                        214 93% 62%;
+  /* Sidebar (shadcn sidebar tokens) */
+  --sidebar:                     218 80% 2%;
+  --sidebar-foreground:          210 67% 96%;
+  --sidebar-primary:             214 93% 62%;
+  --sidebar-primary-foreground:  216 28% 7%;
+  --sidebar-accent:              214 12% 27%;
+  --sidebar-accent-foreground:   210 67% 96%;
+  --sidebar-border:              214 12% 27%;
+  --sidebar-ring:                214 93% 62%;
+  /* Chatwire-specific */
+  --msg-me:                      214 25% 11%;
+  --msg-them:                    214 25% 11%;
+  --sidebar-bg:                  218 80% 2%;
+  --success:                     128 49% 49%;
+  --warning:                     41 72% 48%;
+  --info:                        214 93% 62%;
 }
 
-/* ── GitHub Light ────────────────────────────────────────────────────────── */
+/* ── github-light ────────────────────────────────────────────────────────── */
 [data-theme="github-light"] {
-  /* Surfaces */
-  --color-bg-primary:     #ffffff;
-  --color-bg-secondary:   #d1d9e0;
-  --color-bg-tertiary:    #f6f8fa;
-
-  /* Text */
-  --color-text-primary:   #1f2328;
-  --color-text-secondary: #59636e;
-  --color-text-muted:     #6e7781;
-
-  /* Accent */
-  --color-accent:         #0969da;
-  --color-accent-hover:   #0858bc;
-
-  /* Status */
-  --color-success:        #1a7f37;
-  --color-warning:        #9a6700;
-  --color-error:          #d1242f;
-  --color-info:           #0969da;
-
-  /* UI chrome */
-  --color-border:         #d1d9e0;
-  --color-input-bg:       #d1d9e0;
-  --color-msg-me:         #eaeef2;
-  --color-msg-them:       #eaeef2;
-  --color-sidebar-bg:     #f6f8fa;
-  --color-sidebar-active: #d1d9e0;
-  --color-sidebar-hover:  #eaeef2;
-
-  /* shadcn bridge */
-  --background:                     var(--color-bg-primary);
-  --foreground:                     var(--color-text-primary);
-  --card:                           var(--color-bg-secondary);
-  --card-foreground:                var(--color-text-primary);
-  --popover:                        var(--color-bg-secondary);
-  --popover-foreground:             var(--color-text-primary);
-  --primary:                        var(--color-accent);
-  --primary-foreground:             #ffffff;
-  --secondary:                      var(--color-bg-secondary);
-  --secondary-foreground:           var(--color-text-primary);
-  --muted:                          var(--color-bg-tertiary);
-  --muted-foreground:               var(--color-text-muted);
-  --accent:                         var(--color-bg-secondary);
-  --accent-foreground:              var(--color-text-primary);
-  --destructive:                    var(--color-error);
-  --destructive-foreground:         var(--color-text-primary);
-  --border:                         var(--color-border);
-  --input:                          var(--color-input-bg);
-  --ring:                           var(--color-accent);
-  --sidebar:                        var(--color-sidebar-bg);
-  --sidebar-foreground:             var(--color-text-primary);
-  --sidebar-primary:                var(--color-accent);
-  --sidebar-primary-foreground:     #ffffff;
-  --sidebar-accent:                 var(--color-sidebar-active);
-  --sidebar-accent-foreground:      var(--color-text-primary);
-  --sidebar-border:                 var(--color-border);
-  --sidebar-ring:                   var(--color-accent);
+  /* shadcn standard */
+  --background:                  0 0% 100%;
+  --foreground:                  213 13% 14%;
+  --card:                        208 19% 85%;
+  --card-foreground:             213 13% 14%;
+  --popover:                     208 19% 85%;
+  --popover-foreground:          213 13% 14%;
+  --primary:                     212 92% 45%;
+  --primary-foreground:          0 0% 100%;
+  --secondary:                   208 19% 85%;
+  --secondary-foreground:        213 13% 14%;
+  --muted:                       210 29% 97%;
+  --muted-foreground:            212 8% 47%;
+  --accent:                      208 19% 85%;
+  --accent-foreground:           213 13% 14%;
+  --destructive:                 356 71% 48%;
+  --destructive-foreground:      213 13% 14%;
+  --border:                      208 19% 85%;
+  --input:                       208 19% 85%;
+  --ring:                        212 92% 45%;
+  /* Sidebar (shadcn sidebar tokens) */
+  --sidebar:                     210 29% 97%;
+  --sidebar-foreground:          213 13% 14%;
+  --sidebar-primary:             212 92% 45%;
+  --sidebar-primary-foreground:  0 0% 100%;
+  --sidebar-accent:              208 19% 85%;
+  --sidebar-accent-foreground:   213 13% 14%;
+  --sidebar-border:              208 19% 85%;
+  --sidebar-ring:                212 92% 45%;
+  /* Chatwire-specific */
+  --msg-me:                      210 24% 93%;
+  --msg-them:                    210 24% 93%;
+  --sidebar-bg:                  210 29% 97%;
+  --success:                     137 66% 30%;
+  --warning:                     40 100% 30%;
+  --info:                        212 92% 45%;
 }
 
-/* ── Gruvbox ─────────────────────────────────────────────────────────────── */
+/* ── gruvbox ─────────────────────────────────────────────────────────────── */
 [data-theme="gruvbox"] {
-  /* Surfaces */
-  --color-bg-primary:     #282828;
-  --color-bg-secondary:   #504945;
-  --color-bg-tertiary:    #1d2021;
-
-  /* Text */
-  --color-text-primary:   #ebdbb2;
-  --color-text-secondary: #d5c4a1;
-  --color-text-muted:     #a89984;
-
-  /* Accent */
-  --color-accent:         #d65d0e;
-  --color-accent-hover:   #b3490a;
-
-  /* Status */
-  --color-success:        #b8bb26;
-  --color-warning:        #fabd2f;
-  --color-error:          #fb4934;
-  --color-info:           #83a598;
-
-  /* UI chrome */
-  --color-border:         #504945;
-  --color-input-bg:       #504945;
-  --color-msg-me:         #3c3836;
-  --color-msg-them:       #3c3836;
-  --color-sidebar-bg:     #1d2021;
-  --color-sidebar-active: #504945;
-  --color-sidebar-hover:  #3c3836;
-
-  /* shadcn bridge */
-  --background:                     var(--color-bg-primary);
-  --foreground:                     var(--color-text-primary);
-  --card:                           var(--color-bg-secondary);
-  --card-foreground:                var(--color-text-primary);
-  --popover:                        var(--color-bg-secondary);
-  --popover-foreground:             var(--color-text-primary);
-  --primary:                        var(--color-accent);
-  --primary-foreground:             #282828;
-  --secondary:                      var(--color-bg-secondary);
-  --secondary-foreground:           var(--color-text-primary);
-  --muted:                          var(--color-bg-tertiary);
-  --muted-foreground:               var(--color-text-muted);
-  --accent:                         var(--color-bg-secondary);
-  --accent-foreground:              var(--color-text-primary);
-  --destructive:                    var(--color-error);
-  --destructive-foreground:         var(--color-text-primary);
-  --border:                         var(--color-border);
-  --input:                          var(--color-input-bg);
-  --ring:                           var(--color-accent);
-  --sidebar:                        var(--color-sidebar-bg);
-  --sidebar-foreground:             var(--color-text-primary);
-  --sidebar-primary:                var(--color-accent);
-  --sidebar-primary-foreground:     #282828;
-  --sidebar-accent:                 var(--color-sidebar-active);
-  --sidebar-accent-foreground:      var(--color-text-primary);
-  --sidebar-border:                 var(--color-border);
-  --sidebar-ring:                   var(--color-accent);
+  /* shadcn standard */
+  --background:                  0 0% 16%;
+  --foreground:                  43 59% 81%;
+  --card:                        22 7% 29%;
+  --card-foreground:             43 59% 81%;
+  --popover:                     22 7% 29%;
+  --popover-foreground:          43 59% 81%;
+  --primary:                     24 88% 45%;
+  --primary-foreground:          0 0% 16%;
+  --secondary:                   22 7% 29%;
+  --secondary-foreground:        43 59% 81%;
+  --muted:                       195 6% 12%;
+  --muted-foreground:            35 17% 59%;
+  --accent:                      22 7% 29%;
+  --accent-foreground:           43 59% 81%;
+  --destructive:                 6 96% 59%;
+  --destructive-foreground:      43 59% 81%;
+  --border:                      22 7% 29%;
+  --input:                       22 7% 29%;
+  --ring:                        24 88% 45%;
+  /* Sidebar (shadcn sidebar tokens) */
+  --sidebar:                     195 6% 12%;
+  --sidebar-foreground:          43 59% 81%;
+  --sidebar-primary:             24 88% 45%;
+  --sidebar-primary-foreground:  0 0% 16%;
+  --sidebar-accent:              22 7% 29%;
+  --sidebar-accent-foreground:   43 59% 81%;
+  --sidebar-border:              22 7% 29%;
+  --sidebar-ring:                24 88% 45%;
+  /* Chatwire-specific */
+  --msg-me:                      20 5% 22%;
+  --msg-them:                    20 5% 22%;
+  --sidebar-bg:                  195 6% 12%;
+  --success:                     61 66% 44%;
+  --warning:                     42 95% 58%;
+  --info:                        157 16% 58%;
 }
 
-/* ── Gruvbox Light ───────────────────────────────────────────────────────── */
+/* ── gruvbox-light ───────────────────────────────────────────────────────── */
 [data-theme="gruvbox-light"] {
-  /* Surfaces */
-  --color-bg-primary:     #fbf1c7;
-  --color-bg-secondary:   #d5c4a1;
-  --color-bg-tertiary:    #f9f5d7;
-
-  /* Text */
-  --color-text-primary:   #3c3836;
-  --color-text-secondary: #504945;
-  --color-text-muted:     #7c6f64;
-
-  /* Accent */
-  --color-accent:         #af3a03;
-  --color-accent-hover:   #8a2e02;
-
-  /* Status */
-  --color-success:        #79740e;
-  --color-warning:        #b57614;
-  --color-error:          #9d0006;
-  --color-info:           #458588;
-
-  /* UI chrome */
-  --color-border:         #d5c4a1;
-  --color-input-bg:       #d5c4a1;
-  --color-msg-me:         #f2e5bc;
-  --color-msg-them:       #f2e5bc;
-  --color-sidebar-bg:     #f9f5d7;
-  --color-sidebar-active: #d5c4a1;
-  --color-sidebar-hover:  #f2e5bc;
-
-  /* shadcn bridge */
-  --background:                     var(--color-bg-primary);
-  --foreground:                     var(--color-text-primary);
-  --card:                           var(--color-bg-secondary);
-  --card-foreground:                var(--color-text-primary);
-  --popover:                        var(--color-bg-secondary);
-  --popover-foreground:             var(--color-text-primary);
-  --primary:                        var(--color-accent);
-  --primary-foreground:             #fbf1c7;
-  --secondary:                      var(--color-bg-secondary);
-  --secondary-foreground:           var(--color-text-primary);
-  --muted:                          var(--color-bg-tertiary);
-  --muted-foreground:               var(--color-text-muted);
-  --accent:                         var(--color-bg-secondary);
-  --accent-foreground:              var(--color-text-primary);
-  --destructive:                    var(--color-error);
-  --destructive-foreground:         var(--color-text-primary);
-  --border:                         var(--color-border);
-  --input:                          var(--color-input-bg);
-  --ring:                           var(--color-accent);
-  --sidebar:                        var(--color-sidebar-bg);
-  --sidebar-foreground:             var(--color-text-primary);
-  --sidebar-primary:                var(--color-accent);
-  --sidebar-primary-foreground:     #fbf1c7;
-  --sidebar-accent:                 var(--color-sidebar-active);
-  --sidebar-accent-foreground:      var(--color-text-primary);
-  --sidebar-border:                 var(--color-border);
-  --sidebar-ring:                   var(--color-accent);
+  /* shadcn standard */
+  --background:                  48 87% 88%;
+  --foreground:                  20 5% 22%;
+  --card:                        40 38% 73%;
+  --card-foreground:             20 5% 22%;
+  --popover:                     40 38% 73%;
+  --popover-foreground:          20 5% 22%;
+  --primary:                     19 97% 35%;
+  --primary-foreground:          48 87% 88%;
+  --secondary:                   40 38% 73%;
+  --secondary-foreground:        20 5% 22%;
+  --muted:                       53 74% 91%;
+  --muted-foreground:            28 11% 44%;
+  --accent:                      40 38% 73%;
+  --accent-foreground:           20 5% 22%;
+  --destructive:                 358 100% 31%;
+  --destructive-foreground:      20 5% 22%;
+  --border:                      40 38% 73%;
+  --input:                       40 38% 73%;
+  --ring:                        19 97% 35%;
+  /* Sidebar (shadcn sidebar tokens) */
+  --sidebar:                     53 74% 91%;
+  --sidebar-foreground:          20 5% 22%;
+  --sidebar-primary:             19 97% 35%;
+  --sidebar-primary-foreground:  48 87% 88%;
+  --sidebar-accent:              40 38% 73%;
+  --sidebar-accent-foreground:   20 5% 22%;
+  --sidebar-border:              40 38% 73%;
+  --sidebar-ring:                19 97% 35%;
+  /* Chatwire-specific */
+  --msg-me:                      46 67% 84%;
+  --msg-them:                    46 67% 84%;
+  --sidebar-bg:                  53 74% 91%;
+  --success:                     57 79% 26%;
+  --warning:                     37 80% 39%;
+  --info:                        183 33% 40%;
 }
 
-/* ── Night Owl ───────────────────────────────────────────────────────────── */
+/* ── night-owl ───────────────────────────────────────────────────────────── */
 [data-theme="night-owl"] {
-  /* Surfaces */
-  --color-bg-primary:     #011627;
-  --color-bg-secondary:   #1d3b53;
-  --color-bg-tertiary:    #010d1a;
-
-  /* Text */
-  --color-text-primary:   #d6deeb;
-  --color-text-secondary: #b8c0d3;
-  --color-text-muted:     #8a93ad;
-
-  /* Accent */
-  --color-accent:         #82aaff;
-  --color-accent-hover:   #618fec;
-
-  /* Status */
-  --color-success:        #addb67;
-  --color-warning:        #ecc48d;
-  --color-error:          #ff5874;
-  --color-info:           #7fdbca;
-
-  /* UI chrome */
-  --color-border:         #1d3b53;
-  --color-input-bg:       #1d3b53;
-  --color-msg-me:         #0e293f;
-  --color-msg-them:       #1d3b53;
-  --color-sidebar-bg:     #010d1a;
-  --color-sidebar-active: #1d3b53;
-  --color-sidebar-hover:  #0e293f;
-
-  /* shadcn bridge */
-  --background:                     var(--color-bg-primary);
-  --foreground:                     var(--color-text-primary);
-  --card:                           var(--color-bg-secondary);
-  --card-foreground:                var(--color-text-primary);
-  --popover:                        var(--color-bg-secondary);
-  --popover-foreground:             var(--color-text-primary);
-  --primary:                        var(--color-accent);
-  --primary-foreground:             #011627;
-  --secondary:                      var(--color-bg-secondary);
-  --secondary-foreground:           var(--color-text-primary);
-  --muted:                          var(--color-bg-tertiary);
-  --muted-foreground:               var(--color-text-muted);
-  --accent:                         var(--color-bg-secondary);
-  --accent-foreground:              var(--color-text-primary);
-  --destructive:                    var(--color-error);
-  --destructive-foreground:         var(--color-text-primary);
-  --border:                         var(--color-border);
-  --input:                          var(--color-input-bg);
-  --ring:                           var(--color-accent);
-  --sidebar:                        var(--color-sidebar-bg);
-  --sidebar-foreground:             var(--color-text-primary);
-  --sidebar-primary:                var(--color-accent);
-  --sidebar-primary-foreground:     #011627;
-  --sidebar-accent:                 var(--color-sidebar-active);
-  --sidebar-accent-foreground:      var(--color-text-primary);
-  --sidebar-border:                 var(--color-border);
-  --sidebar-ring:                   var(--color-accent);
+  /* shadcn standard */
+  --background:                  207 95% 8%;
+  --foreground:                  217 34% 88%;
+  --card:                        207 48% 22%;
+  --card-foreground:             217 34% 88%;
+  --popover:                     207 48% 22%;
+  --popover-foreground:          217 34% 88%;
+  --primary:                     221 100% 75%;
+  --primary-foreground:          207 95% 8%;
+  --secondary:                   207 48% 22%;
+  --secondary-foreground:        217 34% 88%;
+  --muted:                       211 93% 5%;
+  --muted-foreground:            225 18% 61%;
+  --accent:                      207 48% 22%;
+  --accent-foreground:           217 34% 88%;
+  --destructive:                 350 100% 67%;
+  --destructive-foreground:      217 34% 88%;
+  --border:                      207 48% 22%;
+  --input:                       207 48% 22%;
+  --ring:                        221 100% 75%;
+  /* Sidebar (shadcn sidebar tokens) */
+  --sidebar:                     211 93% 5%;
+  --sidebar-foreground:          217 34% 88%;
+  --sidebar-primary:             221 100% 75%;
+  --sidebar-primary-foreground:  207 95% 8%;
+  --sidebar-accent:              207 48% 22%;
+  --sidebar-accent-foreground:   217 34% 88%;
+  --sidebar-border:              207 48% 22%;
+  --sidebar-ring:                221 100% 75%;
+  /* Chatwire-specific */
+  --msg-me:                      207 64% 15%;
+  --msg-them:                    207 48% 22%;
+  --sidebar-bg:                  211 93% 5%;
+  --success:                     84 62% 63%;
+  --warning:                     35 71% 74%;
+  --info:                        169 56% 68%;
 }
 
-/* ── Nord ────────────────────────────────────────────────────────────────── */
+/* ── nord ────────────────────────────────────────────────────────────────── */
 [data-theme="nord"] {
-  /* Surfaces */
-  --color-bg-primary:     #2e3440;
-  --color-bg-secondary:   #4c566a;
-  --color-bg-tertiary:    #292e39;
-
-  /* Text */
-  --color-text-primary:   #eceff4;
-  --color-text-secondary: #d8dee9;
-  --color-text-muted:     #a8b1c0;
-
-  /* Accent */
-  --color-accent:         #88c0d0;
-  --color-accent-hover:   #6fb1c4;
-
-  /* Status */
-  --color-success:        #a3be8c;
-  --color-warning:        #ebcb8b;
-  --color-error:          #bf616a;
-  --color-info:           #81a1c1;
-
-  /* UI chrome */
-  --color-border:         #4c566a;
-  --color-input-bg:       #4c566a;
-  --color-msg-me:         #3b4252;
-  --color-msg-them:       #3b4252;
-  --color-sidebar-bg:     #292e39;
-  --color-sidebar-active: #4c566a;
-  --color-sidebar-hover:  #3b4252;
-
-  /* shadcn bridge */
-  --background:                     var(--color-bg-primary);
-  --foreground:                     var(--color-text-primary);
-  --card:                           var(--color-bg-secondary);
-  --card-foreground:                var(--color-text-primary);
-  --popover:                        var(--color-bg-secondary);
-  --popover-foreground:             var(--color-text-primary);
-  --primary:                        var(--color-accent);
-  --primary-foreground:             #2e3440;
-  --secondary:                      var(--color-bg-secondary);
-  --secondary-foreground:           var(--color-text-primary);
-  --muted:                          var(--color-bg-tertiary);
-  --muted-foreground:               var(--color-text-muted);
-  --accent:                         var(--color-bg-secondary);
-  --accent-foreground:              var(--color-text-primary);
-  --destructive:                    var(--color-error);
-  --destructive-foreground:         var(--color-text-primary);
-  --border:                         var(--color-border);
-  --input:                          var(--color-input-bg);
-  --ring:                           var(--color-accent);
-  --sidebar:                        var(--color-sidebar-bg);
-  --sidebar-foreground:             var(--color-text-primary);
-  --sidebar-primary:                var(--color-accent);
-  --sidebar-primary-foreground:     #2e3440;
-  --sidebar-accent:                 var(--color-sidebar-active);
-  --sidebar-accent-foreground:      var(--color-text-primary);
-  --sidebar-border:                 var(--color-border);
-  --sidebar-ring:                   var(--color-accent);
+  /* shadcn standard */
+  --background:                  220 16% 22%;
+  --foreground:                  218 27% 94%;
+  --card:                        220 16% 36%;
+  --card-foreground:             218 27% 94%;
+  --popover:                     220 16% 36%;
+  --popover-foreground:          218 27% 94%;
+  --primary:                     193 43% 67%;
+  --primary-foreground:          220 16% 22%;
+  --secondary:                   220 16% 36%;
+  --secondary-foreground:        218 27% 94%;
+  --muted:                       221 16% 19%;
+  --muted-foreground:            218 16% 71%;
+  --accent:                      220 16% 36%;
+  --accent-foreground:           218 27% 94%;
+  --destructive:                 354 42% 56%;
+  --destructive-foreground:      218 27% 94%;
+  --border:                      220 16% 36%;
+  --input:                       220 16% 36%;
+  --ring:                        193 43% 67%;
+  /* Sidebar (shadcn sidebar tokens) */
+  --sidebar:                     221 16% 19%;
+  --sidebar-foreground:          218 27% 94%;
+  --sidebar-primary:             193 43% 67%;
+  --sidebar-primary-foreground:  220 16% 22%;
+  --sidebar-accent:              220 16% 36%;
+  --sidebar-accent-foreground:   218 27% 94%;
+  --sidebar-border:              220 16% 36%;
+  --sidebar-ring:                193 43% 67%;
+  /* Chatwire-specific */
+  --msg-me:                      222 16% 28%;
+  --msg-them:                    222 16% 28%;
+  --sidebar-bg:                  221 16% 19%;
+  --success:                     92 28% 65%;
+  --warning:                     40 71% 73%;
+  --info:                        210 34% 63%;
 }
 
-/* ── One Dark ────────────────────────────────────────────────────────────── */
+/* ── one-dark ────────────────────────────────────────────────────────────── */
 [data-theme="one-dark"] {
-  /* Surfaces */
-  --color-bg-primary:     #282c34;
-  --color-bg-secondary:   #3e4451;
-  --color-bg-tertiary:    #21252b;
-
-  /* Text */
-  --color-text-primary:   #abb2bf;
-  --color-text-secondary: #9da5b4;
-  --color-text-muted:     #828997;
-
-  /* Accent */
-  --color-accent:         #61afef;
-  --color-accent-hover:   #4a96d6;
-
-  /* Status */
-  --color-success:        #98c379;
-  --color-warning:        #e5c07b;
-  --color-error:          #e06c75;
-  --color-info:           #56b6c2;
-
-  /* UI chrome */
-  --color-border:         #3e4451;
-  --color-input-bg:       #3e4451;
-  --color-msg-me:         #2c313a;
-  --color-msg-them:       #3e4451;
-  --color-sidebar-bg:     #21252b;
-  --color-sidebar-active: #3e4451;
-  --color-sidebar-hover:  #2c313a;
-
-  /* shadcn bridge */
-  --background:                     var(--color-bg-primary);
-  --foreground:                     var(--color-text-primary);
-  --card:                           var(--color-bg-secondary);
-  --card-foreground:                var(--color-text-primary);
-  --popover:                        var(--color-bg-secondary);
-  --popover-foreground:             var(--color-text-primary);
-  --primary:                        var(--color-accent);
-  --primary-foreground:             #282c34;
-  --secondary:                      var(--color-bg-secondary);
-  --secondary-foreground:           var(--color-text-primary);
-  --muted:                          var(--color-bg-tertiary);
-  --muted-foreground:               var(--color-text-muted);
-  --accent:                         var(--color-bg-secondary);
-  --accent-foreground:              var(--color-text-primary);
-  --destructive:                    var(--color-error);
-  --destructive-foreground:         var(--color-text-primary);
-  --border:                         var(--color-border);
-  --input:                          var(--color-input-bg);
-  --ring:                           var(--color-accent);
-  --sidebar:                        var(--color-sidebar-bg);
-  --sidebar-foreground:             var(--color-text-primary);
-  --sidebar-primary:                var(--color-accent);
-  --sidebar-primary-foreground:     #282c34;
-  --sidebar-accent:                 var(--color-sidebar-active);
-  --sidebar-accent-foreground:      var(--color-text-primary);
-  --sidebar-border:                 var(--color-border);
-  --sidebar-ring:                   var(--color-accent);
+  /* shadcn standard */
+  --background:                  220 13% 18%;
+  --foreground:                  219 14% 71%;
+  --card:                        221 13% 28%;
+  --card-foreground:             219 14% 71%;
+  --popover:                     221 13% 28%;
+  --popover-foreground:          219 14% 71%;
+  --primary:                     207 82% 66%;
+  --primary-foreground:          220 13% 18%;
+  --secondary:                   221 13% 28%;
+  --secondary-foreground:        219 14% 71%;
+  --muted:                       216 13% 15%;
+  --muted-foreground:            220 9% 55%;
+  --accent:                      221 13% 28%;
+  --accent-foreground:           219 14% 71%;
+  --destructive:                 355 65% 65%;
+  --destructive-foreground:      219 14% 71%;
+  --border:                      221 13% 28%;
+  --input:                       221 13% 28%;
+  --ring:                        207 82% 66%;
+  /* Sidebar (shadcn sidebar tokens) */
+  --sidebar:                     216 13% 15%;
+  --sidebar-foreground:          219 14% 71%;
+  --sidebar-primary:             207 82% 66%;
+  --sidebar-primary-foreground:  220 13% 18%;
+  --sidebar-accent:              221 13% 28%;
+  --sidebar-accent-foreground:   219 14% 71%;
+  --sidebar-border:              221 13% 28%;
+  --sidebar-ring:                207 82% 66%;
+  /* Chatwire-specific */
+  --msg-me:                      219 14% 20%;
+  --msg-them:                    221 13% 28%;
+  --sidebar-bg:                  216 13% 15%;
+  --success:                     95 38% 62%;
+  --warning:                     39 67% 69%;
+  --info:                        187 47% 55%;
 }
 
-/* ── One Light ───────────────────────────────────────────────────────────── */
+/* ── one-light ───────────────────────────────────────────────────────────── */
 [data-theme="one-light"] {
-  /* Surfaces */
-  --color-bg-primary:     #fafafa;
-  --color-bg-secondary:   #d3d3d3;
-  --color-bg-tertiary:    #f5f5f5;
-
-  /* Text */
-  --color-text-primary:   #383a42;
-  --color-text-secondary: #4f525d;
-  --color-text-muted:     #696c77;
-
-  /* Accent */
-  --color-accent:         #4078f2;
-  --color-accent-hover:   #305dc7;
-
-  /* Status */
-  --color-success:        #50a14f;
-  --color-warning:        #986801;
-  --color-error:          #e45649;
-  --color-info:           #0184bc;
-
-  /* UI chrome */
-  --color-border:         #d3d3d3;
-  --color-input-bg:       #d3d3d3;
-  --color-msg-me:         #ececed;
-  --color-msg-them:       #e5e5e6;
-  --color-sidebar-bg:     #f5f5f5;
-  --color-sidebar-active: #d3d3d3;
-  --color-sidebar-hover:  #ececed;
-
-  /* shadcn bridge */
-  --background:                     var(--color-bg-primary);
-  --foreground:                     var(--color-text-primary);
-  --card:                           var(--color-bg-secondary);
-  --card-foreground:                var(--color-text-primary);
-  --popover:                        var(--color-bg-secondary);
-  --popover-foreground:             var(--color-text-primary);
-  --primary:                        var(--color-accent);
-  --primary-foreground:             #ffffff;
-  --secondary:                      var(--color-bg-secondary);
-  --secondary-foreground:           var(--color-text-primary);
-  --muted:                          var(--color-bg-tertiary);
-  --muted-foreground:               var(--color-text-muted);
-  --accent:                         var(--color-bg-secondary);
-  --accent-foreground:              var(--color-text-primary);
-  --destructive:                    var(--color-error);
-  --destructive-foreground:         var(--color-text-primary);
-  --border:                         var(--color-border);
-  --input:                          var(--color-input-bg);
-  --ring:                           var(--color-accent);
-  --sidebar:                        var(--color-sidebar-bg);
-  --sidebar-foreground:             var(--color-text-primary);
-  --sidebar-primary:                var(--color-accent);
-  --sidebar-primary-foreground:     #ffffff;
-  --sidebar-accent:                 var(--color-sidebar-active);
-  --sidebar-accent-foreground:      var(--color-text-primary);
-  --sidebar-border:                 var(--color-border);
-  --sidebar-ring:                   var(--color-accent);
+  /* shadcn standard */
+  --background:                  0 0% 98%;
+  --foreground:                  228 8% 24%;
+  --card:                        0 0% 83%;
+  --card-foreground:             228 8% 24%;
+  --popover:                     0 0% 83%;
+  --popover-foreground:          228 8% 24%;
+  --primary:                     221 87% 60%;
+  --primary-foreground:          0 0% 100%;
+  --secondary:                   0 0% 83%;
+  --secondary-foreground:        228 8% 24%;
+  --muted:                       0 0% 96%;
+  --muted-foreground:            227 6% 44%;
+  --accent:                      0 0% 83%;
+  --accent-foreground:           228 8% 24%;
+  --destructive:                 5 74% 59%;
+  --destructive-foreground:      228 8% 24%;
+  --border:                      0 0% 83%;
+  --input:                       0 0% 83%;
+  --ring:                        221 87% 60%;
+  /* Sidebar (shadcn sidebar tokens) */
+  --sidebar:                     0 0% 96%;
+  --sidebar-foreground:          228 8% 24%;
+  --sidebar-primary:             221 87% 60%;
+  --sidebar-primary-foreground:  0 0% 100%;
+  --sidebar-accent:              0 0% 83%;
+  --sidebar-accent-foreground:   228 8% 24%;
+  --sidebar-border:              0 0% 83%;
+  --sidebar-ring:                221 87% 60%;
+  /* Chatwire-specific */
+  --msg-me:                      240 3% 93%;
+  --msg-them:                    240 2% 90%;
+  --sidebar-bg:                  0 0% 96%;
+  --success:                     119 34% 47%;
+  --warning:                     41 99% 30%;
+  --info:                        198 99% 37%;
 }
 
-/* ── Rosé Pine ───────────────────────────────────────────────────────────── */
+/* ── rose-pine ───────────────────────────────────────────────────────────── */
 [data-theme="rose-pine"] {
-  /* Surfaces */
-  --color-bg-primary:     #191724;
-  --color-bg-secondary:   #403d52;
-  --color-bg-tertiary:    #1f1d2e;
-
-  /* Text */
-  --color-text-primary:   #e0def4;
-  --color-text-secondary: #c8c4e8;
-  --color-text-muted:     #908caa;
-
-  /* Accent */
-  --color-accent:         #c4a7e7;
-  --color-accent-hover:   #a888d0;
-
-  /* Status */
-  --color-success:        #9ccfd8;
-  --color-warning:        #f6c177;
-  --color-error:          #eb6f92;
-  --color-info:           #31748f;
-
-  /* UI chrome */
-  --color-border:         #403d52;
-  --color-input-bg:       #403d52;
-  --color-msg-me:         #26233a;
-  --color-msg-them:       #26233a;
-  --color-sidebar-bg:     #1f1d2e;
-  --color-sidebar-active: #403d52;
-  --color-sidebar-hover:  #26233a;
-
-  /* shadcn bridge */
-  --background:                     var(--color-bg-primary);
-  --foreground:                     var(--color-text-primary);
-  --card:                           var(--color-bg-secondary);
-  --card-foreground:                var(--color-text-primary);
-  --popover:                        var(--color-bg-secondary);
-  --popover-foreground:             var(--color-text-primary);
-  --primary:                        var(--color-accent);
-  --primary-foreground:             #191724;
-  --secondary:                      var(--color-bg-secondary);
-  --secondary-foreground:           var(--color-text-primary);
-  --muted:                          var(--color-bg-tertiary);
-  --muted-foreground:               var(--color-text-muted);
-  --accent:                         var(--color-bg-secondary);
-  --accent-foreground:              var(--color-text-primary);
-  --destructive:                    var(--color-error);
-  --destructive-foreground:         var(--color-text-primary);
-  --border:                         var(--color-border);
-  --input:                          var(--color-input-bg);
-  --ring:                           var(--color-accent);
-  --sidebar:                        var(--color-sidebar-bg);
-  --sidebar-foreground:             var(--color-text-primary);
-  --sidebar-primary:                var(--color-accent);
-  --sidebar-primary-foreground:     #191724;
-  --sidebar-accent:                 var(--color-sidebar-active);
-  --sidebar-accent-foreground:      var(--color-text-primary);
-  --sidebar-border:                 var(--color-border);
-  --sidebar-ring:                   var(--color-accent);
+  /* shadcn standard */
+  --background:                  249 22% 12%;
+  --foreground:                  245 50% 91%;
+  --card:                        249 15% 28%;
+  --card-foreground:             245 50% 91%;
+  --popover:                     249 15% 28%;
+  --popover-foreground:          245 50% 91%;
+  --primary:                     267 57% 78%;
+  --primary-foreground:          249 22% 12%;
+  --secondary:                   249 15% 28%;
+  --secondary-foreground:        245 50% 91%;
+  --muted:                       247 23% 15%;
+  --muted-foreground:            248 15% 61%;
+  --accent:                      249 15% 28%;
+  --accent-foreground:           245 50% 91%;
+  --destructive:                 343 76% 68%;
+  --destructive-foreground:      245 50% 91%;
+  --border:                      249 15% 28%;
+  --input:                       249 15% 28%;
+  --ring:                        267 57% 78%;
+  /* Sidebar (shadcn sidebar tokens) */
+  --sidebar:                     247 23% 15%;
+  --sidebar-foreground:          245 50% 91%;
+  --sidebar-primary:             267 57% 78%;
+  --sidebar-primary-foreground:  249 22% 12%;
+  --sidebar-accent:              249 15% 28%;
+  --sidebar-accent-foreground:   245 50% 91%;
+  --sidebar-border:              249 15% 28%;
+  --sidebar-ring:                267 57% 78%;
+  /* Chatwire-specific */
+  --msg-me:                      248 25% 18%;
+  --msg-them:                    248 25% 18%;
+  --sidebar-bg:                  247 23% 15%;
+  --success:                     189 43% 73%;
+  --warning:                     35 88% 72%;
+  --info:                        197 49% 38%;
 }
 
-/* ── Rosé Pine Dawn ──────────────────────────────────────────────────────── */
+/* ── rose-pine-dawn ──────────────────────────────────────────────────────── */
 [data-theme="rose-pine-dawn"] {
-  /* Surfaces */
-  --color-bg-primary:     #faf4ed;
-  --color-bg-secondary:   #cecacd;
-  --color-bg-tertiary:    #f2e9e1;
-
-  /* Text */
-  --color-text-primary:   #575279;
-  --color-text-secondary: #6f6a8e;
-  --color-text-muted:     #797593;
-
-  /* Accent */
-  --color-accent:         #907aa9;
-  --color-accent-hover:   #7a649a;
-
-  /* Status */
-  --color-success:        #286983;
-  --color-warning:        #ea9d34;
-  --color-error:          #b4637a;
-  --color-info:           #56949f;
-
-  /* UI chrome */
-  --color-border:         #cecacd;
-  --color-input-bg:       #cecacd;
-  --color-msg-me:         #ece5de;
-  --color-msg-them:       #f2e9e1;
-  --color-sidebar-bg:     #f2e9e1;
-  --color-sidebar-active: #cecacd;
-  --color-sidebar-hover:  #ece5de;
-
-  /* shadcn bridge */
-  --background:                     var(--color-bg-primary);
-  --foreground:                     var(--color-text-primary);
-  --card:                           var(--color-bg-secondary);
-  --card-foreground:                var(--color-text-primary);
-  --popover:                        var(--color-bg-secondary);
-  --popover-foreground:             var(--color-text-primary);
-  --primary:                        var(--color-accent);
-  --primary-foreground:             #faf4ed;
-  --secondary:                      var(--color-bg-secondary);
-  --secondary-foreground:           var(--color-text-primary);
-  --muted:                          var(--color-bg-tertiary);
-  --muted-foreground:               var(--color-text-muted);
-  --accent:                         var(--color-bg-secondary);
-  --accent-foreground:              var(--color-text-primary);
-  --destructive:                    var(--color-error);
-  --destructive-foreground:         var(--color-text-primary);
-  --border:                         var(--color-border);
-  --input:                          var(--color-input-bg);
-  --ring:                           var(--color-accent);
-  --sidebar:                        var(--color-sidebar-bg);
-  --sidebar-foreground:             var(--color-text-primary);
-  --sidebar-primary:                var(--color-accent);
-  --sidebar-primary-foreground:     #faf4ed;
-  --sidebar-accent:                 var(--color-sidebar-active);
-  --sidebar-accent-foreground:      var(--color-text-primary);
-  --sidebar-border:                 var(--color-border);
-  --sidebar-ring:                   var(--color-accent);
+  /* shadcn standard */
+  --background:                  32 57% 95%;
+  --foreground:                  248 19% 40%;
+  --card:                        315 4% 80%;
+  --card-foreground:             248 19% 40%;
+  --popover:                     315 4% 80%;
+  --popover-foreground:          248 19% 40%;
+  --primary:                     268 21% 57%;
+  --primary-foreground:          32 57% 95%;
+  --secondary:                   315 4% 80%;
+  --secondary-foreground:        248 19% 40%;
+  --muted:                       28 40% 92%;
+  --muted-foreground:            248 12% 52%;
+  --accent:                      315 4% 80%;
+  --accent-foreground:           248 19% 40%;
+  --destructive:                 343 35% 55%;
+  --destructive-foreground:      248 19% 40%;
+  --border:                      315 4% 80%;
+  --input:                       315 4% 80%;
+  --ring:                        268 21% 57%;
+  /* Sidebar (shadcn sidebar tokens) */
+  --sidebar:                     28 40% 92%;
+  --sidebar-foreground:          248 19% 40%;
+  --sidebar-primary:             268 21% 57%;
+  --sidebar-primary-foreground:  32 57% 95%;
+  --sidebar-accent:              315 4% 80%;
+  --sidebar-accent-foreground:   248 19% 40%;
+  --sidebar-border:              315 4% 80%;
+  --sidebar-ring:                268 21% 57%;
+  /* Chatwire-specific */
+  --msg-me:                      30 27% 90%;
+  --msg-them:                    28 40% 92%;
+  --sidebar-bg:                  28 40% 92%;
+  --success:                     197 53% 34%;
+  --warning:                     35 81% 56%;
+  --info:                        189 30% 48%;
 }
 
-/* ── Rosé Pine Moon ──────────────────────────────────────────────────────── */
+/* ── rose-pine-moon ──────────────────────────────────────────────────────── */
 [data-theme="rose-pine-moon"] {
-  /* Surfaces */
-  --color-bg-primary:     #232136;
-  --color-bg-secondary:   #44415a;
-  --color-bg-tertiary:    #2a273f;
-
-  /* Text */
-  --color-text-primary:   #e0def4;
-  --color-text-secondary: #c8c4e8;
-  --color-text-muted:     #908caa;
-
-  /* Accent */
-  --color-accent:         #c4a7e7;
-  --color-accent-hover:   #a888d0;
-
-  /* Status */
-  --color-success:        #9ccfd8;
-  --color-warning:        #f6c177;
-  --color-error:          #eb6f92;
-  --color-info:           #3e8fb0;
-
-  /* UI chrome */
-  --color-border:         #44415a;
-  --color-input-bg:       #44415a;
-  --color-msg-me:         #393552;
-  --color-msg-them:       #393552;
-  --color-sidebar-bg:     #2a273f;
-  --color-sidebar-active: #44415a;
-  --color-sidebar-hover:  #393552;
-
-  /* shadcn bridge */
-  --background:                     var(--color-bg-primary);
-  --foreground:                     var(--color-text-primary);
-  --card:                           var(--color-bg-secondary);
-  --card-foreground:                var(--color-text-primary);
-  --popover:                        var(--color-bg-secondary);
-  --popover-foreground:             var(--color-text-primary);
-  --primary:                        var(--color-accent);
-  --primary-foreground:             #232136;
-  --secondary:                      var(--color-bg-secondary);
-  --secondary-foreground:           var(--color-text-primary);
-  --muted:                          var(--color-bg-tertiary);
-  --muted-foreground:               var(--color-text-muted);
-  --accent:                         var(--color-bg-secondary);
-  --accent-foreground:              var(--color-text-primary);
-  --destructive:                    var(--color-error);
-  --destructive-foreground:         var(--color-text-primary);
-  --border:                         var(--color-border);
-  --input:                          var(--color-input-bg);
-  --ring:                           var(--color-accent);
-  --sidebar:                        var(--color-sidebar-bg);
-  --sidebar-foreground:             var(--color-text-primary);
-  --sidebar-primary:                var(--color-accent);
-  --sidebar-primary-foreground:     #232136;
-  --sidebar-accent:                 var(--color-sidebar-active);
-  --sidebar-accent-foreground:      var(--color-text-primary);
-  --sidebar-border:                 var(--color-border);
-  --sidebar-ring:                   var(--color-accent);
+  /* shadcn standard */
+  --background:                  246 24% 17%;
+  --foreground:                  245 50% 91%;
+  --card:                        247 16% 30%;
+  --card-foreground:             245 50% 91%;
+  --popover:                     247 16% 30%;
+  --popover-foreground:          245 50% 91%;
+  --primary:                     267 57% 78%;
+  --primary-foreground:          246 24% 17%;
+  --secondary:                   247 16% 30%;
+  --secondary-foreground:        245 50% 91%;
+  --muted:                       248 24% 20%;
+  --muted-foreground:            248 15% 61%;
+  --accent:                      247 16% 30%;
+  --accent-foreground:           245 50% 91%;
+  --destructive:                 343 76% 68%;
+  --destructive-foreground:      245 50% 91%;
+  --border:                      247 16% 30%;
+  --input:                       247 16% 30%;
+  --ring:                        267 57% 78%;
+  /* Sidebar (shadcn sidebar tokens) */
+  --sidebar:                     248 24% 20%;
+  --sidebar-foreground:          245 50% 91%;
+  --sidebar-primary:             267 57% 78%;
+  --sidebar-primary-foreground:  246 24% 17%;
+  --sidebar-accent:              247 16% 30%;
+  --sidebar-accent-foreground:   245 50% 91%;
+  --sidebar-border:              247 16% 30%;
+  --sidebar-ring:                267 57% 78%;
+  /* Chatwire-specific */
+  --msg-me:                      248 21% 26%;
+  --msg-them:                    248 21% 26%;
+  --sidebar-bg:                  248 24% 20%;
+  --success:                     189 43% 73%;
+  --warning:                     35 88% 72%;
+  --info:                        197 48% 47%;
 }
 
-/* ── Solarized Dark ──────────────────────────────────────────────────────── */
+/* ── solarized-dark ──────────────────────────────────────────────────────── */
 [data-theme="solarized-dark"] {
-  /* Surfaces */
-  --color-bg-primary:     #002b36;
-  --color-bg-secondary:   #586e75;
-  --color-bg-tertiary:    #001f27;
-
-  /* Text */
-  --color-text-primary:   #93a1a1;
-  --color-text-secondary: #839496;
-  --color-text-muted:     #657b83;
-
-  /* Accent */
-  --color-accent:         #268bd2;
-  --color-accent-hover:   #1d6fa5;
-
-  /* Status */
-  --color-success:        #859900;
-  --color-warning:        #b58900;
-  --color-error:          #dc322f;
-  --color-info:           #2aa198;
-
-  /* UI chrome */
-  --color-border:         #586e75;
-  --color-input-bg:       #586e75;
-  --color-msg-me:         #073642;
-  --color-msg-them:       #073642;
-  --color-sidebar-bg:     #001f27;
-  --color-sidebar-active: #586e75;
-  --color-sidebar-hover:  #073642;
-
-  /* shadcn bridge */
-  --background:                     var(--color-bg-primary);
-  --foreground:                     var(--color-text-primary);
-  --card:                           var(--color-bg-secondary);
-  --card-foreground:                var(--color-text-primary);
-  --popover:                        var(--color-bg-secondary);
-  --popover-foreground:             var(--color-text-primary);
-  --primary:                        var(--color-accent);
-  --primary-foreground:             #002b36;
-  --secondary:                      var(--color-bg-secondary);
-  --secondary-foreground:           var(--color-text-primary);
-  --muted:                          var(--color-bg-tertiary);
-  --muted-foreground:               var(--color-text-muted);
-  --accent:                         var(--color-bg-secondary);
-  --accent-foreground:              var(--color-text-primary);
-  --destructive:                    var(--color-error);
-  --destructive-foreground:         var(--color-text-primary);
-  --border:                         var(--color-border);
-  --input:                          var(--color-input-bg);
-  --ring:                           var(--color-accent);
-  --sidebar:                        var(--color-sidebar-bg);
-  --sidebar-foreground:             var(--color-text-primary);
-  --sidebar-primary:                var(--color-accent);
-  --sidebar-primary-foreground:     #002b36;
-  --sidebar-accent:                 var(--color-sidebar-active);
-  --sidebar-accent-foreground:      var(--color-text-primary);
-  --sidebar-border:                 var(--color-border);
-  --sidebar-ring:                   var(--color-accent);
+  /* shadcn standard */
+  --background:                  192 100% 11%;
+  --foreground:                  180 7% 60%;
+  --card:                        194 14% 40%;
+  --card-foreground:             180 7% 60%;
+  --popover:                     194 14% 40%;
+  --popover-foreground:          180 7% 60%;
+  --primary:                     205 69% 49%;
+  --primary-foreground:          192 100% 11%;
+  --secondary:                   194 14% 40%;
+  --secondary-foreground:        180 7% 60%;
+  --muted:                       192 100% 8%;
+  --muted-foreground:            196 13% 45%;
+  --accent:                      194 14% 40%;
+  --accent-foreground:           180 7% 60%;
+  --destructive:                 1 71% 52%;
+  --destructive-foreground:      180 7% 60%;
+  --border:                      194 14% 40%;
+  --input:                       194 14% 40%;
+  --ring:                        205 69% 49%;
+  /* Sidebar (shadcn sidebar tokens) */
+  --sidebar:                     192 100% 8%;
+  --sidebar-foreground:          180 7% 60%;
+  --sidebar-primary:             205 69% 49%;
+  --sidebar-primary-foreground:  192 100% 11%;
+  --sidebar-accent:              194 14% 40%;
+  --sidebar-accent-foreground:   180 7% 60%;
+  --sidebar-border:              194 14% 40%;
+  --sidebar-ring:                205 69% 49%;
+  /* Chatwire-specific */
+  --msg-me:                      192 81% 14%;
+  --msg-them:                    192 81% 14%;
+  --sidebar-bg:                  192 100% 8%;
+  --success:                     68 100% 30%;
+  --warning:                     45 100% 35%;
+  --info:                        175 59% 40%;
 }
 
-/* ── Solarized Light ─────────────────────────────────────────────────────── */
+/* ── solarized-light ─────────────────────────────────────────────────────── */
 [data-theme="solarized-light"] {
-  /* Surfaces */
-  --color-bg-primary:     #fdf6e3;
-  --color-bg-secondary:   #93a1a1;
-  --color-bg-tertiary:    #f5eed4;
-
-  /* Text */
-  --color-text-primary:   #586e75;
-  --color-text-secondary: #657b83;
-  --color-text-muted:     #839496;
-
-  /* Accent */
-  --color-accent:         #268bd2;
-  --color-accent-hover:   #1d6fa5;
-
-  /* Status */
-  --color-success:        #859900;
-  --color-warning:        #b58900;
-  --color-error:          #dc322f;
-  --color-info:           #2aa198;
-
-  /* UI chrome */
-  --color-border:         #93a1a1;
-  --color-input-bg:       #93a1a1;
-  --color-msg-me:         #eee8d5;
-  --color-msg-them:       #eee8d5;
-  --color-sidebar-bg:     #f5eed4;
-  --color-sidebar-active: #93a1a1;
-  --color-sidebar-hover:  #eee8d5;
-
-  /* shadcn bridge */
-  --background:                     var(--color-bg-primary);
-  --foreground:                     var(--color-text-primary);
-  --card:                           var(--color-bg-secondary);
-  --card-foreground:                var(--color-text-primary);
-  --popover:                        var(--color-bg-secondary);
-  --popover-foreground:             var(--color-text-primary);
-  --primary:                        var(--color-accent);
-  --primary-foreground:             #fdf6e3;
-  --secondary:                      var(--color-bg-secondary);
-  --secondary-foreground:           var(--color-text-primary);
-  --muted:                          var(--color-bg-tertiary);
-  --muted-foreground:               var(--color-text-muted);
-  --accent:                         var(--color-bg-secondary);
-  --accent-foreground:              var(--color-text-primary);
-  --destructive:                    var(--color-error);
-  --destructive-foreground:         var(--color-text-primary);
-  --border:                         var(--color-border);
-  --input:                          var(--color-input-bg);
-  --ring:                           var(--color-accent);
-  --sidebar:                        var(--color-sidebar-bg);
-  --sidebar-foreground:             var(--color-text-primary);
-  --sidebar-primary:                var(--color-accent);
-  --sidebar-primary-foreground:     #fdf6e3;
-  --sidebar-accent:                 var(--color-sidebar-active);
-  --sidebar-accent-foreground:      var(--color-text-primary);
-  --sidebar-border:                 var(--color-border);
-  --sidebar-ring:                   var(--color-accent);
+  /* shadcn standard */
+  --background:                  44 87% 94%;
+  --foreground:                  194 14% 40%;
+  --card:                        180 7% 60%;
+  --card-foreground:             194 14% 40%;
+  --popover:                     180 7% 60%;
+  --popover-foreground:          194 14% 40%;
+  --primary:                     205 69% 49%;
+  --primary-foreground:          44 87% 94%;
+  --secondary:                   180 7% 60%;
+  --secondary-foreground:        194 14% 40%;
+  --muted:                       47 62% 90%;
+  --muted-foreground:            186 8% 55%;
+  --accent:                      180 7% 60%;
+  --accent-foreground:           194 14% 40%;
+  --destructive:                 1 71% 52%;
+  --destructive-foreground:      194 14% 40%;
+  --border:                      180 7% 60%;
+  --input:                       180 7% 60%;
+  --ring:                        205 69% 49%;
+  /* Sidebar (shadcn sidebar tokens) */
+  --sidebar:                     47 62% 90%;
+  --sidebar-foreground:          194 14% 40%;
+  --sidebar-primary:             205 69% 49%;
+  --sidebar-primary-foreground:  44 87% 94%;
+  --sidebar-accent:              180 7% 60%;
+  --sidebar-accent-foreground:   194 14% 40%;
+  --sidebar-border:              180 7% 60%;
+  --sidebar-ring:                205 69% 49%;
+  /* Chatwire-specific */
+  --msg-me:                      46 42% 88%;
+  --msg-them:                    46 42% 88%;
+  --sidebar-bg:                  47 62% 90%;
+  --success:                     68 100% 30%;
+  --warning:                     45 100% 35%;
+  --info:                        175 59% 40%;
 }
 
-/* ── Tokyo Night ─────────────────────────────────────────────────────────── */
+/* ── tokyo-night ─────────────────────────────────────────────────────────── */
 [data-theme="tokyo-night"] {
-  /* Surfaces */
-  --color-bg-primary:     #1a1b26;
-  --color-bg-secondary:   #414868;
-  --color-bg-tertiary:    #16161e;
-
-  /* Text */
-  --color-text-primary:   #c0caf5;
-  --color-text-secondary: #a9b1d6;
-  --color-text-muted:     #828bb8;
-
-  /* Accent */
-  --color-accent:         #7aa2f7;
-  --color-accent-hover:   #5d87e0;
-
-  /* Status */
-  --color-success:        #9ece6a;
-  --color-warning:        #e0af68;
-  --color-error:          #f7768e;
-  --color-info:           #7dcfff;
-
-  /* UI chrome */
-  --color-border:         #414868;
-  --color-input-bg:       #414868;
-  --color-msg-me:         #292e42;
-  --color-msg-them:       #292e42;
-  --color-sidebar-bg:     #16161e;
-  --color-sidebar-active: #414868;
-  --color-sidebar-hover:  #292e42;
-
-  /* shadcn bridge */
-  --background:                     var(--color-bg-primary);
-  --foreground:                     var(--color-text-primary);
-  --card:                           var(--color-bg-secondary);
-  --card-foreground:                var(--color-text-primary);
-  --popover:                        var(--color-bg-secondary);
-  --popover-foreground:             var(--color-text-primary);
-  --primary:                        var(--color-accent);
-  --primary-foreground:             #1a1b26;
-  --secondary:                      var(--color-bg-secondary);
-  --secondary-foreground:           var(--color-text-primary);
-  --muted:                          var(--color-bg-tertiary);
-  --muted-foreground:               var(--color-text-muted);
-  --accent:                         var(--color-bg-secondary);
-  --accent-foreground:              var(--color-text-primary);
-  --destructive:                    var(--color-error);
-  --destructive-foreground:         var(--color-text-primary);
-  --border:                         var(--color-border);
-  --input:                          var(--color-input-bg);
-  --ring:                           var(--color-accent);
-  --sidebar:                        var(--color-sidebar-bg);
-  --sidebar-foreground:             var(--color-text-primary);
-  --sidebar-primary:                var(--color-accent);
-  --sidebar-primary-foreground:     #1a1b26;
-  --sidebar-accent:                 var(--color-sidebar-active);
-  --sidebar-accent-foreground:      var(--color-text-primary);
-  --sidebar-border:                 var(--color-border);
-  --sidebar-ring:                   var(--color-accent);
+  /* shadcn standard */
+  --background:                  235 19% 13%;
+  --foreground:                  229 73% 86%;
+  --card:                        229 23% 33%;
+  --card-foreground:             229 73% 86%;
+  --popover:                     229 23% 33%;
+  --popover-foreground:          229 73% 86%;
+  --primary:                     221 89% 72%;
+  --primary-foreground:          235 19% 13%;
+  --secondary:                   229 23% 33%;
+  --secondary-foreground:        229 73% 86%;
+  --muted:                       240 15% 10%;
+  --muted-foreground:            230 28% 62%;
+  --accent:                      229 23% 33%;
+  --accent-foreground:           229 73% 86%;
+  --destructive:                 349 89% 72%;
+  --destructive-foreground:      229 73% 86%;
+  --border:                      229 23% 33%;
+  --input:                       229 23% 33%;
+  --ring:                        221 89% 72%;
+  /* Sidebar (shadcn sidebar tokens) */
+  --sidebar:                     240 15% 10%;
+  --sidebar-foreground:          229 73% 86%;
+  --sidebar-primary:             221 89% 72%;
+  --sidebar-primary-foreground:  235 19% 13%;
+  --sidebar-accent:              229 23% 33%;
+  --sidebar-accent-foreground:   229 73% 86%;
+  --sidebar-border:              229 23% 33%;
+  --sidebar-ring:                221 89% 72%;
+  /* Chatwire-specific */
+  --msg-me:                      228 23% 21%;
+  --msg-them:                    228 23% 21%;
+  --sidebar-bg:                  240 15% 10%;
+  --success:                     89 51% 61%;
+  --warning:                     36 66% 64%;
+  --info:                        202 100% 75%;
 }
 
-/* ── System (OS preference) ──────────────────────────────────────────────── */
+/* ── System (OS preference) ─────────────────────────────────────────────── */
 @media (prefers-color-scheme: dark) {
   [data-theme="system"] {
-    /* Uses Dracula values */
-    --color-bg-primary:     #282a36;
-    --color-bg-secondary:   #44475a;
-    --color-bg-tertiary:    #21222c;
-    --color-text-primary:   #f8f8f2;
-    --color-text-secondary: #d8d8d2;
-    --color-text-muted:     #a8a8a2;
-    --color-accent:         #bd93f9;
-    --color-accent-hover:   #a679f0;
-    --color-success:        #50fa7b;
-    --color-warning:        #f1fa8c;
-    --color-error:          #ff5555;
-    --color-info:           #8be9fd;
-    --color-border:         #44475a;
-    --color-input-bg:       #44475a;
-    --color-msg-me:         #343746;
-    --color-msg-them:       #44475a;
-    --color-sidebar-bg:     #21222c;
-    --color-sidebar-active: #44475a;
-    --color-sidebar-hover:  #343746;
-    --background:                     var(--color-bg-primary);
-    --foreground:                     var(--color-text-primary);
-    --card:                           var(--color-bg-secondary);
-    --card-foreground:                var(--color-text-primary);
-    --popover:                        var(--color-bg-secondary);
-    --popover-foreground:             var(--color-text-primary);
-    --primary:                        var(--color-accent);
-    --primary-foreground:             #282a36;
-    --secondary:                      var(--color-bg-secondary);
-    --secondary-foreground:           var(--color-text-primary);
-    --muted:                          var(--color-bg-tertiary);
-    --muted-foreground:               var(--color-text-muted);
-    --accent:                         var(--color-bg-secondary);
-    --accent-foreground:              var(--color-text-primary);
-    --destructive:                    var(--color-error);
-    --destructive-foreground:         var(--color-text-primary);
-    --border:                         var(--color-border);
-    --input:                          var(--color-input-bg);
-    --ring:                           var(--color-accent);
-    --sidebar:                        var(--color-sidebar-bg);
-    --sidebar-foreground:             var(--color-text-primary);
-    --sidebar-primary:                var(--color-accent);
-    --sidebar-primary-foreground:     #282a36;
-    --sidebar-accent:                 var(--color-sidebar-active);
-    --sidebar-accent-foreground:      var(--color-text-primary);
-    --sidebar-border:                 var(--color-border);
-    --sidebar-ring:                   var(--color-accent);
+    /* shadcn standard */
+    --background:                  231 15% 18%;
+    --foreground:                  60 30% 96%;
+    --card:                        232 14% 31%;
+    --card-foreground:             60 30% 96%;
+    --popover:                     232 14% 31%;
+    --popover-foreground:          60 30% 96%;
+    --primary:                     265 89% 78%;
+    --primary-foreground:          231 15% 18%;
+    --secondary:                   232 14% 31%;
+    --secondary-foreground:        60 30% 96%;
+    --muted:                       235 14% 15%;
+    --muted-foreground:            60 3% 65%;
+    --accent:                      232 14% 31%;
+    --accent-foreground:           60 30% 96%;
+    --destructive:                 0 100% 67%;
+    --destructive-foreground:      60 30% 96%;
+    --border:                      232 14% 31%;
+    --input:                       232 14% 31%;
+    --ring:                        265 89% 78%;
+    /* Sidebar (shadcn sidebar tokens) */
+    --sidebar:                     235 14% 15%;
+    --sidebar-foreground:          60 30% 96%;
+    --sidebar-primary:             265 89% 78%;
+    --sidebar-primary-foreground:  231 15% 18%;
+    --sidebar-accent:              232 14% 31%;
+    --sidebar-accent-foreground:   60 30% 96%;
+    --sidebar-border:              232 14% 31%;
+    --sidebar-ring:                265 89% 78%;
+    /* Chatwire-specific */
+    --msg-me:                      230 15% 24%;
+    --msg-them:                    232 14% 31%;
+    --sidebar-bg:                  235 14% 15%;
+    --success:                     135 94% 65%;
+    --warning:                     65 92% 76%;
+    --info:                        191 97% 77%;
   }
 }
 
 @media (prefers-color-scheme: light) {
   [data-theme="system"] {
-    /* Uses GitHub Light values */
-    --color-bg-primary:     #ffffff;
-    --color-bg-secondary:   #d1d9e0;
-    --color-bg-tertiary:    #f6f8fa;
-    --color-text-primary:   #1f2328;
-    --color-text-secondary: #59636e;
-    --color-text-muted:     #6e7781;
-    --color-accent:         #0969da;
-    --color-accent-hover:   #0858bc;
-    --color-success:        #1a7f37;
-    --color-warning:        #9a6700;
-    --color-error:          #d1242f;
-    --color-info:           #0969da;
-    --color-border:         #d1d9e0;
-    --color-input-bg:       #d1d9e0;
-    --color-msg-me:         #eaeef2;
-    --color-msg-them:       #eaeef2;
-    --color-sidebar-bg:     #f6f8fa;
-    --color-sidebar-active: #d1d9e0;
-    --color-sidebar-hover:  #eaeef2;
-    --background:                     var(--color-bg-primary);
-    --foreground:                     var(--color-text-primary);
-    --card:                           var(--color-bg-secondary);
-    --card-foreground:                var(--color-text-primary);
-    --popover:                        var(--color-bg-secondary);
-    --popover-foreground:             var(--color-text-primary);
-    --primary:                        var(--color-accent);
-    --primary-foreground:             #ffffff;
-    --secondary:                      var(--color-bg-secondary);
-    --secondary-foreground:           var(--color-text-primary);
-    --muted:                          var(--color-bg-tertiary);
-    --muted-foreground:               var(--color-text-muted);
-    --accent:                         var(--color-bg-secondary);
-    --accent-foreground:              var(--color-text-primary);
-    --destructive:                    var(--color-error);
-    --destructive-foreground:         var(--color-text-primary);
-    --border:                         var(--color-border);
-    --input:                          var(--color-input-bg);
-    --ring:                           var(--color-accent);
-    --sidebar:                        var(--color-sidebar-bg);
-    --sidebar-foreground:             var(--color-text-primary);
-    --sidebar-primary:                var(--color-accent);
-    --sidebar-primary-foreground:     #ffffff;
-    --sidebar-accent:                 var(--color-sidebar-active);
-    --sidebar-accent-foreground:      var(--color-text-primary);
-    --sidebar-border:                 var(--color-border);
-    --sidebar-ring:                   var(--color-accent);
+    /* shadcn standard */
+    --background:                  0 0% 100%;
+    --foreground:                  213 13% 14%;
+    --card:                        208 19% 85%;
+    --card-foreground:             213 13% 14%;
+    --popover:                     208 19% 85%;
+    --popover-foreground:          213 13% 14%;
+    --primary:                     212 92% 45%;
+    --primary-foreground:          0 0% 100%;
+    --secondary:                   208 19% 85%;
+    --secondary-foreground:        213 13% 14%;
+    --muted:                       210 29% 97%;
+    --muted-foreground:            212 8% 47%;
+    --accent:                      208 19% 85%;
+    --accent-foreground:           213 13% 14%;
+    --destructive:                 356 71% 48%;
+    --destructive-foreground:      213 13% 14%;
+    --border:                      208 19% 85%;
+    --input:                       208 19% 85%;
+    --ring:                        212 92% 45%;
+    /* Sidebar (shadcn sidebar tokens) */
+    --sidebar:                     210 29% 97%;
+    --sidebar-foreground:          213 13% 14%;
+    --sidebar-primary:             212 92% 45%;
+    --sidebar-primary-foreground:  0 0% 100%;
+    --sidebar-accent:              208 19% 85%;
+    --sidebar-accent-foreground:   213 13% 14%;
+    --sidebar-border:              208 19% 85%;
+    --sidebar-ring:                212 92% 45%;
+    /* Chatwire-specific */
+    --msg-me:                      210 24% 93%;
+    --msg-them:                    210 24% 93%;
+    --sidebar-bg:                  210 29% 97%;
+    --success:                     137 66% 30%;
+    --warning:                     40 100% 30%;
+    --info:                        212 92% 45%;
   }
 }
