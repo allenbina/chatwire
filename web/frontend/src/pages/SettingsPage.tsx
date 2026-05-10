@@ -107,6 +107,38 @@ function ThemeSection() {
 }
 
 // ---------------------------------------------------------------------------
+// Style (structural theme) section
+// ---------------------------------------------------------------------------
+
+function StyleSection() {
+  const { currentStyle, setStyle, allStyles } = useTheme()
+
+  return (
+    <div className="flex flex-wrap gap-3">
+      {allStyles.map((s) => {
+        const isActive = s.name === currentStyle
+        return (
+          <button
+            key={s.name}
+            type="button"
+            onClick={() => setStyle(s.name)}
+            className={cn(
+              'flex flex-col gap-1 px-4 py-3 rounded-lg border text-left transition-colors min-w-[7rem]',
+              isActive
+                ? 'border-[--color-accent] bg-[--color-accent]/10 text-[--color-accent]'
+                : 'border-[--color-border] text-[--color-text-primary] hover:border-[--color-accent]',
+            )}
+          >
+            <span className="text-sm font-semibold">{s.label}</span>
+            <span className="text-xs text-[--color-text-muted]">{s.description}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
 // Whitelist section
 // ---------------------------------------------------------------------------
 
@@ -865,7 +897,20 @@ export function SettingsPage() {
                   </span>
                 </AccordionTrigger>
                 <AccordionContent className="px-5 py-4 bg-[--color-bg-primary] text-sm text-[--color-text-primary]">
-                  <ThemeSection />
+                  <div className="space-y-5">
+                    <div>
+                      <p className="text-xs font-semibold text-[--color-text-muted] uppercase tracking-wider mb-2">
+                        Style
+                      </p>
+                      <StyleSection />
+                    </div>
+                    <div>
+                      <p className="text-xs font-semibold text-[--color-text-muted] uppercase tracking-wider mb-2">
+                        Color Scheme
+                      </p>
+                      <ThemeSection />
+                    </div>
+                  </div>
                 </AccordionContent>
               </AccordionItem>
 
