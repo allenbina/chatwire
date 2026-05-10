@@ -73,6 +73,7 @@ class XMPPIntegration:
     """
 
     NAME = "chatwire_xmpp"
+    TIER = "official"  # Reviewed bridge; needs full message text for relay.
     DISPLAY_NAME = "XMPP Relay"
     DESCRIPTION = "Bridge iMessage ↔ XMPP (Jabber) for whitelisted contacts."
     ICON = "💬"

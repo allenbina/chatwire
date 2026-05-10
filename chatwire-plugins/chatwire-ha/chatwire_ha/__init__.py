@@ -53,6 +53,7 @@ class HAIntegration:
     """
 
     NAME = "chatwire_ha"
+    TIER = "notify"  # Third-party; receives SanitizedEvent only (no message text).
     DISPLAY_NAME = "Home Assistant"
     DESCRIPTION = "Trigger HA automations/scenes via iMessage keywords."
     ICON = "🏠"

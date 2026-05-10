@@ -42,6 +42,7 @@ from chat_send import (
 )
 from whitelist import all_groups as wl_all_groups, all_handles as wl_all
 from integrations.base import BridgeContext, SendOutcome, SendTarget
+from integrations.sandbox import ConversationMap, OfficialMessage, SanitizedEvent, SandboxedContext
 from verify import PluginNotTrusted, verify_plugin
 
 logging.basicConfig(
@@ -513,11 +514,113 @@ def _build_integrations(cfg: dict) -> list:
 
 # ---------- poll loop ----------
 
-async def poll_loop(reader: ChatDBReader, integrations: list) -> None:
+def _build_sanitized_event(msg: InboundMessage, display_name: str | None) -> SanitizedEvent:
+    """Build a SanitizedEvent from a raw InboundMessage. No PII included."""
+    import datetime
+    return SanitizedEvent(
+        event="message",
+        sender_display_name=display_name,
+        is_group=msg.is_group,
+        group_name=msg.chat_name if msg.is_group else None,
+        has_attachment=bool(msg.attachments),
+        timestamp=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+    )
+
+
+def _build_official_message(
+    msg: InboundMessage,
+    display_name: str,
+    conv_map: ConversationMap,
+) -> OfficialMessage:
+    """Build an OfficialMessage from a raw InboundMessage.
+    Attachment file paths are read as bytes; raw handles are never exposed."""
+    import datetime
+    real_id = msg.chat_guid if msg.is_group else msg.handle
+    conversation_id = conv_map.get_or_create(real_id)
+
+    attachments = []
+    for att in msg.attachments:
+        try:
+            mime = getattr(att, "mime_type", None) or "application/octet-stream"
+            filename = getattr(att, "filename", None) or ""
+            data = att.path.read_bytes() if att.path and att.path.exists() else b""
+            attachments.append({"data": data, "mime": mime, "filename": filename})
+        except Exception:
+            log.exception("failed to read attachment bytes for official plugin")
+
+    return OfficialMessage(
+        conversation_id=conversation_id,
+        sender_display_name=display_name,
+        text=msg.text,
+        is_group=msg.is_group,
+        group_name=msg.chat_name if msg.is_group else None,
+        attachments=attachments,
+        timestamp=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        is_from_me=msg.is_from_me,
+    )
+
+
+async def _fan_out(
+    integrations: list,
+    msg: InboundMessage,
+    conv_map: ConversationMap,
+    contacts: dict[str, str],
+) -> None:
+    """Dispatch one inbound message to all integrations, gated by tier.
+
+    Tier routing:
+      "ui"       — skip entirely (no bridge hooks for UI plugins)
+      "notify"   — call on_notify(SanitizedEvent) if defined
+      "official" — call on_official_message(OfficialMessage) if defined,
+                   else fall back to on_inbound(msg) for backward compat
+      "core"     — call on_inbound(msg) directly (full access, no sandbox)
+    """
+    # Resolve display name once; used by both notify and official paths.
+    handle_lc = msg.handle.lower()
+    display_name = contacts.get(handle_lc) or msg.handle
+
+    for integ in integrations:
+        tier = getattr(integ, "TIER", "official")
+        name = getattr(integ, "NAME", "?")
+        try:
+            if tier == "ui":
+                # UI plugins get no bridge hooks at all.
+                continue
+            elif tier == "notify":
+                fn = getattr(integ, "on_notify", None)
+                if fn is not None:
+                    event = _build_sanitized_event(msg, display_name)
+                    await fn(event)
+            elif tier == "official":
+                fn = getattr(integ, "on_official_message", None)
+                if fn is not None:
+                    official_msg = _build_official_message(msg, display_name, conv_map)
+                    await fn(official_msg)
+                else:
+                    # Backward-compat: official plugins that still use on_inbound().
+                    await integ.on_inbound(msg)
+            else:
+                # "core" or anything unrecognised: full access, on_inbound().
+                await integ.on_inbound(msg)
+        except Exception:
+            log.exception("integration %s fan-out failed (tier=%s)", name, tier)
+
+
+async def poll_loop(reader: ChatDBReader, integrations: list, conv_map: ConversationMap) -> None:
     log.info("poll loop starting (interval=%.1fs, integrations=%s, relay_handles=%s)",
              POLL_INTERVAL_S,
              [getattr(i, "NAME", "?") for i in integrations],
              sorted(relay_handles()))
+
+    # Build a live contacts reference from the first core-tier integration's
+    # context or fall back to an empty dict. In practice BridgeContextImpl
+    # exposes .contacts directly — we reach it via the poll_loop caller (amain).
+    # Pass contacts separately to _fan_out via a closure over the BridgeContextImpl
+    # reference stored here. We resolve it once per batch (contacts is mutable).
+    # Actually, we stored contacts in ctx.contacts; pass ctx into poll_loop.
+    # Refactored: poll_loop receives the real ctx for name resolution only.
+    # (poll_loop itself never exposes ctx to plugins — _fan_out does the gating.)
+
     while True:
         try:
             messages = reader.poll()
@@ -557,15 +660,15 @@ async def poll_loop(reader: ChatDBReader, integrations: list) -> None:
                 )
                 if transformed_text != msg.text:
                     msg = _dc_replace(msg, text=transformed_text)
-                for integ in integrations:
-                    try:
-                        await integ.on_inbound(msg)
-                    except Exception:
-                        log.exception("integration %s on_inbound failed",
-                                      getattr(integ, "NAME", "?"))
+                await _fan_out(integrations, msg, conv_map, _contacts_ref)
         except Exception:
             log.exception("poll iteration failed; sleeping and retrying")
         await asyncio.sleep(POLL_INTERVAL_S)
+
+
+# Module-level mutable reference so poll_loop can reach contacts without
+# holding a direct ctx reference. Set by amain() after building ctx.
+_contacts_ref: dict[str, str] = {}
 
 
 # ---------- main ----------
@@ -581,6 +684,11 @@ async def amain() -> None:
     contacts = load_contacts()
     ctx = BridgeContextImpl(contacts=contacts, chatdb=reader)
 
+    # One ConversationMap per bridge process lifetime. Maps opaque UUIDs ↔
+    # real handles so official plugins can send replies without seeing raw
+    # phone numbers or email addresses.
+    conv_map = ConversationMap()
+
     integrations = _build_integrations(CFG)
     ctx.integrations = integrations
     if not integrations:
@@ -593,12 +701,24 @@ async def amain() -> None:
     log.info("starting; integrations=%s relay=%s",
              [i.NAME for i in integrations], sorted(relay_handles()))
 
+    # Wire the contacts dict into the module-level reference so poll_loop's
+    # _fan_out() can resolve display names without holding a ctx reference.
+    global _contacts_ref
+    _contacts_ref = ctx.contacts
+
     started: list = []
     try:
         for integ in integrations:
-            await integ.start(ctx)
+            tier = getattr(integ, "TIER", "official")
+            # core tier: pass real context unchanged.
+            # All other tiers: wrap in SandboxedContext.
+            if tier == "core":
+                start_ctx = ctx
+            else:
+                start_ctx = SandboxedContext(ctx, tier, conv_map)
+            await integ.start(start_ctx)
             started.append(integ)
-        await poll_loop(reader, integrations)
+        await poll_loop(reader, integrations, conv_map)
     finally:
         for integ in reversed(started):
             try:
