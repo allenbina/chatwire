@@ -62,6 +62,11 @@
 >                    confirmed 70 Vitest tests pass (not 68 — ComposeBox has
 >                    13 tests, not 11 as estimated). Build smoke: 317 KB
 >                    main bundle, 31.5 KB SettingsPage chunk. Both clean.
+>
+> Chunk 31 complete: Playwright E2E added to ci.yml as a third parallel job.
+>                    Chromium installed via npx playwright install --with-deps.
+>                    Vite dev server started by webServer config (no FastAPI).
+>                    CI will confirm 15/15 E2E tests green on next push.
 
 ## 1. State
 
@@ -74,8 +79,9 @@
   passing** (npm test --run locally verified this session).
   **15/15 Playwright E2E tests passing.** Build clean.
   Main bundle 317 KB (gzip ~101 KB). SettingsPage chunk 31.5 KB.
-- **CI**: `.github/workflows/ci.yml` added (Chunk 30, commits 9454ede/c5b9a51/65a0539).
-  Runs Vitest + pytest on every push/PR to main. Both jobs green (run 25620961266).
+- **CI**: `.github/workflows/ci.yml` — 3 parallel jobs: vitest + pytest + playwright.
+  - Chunk 30 (commits 9454ede/c5b9a51/65a0539): vitest + pytest added, green (run 25620961266).
+  - Chunk 31 (commit 6ba206a): playwright job added. CI run pending — pushed to main.
 - **E2E suite**: 15 Playwright tests across 5 spec files:
   - `auth.spec.ts` (2): 401 redirect to /app/login
   - `a11y.spec.ts` (2): axe-core scans of chat + settings pages
@@ -109,6 +115,18 @@
   allow direct unit testing without the full Layout/Router context.
 
 ## 2. What shipped
+
+### Chunk 31: Playwright E2E added to CI (commit 6ba206a)
+
+- **`.github/workflows/ci.yml`** — third parallel job `playwright` added:
+  - `actions/setup-node@v4` (Node 22), `npm ci` in `web/frontend/`
+  - `npx playwright install --with-deps chromium` — installs Chromium
+  - `npm run e2e` — runs all 15 Playwright tests
+- **No live FastAPI required**: Playwright config's `webServer` block starts
+  the Vite dev server (`npm run dev`); all `/api/*` calls are intercepted via
+  `page.route`. `reuseExistingServer: !process.env.CI` ensures a fresh server
+  in CI. `workers: 1`, `retries: 2` already configured for CI stability.
+- **CI run pending**: pushed to main (6ba206a) — GitHub Actions will confirm.
 
 ### Chunk 30: CI workflow — Vitest + pytest on every push (commit 9454ede)
 
@@ -288,10 +306,7 @@ Requires Apple Developer account + 5 GitHub secrets. Low priority until availabl
 - ~~**Verify ComposeBox tests pass**~~: **DONE** — 70 tests passing (Chunk 30 verified).
 - ~~**Vitest CI workflow**~~: **DONE** (Chunk 30 — ci.yml, runs on every push).
 - ~~**npm run build smoke**~~: **DONE** (Chunk 30 — 317 KB clean, TypeScript clean).
-- **E2E tests in CI**: add a third job to ci.yml that runs Playwright E2E. Requires
-  `npx playwright install --with-deps chromium` + a running FastAPI server or
-  route-intercept mode. Currently E2E tests are Playwright with route intercepts
-  (no live server needed) so this should work in CI. Medium priority.
+- ~~**E2E tests in CI**~~: **DONE** (Chunk 31 — playwright job added to ci.yml, commit 6ba206a). CI run pending.
 - **LoginPage a11y improvement**: LoginPage.tsx already has `htmlFor="password"`
   + `id="password"`. All auth.spec.ts and login-flow.spec.ts tests use
   `getByLabel('Password')` and pass. No action needed.
@@ -328,6 +343,7 @@ Requires Apple Developer account + 5 GitHub secrets. Low priority until availabl
 - [x] Chunk 28: Vitest unit tests for ConversationList — 12 tests (faf0163), 57 total passing
 - [x] Chunk 29: Vitest unit tests for ComposeBox — 13 tests (9ade580), 70 total confirmed passing
 - [x] Chunk 30: CI workflow — Vitest + pytest on push/PR to main (9454ede)
+- [x] Chunk 31: Playwright E2E added to ci.yml as third parallel job (6ba206a)
 
 ## 5. Follow-ups (Phase 8+)
 
@@ -357,9 +373,7 @@ Requires Apple Developer account + 5 GitHub secrets. Low priority until availabl
 - ~~**Vitest coverage for ConversationList**~~: **DONE** (Chunk 28 — 12 tests, 57 total passing).
 - ~~**Vitest coverage for ComposeBox**~~: **DONE** (Chunk 29 — 13 tests, 70 total confirmed passing).
 - ~~**Vitest CI workflow**~~: **DONE** (Chunk 30 — ci.yml, runs on every push/PR).
-- **Playwright E2E in CI**: add job to ci.yml for the 15 Playwright tests. The
-  tests use route intercepts (no live server), so `npx playwright install --with-deps
-  chromium` + `npm run e2e` should work. Medium priority.
+- ~~**Playwright E2E in CI**~~: **DONE** (Chunk 31 — playwright job in ci.yml, commit 6ba206a). Pending CI confirmation.
 - Ongoing: run Lighthouse on mbair's live instance (skip here — headless).
 - Note: E2E tests (`npm run e2e`) run in headless Chromium (Playwright route
   intercepts, no live FastAPI). Run from `web/frontend/`. Expect ~30s.
@@ -370,13 +384,22 @@ Requires Apple Developer account + 5 GitHub secrets. Low priority until availabl
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Chunk 30 complete — CI workflow confirmed green (run 25620961266).
-  - ci.yml: Vitest (70 tests) + pytest (615 tests) both pass on push/PR.
-  - 70 Vitest tests confirmed passing. Build clean: 317 KB main, 31.5 KB SettingsPage.
-  - 15/15 Playwright E2E tests still passing.
+STATE: Chunk 31 complete — Playwright E2E job added to ci.yml (commit 6ba206a).
+  - ci.yml now has 3 parallel jobs: vitest (70 tests), pytest (615 tests), playwright (15 tests).
+  - Playwright job: Node 22, npm ci, npx playwright install --with-deps chromium, npm run e2e.
+  - CI run triggered by the push — check if it passed.
   - PyPI still at 1.7.0 — Allen must tag v1.10.0 on the public chatwire repo.
 
-STEP 1 — Check if PyPI now has v1.10.0:
+STEP 1 — Check CI run status for commit 6ba206a:
+  gh run list --repo allenbina/chatwire-dev --limit 3
+  gh run view <run-id> --repo allenbina/chatwire-dev
+
+  If playwright job failed, diagnose and fix. Common failure modes:
+  - Vite dev server port conflict (unlikely — fresh runner)
+  - Missing chromium system deps (--with-deps should handle this)
+  - Timeout starting Vite (increase webServer timeout in playwright.config.ts)
+
+STEP 2 — Check if PyPI now has v1.10.0:
   curl -sf https://pypi.org/pypi/chatwire/json | python3 -c \
     "import sys,json; d=json.load(sys.stdin); print('Latest:', d['info']['version'])"
 
@@ -388,13 +411,8 @@ STEP 1 — Check if PyPI now has v1.10.0:
       /bin/launchctl kickstart -k gui/501/dev.chatwire.keepawake"
     ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
-STEP 2 — If PyPI is still at 1.7.0, add Playwright E2E to ci.yml:
-  Add a third job "playwright" to .github/workflows/ci.yml that:
-    - uses actions/setup-node@v4 (Node 22)
-    - npm ci in web/frontend/
-    - npx playwright install --with-deps chromium
-    - npm run e2e
-  The E2E tests use Playwright route intercepts (no live server needed).
-  Test locally first: cd web/frontend && npm run e2e (expect ~30s, 15 tests)
-  Commit and push if green.
+STEP 3 — If CI is fully green and PyPI is still blocked, pick next task from §3:
+  - homebrew-tap formula bump (requires PyPI 1.10.0 tarball SHA256 first)
+  - Add Vitest coverage for ChatPage or other uncovered components
+  - Lighthouse performance audit (skip if headless — note in HANDOFF)
 ```
