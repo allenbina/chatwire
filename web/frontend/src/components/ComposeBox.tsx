@@ -5,12 +5,13 @@
  * - Enter sends (Shift+Enter inserts newline).
  * - Optimistic message added to zustand on submit; real message arrives
  *   via SSE / react-query refetch and the optimistic entry is cleared.
- * - Rate-limit / spam errors shown inline for 4 s.
+ * - Rate-limit / spam errors shown via Sonner toast.
  * - Paperclip button opens a file picker; selected file is uploaded and
  *   sent via POST /api/ui/upload with a pending indicator.
  */
 import { useState, useRef, KeyboardEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
 import { Paperclip, Send } from 'lucide-react'
 import { sendMessage, sendFile } from '../api'
 import { useChatStore, nextOptimisticId } from '../store'
@@ -26,7 +27,6 @@ interface ComposeBoxProps {
 export function ComposeBox({ handle, isGroup = false }: ComposeBoxProps) {
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const qc = useQueryClient()
@@ -54,7 +54,6 @@ export function ComposeBox({ handle, isGroup = false }: ComposeBoxProps) {
 
     setText('')
     setSending(true)
-    setError(null)
 
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto'
@@ -64,7 +63,7 @@ export function ComposeBox({ handle, isGroup = false }: ComposeBoxProps) {
       await sendMessage(handle, trimmed, isGroup)
       await qc.invalidateQueries({ queryKey: ['messages', handle] })
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Send failed')
+      toast.error(err instanceof Error ? err.message : 'Send failed')
       clearOptimistic(handle, optId)
       setText(trimmed)
     } finally {
@@ -76,7 +75,6 @@ export function ComposeBox({ handle, isGroup = false }: ComposeBoxProps) {
   async function doUpload(file: File) {
     if (sending) return
     setSending(true)
-    setError(null)
 
     const optId = nextOptimisticId()
     const now = new Date()
@@ -104,7 +102,7 @@ export function ComposeBox({ handle, isGroup = false }: ComposeBoxProps) {
       await sendFile(handle, isGroup, file)
       await qc.invalidateQueries({ queryKey: ['messages', handle] })
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Upload failed')
+      toast.error(err instanceof Error ? err.message : 'Upload failed')
       clearOptimistic(handle, optId)
     } finally {
       setSending(false)
@@ -132,16 +130,9 @@ export function ComposeBox({ handle, isGroup = false }: ComposeBoxProps) {
     if (file) doUpload(file)
   }
 
-  if (error) {
-    setTimeout(() => setError(null), 4_000)
-  }
-
   return (
     <div className="border-t border-[--color-border] bg-[--color-bg-primary] px-4 py-3">
       <SlotRenderer slot="compose.extension" handle={handle} />
-      {error && (
-        <p className="mb-2 text-xs text-[--color-error]">{error}</p>
-      )}
       <div
         className="flex items-end gap-2 rounded-xl border border-[--color-border]
                    bg-[--color-input-bg] px-2 py-1.5 focus-within:border-[--color-accent] transition-colors"

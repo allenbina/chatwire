@@ -13,6 +13,7 @@
  */
 import { useState, useRef, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 
@@ -21,7 +22,6 @@ export function LoginPage() {
   const nextParam = searchParams.get('next') || '/app/'
 
   const [password, setPassword] = useState('')
-  const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
   const inputRef = useRef<HTMLInputElement>(null)
@@ -31,7 +31,6 @@ export function LoginPage() {
     e.preventDefault()
     if (busy) return
     setBusy(true)
-    setError('')
 
     try {
       const resp = await fetch('/api/ui/auth/login', {
@@ -53,9 +52,9 @@ export function LoginPage() {
       } catch {
         // non-JSON error body — use default message
       }
-      setError(msg)
+      toast.error(msg)
     } catch {
-      setError('Network error — please try again.')
+      toast.error('Network error — please try again.')
     } finally {
       setBusy(false)
     }
@@ -75,16 +74,6 @@ export function LoginPage() {
         <p className="text-sm mb-6 text-muted-foreground">
           Sign in to continue.
         </p>
-
-        {error && (
-          <div
-            role="alert"
-            className="text-sm rounded-lg p-3 mb-4 bg-destructive/10
-                       border border-destructive/30 text-destructive"
-          >
-            {error}
-          </div>
-        )}
 
         <form onSubmit={handleSubmit} autoComplete="on">
           <label

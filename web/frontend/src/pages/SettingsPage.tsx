@@ -9,6 +9,7 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
+import { toast } from 'sonner'
 import { Layout } from '../components/Layout'
 import { useTheme } from '../hooks/useTheme'
 import { SlotRenderer } from '../plugins/SlotRenderer'
@@ -626,20 +627,14 @@ export function PasswordSection() {
   const [currentPw, setCurrentPw] = useState('')
   const [newPw, setNewPw] = useState('')
   const [confirmPw, setConfirmPw] = useState('')
-  const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null)
   const [pending, setPending] = useState(false)
 
   const authEnabled = data?.auth_enabled ?? false
 
-  function flash(text: string, ok: boolean) {
-    setMsg({ text, ok })
-    setTimeout(() => setMsg(null), 3000)
-  }
-
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (newPw !== confirmPw) {
-      flash('Passwords do not match.', false)
+      toast.error('Passwords do not match.')
       return
     }
     setPending(true)
@@ -652,9 +647,9 @@ export function PasswordSection() {
       })
       const d = await r.json()
       if (!r.ok) {
-        flash(d.detail ?? 'Error.', false)
+        toast.error(d.detail ?? 'Error.')
       } else {
-        flash(authEnabled ? 'Password changed.' : 'Password set.', true)
+        toast.success(authEnabled ? 'Password changed.' : 'Password set.')
         setCurrentPw('')
         setNewPw('')
         setConfirmPw('')
@@ -677,9 +672,9 @@ export function PasswordSection() {
       })
       const d = await r.json()
       if (!r.ok) {
-        flash(d.detail ?? 'Error.', false)
+        toast.error(d.detail ?? 'Error.')
       } else {
-        flash('Password removed. Auth is now disabled.', true)
+        toast.success('Password removed. Auth is now disabled.')
         setCurrentPw('')
         qc.invalidateQueries({ queryKey: ['settings-password-status'] })
       }
@@ -753,11 +748,6 @@ export function PasswordSection() {
             >
               Remove password
             </Button>
-          )}
-          {msg && (
-            <span className={`text-xs ${msg.ok ? 'text-[--color-success]' : 'text-[--color-error]'}`}>
-              {msg.text}
-            </span>
           )}
         </div>
       </form>
