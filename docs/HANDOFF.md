@@ -7,8 +7,8 @@
 ## Overview
 
 Two workstreams:
-- **A. Plugin Security Sandbox** — tiered permission model so plugins can't
-  access PII they don't need. CRITICAL: must ship before plugin marketplace.
+- **A. Plugin Security Sandbox** — hardened permission model. No plugin gets
+  access to PII unless it's an official, reviewed, signed plugin.
 - **B. UI Polish** — confirmed fixes.
 
 ---
@@ -18,100 +18,191 @@ Two workstreams:
 ### Problem
 
 Every plugin runs in the same Python process with unrestricted access to:
-- All message text, phone numbers, email addresses, attachments
+- All message text, phone numbers, email addresses, attachments (file paths)
 - Full macOS Contacts address book via `ctx.contacts`
-- Group membership, delivery stats, whitelist
-- Config file with API tokens
+- Group membership, delivery stats, whitelist, config with API tokens
 
 No sandboxing, no permission model, no audit trail.
 
-### Architecture: Three Tiers
+### Design Principle
 
-Each plugin declares `TIER = "ui" | "notify" | "full"` as a class attribute.
+**No plugin gets PII. Period.** Plugins get hooks, not data.
 
-**Tier 1: `ui`** — Theme/CSS/UI-only plugins
-- NO message hooks called
-- NO BridgeContext access
-- CAN register themes, color schemes, CSS, frontend UI slots
-- Frontend: sandboxed iframe, postMessage only
+If a plugin needs message content (like the Telegram bridge), it must be
+reviewed, approved, and signed as an **official plugin** — part of the
+trusted codebase. Third-party/community plugins CANNOT access messages,
+contacts, phone numbers, or attachments under any circumstances.
 
-**Tier 2: `notify`** — Notification plugins
-- Receives `SanitizedEvent`: sender display name, is_group, group_name,
-  has_attachment, timestamp. NO message text, NO phone/email, NO file paths.
-- Limited BridgeContext: `name_for()` only (returns display name, not handle)
-- Examples: ntfy, push notifications, status light, email digest
+### Architecture: Two Public Tiers + Official
 
-**Tier 3: `full`** — Bridge plugins (requires user consent)
-- Full InboundMessage + full BridgeContext (current behavior)
-- User must approve on enable: "This plugin requests full access to your
-  messages, contacts, and conversation history."
-- Examples: Telegram bridge, webhook, XMPP
+| Tier | Who can publish | Data access | Examples |
+|------|----------------|-------------|----------|
+| `ui` | Anyone | **Nothing.** CSS, themes, frontend slots only. | Theme packs, widgets |
+| `notify` | Anyone | Sender display name, is_group, group_name, has_attachment, timestamp. **NO message text, NO phone/email, NO file paths.** | ntfy, push, LED blinker |
+| `official` | Reviewed + signed by project maintainer only | Opaque conversation ID, sender display name, message text, attachment bytes (NOT file paths), send capability. **NO raw phone/email, NO contact list, NO delivery stats, NO config.** | Telegram bridge, XMPP, webhook |
+
+Key restrictions even for `official` tier:
+- Phone numbers and email addresses are NEVER exposed. Plugins receive
+  display names only. The core resolves handles internally.
+- Attachment file paths are NEVER exposed. Plugins receive raw bytes +
+  MIME type. They cannot browse the filesystem.
+- The full contact list (`ctx.contacts`) is NEVER exposed to any plugin.
+- Delivery stats (`ctx.outcomes_for`) are NEVER exposed to any plugin.
+- Config secrets are NEVER exposed to any plugin.
+- Conversation IDs are opaque tokens (UUIDs). Cannot be decoded to handles.
 
 ### Chunk 1: Backend sandbox
 
 1. **Create `integrations/sandbox.py`**:
 
    ```python
-   from dataclasses import dataclass
-   from integrations.base import BridgeContext
+   from dataclasses import dataclass, field
+   import uuid
 
    @dataclass
    class SanitizedEvent:
+       """Tier 'notify' plugins receive this. No PII."""
        event: str                    # "message" | "reaction"
        sender_display_name: str      # resolved name, NOT phone/email
        is_group: bool
        group_name: str | None
        has_attachment: bool
        timestamp: str                # ISO 8601
+       # Explicitly absent: text, handle, attachments, chat_guid
 
-   class RestrictedBridgeContext:
-       def __init__(self, real_ctx: BridgeContext, tier: str):
+   @dataclass
+   class OfficialMessage:
+       """Tier 'official' plugins receive this. Text but no raw identifiers."""
+       conversation_id: str          # opaque UUID — core maps to real handle
+       sender_display_name: str      # display name, NOT phone/email
+       text: str
+       is_group: bool
+       group_name: str | None
+       attachments: list[dict]       # [{data: bytes, mime: str, filename: str}]
+       timestamp: str                # ISO 8601
+       is_from_me: bool
+       # Explicitly absent: handle, chat_guid, file paths, parent_handle
+
+   class ConversationMap:
+       """Maps opaque conversation IDs ↔ real handles/GUIDs.
+       Only the core holds the real mapping. Plugins see UUIDs only."""
+       def __init__(self):
+           self._to_real: dict[str, str] = {}
+           self._to_opaque: dict[str, str] = {}
+
+       def get_or_create(self, real_id: str) -> str:
+           if real_id not in self._to_opaque:
+               opaque = str(uuid.uuid4())
+               self._to_opaque[real_id] = opaque
+               self._to_real[opaque] = real_id
+           return self._to_opaque[real_id]
+
+       def resolve(self, opaque_id: str) -> str | None:
+           return self._to_real.get(opaque_id)
+
+   class SandboxedContext:
+       """Wraps BridgeContext. Enforces tier restrictions."""
+
+       def __init__(self, real_ctx, tier: str, conv_map: ConversationMap):
            self._ctx = real_ctx
            self._tier = tier
+           self._conv_map = conv_map
 
-       def name_for(self, handle: str) -> str | None:
-           if self._tier in ("notify", "full"):
-               return self._ctx.name_for(handle)
-           raise PermissionError(f"Tier '{self._tier}' cannot call name_for()")
+       async def send_text(self, conversation_id: str, body: str):
+           """Send text via opaque conversation ID. Core resolves internally."""
+           if self._tier != "official":
+               raise PermissionError(f"Tier '{self._tier}' cannot send messages")
+           real_id = self._conv_map.resolve(conversation_id)
+           if not real_id:
+               raise ValueError(f"Unknown conversation: {conversation_id}")
+           # Build SendTarget from real_id internally
+           from integrations.base import SendTarget
+           kind = "chat" if ";" in real_id else "handle"
+           label = self._ctx.name_for(real_id) or real_id
+           target = SendTarget(kind=kind, value=real_id, label=label)
+           return await self._ctx.send_text(target, body)
+
+       async def send_file(self, conversation_id: str, data: bytes, mime_type: str):
+           """Send file via opaque conversation ID. Core resolves internally."""
+           if self._tier != "official":
+               raise PermissionError(f"Tier '{self._tier}' cannot send files")
+           real_id = self._conv_map.resolve(conversation_id)
+           if not real_id:
+               raise ValueError(f"Unknown conversation: {conversation_id}")
+           # Write bytes to a temp file, send, clean up
+           import tempfile, os
+           suffix = "." + mime_type.split("/")[-1] if "/" in mime_type else ""
+           with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as f:
+               f.write(data)
+               tmp_path = f.name
+           try:
+               from integrations.base import SendTarget
+               from pathlib import Path
+               kind = "chat" if ";" in real_id else "handle"
+               label = self._ctx.name_for(real_id) or real_id
+               target = SendTarget(kind=kind, value=real_id, label=label)
+               return await self._ctx.send_file(target, Path(tmp_path))
+           finally:
+               os.unlink(tmp_path)
+
+       def mirror(self, event: str, **fields):
+           """Allow mirror calls for cross-integration echo."""
+           return self._ctx.mirror(event, **fields)
 
        def __getattr__(self, name: str):
-           if self._tier == "full":
-               return getattr(self._ctx, name)
+           # Block ALL other BridgeContext access
            raise PermissionError(
-               f"Plugin tier '{self._tier}' cannot access BridgeContext.{name}"
+               f"Plugin tier '{self._tier}' cannot access BridgeContext.{name}. "
+               f"Blocked: contacts, name_for, relay_scope, list_groups, "
+               f"services_for, outcomes_for, reload_contacts, spam_whitelist."
            )
    ```
 
 2. **Update `integrations/base.py`**:
-   - Add to Integration Protocol: `TIER: str` class var (default "full")
+   - Add `TIER: str` to Integration Protocol (default `"official"` for backward
+     compat with existing built-in integrations)
    - Add `on_notify(event: SanitizedEvent) -> None` optional method
-   - Export `SanitizedEvent` from the module
+   - Add `on_official_message(msg: OfficialMessage) -> None` optional method
+   - Export `SanitizedEvent`, `OfficialMessage`
+   - Remove `contacts`, `relay_scope`, `list_groups`, `services_for`,
+     `outcomes_for`, `reload_contacts` from the public Protocol docs —
+     mark them as core-internal
 
 3. **Update `bridge.py`** — the `on_inbound()` fan-out:
-   - Read `getattr(integration, 'TIER', 'full')`
-   - `"ui"`: skip `on_inbound()` entirely
-   - `"notify"`: build `SanitizedEvent` from msg using `ctx.name_for(msg.handle)`,
-     call `integration.on_notify(event)` if method exists
-   - `"full"`: call `on_inbound(msg)` as before
-   - In `start()`: wrap ctx in `RestrictedBridgeContext(ctx, tier)` before passing
+   - Create one `ConversationMap` instance on bridge startup
+   - Read `getattr(integration, 'TIER', 'official')` for each integration
+   - Fan-out logic:
+     - `"ui"`: skip entirely — no hooks called
+     - `"notify"`: build `SanitizedEvent` from msg, call `on_notify()`
+     - `"official"`: build `OfficialMessage` from msg (opaque conv ID, display
+       name, text, attachment bytes read from disk), call `on_official_message()`
+       if it exists, else fall back to `on_inbound()` for backward compat
+   - In `start()`: pass `SandboxedContext(ctx, tier, conv_map)` instead of raw ctx
 
-4. **Set TIER on all built-in integrations**:
-   - `integrations/stats/` → `TIER = "ui"`
-   - `integrations/web/` → `TIER = "full"`
-   - `integrations/webhook/` → `TIER = "full"`
-   - `integrations/content_filter/` → `TIER = "full"`
-   - `integrations/anti_spam/` → `TIER = "full"`
-   - `integrations/mcp/` → `TIER = "full"`
-   - `integrations/tinfoil/` → `TIER = "full"`
+4. **Reclassify all built-in integrations**:
+   - `integrations/stats/` → `TIER = "ui"` (web-only, reads chat.db directly as core)
+   - `integrations/web/` → core (not a plugin — it IS the web UI, skip sandboxing)
+   - `integrations/webhook/` → `TIER = "official"` (forwards messages)
+   - `integrations/content_filter/` → core (anti-abuse, needs raw data, skip sandboxing)
+   - `integrations/anti_spam/` → core (anti-abuse, needs raw data, skip sandboxing)
+   - `integrations/mcp/` → `TIER = "official"`
+   - `integrations/tinfoil/` → `TIER = "official"`
+
+   Note: "core" integrations are marked with `TIER = "core"` and bypass
+   sandboxing entirely. They ship with chatwire and are not installable
+   separately. The SandboxedContext check: `if tier == "core": return real_ctx`.
 
 5. **Update `packages/sdk/chatwire_sdk/__init__.py`**:
-   - Add `TIER = "full"` to BaseIntegration
-   - Export SanitizedEvent
+   - Default `TIER = "notify"` for new plugins (safe by default)
+   - Export `SanitizedEvent`
    - Add `on_notify()` default no-op
+   - Remove all BridgeContext methods from the public SDK docs except
+     `send_text(conversation_id, body)` and `send_file(conversation_id, data, mime)`
+   - These two are only available to `official` tier
 
-6. **Set TIER on third-party plugins**:
-   - `chatwire-plugins/chatwire-ha/` → `TIER = "notify"`
-   - `chatwire-plugins/chatwire-xmpp/` → `TIER = "full"`
+6. **Reclassify third-party plugins**:
+   - `chatwire-plugins/chatwire-ha/` → `TIER = "notify"` (only needs "message from X")
+   - `chatwire-plugins/chatwire-xmpp/` → `TIER = "official"` (bridges messages)
 
 7. Run: `pytest --tb=short -q` — all tests must pass.
    Commit. Push.
@@ -119,45 +210,52 @@ Each plugin declares `TIER = "ui" | "notify" | "full"` as a class attribute.
 ### Chunk 2: Frontend sandbox + CSP
 
 1. **Create `web/frontend/src/plugins/PluginFrame.tsx`**:
-   - Renders `<iframe sandbox="allow-scripts">` (no allow-same-origin)
-   - Loads plugin bundle URL inside iframe
-   - Communicates via `window.postMessage` with strict message types:
+   - Renders `<iframe sandbox="allow-scripts">` (NO allow-same-origin)
+   - Plugin JS cannot access parent DOM, cookies, localStorage, or fetch
+   - Communication via `window.postMessage` only:
      ```
      Parent → Plugin: theme-changed, slot-render
-     Plugin → Parent: register-css, get-theme (ui tier)
-                      subscribe-notifications (notify tier)
-                      api-request (full tier only)
+     Plugin → Parent: register-css, get-theme
      ```
-   - Validate all messages — reject unknown types, enforce tier
+   - NO api-request message type. Third-party plugins cannot call ANY API.
+   - Validate all messages — reject unknown types silently
 
 2. **Update `SlotRenderer`**:
-   - Built-in plugins: render directly (trusted, same React tree)
-   - Third-party plugins: render via `PluginFrame`
+   - Core/official plugins: render directly (trusted, same React tree)
+   - Third-party (ui/notify) plugins: render via `PluginFrame` (sandboxed)
 
 3. **Add CSP headers** in `web/main.py`:
-   - `Content-Security-Policy: default-src 'self'; frame-src 'self'`
-   - Prevents plugin iframes from loading external resources
+   ```python
+   response.headers["Content-Security-Policy"] = (
+       "default-src 'self'; "
+       "frame-src 'self'; "
+       "script-src 'self' 'unsafe-inline'"  # unsafe-inline for React
+   )
+   ```
 
 4. Run: `npm run build && npm test -- --run`
    Commit. Push.
 
 ### Chunk 3: Consent UI + audit logging
 
-1. **Consent dialog** when enabling a plugin:
-   - TIER="full": red warning banner — "Full access to messages, contacts, history"
-   - TIER="notify": yellow info — "Receives notification events (sender name only)"
-   - TIER="ui": green — "No data access"
-   - Store user's consent in `~/.chatwire/config.json` per plugin
+1. **Settings plugin list** — show tier badge next to each plugin:
+   - 🟢 `ui` — "No data access"
+   - 🟡 `notify` — "Notifications only (sender name, no message content)"
+   - 🔵 `official` — "Reviewed & signed — message forwarding"
+   - ⚙️ `core` — "Built-in (system component)"
 
-2. **Tier badges in Settings plugin list**:
-   - 🟢 UI — "No data access"
-   - 🟡 Notify — "Notifications only"
-   - 🔴 Full — "Full message access"
+2. **Consent on enable** for `official` tier:
+   - Modal: "This plugin can read your message content and send messages
+     on your behalf. It has been reviewed and signed by the chatwire team.
+     Enable?"
+   - `notify` tier: brief info — "This plugin receives notification events
+     (sender name only). It cannot read message content."
+   - `ui` tier: no warning
 
 3. **Audit log** — `~/.chatwire/plugin-audit.jsonl`:
-   - Log tier-boundary violations (PermissionError catches)
-   - Log TIER="full" plugin enable/disable events
-   - Rotate at 1MB
+   - Log PermissionError events (tier violation attempts)
+   - Log official/core plugin enable/disable
+   - One line per event, rotate at 1MB
 
 4. Run all tests. Commit. Push. Deploy.
 
@@ -173,7 +271,7 @@ Each plugin declares `TIER = "ui" | "notify" | "full"` as a class attribute.
    - Add Vitest test
 
 2. **Remove "Chatwire" header from sidebar** (#11):
-   - Remove top header text from Layout.tsx or ConversationList.tsx
+   - Remove top header/logo text from sidebar
    - Sidebar starts with conversation list directly
 
 3. **URL slugs — contact name in URL** (#8):
@@ -182,8 +280,8 @@ Each plugin declares `TIER = "ui" | "notify" | "full"` as a class attribute.
    - URLs: `/chat/sarah-chen` instead of `/chat/%2B14696820151`
 
 4. **Notifications section in settings** (#15):
-   - Move ntfy toggle out of Anti-spam into its own "Notifications" accordion
-   - Show all notification-capable plugins with enable/disable
+   - Move ntfy out of Anti-spam into its own "Notifications" accordion
+   - List all TIER="notify" plugins with enable/disable toggles
 
 5. Run tests. Commit. Push. Deploy to mbair.
 
@@ -197,8 +295,8 @@ Each plugin declares `TIER = "ui" | "notify" | "full"` as a class attribute.
 
 ## 2. Task list
 
-- [ ] Chunk 1: Backend sandbox (sandbox.py + tier attrs + bridge.py gating)
-- [ ] Chunk 2: Frontend sandbox (iframe + postMessage + CSP)
+- [ ] Chunk 1: Backend sandbox (SandboxedContext, ConversationMap, tier gating)
+- [ ] Chunk 2: Frontend sandbox (PluginFrame iframe, CSP headers)
 - [ ] Chunk 3: Consent UI + audit logging + tier badges
 - [ ] Chunk 4: UI polish (photo icon, sidebar, URL slugs, notifications)
 
@@ -221,35 +319,45 @@ STATE: Phase 11 — Plugin Sandbox + UI Polish.
   96 Vitest, 15 E2E, 615 pytest — all green.
   v1.11.0 on mbair with theme system + auto-open live.
 
-PRIORITY: Chunk 1 — Backend plugin sandbox.
+PRIORITY: Chunk 1 — Backend plugin sandbox. SECURITY-CRITICAL.
 
-SECURITY-CRITICAL CHANGE. Read the full spec in §A Chunk 1 carefully.
+Design principle: NO plugin gets PII. Plugins get hooks, not data.
+Third-party plugins (ui/notify) NEVER see message text, phone numbers,
+email addresses, contact lists, or file paths. Official plugins get
+message text + opaque conversation IDs + attachment bytes (not paths).
+
+Read §A Chunk 1 carefully. Key files:
 
 STEP 1: Create integrations/sandbox.py
-  SanitizedEvent dataclass + RestrictedBridgeContext wrapper.
-  See §A Chunk 1 step 1 for exact code.
+  Three classes: SanitizedEvent, OfficialMessage, ConversationMap, SandboxedContext.
+  See §A Chunk 1 step 1 for full implementation.
 
 STEP 2: Update integrations/base.py
-  Add TIER to Integration Protocol (default "full").
-  Add on_notify(event: SanitizedEvent) optional method.
-  Export SanitizedEvent.
+  Add TIER to Integration Protocol (default "official" for backward compat).
+  Add on_notify(SanitizedEvent) and on_official_message(OfficialMessage).
+  Export new types.
 
 STEP 3: Update bridge.py on_inbound fan-out
-  Gate hooks by tier. Build SanitizedEvent for notify plugins.
-  Wrap ctx in RestrictedBridgeContext before passing to start().
-  See §A Chunk 1 step 3 for logic.
+  Create ConversationMap on startup.
+  Gate by tier: ui=skip, notify=SanitizedEvent, official=OfficialMessage.
+  Wrap ctx in SandboxedContext before passing to start().
+  "core" tier bypasses sandboxing (web UI, anti_spam, content_filter).
 
-STEP 4: Set TIER on all built-in integrations
-  See §A Chunk 1 step 4 for the full list.
+STEP 4: Set TIER on all integrations
+  stats → "ui"
+  web, content_filter, anti_spam → "core" (bypass sandbox)
+  webhook, mcp, tinfoil → "official"
 
-STEP 5: Update packages/sdk/chatwire_sdk/__init__.py
-  Add TIER + SanitizedEvent + on_notify default no-op.
+STEP 5: Update SDK (packages/sdk/)
+  Default TIER = "notify" (safe by default for new plugins).
+  Export SanitizedEvent. on_notify() default no-op.
 
-STEP 6: Set TIER on third-party plugins
-  chatwire-ha → "notify", chatwire-xmpp → "full"
+STEP 6: Third-party plugins
+  chatwire-ha → "notify"
+  chatwire-xmpp → "official"
 
 STEP 7: pytest --tb=short -q
-  Fix any failures. Commit when green. Push.
+  Fix failures. Commit when green. Push.
 
 After EACH chunk — commit, push, deploy to mbair, notify:
   SITE="/Users/allen/.local/pipx/venvs/chatwire/lib/python3.14/site-packages/web"
