@@ -336,7 +336,54 @@ async def ui_settings_notifications():
         "hiatus_duration_minutes": int(notif.get("hiatus_duration_minutes", 10)),
         "reminder_enabled": bool(notif.get("reminder_enabled", False)),
         "reminder_days": int(notif.get("reminder_days", 7)),
+        "notification_depth": notif.get("notification_depth") or {},
     }
+
+
+class NotificationDepthBody(BaseModel):
+    """Per-plugin notification depth settings.
+
+    ``depths`` maps plugin names to depth levels:
+      "minimal"  — no sender name, no content
+      "sender"   — sender display name only (default)
+      "preview"  — sender name + first ~50 chars of message text
+
+    The special key ``"default"`` sets the fallback for all unnamed plugins.
+    """
+    depths: dict[str, str]
+
+
+@router.get("/settings/notification_depth")
+async def ui_settings_notification_depth():
+    """Return per-plugin notification depth map."""
+    import config as _cfg  # noqa: PLC0415
+    cfg = _cfg.load_config()
+    notif = cfg.get("notifications") or {}
+    return {"notification_depth": notif.get("notification_depth") or {}}
+
+
+@router.post("/settings/notification_depth")
+async def ui_settings_notification_depth_set(body: NotificationDepthBody):
+    """Persist per-plugin notification depth settings.
+
+    Validates each depth value is one of: "minimal", "sender", "preview".
+    Unknown plugin names (and the "default" key) are accepted without
+    validation — the bridge reads them verbatim.
+    """
+    valid_depths = {"minimal", "sender", "preview"}
+    for plugin_name, depth in body.depths.items():
+        if depth not in valid_depths:
+            raise HTTPException(
+                400,
+                f"Invalid depth {depth!r} for plugin {plugin_name!r}. "
+                f"Must be one of: {', '.join(sorted(valid_depths))}",
+            )
+    import config as _cfg  # noqa: PLC0415
+    cfg = _cfg.load_config()
+    notif = cfg.setdefault("notifications", {})
+    notif["notification_depth"] = body.depths
+    _cfg.save_config(cfg)
+    return {"ok": True, "notification_depth": body.depths}
 
 
 @router.get("/settings/antispam")

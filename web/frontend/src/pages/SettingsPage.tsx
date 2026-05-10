@@ -364,9 +364,18 @@ function ApiKeySection() {
 // Notifications section
 // ---------------------------------------------------------------------------
 
+const DEPTH_OPTIONS = [
+  { value: 'minimal', label: 'Minimal — "New message" (no sender, no content)' },
+  { value: 'sender', label: 'Sender — name only (default)' },
+  { value: 'preview', label: 'Preview — name + first 50 chars of text' },
+] as const
+
 function NotificationsSection() {
   const queryClient = useQueryClient()
   const [consentFor, setConsentFor] = useState<InstalledPlugin | null>(null)
+  // Local draft of depth overrides — { pluginName: depth }
+  const [depthDraft, setDepthDraft] = useState<Record<string, string>>({})
+  const [depthSaved, setDepthSaved] = useState(false)
 
   const { data } = useQuery<{
     notification_detail: string
@@ -374,6 +383,7 @@ function NotificationsSection() {
     hiatus_duration_minutes: number
     reminder_enabled: boolean
     reminder_days: number
+    notification_depth: Record<string, string>
   }>({
     queryKey: ['settings-notifications'],
     queryFn: () =>
@@ -400,6 +410,25 @@ function NotificationsSection() {
   const { mutation: reminderMut, saved: reminderSaved } = useSettingsMutation('/api/settings/reminder_settings')
   const { mutation: ntfyMut, saved: ntfySaved } = useSettingsMutation('/api/settings/ntfy_topic')
 
+  const depthMutation = useMutation({
+    mutationFn: (depths: Record<string, string>) =>
+      fetch('/api/ui/settings/notification_depth', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ depths }),
+      }).then((r) => {
+        if (!r.ok) throw new Error(`${r.status}`)
+        return r.json()
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['settings-notifications'] })
+      setDepthSaved(true)
+      setTimeout(() => setDepthSaved(false), 2000)
+    },
+    onError: () => toast.error('Failed to save depth settings.'),
+  })
+
   const toggleMutation = useMutation({
     mutationFn: ({ name, enabled }: { name: string; enabled: boolean }) =>
       fetch('/api/plugins/configure', {
@@ -421,6 +450,23 @@ function NotificationsSection() {
     } else {
       toggleMutation.mutate({ name: plugin.name, enabled: targetEnabled })
     }
+  }
+
+  // Merge server-side depth map with local draft overrides.
+  const serverDepths = data?.notification_depth ?? {}
+  function effectiveDepth(pluginName: string): string {
+    return depthDraft[pluginName] ?? serverDepths[pluginName] ?? serverDepths['default'] ?? 'sender'
+  }
+
+  function handleDepthChange(pluginName: string, value: string) {
+    setDepthDraft((d) => ({ ...d, [pluginName]: value }))
+  }
+
+  function saveDepths() {
+    // Merge server map with local draft; remove entries that equal the default
+    // to keep the config compact, but always preserve an explicit "default" key.
+    const merged = { ...serverDepths, ...depthDraft }
+    depthMutation.mutate(merged)
   }
 
   if (!data) return <p className="text-xs text-[--color-text-muted]">Loading…</p>
@@ -468,53 +514,106 @@ function NotificationsSection() {
         </div>
       </form>
 
-      {/* notify-tier plugins */}
+      {/* notify-tier plugins with per-plugin depth */}
       {notifyPlugins.length > 0 && (
         <div>
           <p className="text-xs font-semibold text-[--color-text-muted] uppercase tracking-wider mb-2">
             Notification plugins
           </p>
-          <div className="space-y-2">
+          <div className="space-y-3">
             {notifyPlugins.map((plugin) => (
               <div
                 key={plugin.name}
-                className="flex items-center gap-3 py-2 border-b border-[--color-border] last:border-0"
+                className="py-2 border-b border-[--color-border] last:border-0"
               >
-                <span className="text-xl flex-shrink-0" aria-hidden="true">{plugin.icon || '🔌'}</span>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-medium text-[--color-text-primary]">
-                      {plugin.display_name}
-                    </span>
-                    {plugin.installed_version && (
-                      <span className="text-[10px] text-[--color-text-muted]">
-                        v{plugin.installed_version}
+                <div className="flex items-center gap-3">
+                  <span className="text-xl flex-shrink-0" aria-hidden="true">{plugin.icon || '🔌'}</span>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-medium text-[--color-text-primary]">
+                        {plugin.display_name}
                       </span>
-                    )}
+                      {plugin.installed_version && (
+                        <span className="text-[10px] text-[--color-text-muted]">
+                          v{plugin.installed_version}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-[--color-text-muted] mt-0.5 truncate">{plugin.description}</p>
                   </div>
-                  <p className="text-xs text-[--color-text-muted] mt-0.5 truncate">{plugin.description}</p>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={plugin.enabled}
-                  aria-label={`${plugin.enabled ? 'Disable' : 'Enable'} ${plugin.display_name}`}
-                  onClick={() => handleToggle(plugin, !plugin.enabled)}
-                  disabled={toggleMutation.isPending}
-                  className={cn(
-                    'flex-shrink-0 w-8 h-4 rounded-full transition-colors',
-                    plugin.enabled ? 'bg-[--color-accent]' : 'bg-[--color-border]',
-                  )}
-                >
-                  <span
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={plugin.enabled}
+                    aria-label={`${plugin.enabled ? 'Disable' : 'Enable'} ${plugin.display_name}`}
+                    onClick={() => handleToggle(plugin, !plugin.enabled)}
+                    disabled={toggleMutation.isPending}
                     className={cn(
-                      'block w-3 h-3 rounded-full bg-white transition-transform mx-0.5',
-                      plugin.enabled ? 'translate-x-4' : 'translate-x-0',
+                      'flex-shrink-0 w-8 h-4 rounded-full transition-colors',
+                      plugin.enabled ? 'bg-[--color-accent]' : 'bg-[--color-border]',
                     )}
-                  />
-                </button>
+                  >
+                    <span
+                      className={cn(
+                        'block w-3 h-3 rounded-full bg-white transition-transform mx-0.5',
+                        plugin.enabled ? 'translate-x-4' : 'translate-x-0',
+                      )}
+                    />
+                  </button>
+                </div>
+                {/* Per-plugin depth dropdown — shown for all notify plugins */}
+                <div className="mt-2 flex items-center gap-2 pl-9">
+                  <label
+                    htmlFor={`depth-${plugin.name}`}
+                    className="text-xs text-[--color-text-muted] whitespace-nowrap"
+                  >
+                    Notification depth:
+                  </label>
+                  <select
+                    id={`depth-${plugin.name}`}
+                    value={effectiveDepth(plugin.name)}
+                    onChange={(e) => handleDepthChange(plugin.name, e.target.value)}
+                    className="flex-1 py-1 px-2 text-xs text-[--color-text-primary] bg-[--color-bg-tertiary]
+                               border border-[--color-border] rounded focus:outline-none focus:border-[--color-accent]"
+                  >
+                    {DEPTH_OPTIONS.map((o) => (
+                      <option key={o.value} value={o.value}>{o.label}</option>
+                    ))}
+                  </select>
+                </div>
               </div>
             ))}
+          </div>
+          {/* Default depth for all unnamed notify plugins */}
+          <div className="mt-3 flex items-center gap-2">
+            <label
+              htmlFor="depth-default"
+              className="text-xs text-[--color-text-muted] whitespace-nowrap"
+            >
+              Default depth (all other plugins):
+            </label>
+            <select
+              id="depth-default"
+              value={effectiveDepth('default')}
+              onChange={(e) => handleDepthChange('default', e.target.value)}
+              className="flex-1 py-1 px-2 text-xs text-[--color-text-primary] bg-[--color-bg-tertiary]
+                         border border-[--color-border] rounded focus:outline-none focus:border-[--color-accent]"
+            >
+              {DEPTH_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>{o.label}</option>
+              ))}
+            </select>
+          </div>
+          <div className="flex items-center gap-2 mt-2">
+            <Button
+              type="button"
+              size="sm"
+              onClick={saveDepths}
+              disabled={depthMutation.isPending}
+            >
+              {depthMutation.isPending ? 'Saving…' : 'Save depth settings'}
+            </Button>
+            <SaveOk visible={depthSaved} />
           </div>
         </div>
       )}

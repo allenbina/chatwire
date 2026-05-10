@@ -515,16 +515,47 @@ def _build_integrations(cfg: dict) -> list:
 
 # ---------- poll loop ----------
 
-def _build_sanitized_event(msg: InboundMessage, display_name: str | None) -> SanitizedEvent:
-    """Build a SanitizedEvent from a raw InboundMessage. No PII included."""
+def _notification_depth_for(plugin_name: str, cfg: dict) -> str:
+    """Return the notification depth level for a given plugin name.
+
+    Reads from config: notifications.notification_depth.<plugin_name> with
+    fallback to notifications.notification_depth.default, then "sender".
+
+    Three levels:
+      "minimal"  — no sender name, no text ("New message")
+      "sender"   — sender display name only (default for third-party)
+      "preview"  — sender name + first ~50 chars of message text (opt-in)
+    """
+    notif = cfg.get("notifications") or {}
+    depth_map = notif.get("notification_depth") or {}
+    return depth_map.get(plugin_name) or depth_map.get("default") or "sender"
+
+
+def _build_sanitized_event(
+    msg: InboundMessage,
+    display_name: str | None,
+    depth: str = "sender",
+) -> SanitizedEvent:
+    """Build a SanitizedEvent from a raw InboundMessage.
+
+    The ``depth`` parameter controls how much information is populated:
+      "minimal"  — sender_display_name=None, preview=None
+      "sender"   — sender_display_name=display_name, preview=None (default)
+      "preview"  — sender_display_name=display_name, preview=first 50 chars
+    """
     import datetime
+    sender = None if depth == "minimal" else display_name
+    preview: str | None = None
+    if depth == "preview" and msg.text:
+        preview = msg.text[:50]
     return SanitizedEvent(
         event="message",
-        sender_display_name=display_name,
+        sender_display_name=sender,
         is_group=msg.is_group,
         group_name=msg.chat_name if msg.is_group else None,
         has_attachment=bool(msg.attachments),
         timestamp=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        preview=preview,
     )
 
 
@@ -566,19 +597,32 @@ async def _fan_out(
     msg: InboundMessage,
     conv_map: ConversationMap,
     contacts: dict[str, str],
+    cfg: dict | None = None,
 ) -> None:
     """Dispatch one inbound message to all integrations, gated by tier.
 
     Tier routing:
       "ui"       — skip entirely (no bridge hooks for UI plugins)
-      "notify"   — call on_notify(SanitizedEvent) if defined
+      "notify"   — call on_notify(SanitizedEvent) if defined; skipped when
+                   message is already seen (read_state) by any interface
       "official" — call on_official_message(OfficialMessage) if defined,
                    else fall back to on_inbound(msg) for backward compat
       "core"     — call on_inbound(msg) directly (full access, no sandbox)
+
+    For "notify" tier, the per-plugin notification depth is read from config
+    (notifications.notification_depth.<plugin_name>) and used to gate what
+    fields are populated in the SanitizedEvent.
     """
+    if cfg is None:
+        cfg = {}
+
     # Resolve display name once; used by both notify and official paths.
     handle_lc = msg.handle.lower()
     display_name = contacts.get(handle_lc) or msg.handle
+
+    # For the notify tier we need the conversation_id to check read state.
+    # Use the same ID scheme as read_state: group chat GUID or handle.
+    conv_id_for_read_state = msg.chat_guid if msg.is_group else msg.handle
 
     for integ in integrations:
         tier = getattr(integ, "TIER", "official")
@@ -590,7 +634,20 @@ async def _fan_out(
             elif tier == "notify":
                 fn = getattr(integ, "on_notify", None)
                 if fn is not None:
-                    event = _build_sanitized_event(msg, display_name)
+                    # Skip-if-seen: suppress the notification when the
+                    # conversation has already been acknowledged by any
+                    # interface (web UI, XMPP, …) up to or past this rowid.
+                    try:
+                        from read_state import get_last_seen as _get_last_seen
+                        last_seen = _get_last_seen(conv_id_for_read_state)
+                        if last_seen >= msg.rowid:
+                            continue
+                    except Exception:
+                        log.exception(
+                            "read_state check failed for notify plugin %s; proceeding", name
+                        )
+                    depth = _notification_depth_for(name, cfg)
+                    event = _build_sanitized_event(msg, display_name, depth)
                     await fn(event)
             elif tier == "official":
                 fn = getattr(integ, "on_official_message", None)
@@ -664,7 +721,7 @@ async def poll_loop(reader: ChatDBReader, integrations: list, conv_map: Conversa
                 )
                 if transformed_text != msg.text:
                     msg = _dc_replace(msg, text=transformed_text)
-                await _fan_out(integrations, msg, conv_map, _contacts_ref)
+                await _fan_out(integrations, msg, conv_map, _contacts_ref, CFG)
         except Exception:
             log.exception("poll iteration failed; sleeping and retrying")
         await asyncio.sleep(POLL_INTERVAL_S)
