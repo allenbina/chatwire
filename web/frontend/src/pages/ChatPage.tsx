@@ -9,7 +9,7 @@
  * The isGroup flag is derived from the decoded handle and passed down to
  * MessageList and ComposeBox so they route API calls correctly.
  */
-import { useParams } from 'react-router-dom'
+import { useParams, Navigate } from 'react-router-dom'
 import { useQueryClient, useQuery } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { Layout } from '../components/Layout'
@@ -19,7 +19,7 @@ import { ExportDropdown } from '../components/ExportDropdown'
 import { UpdateBanner } from '../components/UpdateBanner'
 import { useChatStore } from '../store'
 import { useSSE, type SSEEvent } from '../hooks/useSSE'
-import { fetchConversations, type Conversation } from '../api'
+import { fetchConversations, convRouteKey, type Conversation } from '../api'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -48,6 +48,27 @@ function EmptyState() {
         Select a conversation to start chatting.
       </p>
     </div>
+  )
+}
+
+/**
+ * Shown on the index route (`/`). Waits for the conversations list to load,
+ * then immediately redirects to the most-recent conversation. Falls back to
+ * EmptyState when the list is empty (new installs, no messages yet).
+ */
+function AutoRedirect() {
+  const { data: conversations, isLoading } = useQuery({
+    queryKey: ['conversations'],
+    queryFn: fetchConversations,
+    staleTime: 30_000,
+  })
+
+  if (isLoading || !conversations) return null
+  if (conversations.length === 0) return <EmptyState />
+
+  const first = conversations[0]
+  return (
+    <Navigate to={`/chat/${encodeURIComponent(convRouteKey(first))}`} replace />
   )
 }
 
@@ -176,7 +197,7 @@ export function ChatPage() {
       {handle ? (
         <ActiveConversation handle={handle} />
       ) : (
-        <EmptyState />
+        <AutoRedirect />
       )}
     </Layout>
   )
