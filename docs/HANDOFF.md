@@ -253,13 +253,31 @@ Requires Apple Developer account + 5 GitHub secrets. Low priority until availabl
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Chunk 25 complete. PasswordSection label a11y fix shipped.
-  - htmlFor/id pairs added to all 3 password inputs (pw-current, pw-new, pw-confirm).
-  - PasswordSection.test.tsx updated to use getByLabelText — no more DOM queries.
-  - All 39 Vitest tests passing. 615 pytest tests unchanged.
-  - v1.10.0 is on chatwire-dev but NOT on PyPI (Allen must tag public repo).
+STATE: Chunk 26 partially committed (doctor rescued — commit 0d0fcf0).
+  - login-flow.spec.ts added: 5 Playwright smoke tests for login→settings→sign-out.
+  - api.ts fixed: 401 redirect now points to /app/login (was /login).
+  - ConversationList.tsx fixed: navigate("/chat/...") not "/app/chat/..." (BrowserRouter
+    basename="/app" already prepends).
+  - mocks.ts updated to match current API shapes (kind/name/preview/last_dt/n).
+  - auth.spec.ts, chat.spec.ts, a11y.spec.ts, settings.spec.ts aligned with new mocks.
+  - Session timed out before `npm run e2e` could verify — tests NOT confirmed passing.
 
-STEP 1 — Check PyPI for v1.10.0:
+STEP 1 — Verify the E2E suite passes with the new tests:
+  cd web/frontend && npm run e2e
+  (Headless Chromium, ~30s. Expects Vite dev server auto-started by playwright.config.ts.)
+
+If tests pass, mark Chunk 26 complete and update HANDOFF.md §2/§4/§5 accordingly.
+Then proceed to the next option.
+
+If tests fail, diagnose and fix. Common failure modes:
+  - LoginPage.tsx password input may be missing <label htmlFor="password"> + id="password".
+    step 1 test and auth.spec.ts both use page.getByLabel('Password') — this will fail
+    if htmlFor/id aren't in place. Fix: add htmlFor="password" to the label and
+    id="password" to the input in LoginPage.tsx; update LoginPage.test.tsx accordingly.
+  - Virtual list (react-virtual) may hide messages — chat.spec.ts already avoids this
+    by checking URL instead of message text.
+
+STEP 2 — If Chunk 26 is verified: check PyPI for v1.10.0:
   curl -sf https://pypi.org/pypi/chatwire/json | python3 -c \
     "import sys,json; d=json.load(sys.stdin); print('Latest:', d['info']['version'])"
 
@@ -271,21 +289,8 @@ If 1.10.0 is live on PyPI, deploy to mbair and health-check:
     /bin/launchctl kickstart -k gui/501/dev.chatwire.keepawake"
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
-If PyPI still shows 1.7.0, skip mbair deploy and move to a follow-on task.
-
-Option G-remainder — homebrew-tap formula bump to 1.10.0 (if not auto-bumped):
-  Clone allenbina/homebrew-tap on plinux, edit chatwire.rb, commit, push.
-
-Option: E2E smoke test for login → settings → logout flow.
-  The Playwright suite at web/frontend/e2e/ uses route intercepts + headless Chromium.
-  Add a test file (e.g. login-flow.spec.ts) covering:
-    1. GET /app/ → redirected to /app/login (intercept auth middleware)
-    2. Fill username/password → POST /api/ui/auth/login → 200 → redirect to /app/
-    3. Navigate to /app/settings → SettingsPage renders
-    4. Click "Sign out" link → GET /logout (just verify navigation happens)
-  Run: npm run e2e  (from web/frontend/)
-
-Option: Accessibility audit of the Login page form.
-  LoginPage.tsx: check that the password field has an associated label (it may not).
-  Similar fix to Chunk 25 — add htmlFor/id. Update LoginPage.test.tsx accordingly.
+STEP 3 — Option: Accessibility audit of LoginPage.
+  LoginPage.tsx likely missing htmlFor/id on the password field (step 1 test exposes this).
+  Add htmlFor="password" / id="password". Update LoginPage.test.tsx to use getByLabelText.
+  Then run: cd web/frontend && npm run test && npm run e2e
 ```
