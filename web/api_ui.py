@@ -313,6 +313,15 @@ async def ui_settings_accent_color_set(color: str = Form(...)):
     return {"ok": True, "accent_color": color}
 
 
+@router.get("/settings/custom_css")
+async def ui_settings_custom_css_get():
+    """Return the user-defined custom CSS, or empty string if unset."""
+    import config as _cfg  # noqa: PLC0415
+    cfg = _cfg.load_config()
+    web = cfg.get("web") or {}
+    return {"custom_css": web.get("custom_css", "")}
+
+
 # ---------------------------------------------------------------------------
 # Settings read endpoints for the React UI
 # ---------------------------------------------------------------------------

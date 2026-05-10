@@ -12,7 +12,7 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
-import { applyTheme, applyStyle, applyAccentColor, allSchemes, allStyles, useTheme } from './useTheme'
+import { applyTheme, applyStyle, applyAccentColor, applyCustomCss, allSchemes, allStyles, useTheme } from './useTheme'
 
 // ---------------------------------------------------------------------------
 // allSchemes
@@ -130,22 +130,67 @@ describe('applyAccentColor', () => {
 })
 
 // ---------------------------------------------------------------------------
-// useTheme hook — setTheme / setStyle / setAccentColor
+// applyCustomCss — injected <style> override
+// ---------------------------------------------------------------------------
+
+describe('applyCustomCss', () => {
+  afterEach(() => {
+    document.getElementById('chatwire-custom-css')?.remove()
+  })
+
+  it('injects a <style> element with the provided CSS', () => {
+    applyCustomCss('.foo { color: red; }')
+    const el = document.getElementById('chatwire-custom-css')
+    expect(el).not.toBeNull()
+    expect(el?.textContent).toBe('.foo { color: red; }')
+  })
+
+  it('removes the element when css is empty', () => {
+    applyCustomCss('.foo { color: red; }')
+    expect(document.getElementById('chatwire-custom-css')).not.toBeNull()
+    applyCustomCss('')
+    expect(document.getElementById('chatwire-custom-css')).toBeNull()
+  })
+
+  it('updates the existing element on subsequent calls (no duplicates)', () => {
+    applyCustomCss('.a { color: red; }')
+    applyCustomCss('.b { color: blue; }')
+    const els = document.querySelectorAll('#chatwire-custom-css')
+    expect(els.length).toBe(1)
+    expect(els[0].textContent).toBe('.b { color: blue; }')
+  })
+
+  it('is a no-op when css is empty and element is absent', () => {
+    applyCustomCss('')
+    expect(document.getElementById('chatwire-custom-css')).toBeNull()
+  })
+
+  it('supports per-theme scoping via [data-theme] selectors', () => {
+    const css = '[data-theme="dracula"] .widget { background: #282a36; }'
+    applyCustomCss(css)
+    expect(document.getElementById('chatwire-custom-css')?.textContent).toBe(css)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// useTheme hook — setTheme / setStyle / setAccentColor / setCustomCss
 // ---------------------------------------------------------------------------
 
 describe('useTheme hook', () => {
   beforeEach(() => {
     localStorage.clear()
     document.getElementById('chatwire-accent-override')?.remove()
+    document.getElementById('chatwire-custom-css')?.remove()
     vi.spyOn(global, 'fetch').mockResolvedValue({
       ok: true,
-      json: async () => ({ themes: [], current: 'dracula', accent_color: '' }),
+      json: async () => ({ themes: [], current: 'dracula', accent_color: '', custom_css: '' }),
     } as Response)
   })
 
   afterEach(() => {
     vi.restoreAllMocks()
     document.getElementById('chatwire-accent-override')?.remove()
+    document.getElementById('chatwire-custom-css')?.remove()
   })
 
   it('setTheme applies data-theme attribute', async () => {
@@ -185,5 +230,27 @@ describe('useTheme hook', () => {
     })
     expect(document.getElementById('chatwire-accent-override')).toBeNull()
     expect(result.current.currentAccent).toBe('')
+  })
+
+  it('setCustomCss injects a custom <style> element and updates state', async () => {
+    const { result } = renderHook(() => useTheme())
+    const css = '.test { color: pink; }'
+    await act(async () => {
+      await result.current.setCustomCss(css)
+    })
+    expect(document.getElementById('chatwire-custom-css')?.textContent).toBe(css)
+    expect(result.current.customCss).toBe(css)
+  })
+
+  it('setCustomCss with empty string clears the custom style element', async () => {
+    const { result } = renderHook(() => useTheme())
+    await act(async () => {
+      await result.current.setCustomCss('.x { margin: 0; }')
+    })
+    await act(async () => {
+      await result.current.setCustomCss('')
+    })
+    expect(document.getElementById('chatwire-custom-css')).toBeNull()
+    expect(result.current.customCss).toBe('')
   })
 })

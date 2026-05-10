@@ -14,9 +14,13 @@ import { useState, useEffect, useCallback } from 'react'
 const LS_KEY_THEME = 'chatwire-theme'
 const LS_KEY_STYLE = 'chatwire-style'
 const LS_KEY_ACCENT = 'chatwire-accent'
+const LS_KEY_CUSTOM_CSS = 'chatwire-custom-css'
 
 /** ID of the injected <style> element that overrides --color-accent. */
 const _ACCENT_STYLE_ID = 'chatwire-accent-override'
+
+/** ID of the injected <style> element for user-defined custom CSS. */
+const _CUSTOM_CSS_STYLE_ID = 'chatwire-custom-css'
 
 // ---------------------------------------------------------------------------
 // Scheme metadata (used by the theme picker UI)
@@ -111,6 +115,30 @@ export function applyAccentColor(color: string): void {
   el.textContent = `:root { --primary: ${hsl}; }`
 }
 
+/**
+ * Inject (or clear) a user-defined custom CSS block.
+ *
+ * When `css` is non-empty, a `<style id="chatwire-custom-css">` element is
+ * appended to `<head>` containing the raw CSS string.  This sits above all
+ * theme CSS in cascade order, so users can use `[data-theme="X"] { }` selectors
+ * to scope rules to a specific theme.
+ *
+ * When `css` is empty the element is removed and no overrides are active.
+ */
+export function applyCustomCss(css: string): void {
+  let el = document.getElementById(_CUSTOM_CSS_STYLE_ID) as HTMLStyleElement | null
+  if (!css) {
+    el?.remove()
+    return
+  }
+  if (!el) {
+    el = document.createElement('style')
+    el.id = _CUSTOM_CSS_STYLE_ID
+    document.head.appendChild(el)
+  }
+  el.textContent = css
+}
+
 /** Convert a 6-digit hex color (#rrggbb) to "H S% L%" HSL string. */
 function _hexToHsl(hex: string): string {
   const h = hex.replace('#', '')
@@ -158,6 +186,21 @@ async function persistAccentColor(color: string): Promise<void> {
   }
 }
 
+/** Persist the custom CSS to localStorage and on the server. */
+async function persistCustomCss(css: string): Promise<void> {
+  localStorage.setItem(LS_KEY_CUSTOM_CSS, css)
+  try {
+    await fetch('/api/settings/custom_css', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ custom_css: css }),
+    })
+  } catch {
+    // Best-effort — the local override is already applied.
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Hook
 // ---------------------------------------------------------------------------
@@ -172,13 +215,17 @@ export function useTheme() {
   const [currentAccent, setCurrentAccent] = useState<string>(
     () => localStorage.getItem(LS_KEY_ACCENT) ?? '',
   )
+  const [customCss, setCustomCssState] = useState<string>(
+    () => localStorage.getItem(LS_KEY_CUSTOM_CSS) ?? '',
+  )
   const [loading, setLoading] = useState(true)
 
-  // Apply scheme/style/accent from localStorage immediately; reconcile with server on mount.
+  // Apply scheme/style/accent/customCss from localStorage immediately; reconcile with server on mount.
   useEffect(() => {
     applyTheme(current)
     applyStyle(currentStyle)
     applyAccentColor(currentAccent)
+    applyCustomCss(customCss)
 
     const themeP = fetch('/api/ui/themes', { credentials: 'same-origin' })
       .then((r) => r.json())
@@ -207,7 +254,21 @@ export function useTheme() {
       })
       .catch(() => {/* best-effort */})
 
-    Promise.all([themeP, accentP]).finally(() => setLoading(false))
+    const customCssP = fetch('/api/ui/settings/custom_css', { credentials: 'same-origin' })
+      .then((r) => r.json())
+      .then((data: { custom_css: string }) => {
+        const fromServer = data.custom_css ?? ''
+        const fromLocal = localStorage.getItem(LS_KEY_CUSTOM_CSS)
+        // localStorage takes priority (user changed it in this browser)
+        const effective = fromLocal !== null ? fromLocal : fromServer
+        if (effective !== customCss) {
+          setCustomCssState(effective)
+          applyCustomCss(effective)
+        }
+      })
+      .catch(() => {/* best-effort */})
+
+    Promise.all([themeP, accentP, customCssP]).finally(() => setLoading(false))
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -229,5 +290,11 @@ export function useTheme() {
     await persistAccentColor(color)
   }, [])
 
-  return { current, currentStyle, currentAccent, setTheme, setStyle, setAccentColor, allSchemes, allStyles, loading }
+  const setCustomCss = useCallback(async (css: string) => {
+    setCustomCssState(css)
+    applyCustomCss(css)
+    await persistCustomCss(css)
+  }, [])
+
+  return { current, currentStyle, currentAccent, customCss, setTheme, setStyle, setAccentColor, setCustomCss, allSchemes, allStyles, loading }
 }

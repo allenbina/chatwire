@@ -177,6 +177,58 @@ export function AccentColorPicker({ value, onChange }: AccentColorPickerProps) {
 
 // ---------------------------------------------------------------------------
 
+function CustomCssSection() {
+  const { customCss, setCustomCss } = useTheme()
+  const [draft, setDraft] = useState(customCss)
+  const [saved, setSaved] = useState(false)
+
+  // Keep draft in sync if another tab changes the value.
+  useEffect(() => {
+    setDraft(customCss)
+  }, [customCss])
+
+  async function handleSave() {
+    await setCustomCss(draft)
+    setSaved(true)
+    setTimeout(() => setSaved(false), 2000)
+  }
+
+  return (
+    <div className="space-y-2">
+      <p className="text-xs text-muted-foreground">
+        Raw CSS injected after all theme styles. Use{' '}
+        <code className="bg-muted px-1 rounded">[data-theme=&quot;dracula&quot;]&nbsp;&#123;&nbsp;&#125;</code>{' '}
+        selectors to scope rules to a specific theme.
+      </p>
+      <Textarea
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        placeholder={"/* Example: scope a rule to Dracula only */\n[data-theme=\"dracula\"] .my-widget {\n  color: #ff79c6;\n}"}
+        rows={6}
+        className="font-mono text-xs resize-y"
+        spellCheck={false}
+      />
+      <div className="flex items-center gap-2">
+        <Button type="button" size="sm" onClick={handleSave}>
+          Save
+        </Button>
+        {draft !== '' && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => { setDraft(''); setCustomCss('') }}
+            className="text-destructive border-destructive hover:bg-muted"
+          >
+            Clear
+          </Button>
+        )}
+        <SaveOk visible={saved} />
+      </div>
+    </div>
+  )
+}
+
 function ThemeSection() {
   const { current, currentAccent, setTheme, setAccentColor, allSchemes } = useTheme()
   const [applying, setApplying] = useState(false)
@@ -1476,6 +1528,12 @@ export function SettingsPage() {
                         Color Scheme
                       </p>
                       <ThemeSection />
+                    </div>
+                    <div>
+                      <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">
+                        Custom CSS
+                      </p>
+                      <CustomCssSection />
                     </div>
                   </div>
                 </AccordionContent>
