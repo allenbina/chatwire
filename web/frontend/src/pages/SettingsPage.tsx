@@ -6,7 +6,7 @@
  * Settings are fetched from / persisted to the existing /api/settings/*
  * and /api/ui/* endpoints.
  */
-import { useState } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -70,6 +70,113 @@ function useSettingsMutation(url: string) {
 // Theme section
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Accent color picker — hex text input + swatch; native picker as fallback
+// ---------------------------------------------------------------------------
+
+const HEX_RE = /^#[0-9a-fA-F]{6}$/
+
+interface AccentColorPickerProps {
+  /** Current saved accent color ("#rrggbb") or "" for theme default. */
+  value: string
+  /** Called with a valid "#rrggbb" or "" (reset). */
+  onChange: (color: string) => void
+}
+
+export function AccentColorPicker({ value, onChange }: AccentColorPickerProps) {
+  const [draft, setDraft] = useState(value)
+  const nativeRef = useRef<HTMLInputElement>(null)
+
+  // Keep draft in sync when parent resets the value (e.g. "Reset" click).
+  useEffect(() => {
+    setDraft(value)
+  }, [value])
+
+  // The swatch shows draft color when valid, else the saved value, else CSS var.
+  const swatchColor = HEX_RE.test(draft)
+    ? draft
+    : HEX_RE.test(value)
+      ? value
+      : 'var(--color-accent)'
+
+  const isDraftInvalid = draft !== '' && !HEX_RE.test(draft)
+
+  function handleTextChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const v = e.target.value
+    setDraft(v)
+    if (HEX_RE.test(v)) {
+      onChange(v)
+    }
+  }
+
+  function handleTextBlur() {
+    if (isDraftInvalid) {
+      // Revert to last good value on blur.
+      setDraft(value)
+    }
+  }
+
+  function handleTextKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === 'Enter') {
+      (e.target as HTMLInputElement).blur()
+    }
+  }
+
+  function handleNativeChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const v = e.target.value
+    setDraft(v)
+    onChange(v)
+  }
+
+  return (
+    <div className="flex items-center gap-2">
+      {/* Color swatch — clicking opens the hidden native picker */}
+      <button
+        type="button"
+        aria-label="Open color picker"
+        title="Click to open color picker"
+        onClick={() => nativeRef.current?.click()}
+        className="w-7 h-7 flex-shrink-0 rounded border border-[--color-border] cursor-pointer
+                   transition-transform hover:scale-110 focus:outline-none focus-visible:ring-2
+                   focus-visible:ring-[--color-accent]"
+        style={{ background: swatchColor }}
+      />
+      {/* Hidden native color input — fallback for picking */}
+      <input
+        ref={nativeRef}
+        type="color"
+        tabIndex={-1}
+        aria-hidden="true"
+        value={HEX_RE.test(value) ? value : '#bd93f9'}
+        onChange={handleNativeChange}
+        className="sr-only"
+      />
+      {/* Hex text input */}
+      <input
+        type="text"
+        value={draft}
+        onChange={handleTextChange}
+        onBlur={handleTextBlur}
+        onKeyDown={handleTextKeyDown}
+        placeholder="theme default"
+        maxLength={7}
+        spellCheck={false}
+        aria-label="Accent color hex value"
+        className={cn(
+          'w-28 py-1.5 px-2 text-sm font-mono bg-[--color-bg-tertiary]',
+          'border rounded focus:outline-none transition-colors',
+          'placeholder:text-[--color-text-muted] placeholder:italic',
+          isDraftInvalid
+            ? 'border-[--color-error] text-[--color-error]'
+            : 'border-[--color-border] text-[--color-text-primary] focus:border-[--color-accent]',
+        )}
+      />
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+
 function ThemeSection() {
   const { current, currentAccent, setTheme, setAccentColor, allSchemes } = useTheme()
   const [applying, setApplying] = useState(false)
@@ -122,16 +229,10 @@ function ThemeSection() {
           Override the theme&apos;s accent color. Leave blank to use the theme default.
         </p>
         <div className="flex items-center gap-3">
-          <input
-            type="color"
-            aria-label="Accent color picker"
-            value={currentAccent || '#bd93f9'}
-            onChange={(e) => setAccentColor(e.target.value)}
-            className="w-9 h-9 rounded border border-[--color-border] cursor-pointer bg-transparent p-0.5"
+          <AccentColorPicker
+            value={currentAccent}
+            onChange={(color) => setAccentColor(color)}
           />
-          <span className="text-sm font-mono text-[--color-text-secondary]">
-            {currentAccent || <span className="text-[--color-text-muted] italic">theme default</span>}
-          </span>
           {currentAccent && (
             <button
               type="button"
