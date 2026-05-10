@@ -290,9 +290,9 @@ Read state is **core infrastructure**, not a plugin feature. All interfaces
 ## 2. Task list
 
 - [x] Chunk 1: Backend sandbox (SandboxedContext, ConversationMap, tier gating)
-- [ ] Chunk 2: Frontend sandbox (PluginFrame iframe, CSP headers)
-- [ ] Chunk 3: Consent UI + audit logging + tier badges
-- [ ] Chunk 4: UI polish (photo icon, sidebar, URL slugs, notifications section)
+- [x] Chunk 2: Frontend sandbox (PluginFrame iframe, CSP headers) — 30ee301
+- [x] Chunk 3: Consent UI + audit logging + tier badges — eb5c191
+- [ ] Chunk 4: UI polish — 3/4 done (8c26e8f); missing: notifications section (#15)
 - [ ] Chunk 5: Core read state tracking + clear all + unseen badges
 - [ ] Chunk 6: Per-plugin notification depth control
 
@@ -311,32 +311,25 @@ Read state is **core infrastructure**, not a plugin feature. All interfaces
 Read docs/HANDOFF.md in full. This is your state file.
 
 STATE: Phase 11 — Plugin Sandbox + UI Polish.
-  96 Vitest, 15 E2E, 615 pytest — all green.
-  v1.11.0 on mbair. Chunk 1 (backend sandbox) SHIPPED (fb18df4).
+  Chunks 1–3 SHIPPED. Chunk 4 partial (8c26e8f) — tests not yet run.
+  v1.11.0 on mbair.
 
-PRIORITY: Chunk 2 — Frontend sandbox + CSP headers.
+PRIORITY: Finish Chunk 4, then continue Chunks 5–6.
 
-Read §A Chunk 2 carefully. Key files:
+STEP 1 (VERIFY): Run the frontend test suite first — prior session timed out
+  before tests were run on the partial Chunk 4 commit.
+  cd web/frontend && npm run build && npm test -- --run
+  Fix any failures (photo icon, URL slug, Layout changes are in 8c26e8f).
 
-STEP 1: Create web/frontend/src/plugins/PluginFrame.tsx
-  <iframe sandbox="allow-scripts"> (NO allow-same-origin).
-  postMessage protocol: theme-changed, slot-render → Plugin;
-                        register-css, get-theme ← Plugin.
-  NO api-request type. Validate all messages; reject unknown silently.
+STEP 2 (FINISH Chunk 4): Add "Notifications" section in settings (#15).
+  Read §B Chunk 4 item #4 in HANDOFF for the full spec:
+  - Move ntfy out of Anti-spam into its own "Notifications" accordion.
+  - List all TIER="notify" plugins with enable/disable toggles.
+  When green: commit, push, deploy to mbair, ntfy notification.
 
-STEP 2: Update SlotRenderer
-  core/official plugins → render directly (same React tree, trusted).
-  ui/notify tier plugins → render via <PluginFrame> (sandboxed).
+STEP 3: Continue Chunk 5 (read state tracking) — full spec in §C Chunk 5.
 
-STEP 3: Add CSP headers in web/main.py
-  Content-Security-Policy: default-src 'self'; frame-src 'self';
-                            script-src 'self' 'unsafe-inline'
-
-STEP 4: npm run build && npm test -- --run
-  Fix failures. Commit when green. Push.
-
-Then continue to Chunks 3–6 in order. Each chunk's full spec is in
-the HANDOFF sections above. Read the relevant section before starting.
+STEP 4: Continue Chunk 6 (per-plugin notification depth) — full spec in §C Chunk 6.
 
 After EACH chunk — commit, push, deploy to mbair, notify:
   SITE="/Users/allen/.local/pipx/venvs/chatwire/lib/python3.14/site-packages/web"
