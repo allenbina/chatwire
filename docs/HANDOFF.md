@@ -1,161 +1,78 @@
-# Handoff — Phase 10: Theme & Color Scheme System Rebuild
+# Handoff — Phase 11: Auto-open Most Recent Conversation
 
-> Phase 9 (shadcn/ui) complete. v1.11.0 deployed.
-> SPA now serves from / (not /app/).
-> 84 Vitest, 15 E2E, 615 pytest — all passing.
->
-> The current theme system is broken: three layers of indirection
-> (JS setProperty loop → CSS variable bridge → Tailwind @theme block)
-> that result in "completely dead" colors. This phase replaces it with
-> a clean CSS-native system using data attributes.
-
-## Architecture — Three Independent Layers
-
-### Layer 1: Structural Theme (`data-style` attribute on `<html>`)
-Controls layout, spacing, border-radius, font sizes, shadows.
-Ships with 3 built-in themes: `default`, `compact`, `flat`.
-Components reference `var(--radius-bubble)`, `var(--spacing-message)`, etc.
-
-### Layer 2: Color Scheme (`data-theme` attribute on `<html>`)
-Controls all colors — backgrounds, text, borders, accents, bubbles.
-Ships with 21 schemes ported from the old `web/static/themes/*.css`.
-Uses exact hex values from the original files.
-
-### Layer 3: Custom CSS (user overrides, stored in config)
-User's own CSS applied last. Can target anything.
-Future: scope dropdown ("All schemes" / "Dracula only" / "Global").
-Already exists in settings — just needs to survive the rebuild.
-
-### Variable Mapping (old → new)
-
-```
-Old (--app-color-*)         → New (--color-*)
-─────────────────────────────────────────────
---app-color-bg              → --color-bg-primary
---app-color-surface-alt     → --color-bg-tertiary
---app-color-surface-hover   → --color-sidebar-hover
---app-color-border          → --color-border
---app-color-text            → --color-text-primary
---app-color-text-subtle     → --color-text-secondary
---app-color-text-muted      → --color-text-muted
---app-color-text-faint      → --color-text-secondary
---app-color-primary         → --color-accent
---app-color-primary-hover   → --color-accent-hover
---app-color-on-primary      → --primary-foreground
---app-color-bubble-them-bg  → --color-msg-them
---app-color-success         → --color-success
---app-color-warning         → --color-warning
---app-color-danger          → --color-error
-
-Derived (set per theme):
---color-bg-secondary        ← --app-color-border (medium surface)
---color-info                ← cyan/blue from palette or primary
---color-input-bg            ← --app-color-border
---color-msg-me              ← --app-color-surface-hover
---color-sidebar-bg          ← --app-color-surface-alt
---color-sidebar-active      ← --app-color-border
-```
-
-### shadcn Bridge (inside each color scheme block)
-
-```css
---background:          var(--color-bg-primary);
---foreground:          var(--color-text-primary);
---card:                var(--color-bg-secondary);
---card-foreground:     var(--color-text-primary);
---popover:             var(--color-bg-secondary);
---popover-foreground:  var(--color-text-primary);
---primary:             var(--color-accent);
---primary-foreground:  <on-primary from old theme>;
---secondary:           var(--color-bg-secondary);
---secondary-foreground: var(--color-text-primary);
---muted:               var(--color-bg-tertiary);
---muted-foreground:    var(--color-text-muted);
---accent:              var(--color-bg-secondary);
---accent-foreground:   var(--color-text-primary);
---destructive:         var(--color-error);
---destructive-foreground: var(--color-text-primary);
---border:              var(--color-border);
---input:               var(--color-input-bg);
---ring:                var(--color-accent);
---sidebar:             var(--color-sidebar-bg);
---sidebar-foreground:  var(--color-text-primary);
-```
+> Phase 10 (CSS-native theme system) complete. v1.11.0 deployed.
+> 96 Vitest, 15 E2E, 615 pytest — all passing.
 
 ## 1. State
 
-- **mbair**: v1.11.0 deployed. Frontend dist injected (Chunks 2+3 live).
-- **Tests**: 95 Vitest (was 84), 15 E2E, 615 pytest. All green.
+- **mbair**: v1.11.0 deployed. Frontend dist injected (auto-open feature live).
+- **Tests**: 96 Vitest (was 95), 15 E2E, 615 pytest. All green.
 - **Build**: 391 KB main bundle, 74 KB CSS, clean.
-- **Phase 10**: ALL CHUNKS COMPLETE.
-  - Chunk 1 (commit 5398bfb): CSS-native theme system — schemes.css, themes.css, useTheme.ts rewrite
-  - Chunk 2 (commit 3edb476): Components wired to structural CSS variables
-  - Chunk 3 (commit 06db3af): Style picker in Settings + 11 new Vitest tests; deployed to mbair
+- **Phase 11**: COMPLETE.
+  - Commit 21653cf: `AutoRedirect` component — on `/`, queries conversations,
+    immediately navigates to `/chat/:handle` for the first entry.
+    Falls back to `EmptyState` when list is empty.
 
-## 2. Files Changed
+## 2. What Shipped
 
-### ALL DONE:
-- ~~`web/frontend/src/themes/index.ts`~~ — DELETED
-- ~~`web/frontend/src/index.css`~~ — REWRITTEN
-- ~~`web/frontend/src/hooks/useTheme.ts`~~ — REWRITTEN
-- ~~`web/frontend/src/styles/themes.css`~~ — CREATED (3 structural styles)
-- ~~`web/frontend/src/styles/schemes.css`~~ — CREATED (21 color schemes)
-- ~~`web/frontend/src/main.tsx`~~ — UPDATED
-- ~~`web/frontend/src/components/ui/sonner.tsx`~~ — UPDATED
-- ~~`web/frontend/src/pages/SettingsPage.tsx`~~ — Style picker added above Color Scheme
-- ~~`web/frontend/src/components/MessageBubble.tsx`~~ — radius-bubble, spacing-message, font-size-message
-- ~~`web/frontend/src/components/ComposeBox.tsx`~~ — radius-input
-- ~~`web/frontend/src/components/ConversationList.tsx`~~ — spacing-sidebar, font-size-sidebar
-- ~~`web/frontend/src/components/Layout.tsx`~~ — sidebar-width
-- ~~`web/frontend/src/pages/LoginPage.tsx`~~ — radius, shadow-card
-- ~~`web/frontend/src/hooks/useTheme.test.ts`~~ — CREATED (11 tests)
+### `web/frontend/src/pages/ChatPage.tsx`
+- Added `Navigate` import from react-router-dom.
+- Added `convRouteKey` import from api.ts.
+- New `AutoRedirect` component:
+  - Calls `useQuery(['conversations'])` (already cached by ConversationList).
+  - While loading: renders `null` (no flash of EmptyState).
+  - Empty list: renders `EmptyState`.
+  - Non-empty: `<Navigate to="/chat/:encodedHandle" replace />`.
+- `ChatPage` now renders `<AutoRedirect />` instead of `<EmptyState />` on the index route.
 
-## 3. Spec — Chunk Breakdown
+### `web/frontend/src/App.test.tsx`
+- Updated "shows empty-state" test to use `findByText` (async, correct).
+- Added "auto-redirects to first conversation" test:
+  - Mocks fetch per-URL (conversations → `[mockConv]`, everything else → empty).
+  - Asserts Alice's name appears in the header after redirect.
+  - Asserts EmptyState is absent.
 
-### ~~Chunk 1: Foundation (CSS files + useTheme rewrite)~~ DONE
-### ~~Chunk 2: Component Updates (structural variables)~~ DONE
-### ~~Chunk 3: Settings UI + Tests + Deploy~~ DONE
+## 3. Follow-ups
 
-## 4. Task list
-
-- [x] Chunk 1: Foundation (CSS files + useTheme rewrite + delete themes/index.ts)
-- [x] Chunk 2: Component updates (structural variables)
-- [x] Chunk 3: Settings UI + tests + deploy
-
-## 5. Follow-ups (not in this phase)
-
+- Photo icon in conversation list preview (#7)
+  (when last message is an image, show a photo icon instead of empty preview text)
+- Chatwire-side read state tracking (#3) — was blocked on auto-open, now unblocked
 - Accent layer (independent color tint on top of scheme) — future
 - Per-theme custom CSS scoping — future
 - Custom color picker UI — future
 - Theme/scheme plugin registration point in SDK — future
-- Auto-open most recent conversation (#2 in task list) — design pending
-- Chatwire-side read state tracking (#3) — blocked on #2
-- Photo icon in conversation list preview (#7)
-- Visual QA of Style picker (compact/flat modes) — requires mbair GUI
+- Visual QA of auto-open behavior (requires mbair GUI) — skip headless
 
-## 6. Next prompt
+## 4. Architecture notes
+
+`AutoRedirect` is intentionally lightweight:
+- It doesn't do its own fetch — the `['conversations']` query is already live
+  in `ConversationList` (staleTime 30s). The shared cache means zero extra
+  network round-trips on normal load.
+- `replace` on `<Navigate>` keeps the browser history clean (back button
+  goes to the previous page, not an infinite redirect loop).
+
+## 5. Next prompt
 
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Phase 10 — Theme & Color Scheme System Rebuild — COMPLETE.
-  All 3 chunks shipped. v1.11.0 on mbair with CSS-native theme system.
-  95 Vitest, 15 E2E, 615 pytest — all green.
+STATE: Phase 11 — Auto-open Most Recent Conversation — COMPLETE.
+  AutoRedirect ships. 96 Vitest, 15 E2E, 615 pytest — all green.
+  v1.11.0 on mbair with auto-open live.
 
-NEXT PRIORITY: Pick a follow-up from §5 or start a new phase.
+NEXT PRIORITY: Pick a follow-up from §3.
 
 Suggested next work (in priority order):
-1. Auto-open most recent conversation on load — design + implement
-   (currently loads blank slate, must click a conversation to see messages)
-2. Photo icon in conversation list preview (#7)
+1. Photo icon in conversation list preview (#7)
    (when last message is an image, show a photo icon instead of empty preview)
-3. Chatwire-side read state tracking — blocked on #1
+   - In ConversationRow, check convo.has_media && !convo.preview
+   - If true, show a small camera/photo icon (lucide ImageIcon) + "Photo" label
+   - Add a Vitest test in ConversationList.test.tsx
+   - Build + inject dist to mbair. No PyPI/deploy needed.
 
-If starting #1 (auto-open most recent conversation):
-- On ChatPage load with no handle param, redirect to the first conversation
-  returned by fetchConversations() (server already sorts: favorites first, then recency).
-- If list is empty, show EmptyState as before.
-- Should work for both direct / and /chat/:handle routes.
-- Add a Vitest test for the redirect behavior.
-- Commit, push. No PyPI/deploy needed (UI-only change, inject dist to mbair).
+2. Chatwire-side read state tracking (#3)
+   (track which messages have been read so unread badges are accurate)
+   - Requires server-side changes — see server/read_state.py if it exists
+   - Will need a PyPI release cycle.
 ```
