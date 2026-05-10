@@ -757,10 +757,11 @@ export function PasswordSection() {
       <form onSubmit={handleSubmit} className="space-y-3">
         {authEnabled && (
           <div>
-            <label className="block text-xs font-semibold text-[--color-text-muted] uppercase tracking-wider mb-1">
+            <label htmlFor="pw-current" className="block text-xs font-semibold text-[--color-text-muted] uppercase tracking-wider mb-1">
               Current password
             </label>
             <input
+              id="pw-current"
               type="password"
               value={currentPw}
               onChange={(e) => setCurrentPw(e.target.value)}
@@ -770,10 +771,11 @@ export function PasswordSection() {
           </div>
         )}
         <div>
-          <label className="block text-xs font-semibold text-[--color-text-muted] uppercase tracking-wider mb-1">
+          <label htmlFor="pw-new" className="block text-xs font-semibold text-[--color-text-muted] uppercase tracking-wider mb-1">
             New password
           </label>
           <input
+            id="pw-new"
             type="password"
             value={newPw}
             onChange={(e) => setNewPw(e.target.value)}
@@ -784,10 +786,11 @@ export function PasswordSection() {
           />
         </div>
         <div>
-          <label className="block text-xs font-semibold text-[--color-text-muted] uppercase tracking-wider mb-1">
+          <label htmlFor="pw-confirm" className="block text-xs font-semibold text-[--color-text-muted] uppercase tracking-wider mb-1">
             Confirm new password
           </label>
           <input
+            id="pw-confirm"
             type="password"
             value={confirmPw}
             onChange={(e) => setConfirmPw(e.target.value)}

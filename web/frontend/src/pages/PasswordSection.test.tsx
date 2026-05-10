@@ -5,9 +5,6 @@
  * QueryClientProvider. It does NOT need Layout, Router, or any other
  * heavy context.
  *
- * Note: The labels in PasswordSection are not associated to inputs via
- * htmlFor/id, so we select inputs by autocomplete attribute or DOM order.
- *
  * Covers:
  *   - auth_enabled: false → "Set password" button, no current-password field
  *   - auth_enabled: true  → "Change password" + "Remove password" buttons,
@@ -32,12 +29,11 @@ import { PasswordSection } from './SettingsPage'
 function renderPasswordSection(fetchImpl: typeof fetch) {
   vi.stubGlobal('fetch', fetchImpl)
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const utils = render(
+  return render(
     <QueryClientProvider client={qc}>
       <PasswordSection />
     </QueryClientProvider>,
   )
-  return utils
 }
 
 /** Return a fake Response-shaped object for stubbing fetch. */
@@ -47,16 +43,6 @@ function jsonResponse(body: object, status = 200) {
     status,
     json: async () => body,
   }
-}
-
-/** Find all password inputs in the rendered DOM in DOM order. */
-function passwordInputs(container: HTMLElement): HTMLInputElement[] {
-  return Array.from(container.querySelectorAll('input[type="password"]'))
-}
-
-/** Find the single current-password input (autocomplete="current-password"). */
-function currentPwInput(container: HTMLElement) {
-  return container.querySelector<HTMLInputElement>('input[autocomplete="current-password"]')
 }
 
 // ---------------------------------------------------------------------------
@@ -89,22 +75,23 @@ describe('PasswordSection — auth disabled (no password set)', () => {
   }
 
   it('shows "Set password" button and no current-password field', async () => {
-    const { container } = renderPasswordSection(mockFetch())
+    renderPasswordSection(mockFetch())
     expect(await screen.findByRole('button', { name: /set password/i })).toBeInTheDocument()
-    expect(currentPwInput(container)).toBeNull()
-    // Only two password inputs: new + confirm
-    expect(passwordInputs(container)).toHaveLength(2)
+    // No current-password label/input rendered
+    expect(screen.queryByLabelText(/current password/i)).toBeNull()
+    // Two labelled fields: new + confirm
+    expect(screen.getByLabelText('New password')).toBeInTheDocument()
+    expect(screen.getByLabelText(/confirm new password/i)).toBeInTheDocument()
   })
 
   it('shows "Passwords do not match." when new ≠ confirm, no POST made', async () => {
     const fetchMock = mockFetch()
-    const { container } = renderPasswordSection(fetchMock)
+    renderPasswordSection(fetchMock)
 
     await screen.findByRole('button', { name: /set password/i })
 
-    const [newInput, confirmInput] = passwordInputs(container)
-    await user.type(newInput, 'abc123')
-    await user.type(confirmInput, 'different')
+    await user.type(screen.getByLabelText('New password'), 'abc123')
+    await user.type(screen.getByLabelText(/confirm new password/i), 'different')
     await user.click(screen.getByRole('button', { name: /set password/i }))
 
     expect(await screen.findByText('Passwords do not match.')).toBeInTheDocument()
@@ -113,28 +100,26 @@ describe('PasswordSection — auth disabled (no password set)', () => {
   })
 
   it('shows "Password set." flash on successful submit', async () => {
-    const { container } = renderPasswordSection(mockFetch(jsonResponse({ ok: true })))
+    renderPasswordSection(mockFetch(jsonResponse({ ok: true })))
 
     await screen.findByRole('button', { name: /set password/i })
 
-    const [newInput, confirmInput] = passwordInputs(container)
-    await user.type(newInput, 'newpass1')
-    await user.type(confirmInput, 'newpass1')
+    await user.type(screen.getByLabelText('New password'), 'newpass1')
+    await user.type(screen.getByLabelText(/confirm new password/i), 'newpass1')
     await user.click(screen.getByRole('button', { name: /set password/i }))
 
     expect(await screen.findByText('Password set.')).toBeInTheDocument()
   })
 
   it('shows API error detail on non-ok response', async () => {
-    const { container } = renderPasswordSection(
+    renderPasswordSection(
       mockFetch(jsonResponse({ detail: 'Current password is wrong.' }, 400)),
     )
 
     await screen.findByRole('button', { name: /set password/i })
 
-    const [newInput, confirmInput] = passwordInputs(container)
-    await user.type(newInput, 'newpass1')
-    await user.type(confirmInput, 'newpass1')
+    await user.type(screen.getByLabelText('New password'), 'newpass1')
+    await user.type(screen.getByLabelText(/confirm new password/i), 'newpass1')
     await user.click(screen.getByRole('button', { name: /set password/i }))
 
     expect(await screen.findByText('Current password is wrong.')).toBeInTheDocument()
@@ -159,49 +144,48 @@ describe('PasswordSection — auth enabled (password already set)', () => {
   }
 
   it('shows "Change password" and "Remove password" buttons with 3 inputs', async () => {
-    const { container } = renderPasswordSection(mockFetch())
+    renderPasswordSection(mockFetch())
     expect(await screen.findByRole('button', { name: /change password/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /remove password/i })).toBeInTheDocument()
-    // current + new + confirm
-    expect(passwordInputs(container)).toHaveLength(3)
-    expect(currentPwInput(container)).not.toBeNull()
+    // All three fields labelled and accessible
+    expect(screen.getByLabelText(/current password/i)).toBeInTheDocument()
+    expect(screen.getByLabelText('New password')).toBeInTheDocument()
+    expect(screen.getByLabelText(/confirm new password/i)).toBeInTheDocument()
   })
 
   it('shows "Password changed." flash on successful change', async () => {
-    const { container } = renderPasswordSection(mockFetch(jsonResponse({ ok: true })))
+    renderPasswordSection(mockFetch(jsonResponse({ ok: true })))
 
     await screen.findByRole('button', { name: /change password/i })
 
-    const [currentInput, newInput, confirmInput] = passwordInputs(container)
-    await user.type(currentInput, 'oldpass')
-    await user.type(newInput, 'newpass1')
-    await user.type(confirmInput, 'newpass1')
+    await user.type(screen.getByLabelText(/current password/i), 'oldpass')
+    await user.type(screen.getByLabelText('New password'), 'newpass1')
+    await user.type(screen.getByLabelText(/confirm new password/i), 'newpass1')
     await user.click(screen.getByRole('button', { name: /change password/i }))
 
     expect(await screen.findByText('Password changed.')).toBeInTheDocument()
   })
 
   it('shows "Password removed." flash when clearing the password', async () => {
-    const { container } = renderPasswordSection(mockFetch(jsonResponse({ ok: true })))
+    renderPasswordSection(mockFetch(jsonResponse({ ok: true })))
 
     await screen.findByRole('button', { name: /remove password/i })
 
-    await user.type(passwordInputs(container)[0], 'oldpass')
+    await user.type(screen.getByLabelText(/current password/i), 'oldpass')
     await user.click(screen.getByRole('button', { name: /remove password/i }))
 
     expect(await screen.findByText(/password removed/i)).toBeInTheDocument()
   })
 
   it('shows API error detail on failed change', async () => {
-    const { container } = renderPasswordSection(
+    renderPasswordSection(
       mockFetch(jsonResponse({ detail: 'Wrong current password.' }, 403)),
     )
 
     await screen.findByRole('button', { name: /change password/i })
 
-    const [, newInput, confirmInput] = passwordInputs(container)
-    await user.type(newInput, 'newpass1')
-    await user.type(confirmInput, 'newpass1')
+    await user.type(screen.getByLabelText('New password'), 'newpass1')
+    await user.type(screen.getByLabelText(/confirm new password/i), 'newpass1')
     await user.click(screen.getByRole('button', { name: /change password/i }))
 
     expect(await screen.findByText('Wrong current password.')).toBeInTheDocument()
@@ -209,13 +193,12 @@ describe('PasswordSection — auth enabled (password already set)', () => {
 
   it('shows "Passwords do not match." on mismatch without POSTing', async () => {
     const fetchMock = mockFetch()
-    const { container } = renderPasswordSection(fetchMock)
+    renderPasswordSection(fetchMock)
 
     await screen.findByRole('button', { name: /change password/i })
 
-    const [, newInput, confirmInput] = passwordInputs(container)
-    await user.type(newInput, 'abc')
-    await user.type(confirmInput, 'xyz')
+    await user.type(screen.getByLabelText('New password'), 'abc')
+    await user.type(screen.getByLabelText(/confirm new password/i), 'xyz')
     await user.click(screen.getByRole('button', { name: /change password/i }))
 
     expect(await screen.findByText('Passwords do not match.')).toBeInTheDocument()
