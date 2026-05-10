@@ -47,7 +47,7 @@ function ConversationRow({ convo }: { convo: Conversation }) {
         onClick={handleClick}
         aria-current={isActive ? 'page' : undefined}
         className={cn(
-          'w-full text-left flex items-center gap-3 px-3 py-2.5',
+          'w-full text-left flex items-center gap-3 px-[var(--spacing-sidebar)] py-[var(--spacing-sidebar)]',
           'hover:bg-[--color-sidebar-hover] transition-colors',
           isActive && 'bg-[--color-sidebar-active]',
         )}
@@ -75,7 +75,7 @@ function ConversationRow({ convo }: { convo: Conversation }) {
           <div className="flex items-center justify-between gap-1">
             <span
               className={cn(
-                'text-sm font-medium truncate',
+                'text-[length:var(--font-size-sidebar)] font-medium truncate',
                 convo.is_favorite
                   ? 'text-[--color-warning]'
                   : 'text-[--color-text-primary]',

@@ -82,7 +82,7 @@ export function Layout({ children }: LayoutProps) {
       </a>
 
       {/* ── Desktop sidebar (always visible on md+) ── */}
-      <aside className="hidden md:flex flex-col flex-shrink-0 w-72 h-full
+      <aside className="hidden md:flex flex-col flex-shrink-0 w-[var(--sidebar-width)] h-full
                         bg-[--color-sidebar-bg] border-r border-[--color-border]">
         <SidebarContent />
       </aside>
@@ -91,7 +91,7 @@ export function Layout({ children }: LayoutProps) {
       <Sheet open={sidebarOpen} onOpenChange={setSidebarOpen}>
         <SheetContent
           side="left"
-          className="p-0 w-72 border-r border-[--color-border] bg-[--color-sidebar-bg]
+          className="p-0 w-[var(--sidebar-width)] border-r border-[--color-border] bg-[--color-sidebar-bg]
                      [&>button]:hidden"
         >
           {/* SheetTitle is required by Radix for aria-labelledby */}

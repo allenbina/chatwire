@@ -134,7 +134,7 @@ export function ComposeBox({ handle, isGroup = false }: ComposeBoxProps) {
     <div className="border-t border-[--color-border] bg-[--color-bg-primary] px-4 py-3">
       <SlotRenderer slot="compose.extension" handle={handle} />
       <div
-        className="flex items-end gap-2 rounded-xl border border-[--color-border]
+        className="flex items-end gap-2 rounded-[var(--radius-input)] border border-[--color-border]
                    bg-[--color-input-bg] px-2 py-1.5 focus-within:border-[--color-accent] transition-colors"
       >
         {/* Hidden file input */}

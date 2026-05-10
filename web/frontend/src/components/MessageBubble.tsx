@@ -220,7 +220,7 @@ export function MessageBubble({ msg, pending = false }: MessageBubbleProps) {
       {otherAtts.length > 0 && (
         <div
           className={[
-            'rounded-2xl overflow-hidden flex flex-col gap-0.5',
+            'rounded-[var(--radius-bubble)] overflow-hidden flex flex-col gap-0.5',
             isMine ? 'rounded-br-sm' : 'rounded-bl-sm',
             'max-w-xs',
           ].join(' ')}
@@ -235,7 +235,7 @@ export function MessageBubble({ msg, pending = false }: MessageBubbleProps) {
       {(msg.text || msg.link_preview) && !msg.link_preview && msg.text && (
         <div
           className={[
-            'rounded-2xl px-3 py-2 text-sm break-words',
+            'rounded-[var(--radius-bubble)] p-[var(--spacing-message)] text-[length:var(--font-size-message)] break-words',
             isMine
               ? 'rounded-br-sm bg-[--color-msg-me] text-[--color-text-primary]'
               : 'rounded-bl-sm bg-[--color-msg-them] text-[--color-text-primary]',
@@ -252,7 +252,7 @@ export function MessageBubble({ msg, pending = false }: MessageBubbleProps) {
       {msg.link_preview && (
         <div
           className={[
-            'rounded-2xl px-3 py-2 text-sm break-words',
+            'rounded-[var(--radius-bubble)] p-[var(--spacing-message)] text-[length:var(--font-size-message)] break-words',
             isMine
               ? 'rounded-br-sm bg-[--color-msg-me] text-[--color-text-primary]'
               : 'rounded-bl-sm bg-[--color-msg-them] text-[--color-text-primary]',
