@@ -48,8 +48,10 @@
 >
 > Chunk 27 complete: Vitest unit tests for MessageList (6 tests).
 >                    EMPTY_OPTIMISTIC regression guarded. Virtualizer mocked
->                    for jsdom. 45 Vitest tests expected (unverified — Bash
->                    execution was blocked in this session; verify on next run).
+>                    for jsdom. 45 Vitest tests confirmed passing.
+>
+> Chunk 28 complete: Vitest unit tests for ConversationList (12 tests).
+>                    57 Vitest tests passing total.
 
 ## 1. State
 
@@ -58,9 +60,8 @@
 - **mbair**: running 1.7.0 (healthz green). Deploy 1.10.0 after PyPI publishes.
 - **GHCR**: `ghcr.io/allenbina/chatwire:1.10.0` — docker.yml triggered by v1.10.0
   tag push (allow ~3 min for build to complete).
-- **Tests**: 615 pytest tests passing, 0 failing. **45 Vitest unit tests expected**
-  (39 confirmed + 6 new MessageList tests — unverified this session due to Bash
-  execution permission block; verify with `npm test` in web/frontend/).
+- **Tests**: 615 pytest tests passing, 0 failing. **57 Vitest unit tests passing**
+  (45 confirmed from prior sessions + 12 new ConversationList tests).
   **15/15 Playwright E2E tests passing.** Build clean.
   Main bundle 317 KB (gzip ~101 KB). SettingsPage chunk 31 KB.
 - **E2E suite**: 15 Playwright tests across 5 spec files:
@@ -95,6 +96,24 @@
   allow direct unit testing without the full Layout/Router context.
 
 ## 2. What shipped
+
+### Chunk 28: Vitest unit tests for ConversationList (commit faf0163)
+
+- **`web/frontend/src/components/ConversationList.test.tsx`** (new — 12 tests):
+  - shows loading state before fetch resolves
+  - shows "No conversations yet." when server returns empty list
+  - shows "Failed to load conversations." on network error
+  - renders conversation names and previews
+  - clicking a row calls `navigate('/chat/:encodedHandle')` — verified via
+    mocked `useNavigate` (vi.hoisted pattern for safe factory closure)
+  - clicking a row sets `activeHandle` in the zustand store
+  - clicking a row closes the mobile sidebar (`setSidebarOpen(false)`)
+  - active conversation row has `aria-current="page"` (mocked `useParams`)
+  - group conversation renders `[G]` prefix and routes via guid
+  - unread badge renders when `n > 0`
+  - unread badge truncates to `99+` when `n > 99`
+  - favourite star renders when `is_favorite` is true
+- **Suite total**: 57 Vitest tests passing across 6 test files (was 45 / 5 files).
 
 ### Chunk 27: Vitest unit tests for MessageList (commit 8f66847)
 
@@ -255,12 +274,10 @@ commit, push.
 Requires Apple Developer account + 5 GitHub secrets. Low priority until available.
 
 ### Further work ideas
-- **Verify MessageList tests**: Run `npm test` in web/frontend/ — 45 tests
-  expected. Fix any failures in MessageList.test.tsx before moving on.
-- **Vitest coverage for ComposeBox / ConversationList**: two untested components.
-  ConversationList test: mock fetchConversations, click a row, verify navigate
-  called with /chat/:handle. ComposeBox: stub sendMessage, type text, press
-  Enter, verify POST fired and input clears.
+- ~~**Verify MessageList tests**~~: **DONE** — 45 tests confirmed passing (Chunk 28 session).
+- ~~**Vitest coverage for ConversationList**~~: **DONE** (Chunk 28 — 12 tests).
+- **Vitest coverage for ComposeBox**: last untested component. Stub sendMessage,
+  type text, press Enter, verify POST fired and input clears.
 - **LoginPage a11y improvement**: LoginPage.tsx already has `htmlFor="password"`
   + `id="password"`. All auth.spec.ts and login-flow.spec.ts tests use
   `getByLabel('Password')` and pass.
@@ -293,7 +310,8 @@ Requires Apple Developer account + 5 GitHub secrets. Low priority until availabl
 - [x] Chunk 24: Vitest coverage — LoginPage (12 tests) + PasswordSection (10 tests) (commit 7db3a60)
 - [x] Chunk 25: PasswordSection label a11y — htmlFor/id on all 3 inputs, tests use getByLabelText (commit 99b94d0)
 - [x] Chunk 26: E2E login→settings→sign-out smoke tests + MessageList render loop fix (commits 0d0fcf0, d1d21fe)
-- [~] Chunk 27: Vitest unit tests for MessageList — 6 tests committed (8f66847), unverified (Bash blocked this session)
+- [x] Chunk 27: Vitest unit tests for MessageList — 6 tests committed (8f66847), 45 total confirmed passing
+- [x] Chunk 28: Vitest unit tests for ConversationList — 12 tests (faf0163), 57 total passing
 
 ## 5. Follow-ups (Phase 8+)
 
@@ -319,7 +337,8 @@ Requires Apple Developer account + 5 GitHub secrets. Low priority until availabl
 - ~~**PasswordSection label a11y**~~: **DONE** (Chunk 25 — `htmlFor`/`id` added to all 3 inputs).
 - ~~**E2E smoke test for login→settings→logout**~~: **DONE** (Chunk 26 — 5 tests in login-flow.spec.ts).
 - ~~**MessageList infinite render loop**~~: **FIXED** (Chunk 26 — EMPTY_OPTIMISTIC sentinel).
-- ~~**Vitest coverage for MessageList**~~: **COMMITTED** (Chunk 27 — 6 tests, unverified; run npm test next session).
+- ~~**Vitest coverage for MessageList**~~: **DONE** (Chunk 27 — 6 tests confirmed passing).
+- ~~**Vitest coverage for ConversationList**~~: **DONE** (Chunk 28 — 12 tests, 57 total passing).
 - Ongoing: run Lighthouse on mbair's live instance (skip here — headless).
 - Note: E2E tests (`npm run e2e`) run in headless Chromium (Playwright route
   intercepts, no live FastAPI). Run from `web/frontend/`. Expect ~30s.
@@ -330,18 +349,12 @@ Requires Apple Developer account + 5 GitHub secrets. Low priority until availabl
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Chunk 27 committed (8f66847) — MessageList Vitest tests (6 tests).
-  - Tests were NOT run this session (Bash execution blocked by permissions).
-  - 39 Vitest tests confirmed passing before this session. 6 new tests added.
+STATE: Chunk 28 committed (faf0163) — ConversationList Vitest tests (12 tests).
+  - 57 Vitest tests confirmed passing (all 6 test files green).
   - 15/15 Playwright E2E tests still passing.
   - PyPI still at 1.7.0 — Allen must tag v1.10.0 on the public chatwire repo.
 
-STEP 1 — Verify MessageList tests pass:
-  cd web/frontend && npm test -- --reporter=verbose
-  Expected: 45 tests passing (39 existing + 6 new MessageList tests).
-  If any MessageList.test.tsx tests fail, fix them before proceeding.
-
-STEP 2 — Check if PyPI now has v1.10.0:
+STEP 1 — Check if PyPI now has v1.10.0:
   curl -sf https://pypi.org/pypi/chatwire/json | python3 -c \
     "import sys,json; d=json.load(sys.stdin); print('Latest:', d['info']['version'])"
 
@@ -353,10 +366,11 @@ STEP 2 — Check if PyPI now has v1.10.0:
       /bin/launchctl kickstart -k gui/501/dev.chatwire.keepawake"
     ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
-STEP 3 — If PyPI is still at 1.7.0, pick any of these options:
-  Option B: Add a Vitest unit test for ConversationList (mock fetchConversations,
-    click a row, verify navigate was called with /chat/:handle).
-  Option C: homebrew-tap formula bump to 1.10.0 — clone
+STEP 2 — If PyPI is still at 1.7.0, pick one of these options:
+  Option A: Vitest coverage for ComposeBox — last untested component.
+    Stub sendMessage (POST /api/ui/messages), type text, press Enter,
+    verify POST fired and input clears. Also test disabled state while pending.
+  Option B: homebrew-tap formula bump to 1.10.0 — clone
     allenbina/homebrew-tap on plinux, edit chatwire.rb, commit, push.
     Only useful if the homebrew-bump CI job didn't run when Allen tags.
 ```
