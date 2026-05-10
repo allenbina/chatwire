@@ -153,10 +153,10 @@ Tests: 615 passed.
 
 ## 1. State
 
-- **mbair**: v1.11.0 + Phase 10 theme system + auto-open deployed.
-  - Chunk 1 is backend-only; no version bump or mbair deploy needed.
-- **Tests**: 96 Vitest, 15 E2E, 615 pytest. All green.
-- **Build**: 391 KB main bundle, 74 KB CSS, clean.
+- **mbair**: v1.11.0 + Phase 11 complete (all 6 chunks) — deployed 2026-05-10.
+  - Frontend dist pushed; `dev.chatwire.web` restarted; `/healthz` OK.
+- **Tests**: 96 Vitest, 615 pytest. All green.
+- **Build**: clean (last build 2026-05-10).
 
 ## C. Read State + Notifications (ship immediately)
 
@@ -310,15 +310,27 @@ Read state is **core infrastructure**, not a plugin feature. All interfaces
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Phase 11 — Plugin Sandbox + UI Polish. ALL CHUNKS COMPLETE.
-  Last commit: 45e0a9f (Chunk 6 — per-plugin notification depth).
-  Phase 11 is fully shipped. Start Phase 12 or address follow-ups below.
+STATE: Phase 11 complete and deployed. mbair is on v1.11.0 with all 6 chunks.
+  Last feature commit: 45e0a9f (Chunk 6 — per-plugin notification depth).
+  Deployment verified 2026-05-10. /healthz green.
 
-DEPLOY (if not yet done):
+PRIORITY: Pick one item from §3 follow-ups, or start Phase 12 if you have a
+  plan. Suggested smallest win: contact info page (#10) — click a name in the
+  sidebar header or ConversationList to show a sheet with media count, first
+  seen, and a "remove from whitelist" button.
+
+STEP 1 (VERIFY): Run test suite before any new work.
+  pytest --rootdir=/home/mediafront/git/chatwire-dev --tb=short -q
+  cd web/frontend && npm run build && npm test -- --run
+
+STEP 2: Implement, test, commit, push.
+
+STEP 3: Deploy frontend if UI changed:
   SITE="/Users/allen/.local/pipx/venvs/chatwire/lib/python3.14/site-packages/web"
   ssh mbair "rm -rf $SITE/frontend/dist"
   scp -r web/frontend/dist mbair:"$SITE/frontend/dist"
   ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.web"
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
-  curl -s -d "Phase 11 complete — all 6 chunks shipped" ntfy.sh/p9SKpYzY70LlyK1N
+
+STEP 4: Update HANDOFF.md. Commit. Push.
 ```
