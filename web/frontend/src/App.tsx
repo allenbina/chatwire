@@ -41,7 +41,7 @@ const queryClient = new QueryClient({
 // connection; visible mainly on first cold visit).
 function PageLoading() {
   return (
-    <div className="flex-1 flex items-center justify-center text-[--color-text-muted] text-sm animate-pulse">
+    <div className="flex-1 flex items-center justify-center text-muted-foreground text-sm animate-pulse">
       Loading&hellip;
     </div>
   )

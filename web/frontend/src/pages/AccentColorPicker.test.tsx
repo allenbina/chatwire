@@ -45,7 +45,7 @@ describe('AccentColorPicker', () => {
 
   it('renders the swatch with CSS var fallback when value is empty', () => {
     const { swatch } = setup('')
-    expect(swatch).toHaveStyle({ background: 'var(--color-accent)' })
+    expect(swatch).toHaveStyle({ background: 'hsl(var(--primary))' })
   })
 
   it('text input shows the value prop on mount', () => {
@@ -102,13 +102,13 @@ describe('AccentColorPicker', () => {
     const { textInput } = setup('#123456')
     await userEvent.clear(textInput)
     await userEvent.type(textInput, '#zz')   // invalid
-    expect(textInput.className).toMatch(/color-error/)
+    expect(textInput.className).toMatch(/destructive/)
   })
 
   it('no error styling when draft is empty (placeholder state)', async () => {
     const { textInput } = setup('#123456')
     await userEvent.clear(textInput)
-    expect(textInput.className).not.toMatch(/color-error/)
+    expect(textInput.className).not.toMatch(/destructive/)
   })
 
   it('syncs draft when value prop changes externally', () => {

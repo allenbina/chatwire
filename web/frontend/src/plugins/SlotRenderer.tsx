@@ -56,7 +56,7 @@ class PluginErrorBoundary extends Component<BoundaryProps, BoundaryState> {
       return (
         <div
           role="alert"
-          className="text-[10px] text-[--color-error] px-2 py-1 bg-[--color-bg-tertiary] rounded"
+          className="text-[10px] text-destructive px-2 py-1 bg-muted rounded"
           title={this.state.error?.message}
         >
           Plugin error: {this.props.pluginKey}

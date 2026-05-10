@@ -28,10 +28,10 @@ interface LayoutProps {
 function SidebarContent() {
   const setSidebarOpen = useChatStore((s) => s.setSidebarOpen)
   return (
-    <div className="flex flex-col h-full bg-[--color-sidebar-bg]">
+    <div className="flex flex-col h-full bg-[--sidebar-bg]">
       {/* Mobile close button — hidden on desktop, sits in top-right corner */}
       <button
-        className="md:hidden self-end mt-2 mr-3 text-[--color-text-secondary] hover:text-[--color-text-primary]"
+        className="md:hidden self-end mt-2 mr-3 text-muted-foreground hover:text-foreground"
         onClick={() => setSidebarOpen(false)}
         aria-label="Close sidebar"
       >
@@ -43,17 +43,17 @@ function SidebarContent() {
         <SlotRenderer slot="sidebar.panel" />
       </div>
       {/* Sidebar footer */}
-      <div className="px-4 py-2 border-t border-[--color-border] flex items-center gap-2">
+      <div className="px-4 py-2 border-t border-border flex items-center gap-2">
         <Link
           to="/settings"
-          className="text-xs text-[--color-text-muted] hover:text-[--color-accent] transition-colors"
+          className="text-xs text-muted-foreground hover:text-primary transition-colors"
         >
           Settings
         </Link>
-        <span className="text-[--color-border]">|</span>
+        <span className="text-border">|</span>
         <Link
           to="/settings"
-          className="text-xs text-[--color-text-muted] hover:text-[--color-accent] transition-colors"
+          className="text-xs text-muted-foreground hover:text-primary transition-colors"
         >
           Themes
         </Link>
@@ -66,13 +66,13 @@ export function Layout({ children }: LayoutProps) {
   const { sidebarOpen, setSidebarOpen } = useChatStore()
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-[--color-bg-primary] text-[--color-text-primary]">
+    <div className="flex h-screen w-screen overflow-hidden bg-background text-foreground">
       {/* Skip-nav link */}
       <a
         href="#messages"
         className="sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50
                    focus:px-4 focus:py-2 focus:rounded-lg
-                   focus:bg-[--color-accent] focus:text-[--color-bg-primary]
+                   focus:bg-primary focus:text-primary-foreground
                    focus:text-sm focus:font-medium"
       >
         Skip to messages
@@ -80,7 +80,7 @@ export function Layout({ children }: LayoutProps) {
 
       {/* ── Desktop sidebar (always visible on md+) ── */}
       <aside className="hidden md:flex flex-col flex-shrink-0 w-[var(--sidebar-width)] h-full
-                        bg-[--color-sidebar-bg] border-r border-[--color-border]">
+                        bg-[--sidebar-bg] border-r border-border">
         <SidebarContent />
       </aside>
 
@@ -88,7 +88,7 @@ export function Layout({ children }: LayoutProps) {
       <Sheet open={sidebarOpen} onOpenChange={setSidebarOpen}>
         <SheetContent
           side="left"
-          className="p-0 w-[var(--sidebar-width)] border-r border-[--color-border] bg-[--color-sidebar-bg]
+          className="p-0 w-[var(--sidebar-width)] border-r border-border bg-[--sidebar-bg]
                      [&>button]:hidden"
         >
           {/* SheetTitle is required by Radix for aria-labelledby */}
@@ -103,15 +103,15 @@ export function Layout({ children }: LayoutProps) {
         className="flex-1 flex flex-col min-w-0 h-full overflow-hidden"
       >
         {/* Mobile top bar */}
-        <div className="md:hidden flex items-center px-3 py-2 bg-[--color-sidebar-bg] border-b border-[--color-border]">
+        <div className="md:hidden flex items-center px-3 py-2 bg-[--sidebar-bg] border-b border-border">
           <button
-            className="text-[--color-text-secondary] hover:text-[--color-text-primary] mr-3"
+            className="text-muted-foreground hover:text-foreground mr-3"
             onClick={() => setSidebarOpen(true)}
             aria-label="Open sidebar"
           >
             &#9776;
           </button>
-          <span className="font-semibold text-[--color-accent]">Chatwire</span>
+          <span className="font-semibold text-primary">Chatwire</span>
         </div>
 
         {children}

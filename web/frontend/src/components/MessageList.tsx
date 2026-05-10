@@ -165,7 +165,7 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0 }: Mess
 
   if (isLoading) {
     return (
-      <div className="flex-1 flex items-center justify-center text-[--color-text-muted] text-sm animate-pulse">
+      <div className="flex-1 flex items-center justify-center text-muted-foreground text-sm animate-pulse">
         Loading messages&hellip;
       </div>
     )
@@ -173,7 +173,7 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0 }: Mess
 
   if (isError) {
     return (
-      <div className="flex-1 flex items-center justify-center text-[--color-error] text-sm">
+      <div className="flex-1 flex items-center justify-center text-destructive text-sm">
         Failed to load messages.
       </div>
     )
@@ -198,8 +198,8 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0 }: Mess
             <button
               onClick={loadOlder}
               disabled={loadingOlder}
-              className="text-xs text-[--color-accent] border border-[--color-accent] rounded-full
-                         px-4 py-1 hover:bg-[--color-bg-secondary] disabled:opacity-50
+              className="text-xs text-primary border border-primary rounded-full
+                         px-4 py-1 hover:bg-card disabled:opacity-50
                          disabled:cursor-not-allowed transition-colors"
             >
               {loadingOlder ? 'Loading\u2026' : 'Load older messages'}
@@ -208,7 +208,7 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0 }: Mess
         )}
 
         {allMessages.length === 0 && (
-          <p className="text-center text-sm text-[--color-text-muted] mt-8 px-4">
+          <p className="text-center text-sm text-muted-foreground mt-8 px-4">
             No messages yet.
           </p>
         )}
@@ -235,7 +235,7 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0 }: Mess
               >
                 {/* Sender label for incoming group messages */}
                 {isGroup && !msg.from_me && msg.sender_name && (
-                  <p className="text-[10px] text-[--color-text-muted] mb-0.5 ml-1">
+                  <p className="text-[10px] text-muted-foreground mb-0.5 ml-1">
                     {msg.sender_name}
                   </p>
                 )}
@@ -255,7 +255,7 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0 }: Mess
           onClick={dismissPill}
           className="absolute top-3 left-1/2 -translate-x-1/2 z-10
                      flex items-center gap-1.5 px-3 py-1.5 rounded-full shadow-md text-xs font-medium
-                     bg-[--color-accent] text-[--color-bg-primary]
+                     bg-primary text-primary-foreground
                      hover:opacity-90 transition-opacity"
           aria-label={`${newMessageCount} new messages, scroll to first`}
         >
@@ -268,8 +268,8 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0 }: Mess
         <button
           onClick={scrollToBottom}
           className="absolute bottom-4 right-4 w-9 h-9 rounded-full shadow-lg
-                     bg-[--color-accent] text-[--color-bg-primary] text-lg flex items-center justify-center
-                     hover:bg-[--color-accent-hover] transition-colors"
+                     bg-primary text-primary-foreground text-lg flex items-center justify-center
+                     hover:bg-primary/90 transition-colors"
           aria-label="Scroll to bottom"
         >
           &#8595;

@@ -32,14 +32,14 @@ function MediaGrid({ media }: { media: ContactInfo['media'] }) {
   const visible = media.slice(0, 30)
   return (
     <section className="mb-6">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-[--color-text-muted] mb-2">
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">
         Media ({media.length})
       </h3>
       <div className="grid grid-cols-3 gap-1">
         {visible.map((m, i) => (
           <div
             key={i}
-            className="aspect-square bg-[--color-bg-secondary] rounded overflow-hidden flex items-center justify-center"
+            className="aspect-square bg-card rounded overflow-hidden flex items-center justify-center"
             title={m.name}
           >
             {m.kind === 'image' ? (
@@ -52,7 +52,7 @@ function MediaGrid({ media }: { media: ContactInfo['media'] }) {
             ) : (
               <div className="flex flex-col items-center gap-0.5">
                 <svg
-                  className="w-5 h-5 text-[--color-text-muted]"
+                  className="w-5 h-5 text-muted-foreground"
                   fill="none"
                   stroke="currentColor"
                   strokeWidth={1.5}
@@ -61,14 +61,14 @@ function MediaGrid({ media }: { media: ContactInfo['media'] }) {
                 >
                   <polygon points="5 3 19 12 5 21 5 3" />
                 </svg>
-                <span className="text-[10px] text-[--color-text-muted]">video</span>
+                <span className="text-[10px] text-muted-foreground">video</span>
               </div>
             )}
           </div>
         ))}
       </div>
       {media.length > 30 && (
-        <p className="text-xs text-[--color-text-muted] mt-1">
+        <p className="text-xs text-muted-foreground mt-1">
           +{media.length - 30} more
         </p>
       )}
@@ -89,22 +89,22 @@ function RemoveButton({ isGroup, onConfirm, isPending }: RemoveButtonProps) {
   if (confirming) {
     return (
       <div className="space-y-2">
-        <p className="text-sm text-[--color-error]">
+        <p className="text-sm text-destructive">
           Remove this {noun} from the whitelist? Messages will no longer be relayed.
         </p>
         <div className="flex gap-2">
           <button
             onClick={onConfirm}
             disabled={isPending}
-            className="px-3 py-1 text-sm rounded bg-[--color-error] text-white
+            className="px-3 py-1 text-sm rounded bg-destructive text-white
                        hover:opacity-90 transition-opacity disabled:opacity-50"
           >
             {isPending ? 'Removing…' : 'Remove'}
           </button>
           <button
             onClick={() => setConfirming(false)}
-            className="px-3 py-1 text-sm rounded border border-[--color-border]
-                       text-[--color-text-muted] hover:bg-[--color-bg-secondary] transition-colors"
+            className="px-3 py-1 text-sm rounded border border-border
+                       text-muted-foreground hover:bg-card transition-colors"
           >
             Cancel
           </button>
@@ -116,7 +116,7 @@ function RemoveButton({ isGroup, onConfirm, isPending }: RemoveButtonProps) {
   return (
     <button
       onClick={() => setConfirming(true)}
-      className="text-sm text-[--color-error] hover:underline"
+      className="text-sm text-destructive hover:underline"
     >
       Remove from whitelist
     </button>
@@ -168,21 +168,21 @@ export function ContactInfoSheet({ open, onClose, handle, isGroup, onRemoved }: 
     <Sheet open={open} onOpenChange={(v) => { if (!v) onClose() }}>
       <SheetContent
         side="right"
-        className="w-80 sm:w-96 overflow-y-auto bg-[--color-bg-primary] border-[--color-border]"
+        className="w-80 sm:w-96 overflow-y-auto bg-background border-border"
       >
         <SheetHeader className="mb-5">
-          <SheetTitle className="text-[--color-text-primary]">
+          <SheetTitle className="text-foreground">
             {isLoading ? <span className="animate-pulse">Loading…</span> : title}
           </SheetTitle>
           {subtitle && (
-            <SheetDescription className="text-[--color-text-muted]">
+            <SheetDescription className="text-muted-foreground">
               {subtitle}
             </SheetDescription>
           )}
         </SheetHeader>
 
         {isError && (
-          <p className="text-sm text-[--color-error]">Failed to load contact info.</p>
+          <p className="text-sm text-destructive">Failed to load contact info.</p>
         )}
 
         {data && (
@@ -190,13 +190,13 @@ export function ContactInfoSheet({ open, onClose, handle, isGroup, onRemoved }: 
             {/* Handles (1:1) */}
             {data.kind === 'handle' && data.handles.length > 0 && (
               <section className="mb-6">
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-[--color-text-muted] mb-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">
                   Handles
                 </h3>
                 <ul className="space-y-2">
                   {data.handles.map((h) => (
                     <li key={h.handle}>
-                      <span className="font-mono text-sm text-[--color-text-primary] break-all">
+                      <span className="font-mono text-sm text-foreground break-all">
                         {h.handle}
                       </span>
                       {h.capability && (
@@ -213,17 +213,17 @@ export function ContactInfoSheet({ open, onClose, handle, isGroup, onRemoved }: 
             {/* Members (group) */}
             {data.kind === 'group' && data.members.length > 0 && (
               <section className="mb-6">
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-[--color-text-muted] mb-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">
                   Members ({data.members.length})
                 </h3>
                 <ul className="space-y-2">
                   {data.members.map((m) => (
                     <li key={m.handle} className="text-sm">
-                      <span className="font-medium text-[--color-text-primary]">
+                      <span className="font-medium text-foreground">
                         {m.name || m.handle}
                       </span>
                       {m.name && (
-                        <span className="ml-1 text-xs font-mono text-[--color-text-muted]">
+                        <span className="ml-1 text-xs font-mono text-muted-foreground">
                           ({m.handle})
                         </span>
                       )}
@@ -237,11 +237,11 @@ export function ContactInfoSheet({ open, onClose, handle, isGroup, onRemoved }: 
             {data.media.length > 0 ? (
               <MediaGrid media={data.media} />
             ) : (
-              <p className="text-sm text-[--color-text-muted] mb-6">No shared media.</p>
+              <p className="text-sm text-muted-foreground mb-6">No shared media.</p>
             )}
 
             {/* Remove from whitelist */}
-            <div className="border-t border-[--color-border] pt-4">
+            <div className="border-t border-border pt-4">
               <RemoveButton
                 isGroup={isGroup}
                 onConfirm={() => removeMutation.mutate()}

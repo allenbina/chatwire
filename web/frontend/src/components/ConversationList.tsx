@@ -56,21 +56,21 @@ function ConversationRow({ convo }: { convo: Conversation }) {
         aria-current={isActive ? 'page' : undefined}
         className={cn(
           'w-full text-left flex items-center gap-3 px-[var(--spacing-sidebar)] py-[var(--spacing-sidebar)]',
-          'hover:bg-[--color-sidebar-hover] transition-colors',
-          isActive && 'bg-[--color-sidebar-active]',
+          'hover:bg-accent transition-colors',
+          isActive && 'bg-accent',
         )}
       >
         {/* Avatar — round for 1:1, rounded-lg for groups */}
         <Avatar
           className={cn(
-            'flex-shrink-0 h-9 w-9 bg-[--color-bg-secondary]',
+            'flex-shrink-0 h-9 w-9 bg-card',
             convo.kind === 'group' ? 'rounded-lg' : 'rounded-full',
           )}
           aria-hidden="true"
         >
           <AvatarFallback
             className={cn(
-              'bg-[--color-bg-secondary] text-[--color-accent] font-semibold text-sm',
+              'bg-card text-primary font-semibold text-sm',
               convo.kind === 'group' ? 'rounded-lg' : 'rounded-full',
             )}
           >
@@ -85,8 +85,8 @@ function ConversationRow({ convo }: { convo: Conversation }) {
               className={cn(
                 'text-[length:var(--font-size-sidebar)] font-medium truncate',
                 convo.is_favorite
-                  ? 'text-[--color-warning]'
-                  : 'text-[--color-text-primary]',
+                  ? 'text-[--warning]'
+                  : 'text-foreground',
               )}
             >
               {convo.is_favorite && <span className="mr-1 text-xs">&#9733;</span>}
@@ -95,12 +95,12 @@ function ConversationRow({ convo }: { convo: Conversation }) {
               )}
               {displayName}
             </span>
-            <span className="flex-shrink-0 text-xs text-[--color-text-muted]">
+            <span className="flex-shrink-0 text-xs text-muted-foreground">
               {convo.last}
             </span>
           </div>
           <div className="flex items-center justify-between gap-1 mt-0.5">
-            <p className="text-xs text-[--color-text-muted] truncate flex items-center gap-1">
+            <p className="text-xs text-muted-foreground truncate flex items-center gap-1">
               {convo.has_media && !convo.preview ? (
                 <>
                   <svg className="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth={2}
@@ -119,8 +119,8 @@ function ConversationRow({ convo }: { convo: Conversation }) {
             {(convo.unseen !== false && convo.n > 0) && (
               <Badge
                 className="flex-shrink-0 min-w-[1.25rem] h-5 rounded-full
-                           bg-[--color-accent] text-[--color-bg-primary]
-                           text-[10px] font-bold px-1 hover:bg-[--color-accent]"
+                           bg-primary text-primary-foreground
+                           text-[10px] font-bold px-1 hover:bg-primary"
               >
                 {convo.n > 99 ? '99+' : convo.n}
               </Badge>
@@ -128,7 +128,7 @@ function ConversationRow({ convo }: { convo: Conversation }) {
             {/* Unseen dot: seen by other interface, no iMessage unread count, but we haven't opened it */}
             {convo.unseen === true && convo.n === 0 && (
               <span
-                className="flex-shrink-0 w-2 h-2 rounded-full bg-[--color-accent]"
+                className="flex-shrink-0 w-2 h-2 rounded-full bg-primary"
                 aria-label="New messages"
               />
             )}
@@ -157,7 +157,7 @@ export function ConversationList() {
 
   if (isLoading) {
     return (
-      <div className="p-4 text-sm text-[--color-text-muted] animate-pulse">
+      <div className="p-4 text-sm text-muted-foreground animate-pulse">
         Loading conversations&hellip;
       </div>
     )
@@ -165,7 +165,7 @@ export function ConversationList() {
 
   if (isError || !data) {
     return (
-      <div className="p-4 text-sm text-[--color-error]">
+      <div className="p-4 text-sm text-destructive">
         Failed to load conversations.
       </div>
     )
@@ -173,7 +173,7 @@ export function ConversationList() {
 
   if (data.length === 0) {
     return (
-      <div className="p-4 text-sm text-[--color-text-muted]">
+      <div className="p-4 text-sm text-muted-foreground">
         No conversations yet.
       </div>
     )
@@ -182,12 +182,12 @@ export function ConversationList() {
   return (
     <nav aria-label="Conversations">
       {hasUnseen && (
-        <div className="flex justify-end px-3 py-1 border-b border-[--color-border]">
+        <div className="flex justify-end px-3 py-1 border-b border-border">
           <button
             type="button"
             onClick={() => markAllMutation.mutate()}
             disabled={markAllMutation.isPending}
-            className="text-[10px] text-[--color-text-muted] hover:text-[--color-accent] transition-colors"
+            className="text-[10px] text-muted-foreground hover:text-primary transition-colors"
           >
             Mark all read
           </button>

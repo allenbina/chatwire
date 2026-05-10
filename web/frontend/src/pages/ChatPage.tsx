@@ -45,7 +45,7 @@ function displayNameForHandle(handle: string, conversations: Conversation[]): st
 function EmptyState() {
   return (
     <div className="flex-1 flex items-center justify-center">
-      <p className="text-[--color-text-muted] text-sm">
+      <p className="text-muted-foreground text-sm">
         Select a conversation to start chatting.
       </p>
     </div>
@@ -91,8 +91,8 @@ function ConversationHeader({ handle, isGroup, conversations, onInfoClick }: Hea
 
   return (
     <div
-      className="flex items-center gap-3 px-4 py-3 border-b border-[--color-border]
-                 bg-[--color-bg-primary] flex-shrink-0"
+      className="flex items-center gap-3 px-4 py-3 border-b border-border
+                 bg-background flex-shrink-0"
     >
       {/* Clickable avatar + name → opens contact info sheet */}
       <button
@@ -100,12 +100,12 @@ function ConversationHeader({ handle, isGroup, conversations, onInfoClick }: Hea
         aria-label={`View info for ${displayName}`}
         className="flex items-center gap-3 min-w-0 flex-1 text-left
                    hover:opacity-80 transition-opacity focus-visible:outline-none
-                   focus-visible:ring-2 focus-visible:ring-[--color-accent] rounded"
+                   focus-visible:ring-2 focus-visible:ring-primary rounded"
       >
         <div
           className={[
             'flex-shrink-0 w-9 h-9 flex items-center justify-center',
-            'bg-[--color-bg-secondary] text-[--color-accent] font-semibold text-sm',
+            'bg-card text-primary font-semibold text-sm',
             isGroup ? 'rounded-lg' : 'rounded-full',
           ].join(' ')}
           aria-hidden="true"
@@ -113,11 +113,11 @@ function ConversationHeader({ handle, isGroup, conversations, onInfoClick }: Hea
           {initials}
         </div>
         <div className="min-w-0">
-          <p className="text-sm font-semibold text-[--color-text-primary] truncate">
+          <p className="text-sm font-semibold text-foreground truncate">
             {displayName}
           </p>
           {isGroup && (
-            <p className="text-[10px] text-[--color-text-muted]">Group conversation</p>
+            <p className="text-[10px] text-muted-foreground">Group conversation</p>
           )}
         </div>
       </button>
@@ -128,7 +128,7 @@ function ConversationHeader({ handle, isGroup, conversations, onInfoClick }: Hea
         target="_blank"
         rel="noopener"
         aria-label="Open in popout window"
-        className="p-2 rounded-lg text-[--color-text-muted] hover:bg-[--color-sidebar-hover] transition-colors"
+        className="p-2 rounded-lg text-muted-foreground hover:bg-accent transition-colors"
         title="Popout window"
       >
         <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"
