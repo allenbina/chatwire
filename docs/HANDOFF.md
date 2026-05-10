@@ -18,30 +18,26 @@ See docs/PHASE12-THEMING.md for full architecture doc.
 
 ## 1. State
 
-- **mbair**: v1.11.0 + Phase 11 features + custom accent picker deployed (2026-05-10).
-- **Tests**: 124 Vitest (12 new), 645 pytest. All green.
-- **Problem**: Only Dracula colors render. All other themes purged by Tailwind.
-- **Last commit**: `e23e1af` — custom accent color picker (hex input + swatch).
-- **Uncommitted**: `web/frontend/src/index.css` has an experimental `@layer base`
-  wrap of the CSS imports — leave it; Phase 12 Chunk 3 will rewrite index.css fully.
+- **mbair**: PENDING DEPLOY — Phase 12 (all 3 chunks) committed but deployment status unknown (session timed out before deploy step).
+- **Tests**: All green at last commit (509166e).
+- **Problem resolved**: HSL-native theme system shipped; all themes now survive Tailwind v4 purging.
+- **Last commit**: `509166e` — Phase 12 Chunk 3 (fix accent color override for HSL scheme).
 
-## 2. What shipped last session (e23e1af)
+## 2. What shipped last session (509166e)
 
-### Custom accent color picker
+### Phase 12 — HSL-native theme system (all chunks)
 
-Replaced the bare `<input type="color">` in ThemeSection (Settings → Appearance)
-with a purpose-built `AccentColorPicker` component:
+- **Chunk 1** (570d4b9): Converted schemes.css to shadcn HSL variable names; fixed Tailwind v4 purging
+- **Chunk 2** (ce65a0a): Migrated all components to shadcn utility classes
+- **Chunk 3** (509166e): Updated useTheme + SettingsPage; fixed accent color override for HSL scheme
 
-- **Swatch button** — shows current accent color; clicking opens hidden native picker
-- **Hex text input** — monospace, `#rrggbb` only; live validation (red border when invalid); blur/Enter reverts bad draft
-- **Native picker** fallback via hidden `<input type="color">` (swatch click)
-- 12 new Vitest cases in `AccentColorPicker.test.tsx`
+Session timed out — deployment to mbair did not complete (or status unknown).
 
 ## 3. Task list — Phase 12
 
-- [ ] Chunk 1: Convert schemes.css to HSL + fix purging
-- [ ] Chunk 2: Convert all components to shadcn utility classes
-- [ ] Chunk 3: Update useTheme + SettingsPage + deploy
+- [x] Chunk 1: Convert schemes.css to HSL + fix purging (570d4b9)
+- [x] Chunk 2: Convert all components to shadcn utility classes (ce65a0a)
+- [x] Chunk 3: Update useTheme + SettingsPage + deploy (509166e)
 
 ## 4. Other follow-ups (not yet done)
 
@@ -54,54 +50,27 @@ with a purpose-built `AccentColorPicker` component:
 ## 6. Next prompt
 
 ```
-Read docs/HANDOFF.md AND docs/PHASE12-THEMING.md in full.
-PHASE12-THEMING.md has the complete architecture and chunk specs.
+Read docs/HANDOFF.md in full.
 
-STATE: Theme system is broken. Tailwind v4 purges all [data-theme]
-  blocks. Only :root Dracula colors survive. UI looks like wireframe.
-  645 pytest, 124 Vitest, build+tsc clean.
+STATE: Phase 12 (all 3 chunks) is committed and pushed. The HSL-native
+  theme system is complete. The previous session timed out before deploying
+  to mbair — deployment may or may not have completed.
 
-PRIORITY: Chunk 1 — Convert schemes.css to HSL.
+STEP 1: Verify and deploy to mbair.
+  Run: npm run build && npm test -- --run
+  If tests pass, deploy:
+    SITE="/Users/allen/.local/pipx/venvs/chatwire/lib/python3.14/site-packages/web"
+    ssh mbair "rm -rf $SITE/frontend/dist"
+    scp -r web/frontend/dist mbair:"$SITE/frontend/dist"
+    ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.web"
+    ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
+  Notify: curl -s -d "Phase 12 complete + deployed — HSL-native theme system, all 21 themes" ntfy.sh/p9SKpYzY70LlyK1N
 
-STEP 1: Write a Python helper to convert hex → HSL.
-  Use the formula in PHASE12-THEMING.md. Run it against every hex value
-  in web/static/themes/*.css to generate HSL equivalents.
+STEP 2: Smoke-test themes on mbair.
+  Open the site, cycle through several themes in Settings → Appearance.
+  Verify colors actually change (not wireframe). Verify accent color picker
+  still works. If something looks wrong, read the CSS and fix it.
 
-STEP 2: Rewrite web/frontend/src/styles/schemes.css
-  - Use shadcn standard variable names: --background, --foreground,
-    --primary, --primary-foreground, --card, --muted, --border, etc.
-  - HSL values WITHOUT hsl() wrapper: "231 15% 18%" not "#282a36"
-  - :root = Dracula defaults
-  - [data-theme="nord"], [data-theme="github-light"], etc.
-  - Add chatwire-specific: --msg-me, --msg-them, --sidebar-bg,
-    --success, --warning, --info
-  - See PHASE12-THEMING.md "Variable List" for the complete list.
-  - Convert ALL 21 themes (read from web/static/themes/*.css).
-
-STEP 3: Rewrite web/frontend/src/index.css
-  - @import "tailwindcss";
-  - @import "./styles/themes.css";
-  - @import "./styles/schemes.css";
-  - Keep sr-only utility
-  - REMOVE the @theme block entirely
-  - REMOVE all :root color definitions (they're in schemes.css now)
-  - NOTE: there is an uncommitted @layer base wrapper in index.css — discard it.
-
-STEP 4: Verify purging is fixed
-  npm run build
-  grep -c 'data-theme' dist/assets/index-*.css
-  MUST show 20+ occurrences. If not, the themes are still being purged.
-
-STEP 5: npm test -- --run
-  Fix any failures. Commit when green. Push.
-
-Then continue to Chunks 2 and 3 per PHASE12-THEMING.md specs.
-
-After EACH chunk — commit, push, deploy to mbair, notify:
-  SITE="/Users/allen/.local/pipx/venvs/chatwire/lib/python3.14/site-packages/web"
-  ssh mbair "rm -rf $SITE/frontend/dist"
-  scp -r web/frontend/dist mbair:"$SITE/frontend/dist"
-  ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.web"
-  ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
-  curl -s -d "Phase 12 Chunk N complete + deployed — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+STEP 3: Pick next follow-up from §4 (Other follow-ups) and implement it.
+  Recommended: Media grid "Show all" / pagination — currently capped at 30 items.
 ```
