@@ -508,6 +508,18 @@ Your job:
             git -C "$REPO_DIR" commit -m "chore: auto-commit HANDOFF.md after session $iteration"
         fi
 
+        # --- Auto-deploy to mbair after each successful session ---
+        if [[ -d "$REPO_DIR/web/frontend/dist" ]]; then
+            echo "Auto-deploying to mbair..." | tee -a "$LOG"
+            local site="/Users/allen/.local/pipx/venvs/chatwire/lib/python3.14/site-packages/web"
+            ssh mbair "rm -rf $site/frontend/dist" 2>/dev/null || true
+            scp -r "$REPO_DIR/web/frontend/dist" "mbair:$site/frontend/dist" 2>/dev/null || true
+            ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.web" 2>/dev/null || true
+            local health
+            health=$(ssh mbair "/usr/bin/curl -sf localhost:8723/healthz" 2>/dev/null || echo "FAILED")
+            echo "mbair deploy: $health" | tee -a "$LOG"
+        fi
+
         # Check if §6 changed
         new_prompt_body="$(extract_section6)"
         section6_hash_after="$(echo "$new_prompt_body" | md5sum | cut -d' ' -f1)"
