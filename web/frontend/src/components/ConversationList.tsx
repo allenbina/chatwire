@@ -32,11 +32,12 @@ function ConversationRow({ convo }: { convo: Conversation }) {
   const setSidebarOpen = useChatStore((s) => s.setSidebarOpen)
 
   const routeKey = convRouteKey(convo)
-  const isActive = activeHandle === encodeURIComponent(routeKey)
+  const isActive = activeHandle === routeKey
   const displayName = convo.name || (convo.kind === 'handle' ? convo.handle : '(group)')
+  const rawHandle = convo.kind === 'handle' ? convo.handle : convo.guid
 
   function handleClick() {
-    setActiveHandle(routeKey)
+    setActiveHandle(rawHandle)
     setSidebarOpen(false)
     navigate(`/chat/${encodeURIComponent(routeKey)}`)
   }

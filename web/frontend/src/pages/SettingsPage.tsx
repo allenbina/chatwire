@@ -365,6 +365,9 @@ function ApiKeySection() {
 // ---------------------------------------------------------------------------
 
 function NotificationsSection() {
+  const queryClient = useQueryClient()
+  const [consentFor, setConsentFor] = useState<InstalledPlugin | null>(null)
+
   const { data } = useQuery<{
     notification_detail: string
     hiatus_enabled: boolean
@@ -378,9 +381,47 @@ function NotificationsSection() {
     staleTime: 30_000,
   })
 
+  const { data: spamData } = useQuery<{ ntfy_topic: string }>({
+    queryKey: ['settings-antispam'],
+    queryFn: () =>
+      fetch('/api/ui/settings/antispam', { credentials: 'same-origin' }).then((r) => r.json()),
+    staleTime: 30_000,
+  })
+
+  const { data: plugins = [] } = useQuery<InstalledPlugin[]>({
+    queryKey: ['plugins-installed'],
+    queryFn: () => fetch('/api/plugins/installed', { credentials: 'same-origin' }).then((r) => r.json()),
+    staleTime: 30_000,
+  })
+  const notifyPlugins = plugins.filter((p) => p.tier === 'notify')
+
   const { mutation: detailMut, saved: detailSaved } = useSettingsMutation('/api/settings/notification_detail')
   const { mutation: hiatusMut, saved: hiatusSaved } = useSettingsMutation('/api/settings/hiatus_settings')
   const { mutation: reminderMut, saved: reminderSaved } = useSettingsMutation('/api/settings/reminder_settings')
+  const { mutation: ntfyMut, saved: ntfySaved } = useSettingsMutation('/api/settings/ntfy_topic')
+
+  const toggleMutation = useMutation({
+    mutationFn: ({ name, enabled }: { name: string; enabled: boolean }) =>
+      fetch('/api/plugins/configure', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, enabled }),
+      }).then((r) => {
+        if (!r.ok) throw new Error(`${r.status}`)
+        return r.json()
+      }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['plugins-installed'] }),
+    onError: () => toast.error('Failed to update plugin state.'),
+  })
+
+  function handleToggle(plugin: InstalledPlugin, targetEnabled: boolean) {
+    if (targetEnabled && plugin.tier === 'notify') {
+      setConsentFor(plugin)
+    } else {
+      toggleMutation.mutate({ name: plugin.name, enabled: targetEnabled })
+    }
+  }
 
   if (!data) return <p className="text-xs text-[--color-text-muted]">Loading…</p>
 
@@ -406,6 +447,77 @@ function NotificationsSection() {
           <SaveOk visible={detailSaved} />
         </div>
       </form>
+
+      {/* ntfy topic */}
+      <form onSubmit={(e) => { e.preventDefault(); ntfyMut.mutate(new FormData(e.currentTarget)) }}>
+        <label className="block text-xs font-semibold text-[--color-text-muted] uppercase tracking-wider mb-1">
+          ntfy topic
+        </label>
+        <p className="text-xs text-[--color-text-muted] mb-2">
+          Your ntfy.sh topic for push notifications. Leave blank to suppress.
+        </p>
+        <Input
+          type="text"
+          name="ntfy_topic"
+          defaultValue={spamData?.ntfy_topic ?? ''}
+          placeholder="my-topic-id"
+        />
+        <div className="flex items-center gap-2 mt-2">
+          <SaveButton pending={ntfyMut.isPending} />
+          <SaveOk visible={ntfySaved} />
+        </div>
+      </form>
+
+      {/* notify-tier plugins */}
+      {notifyPlugins.length > 0 && (
+        <div>
+          <p className="text-xs font-semibold text-[--color-text-muted] uppercase tracking-wider mb-2">
+            Notification plugins
+          </p>
+          <div className="space-y-2">
+            {notifyPlugins.map((plugin) => (
+              <div
+                key={plugin.name}
+                className="flex items-center gap-3 py-2 border-b border-[--color-border] last:border-0"
+              >
+                <span className="text-xl flex-shrink-0" aria-hidden="true">{plugin.icon || '🔌'}</span>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-medium text-[--color-text-primary]">
+                      {plugin.display_name}
+                    </span>
+                    {plugin.installed_version && (
+                      <span className="text-[10px] text-[--color-text-muted]">
+                        v{plugin.installed_version}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-[--color-text-muted] mt-0.5 truncate">{plugin.description}</p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={plugin.enabled}
+                  aria-label={`${plugin.enabled ? 'Disable' : 'Enable'} ${plugin.display_name}`}
+                  onClick={() => handleToggle(plugin, !plugin.enabled)}
+                  disabled={toggleMutation.isPending}
+                  className={cn(
+                    'flex-shrink-0 w-8 h-4 rounded-full transition-colors',
+                    plugin.enabled ? 'bg-[--color-accent]' : 'bg-[--color-border]',
+                  )}
+                >
+                  <span
+                    className={cn(
+                      'block w-3 h-3 rounded-full bg-white transition-transform mx-0.5',
+                      plugin.enabled ? 'translate-x-4' : 'translate-x-0',
+                    )}
+                  />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Hiatus mode */}
       <form onSubmit={(e) => { e.preventDefault(); hiatusMut.mutate(new FormData(e.currentTarget)) }}>
@@ -483,6 +595,18 @@ function NotificationsSection() {
           <SaveOk visible={reminderSaved} />
         </div>
       </form>
+
+      {/* Consent dialog for notify plugins */}
+      {consentFor && (
+        <ConsentDialog
+          plugin={consentFor}
+          onConfirm={() => {
+            toggleMutation.mutate({ name: consentFor.name, enabled: true })
+            setConsentFor(null)
+          }}
+          onCancel={() => setConsentFor(null)}
+        />
+      )}
     </div>
   )
 }
@@ -492,7 +616,7 @@ function NotificationsSection() {
 // ---------------------------------------------------------------------------
 
 function AntiSpamSection() {
-  const { data } = useQuery<{ spam_whitelist_text: string; ntfy_topic: string }>({
+  const { data } = useQuery<{ spam_whitelist_text: string }>({
     queryKey: ['settings-antispam'],
     queryFn: () =>
       fetch('/api/ui/settings/antispam', { credentials: 'same-origin' }).then((r) => r.json()),
@@ -500,7 +624,6 @@ function AntiSpamSection() {
   })
 
   const { mutation: spamMut, saved: spamSaved } = useSettingsMutation('/api/settings/spam_whitelist')
-  const { mutation: ntfyMut, saved: ntfySaved } = useSettingsMutation('/api/settings/ntfy_topic')
 
   if (!data) return <p className="text-xs text-[--color-text-muted]">Loading…</p>
 
@@ -524,25 +647,6 @@ function AntiSpamSection() {
         <div className="flex items-center gap-2 mt-2">
           <SaveButton pending={spamMut.isPending} />
           <SaveOk visible={spamSaved} />
-        </div>
-      </form>
-
-      <form onSubmit={(e) => { e.preventDefault(); ntfyMut.mutate(new FormData(e.currentTarget)) }}>
-        <label className="block text-xs font-semibold text-[--color-text-muted] uppercase tracking-wider mb-1">
-          ntfy topic for spam alerts
-        </label>
-        <p className="text-xs text-[--color-text-muted] mb-2">
-          Your ntfy.sh topic. Leave blank to suppress notifications.
-        </p>
-        <Input
-          type="text"
-          name="ntfy_topic"
-          defaultValue={data.ntfy_topic}
-          placeholder="my-topic-id"
-        />
-        <div className="flex items-center gap-2 mt-2">
-          <SaveButton pending={ntfyMut.isPending} />
-          <SaveOk visible={ntfySaved} />
         </div>
       </form>
     </div>

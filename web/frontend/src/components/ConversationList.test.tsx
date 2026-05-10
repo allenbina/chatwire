@@ -151,7 +151,7 @@ describe('ConversationList', () => {
     expect(screen.getByText('Sounds good')).toBeInTheDocument()
   })
 
-  it('clicking a row calls navigate with /chat/:encodedHandle', async () => {
+  it('clicking a row calls navigate with /chat/:slug', async () => {
     const user = userEvent.setup()
     const convo = makeHandleConvo({ handle: '+15550001111', name: 'Alice' })
     mockedFetch.mockResolvedValue([convo])
@@ -161,7 +161,7 @@ describe('ConversationList', () => {
     await user.click(screen.getByRole('button', { name: /alice/i }))
 
     expect(mockNavigate).toHaveBeenCalledOnce()
-    expect(mockNavigate).toHaveBeenCalledWith('/chat/%2B15550001111')
+    expect(mockNavigate).toHaveBeenCalledWith('/chat/alice')
   })
 
   it('clicking a row sets activeHandle in the zustand store', async () => {
@@ -190,9 +190,8 @@ describe('ConversationList', () => {
   })
 
   it('active conversation row has aria-current="page"', async () => {
-    // Simulate the router reporting that +15550001111 is the active handle.
-    const encoded = encodeURIComponent('+15550001111')
-    mockUseParams.mockReturnValue({ handle: encoded })
+    // Simulate the router reporting the slug "alice" as the active param.
+    mockUseParams.mockReturnValue({ handle: 'alice' })
 
     mockedFetch.mockResolvedValue([
       makeHandleConvo({ handle: '+15550001111', name: 'Alice' }),
@@ -209,7 +208,7 @@ describe('ConversationList', () => {
     expect(bobBtn).not.toHaveAttribute('aria-current')
   })
 
-  it('group conversation renders [G] prefix and navigates to /chat/:guid', async () => {
+  it('group conversation renders [G] prefix and navigates to /chat/:slug', async () => {
     const user = userEvent.setup()
     const convo = makeGroupConvo({ guid: 'group-abc', name: 'Team Chat' })
     mockedFetch.mockResolvedValue([convo])
@@ -220,7 +219,7 @@ describe('ConversationList', () => {
     expect(screen.getByText('[G]')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: /team chat/i }))
-    expect(mockNavigate).toHaveBeenCalledWith('/chat/group-abc')
+    expect(mockNavigate).toHaveBeenCalledWith('/chat/team-chat')
   })
 
   it('renders unread badge when n > 0', async () => {
