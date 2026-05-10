@@ -71,7 +71,7 @@ function useSettingsMutation(url: string) {
 // ---------------------------------------------------------------------------
 
 function ThemeSection() {
-  const { current, setTheme, allSchemes } = useTheme()
+  const { current, currentAccent, setTheme, setAccentColor, allSchemes } = useTheme()
   const [applying, setApplying] = useState(false)
 
   async function handleSelect(name: string) {
@@ -85,31 +85,64 @@ function ThemeSection() {
   }
 
   return (
-    <div className="flex flex-wrap gap-2">
-      {allSchemes.map((t) => {
-        const isActive = t.name === current
-        return (
-          <button
-            key={t.name}
-            type="button"
-            onClick={() => handleSelect(t.name)}
-            disabled={applying}
-            className={cn(
-              'flex items-center gap-2 px-3 py-2 rounded-lg text-sm border transition-colors',
-              isActive
-                ? 'border-[--color-accent] bg-[--color-accent] text-[--color-bg-primary] font-semibold'
-                : 'border-[--color-border] text-[--color-text-primary] hover:border-[--color-accent]',
-            )}
-          >
-            <span
-              className="w-3 h-3 rounded-full flex-shrink-0"
-              style={{ background: t.swatch }}
-              aria-hidden="true"
-            />
-            {t.label}
-          </button>
-        )
-      })}
+    <div className="space-y-4">
+      <div className="flex flex-wrap gap-2">
+        {allSchemes.map((t) => {
+          const isActive = t.name === current
+          return (
+            <button
+              key={t.name}
+              type="button"
+              onClick={() => handleSelect(t.name)}
+              disabled={applying}
+              className={cn(
+                'flex items-center gap-2 px-3 py-2 rounded-lg text-sm border transition-colors',
+                isActive
+                  ? 'border-[--color-accent] bg-[--color-accent] text-[--color-bg-primary] font-semibold'
+                  : 'border-[--color-border] text-[--color-text-primary] hover:border-[--color-accent]',
+              )}
+            >
+              <span
+                className="w-3 h-3 rounded-full flex-shrink-0"
+                style={{ background: t.swatch }}
+                aria-hidden="true"
+              />
+              {t.label}
+            </button>
+          )
+        })}
+      </div>
+
+      {/* Accent color override */}
+      <div>
+        <label className="block text-xs font-semibold text-[--color-text-muted] uppercase tracking-wider mb-2">
+          Accent color
+        </label>
+        <p className="text-xs text-[--color-text-muted] mb-2">
+          Override the theme&apos;s accent color. Leave blank to use the theme default.
+        </p>
+        <div className="flex items-center gap-3">
+          <input
+            type="color"
+            aria-label="Accent color picker"
+            value={currentAccent || '#bd93f9'}
+            onChange={(e) => setAccentColor(e.target.value)}
+            className="w-9 h-9 rounded border border-[--color-border] cursor-pointer bg-transparent p-0.5"
+          />
+          <span className="text-sm font-mono text-[--color-text-secondary]">
+            {currentAccent || <span className="text-[--color-text-muted] italic">theme default</span>}
+          </span>
+          {currentAccent && (
+            <button
+              type="button"
+              onClick={() => setAccentColor('')}
+              className="text-xs text-[--color-text-muted] hover:text-[--color-error] transition-colors"
+            >
+              Reset
+            </button>
+          )}
+        </div>
+      </div>
     </div>
   )
 }

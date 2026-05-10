@@ -12,7 +12,7 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
-import { applyTheme, applyStyle, allSchemes, allStyles, useTheme } from './useTheme'
+import { applyTheme, applyStyle, applyAccentColor, allSchemes, allStyles, useTheme } from './useTheme'
 
 // ---------------------------------------------------------------------------
 // allSchemes
@@ -88,20 +88,61 @@ describe('applyStyle', () => {
 })
 
 // ---------------------------------------------------------------------------
-// useTheme hook — setTheme / setStyle
+// applyAccentColor — injected <style> override
+// ---------------------------------------------------------------------------
+
+describe('applyAccentColor', () => {
+  afterEach(() => {
+    // Clean up any injected style element between tests
+    document.getElementById('chatwire-accent-override')?.remove()
+  })
+
+  it('injects a <style> element with the given color', () => {
+    applyAccentColor('#ff0000')
+    const el = document.getElementById('chatwire-accent-override')
+    expect(el).not.toBeNull()
+    expect(el?.textContent).toContain('--color-accent: #ff0000')
+  })
+
+  it('removes the element when color is empty', () => {
+    applyAccentColor('#ff0000')
+    expect(document.getElementById('chatwire-accent-override')).not.toBeNull()
+    applyAccentColor('')
+    expect(document.getElementById('chatwire-accent-override')).toBeNull()
+  })
+
+  it('updates the existing element on subsequent calls (no duplicates)', () => {
+    applyAccentColor('#ff0000')
+    applyAccentColor('#00ff00')
+    const els = document.querySelectorAll('#chatwire-accent-override')
+    expect(els.length).toBe(1)
+    expect(els[0].textContent).toContain('#00ff00')
+  })
+
+  it('is a no-op when color is empty and element is absent', () => {
+    // Should not throw
+    applyAccentColor('')
+    expect(document.getElementById('chatwire-accent-override')).toBeNull()
+  })
+})
+
+// ---------------------------------------------------------------------------
+// useTheme hook — setTheme / setStyle / setAccentColor
 // ---------------------------------------------------------------------------
 
 describe('useTheme hook', () => {
   beforeEach(() => {
     localStorage.clear()
+    document.getElementById('chatwire-accent-override')?.remove()
     vi.spyOn(global, 'fetch').mockResolvedValue({
       ok: true,
-      json: async () => ({ themes: [], current: 'dracula' }),
+      json: async () => ({ themes: [], current: 'dracula', accent_color: '' }),
     } as Response)
   })
 
   afterEach(() => {
     vi.restoreAllMocks()
+    document.getElementById('chatwire-accent-override')?.remove()
   })
 
   it('setTheme applies data-theme attribute', async () => {
@@ -118,5 +159,27 @@ describe('useTheme hook', () => {
       result.current.setStyle('compact')
     })
     expect(document.documentElement.getAttribute('data-style')).toBe('compact')
+  })
+
+  it('setAccentColor injects the accent override style', async () => {
+    const { result } = renderHook(() => useTheme())
+    await act(async () => {
+      await result.current.setAccentColor('#bd93f9')
+    })
+    const el = document.getElementById('chatwire-accent-override')
+    expect(el?.textContent).toContain('--color-accent: #bd93f9')
+    expect(result.current.currentAccent).toBe('#bd93f9')
+  })
+
+  it('setAccentColor with empty string clears the override', async () => {
+    const { result } = renderHook(() => useTheme())
+    await act(async () => {
+      await result.current.setAccentColor('#ff0000')
+    })
+    await act(async () => {
+      await result.current.setAccentColor('')
+    })
+    expect(document.getElementById('chatwire-accent-override')).toBeNull()
+    expect(result.current.currentAccent).toBe('')
   })
 })

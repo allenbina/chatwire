@@ -283,6 +283,36 @@ async def ui_themes_set(theme: str = Form(...)):
     return {"ok": True, "theme": theme}
 
 
+@router.get("/settings/accent_color")
+async def ui_settings_accent_color():
+    """Return the user-configured accent color override, or empty string if unset."""
+    import config as _cfg  # noqa: PLC0415
+    cfg = _cfg.load_config()
+    web = cfg.get("web") or {}
+    return {"accent_color": web.get("accent_color", "")}
+
+
+@router.post("/settings/accent_color")
+async def ui_settings_accent_color_set(color: str = Form(...)):
+    """Persist an accent color override to config.
+
+    ``color`` must be a 6-digit hex CSS color (``#rrggbb``) or an empty
+    string to clear the override and revert to the theme default.
+    """
+    import re  # noqa: PLC0415
+    import config as _cfg  # noqa: PLC0415
+    if color and not re.match(r"^#[0-9a-fA-F]{6}$", color):
+        raise HTTPException(400, "color must be #rrggbb or empty string")
+    cfg = _cfg.load_config()
+    web = cfg.setdefault("web", {})
+    if color:
+        web["accent_color"] = color
+    else:
+        web.pop("accent_color", None)
+    _cfg.save_config(cfg)
+    return {"ok": True, "accent_color": color}
+
+
 # ---------------------------------------------------------------------------
 # Settings read endpoints for the React UI
 # ---------------------------------------------------------------------------

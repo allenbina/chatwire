@@ -13,6 +13,10 @@ import { useState, useEffect, useCallback } from 'react'
 
 const LS_KEY_THEME = 'chatwire-theme'
 const LS_KEY_STYLE = 'chatwire-style'
+const LS_KEY_ACCENT = 'chatwire-accent'
+
+/** ID of the injected <style> element that overrides --color-accent. */
+const _ACCENT_STYLE_ID = 'chatwire-accent-override'
 
 // ---------------------------------------------------------------------------
 // Scheme metadata (used by the theme picker UI)
@@ -80,6 +84,31 @@ export function applyStyle(name: string): void {
   document.documentElement.setAttribute('data-style', name)
 }
 
+/**
+ * Apply (or clear) a user accent color override.
+ *
+ * When `color` is non-empty, a `<style id="chatwire-accent-override">` element
+ * is injected into `<head>` that overrides `--color-accent` on `:root`.
+ * This sits above the theme CSS block in cascade order, so it wins regardless
+ * of which theme is active.
+ *
+ * When `color` is empty the injected element is removed and the theme default
+ * takes over again.
+ */
+export function applyAccentColor(color: string): void {
+  let el = document.getElementById(_ACCENT_STYLE_ID) as HTMLStyleElement | null
+  if (!color) {
+    el?.remove()
+    return
+  }
+  if (!el) {
+    el = document.createElement('style')
+    el.id = _ACCENT_STYLE_ID
+    document.head.appendChild(el)
+  }
+  el.textContent = `:root { --color-accent: ${color}; }`
+}
+
 /** Persist the scheme choice in localStorage and on the server. */
 async function persistTheme(name: string): Promise<void> {
   localStorage.setItem(LS_KEY_THEME, name)
@@ -97,6 +126,18 @@ function persistStyle(name: string): void {
   localStorage.setItem(LS_KEY_STYLE, name)
 }
 
+/** Persist the accent color to localStorage and on the server. */
+async function persistAccentColor(color: string): Promise<void> {
+  localStorage.setItem(LS_KEY_ACCENT, color)
+  try {
+    const fd = new FormData()
+    fd.append('color', color)
+    await fetch('/api/ui/settings/accent_color', { method: 'POST', body: fd, credentials: 'same-origin' })
+  } catch {
+    // Best-effort — the local override is already applied.
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Hook
 // ---------------------------------------------------------------------------
@@ -108,14 +149,18 @@ export function useTheme() {
   const [currentStyle, setCurrentStyle] = useState<string>(
     () => localStorage.getItem(LS_KEY_STYLE) ?? 'default',
   )
+  const [currentAccent, setCurrentAccent] = useState<string>(
+    () => localStorage.getItem(LS_KEY_ACCENT) ?? '',
+  )
   const [loading, setLoading] = useState(true)
 
-  // Apply scheme from localStorage immediately; reconcile with server on mount.
+  // Apply scheme/style/accent from localStorage immediately; reconcile with server on mount.
   useEffect(() => {
     applyTheme(current)
     applyStyle(currentStyle)
+    applyAccentColor(currentAccent)
 
-    fetch('/api/ui/themes', { credentials: 'same-origin' })
+    const themeP = fetch('/api/ui/themes', { credentials: 'same-origin' })
       .then((r) => r.json())
       .then((data: { themes: string[]; current: string }) => {
         const fromServer = data.current
@@ -127,7 +172,22 @@ export function useTheme() {
         }
       })
       .catch(() => {/* offline or unauthenticated — keep current */})
-      .finally(() => setLoading(false))
+
+    const accentP = fetch('/api/ui/settings/accent_color', { credentials: 'same-origin' })
+      .then((r) => r.json())
+      .then((data: { accent_color: string }) => {
+        const fromServer = data.accent_color
+        const fromLocal = localStorage.getItem(LS_KEY_ACCENT)
+        // localStorage takes priority (user changed it in this browser)
+        const effective = fromLocal !== null ? fromLocal : fromServer
+        if (effective !== currentAccent) {
+          setCurrentAccent(effective)
+          applyAccentColor(effective)
+        }
+      })
+      .catch(() => {/* best-effort */})
+
+    Promise.all([themeP, accentP]).finally(() => setLoading(false))
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -143,5 +203,11 @@ export function useTheme() {
     persistStyle(name)
   }, [])
 
-  return { current, currentStyle, setTheme, setStyle, allSchemes, allStyles, loading }
+  const setAccentColor = useCallback(async (color: string) => {
+    setCurrentAccent(color)
+    applyAccentColor(color)
+    await persistAccentColor(color)
+  }, [])
+
+  return { current, currentStyle, currentAccent, setTheme, setStyle, setAccentColor, allSchemes, allStyles, loading }
 }
