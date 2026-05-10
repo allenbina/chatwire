@@ -84,100 +84,43 @@ Derived (set per theme):
 
 ## 1. State
 
-- **mbair**: v1.11.0 deployed, serving from /.
-- **Tests**: 84 Vitest, 15 E2E, 615 pytest. All green.
-- **Build**: 390 KB main bundle, 73 KB CSS, clean.
-- **Chunk 1**: SHIPPED (commit 5398bfb). CSS-native theme system live.
-  - `web/frontend/src/styles/schemes.css` — 21 color schemes
-  - `web/frontend/src/styles/themes.css` — 3 structural styles
-  - `web/frontend/src/index.css` — simplified, no more :root colors
-  - `web/frontend/src/hooks/useTheme.ts` — data-attribute setter, allSchemes/allStyles
-  - `web/frontend/src/themes/index.ts` — DELETED (660-line JS theme objects gone)
-  - `web/frontend/src/main.tsx` — sets data-theme + data-style on load
-  - `web/frontend/src/components/ui/sonner.tsx` — uses allSchemes.isLight
-  - `web/frontend/src/pages/SettingsPage.tsx` — uses allSchemes (Style picker pending)
+- **mbair**: v1.11.0 deployed. Frontend dist injected (Chunks 2+3 live).
+- **Tests**: 95 Vitest (was 84), 15 E2E, 615 pytest. All green.
+- **Build**: 391 KB main bundle, 74 KB CSS, clean.
+- **Phase 10**: ALL CHUNKS COMPLETE.
+  - Chunk 1 (commit 5398bfb): CSS-native theme system — schemes.css, themes.css, useTheme.ts rewrite
+  - Chunk 2 (commit 3edb476): Components wired to structural CSS variables
+  - Chunk 3 (commit 06db3af): Style picker in Settings + 11 new Vitest tests; deployed to mbair
 
-## 2. Files to Change
+## 2. Files Changed
 
-### DONE:
+### ALL DONE:
 - ~~`web/frontend/src/themes/index.ts`~~ — DELETED
 - ~~`web/frontend/src/index.css`~~ — REWRITTEN
 - ~~`web/frontend/src/hooks/useTheme.ts`~~ — REWRITTEN
-- ~~`web/frontend/src/styles/themes.css`~~ — CREATED
-- ~~`web/frontend/src/styles/schemes.css`~~ — CREATED
+- ~~`web/frontend/src/styles/themes.css`~~ — CREATED (3 structural styles)
+- ~~`web/frontend/src/styles/schemes.css`~~ — CREATED (21 color schemes)
 - ~~`web/frontend/src/main.tsx`~~ — UPDATED
 - ~~`web/frontend/src/components/ui/sonner.tsx`~~ — UPDATED
-- ~~`web/frontend/src/pages/SettingsPage.tsx`~~ — partial (allSchemes wired, Style picker pending)
-
-### STILL TO DO:
-- `web/frontend/src/pages/SettingsPage.tsx` — add Style (structural theme) picker section
-- Components with hardcoded spacing/radius — use structural variables:
-  - `MessageBubble.tsx` — `rounded-2xl` → `rounded-[var(--radius-bubble)]`
-  - `ComposeBox.tsx` — padding, radius
-  - `ConversationList.tsx` — padding, spacing
-  - `Layout.tsx` — sidebar width, padding
-  - `LoginPage.tsx` — card radius, padding
+- ~~`web/frontend/src/pages/SettingsPage.tsx`~~ — Style picker added above Color Scheme
+- ~~`web/frontend/src/components/MessageBubble.tsx`~~ — radius-bubble, spacing-message, font-size-message
+- ~~`web/frontend/src/components/ComposeBox.tsx`~~ — radius-input
+- ~~`web/frontend/src/components/ConversationList.tsx`~~ — spacing-sidebar, font-size-sidebar
+- ~~`web/frontend/src/components/Layout.tsx`~~ — sidebar-width
+- ~~`web/frontend/src/pages/LoginPage.tsx`~~ — radius, shadow-card
+- ~~`web/frontend/src/hooks/useTheme.test.ts`~~ — CREATED (11 tests)
 
 ## 3. Spec — Chunk Breakdown
 
 ### ~~Chunk 1: Foundation (CSS files + useTheme rewrite)~~ DONE
-
-### Chunk 2: Component Updates (structural variables)
-
-1. Update components to use structural CSS variables instead of hardcoded values:
-   - `MessageBubble.tsx`: `rounded-2xl` → use `--radius-bubble`, message spacing → `--spacing-message`
-   - `ComposeBox.tsx`: input border-radius → `--radius-input`, padding
-   - `ConversationList.tsx`: row padding → `--spacing-sidebar`, font size → `--font-size-sidebar`
-   - `Layout.tsx`: sidebar width → `--sidebar-width`, card shadows → `--shadow-card`
-   - `LoginPage.tsx`: card radius → `--radius`, padding
-   - `ChatPage.tsx`: any hardcoded spacing
-
-2. For each component:
-   - Find hardcoded Tailwind classes (rounded-2xl, p-2.5, text-sm, shadow, etc.)
-   - Replace with `rounded-[var(--radius-bubble)]`, `p-[var(--spacing-message)]`, etc.
-   - Only replace values that should change with structural theme; leave truly fixed values
-
-3. Run: `npm run build && npm test -- --run`
-   Commit when green. Push.
-
-### Chunk 3: Settings UI + Tests + Deploy
-
-1. Update `SettingsPage.tsx`:
-   - Split "Appearance" accordion into two sections:
-     a. **Style** — 3 structural theme cards (Default, Compact, Flat) with preview
-     b. **Color Scheme** — 21 color swatches (existing grid, rewired to allSchemes)
-   - Each section saves independently to localStorage + server
-   - Wire to `useTheme().setTheme()` and `useTheme().setStyle()`
-   - `useTheme()` exports: `{ current, currentStyle, setTheme, setStyle, allSchemes, allStyles }`
-
-2. Add regression tests:
-   - Theme application: verify `data-theme` attribute is set on `<html>`
-   - Style application: verify `data-style` attribute is set on `<html>`
-   - Switching: verify attribute changes when user picks a different scheme
-   - allSchemes has 21 entries, allStyles has 3 entries
-   - ~6-8 new tests
-
-3. Run full suite: `npm run build && npm test -- --run`
-
-4. Deploy to mbair:
-   ```bash
-   SITE="/Users/allen/.local/pipx/venvs/chatwire/lib/python3.14/site-packages/web"
-   ssh mbair "rm -rf $SITE/frontend/dist"
-   scp -r web/frontend/dist mbair:"$SITE/frontend/dist"
-   ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.web"
-   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
-   ```
-
-5. Send ntfy notification:
-   ```bash
-   curl -s -d "Phase 10 complete — theme system rebuilt. 3 structural themes + 21 color schemes. Deploy to mbair done." ntfy.sh/p9SKpYzY70LlyK1N
-   ```
+### ~~Chunk 2: Component Updates (structural variables)~~ DONE
+### ~~Chunk 3: Settings UI + Tests + Deploy~~ DONE
 
 ## 4. Task list
 
 - [x] Chunk 1: Foundation (CSS files + useTheme rewrite + delete themes/index.ts)
-- [ ] Chunk 2: Component updates (structural variables)
-- [ ] Chunk 3: Settings UI + tests + deploy
+- [x] Chunk 2: Component updates (structural variables)
+- [x] Chunk 3: Settings UI + tests + deploy
 
 ## 5. Follow-ups (not in this phase)
 
@@ -188,53 +131,31 @@ Derived (set per theme):
 - Auto-open most recent conversation (#2 in task list) — design pending
 - Chatwire-side read state tracking (#3) — blocked on #2
 - Photo icon in conversation list preview (#7)
+- Visual QA of Style picker (compact/flat modes) — requires mbair GUI
 
 ## 6. Next prompt
 
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Phase 10 — Theme & Color Scheme System Rebuild.
-  Chunk 1 (Foundation) shipped — commit 5398bfb.
-  CSS-native theme system live. 21 color schemes in schemes.css.
-  3 structural styles in themes.css. themes/index.ts deleted.
-  84 Vitest, 15 E2E, 615 pytest — all passing. v1.11.0 on mbair.
+STATE: Phase 10 — Theme & Color Scheme System Rebuild — COMPLETE.
+  All 3 chunks shipped. v1.11.0 on mbair with CSS-native theme system.
+  95 Vitest, 15 E2E, 615 pytest — all green.
 
-PRIORITY: Chunk 2 — Component Updates (structural variables).
+NEXT PRIORITY: Pick a follow-up from §5 or start a new phase.
 
-For each component listed in §3 Chunk 2, replace hardcoded Tailwind
-values with CSS variable references. Only replace values that should
-change with the structural theme (rounded-2xl, paddings, sidebar width).
+Suggested next work (in priority order):
+1. Auto-open most recent conversation on load — design + implement
+   (currently loads blank slate, must click a conversation to see messages)
+2. Photo icon in conversation list preview (#7)
+   (when last message is an image, show a photo icon instead of empty preview)
+3. Chatwire-side read state tracking — blocked on #1
 
-Components to update:
-- web/frontend/src/components/MessageBubble.tsx
-- web/frontend/src/components/ComposeBox.tsx
-- web/frontend/src/components/ConversationList.tsx
-- web/frontend/src/components/Layout.tsx
-- web/frontend/src/pages/LoginPage.tsx
-- web/frontend/src/pages/ChatPage.tsx (if any hardcoded spacing)
-
-After all components: npm run build && npm test -- --run
-Commit when green. Push.
-
-THEN: Chunk 3 — Settings UI + Tests + Deploy.
-
-1. Update SettingsPage.tsx — add Style picker section above the Color Scheme picker.
-   Use useTheme().setStyle() and allStyles. 3 cards: Default, Compact, Flat.
-   See §3 Chunk 3 for full spec.
-
-2. Add ~6-8 Vitest tests for the new theme/style system:
-   - data-theme attribute set on html when setTheme() called
-   - data-style attribute set on html when setStyle() called
-   - allSchemes has 21 entries
-   - allStyles has 3 entries
-
-3. npm run build && npm test -- --run
-
-4. Deploy to mbair (see §3 Chunk 3 step 4 for exact commands).
-
-5. Send ntfy + update HANDOFF.md.
-
-IMPORTANT: After each chunk, commit, push, and send an ntfy notification:
-  curl -s -d "Phase 10 Chunk N complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+If starting #1 (auto-open most recent conversation):
+- On ChatPage load with no handle param, redirect to the first conversation
+  returned by fetchConversations() (server already sorts: favorites first, then recency).
+- If list is empty, show EmptyState as before.
+- Should work for both direct / and /chat/:handle routes.
+- Add a Vitest test for the redirect behavior.
+- Commit, push. No PyPI/deploy needed (UI-only change, inject dist to mbair).
 ```
