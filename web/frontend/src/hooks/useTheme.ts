@@ -88,9 +88,9 @@ export function applyStyle(name: string): void {
  * Apply (or clear) a user accent color override.
  *
  * When `color` is non-empty, a `<style id="chatwire-accent-override">` element
- * is injected into `<head>` that overrides `--color-accent` on `:root`.
- * This sits above the theme CSS block in cascade order, so it wins regardless
- * of which theme is active.
+ * is injected into `<head>` that overrides `--primary` on `:root` with the
+ * HSL-converted value of the hex color. This sits above schemes.css in cascade
+ * order, so it wins regardless of which theme is active.
  *
  * When `color` is empty the injected element is removed and the theme default
  * takes over again.
@@ -106,7 +106,27 @@ export function applyAccentColor(color: string): void {
     el.id = _ACCENT_STYLE_ID
     document.head.appendChild(el)
   }
-  el.textContent = `:root { --color-accent: ${color}; }`
+  // Convert hex to HSL triplet and override --primary (shadcn accent var).
+  const hsl = _hexToHsl(color)
+  el.textContent = `:root { --primary: ${hsl}; }`
+}
+
+/** Convert a 6-digit hex color (#rrggbb) to "H S% L%" HSL string. */
+function _hexToHsl(hex: string): string {
+  const h = hex.replace('#', '')
+  const r = parseInt(h.slice(0, 2), 16) / 255
+  const g = parseInt(h.slice(2, 4), 16) / 255
+  const b = parseInt(h.slice(4, 6), 16) / 255
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b)
+  const l = (mx + mn) / 2
+  if (mx === mn) return `0 0% ${Math.round(l * 100)}%`
+  const d = mx - mn
+  const s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn)
+  let hue: number
+  if (mx === r) hue = ((g - b) / d + (g < b ? 6 : 0)) / 6
+  else if (mx === g) hue = ((b - r) / d + 2) / 6
+  else hue = ((r - g) / d + 4) / 6
+  return `${Math.round(hue * 360)} ${Math.round(s * 100)}% ${Math.round(l * 100)}%`
 }
 
 /** Persist the scheme choice in localStorage and on the server. */

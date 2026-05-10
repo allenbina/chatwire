@@ -97,11 +97,13 @@ describe('applyAccentColor', () => {
     document.getElementById('chatwire-accent-override')?.remove()
   })
 
-  it('injects a <style> element with the given color', () => {
+  it('injects a <style> element overriding --primary with HSL value', () => {
     applyAccentColor('#ff0000')
     const el = document.getElementById('chatwire-accent-override')
     expect(el).not.toBeNull()
-    expect(el?.textContent).toContain('--color-accent: #ff0000')
+    // #ff0000 = hsl(0 100% 50%) → "0 100% 50%"
+    expect(el?.textContent).toContain('--primary:')
+    expect(el?.textContent).toContain('0 100% 50%')
   })
 
   it('removes the element when color is empty', () => {
@@ -116,7 +118,8 @@ describe('applyAccentColor', () => {
     applyAccentColor('#00ff00')
     const els = document.querySelectorAll('#chatwire-accent-override')
     expect(els.length).toBe(1)
-    expect(els[0].textContent).toContain('#00ff00')
+    // #00ff00 = hsl(120 100% 50%) → contains "120"
+    expect(els[0].textContent).toContain('120')
   })
 
   it('is a no-op when color is empty and element is absent', () => {
@@ -161,13 +164,14 @@ describe('useTheme hook', () => {
     expect(document.documentElement.getAttribute('data-style')).toBe('compact')
   })
 
-  it('setAccentColor injects the accent override style', async () => {
+  it('setAccentColor injects the accent override style with HSL --primary', async () => {
     const { result } = renderHook(() => useTheme())
     await act(async () => {
       await result.current.setAccentColor('#bd93f9')
     })
     const el = document.getElementById('chatwire-accent-override')
-    expect(el?.textContent).toContain('--color-accent: #bd93f9')
+    // #bd93f9 ≈ hsl(265 89% 78%) — just verify --primary is set
+    expect(el?.textContent).toContain('--primary:')
     expect(result.current.currentAccent).toBe('#bd93f9')
   })
 
