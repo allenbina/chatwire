@@ -6,7 +6,7 @@
  *   - Contact name + subtitle (handle for 1:1, member count for groups)
  *   - Handle rows with capability labels (1:1 only)
  *   - Group member list (groups only)
- *   - Shared media thumbnail grid (up to 30 shown)
+ *   - Shared media thumbnail grid (first 30 shown; "Show all" expands)
  *   - "Remove from whitelist" button with a confirmation step
  */
 import { useState } from 'react'
@@ -28,8 +28,11 @@ import {
 // Sub-components
 // ---------------------------------------------------------------------------
 
+const MEDIA_PAGE = 30
+
 function MediaGrid({ media }: { media: ContactInfo['media'] }) {
-  const visible = media.slice(0, 30)
+  const [showAll, setShowAll] = useState(false)
+  const visible = showAll ? media : media.slice(0, MEDIA_PAGE)
   return (
     <section className="mb-6">
       <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">
@@ -67,10 +70,13 @@ function MediaGrid({ media }: { media: ContactInfo['media'] }) {
           </div>
         ))}
       </div>
-      {media.length > 30 && (
-        <p className="text-xs text-muted-foreground mt-1">
-          +{media.length - 30} more
-        </p>
+      {!showAll && media.length > MEDIA_PAGE && (
+        <button
+          onClick={() => setShowAll(true)}
+          className="mt-2 text-xs text-primary hover:underline"
+        >
+          Show all ({media.length})
+        </button>
       )}
     </section>
   )

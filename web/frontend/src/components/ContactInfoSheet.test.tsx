@@ -244,6 +244,37 @@ describe('ContactInfoSheet', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
+  it('shows "Show all (N)" button when media exceeds 30 and expands on click', async () => {
+    const manyMedia: HandleContactInfo = {
+      ...HANDLE_INFO,
+      media: Array.from({ length: 35 }, (_, i) => ({
+        path: `/tmp/photo${i}.jpg`,
+        name: `photo${i}.jpg`,
+        mime: 'image/jpeg',
+        kind: 'image' as const,
+      })),
+    }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(okResponse(manyMedia)))
+
+    renderSheet({ open: true })
+
+    await waitFor(() => {
+      expect(screen.getByText(/Media \(35\)/)).toBeInTheDocument()
+    })
+
+    // Only 30 images visible initially.
+    expect(screen.getAllByRole('img').length).toBe(30)
+    // "Show all" button present.
+    const showAllBtn = screen.getByText('Show all (35)')
+    expect(showAllBtn).toBeInTheDocument()
+
+    // Expand — all 35 should now be visible.
+    fireEvent.click(showAllBtn)
+    expect(screen.getAllByRole('img').length).toBe(35)
+    // Button gone after expansion.
+    expect(screen.queryByText('Show all (35)')).not.toBeInTheDocument()
+  })
+
   it('cancels confirmation and stays on sheet when Cancel is clicked', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(okResponse(HANDLE_INFO)))
 
