@@ -12,6 +12,7 @@
  * Accessibility: each bubble has role="article" and an aria-label with
  * sender name + timestamp, matching the Jinja2 _messages.html template.
  */
+import { useState } from 'react'
 import type { Message, Attachment, LinkPreview } from '../api'
 import { MediaGallery, PendingAttachment } from './MediaGallery'
 import { SlotRenderer } from '../plugins/SlotRenderer'
@@ -39,6 +40,32 @@ function linkify(text: string): string {
 
 function VideoAttachment({ att }: { att: Attachment }) {
   const src = `/attachment?path=${encodeURIComponent(att.path)}&dl=${encodeURIComponent(att.name)}`
+  const [videoError, setVideoError] = useState(false)
+  if (videoError) {
+    return (
+      <a
+        href={src}
+        download={att.name}
+        className="flex items-center gap-2 px-3 py-2 rounded bg-muted
+                   text-xs text-foreground hover:text-primary transition-colors"
+      >
+        <svg
+          className="w-4 h-4 shrink-0 text-muted-foreground"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={2}
+          viewBox="0 0 24 24"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="7 10 12 15 17 10"/>
+          <line x1="12" y1="15" x2="12" y2="3"/>
+        </svg>
+        <span className="truncate max-w-[200px]">{att.name}</span>
+      </a>
+    )
+  }
   return (
     <video
       className="w-full rounded"
@@ -46,6 +73,7 @@ function VideoAttachment({ att }: { att: Attachment }) {
       preload="metadata"
       aria-label={att.name}
       src={src}
+      onError={() => setVideoError(true)}
     />
   )
 }
@@ -109,14 +137,19 @@ function NonImageAttachment({ att }: { att: Attachment }) {
 // ---------------------------------------------------------------------------
 
 function PreviewCard({ preview }: { preview: LinkPreview }) {
-  if (!preview.url && !preview.title) return null
-  // Use the attachment endpoint for preview images served from local storage,
-  // otherwise fall back to image_url for external OG images.
-  const imgSrc = preview.image_url
-    ? preview.image_url.startsWith('/')
-      ? `${preview.image_url}&size=thumb`
-      : preview.image_url
-    : null
+  if (!preview.url) return null
+
+  // image_path: local file served via /attachment endpoint (current backend)
+  // image_url: external OG image (future backends)
+  let imgSrc: string | null = null
+  if (preview.image_path) {
+    imgSrc = `/attachment?path=${encodeURIComponent(preview.image_path)}&size=thumb`
+  } else if (preview.image_url) {
+    imgSrc = preview.image_url
+  }
+
+  // Prefer explicit title; fall back to domain label.
+  const label = preview.title ?? preview.domain ?? null
 
   return (
     <a
@@ -130,20 +163,19 @@ function PreviewCard({ preview }: { preview: LinkPreview }) {
         <img
           src={imgSrc}
           alt=""
-          className="w-full h-32 object-cover"
+          className="w-full object-cover"
+          style={{ maxHeight: 200 }}
           loading="lazy"
         />
       )}
       <div className="px-3 py-2 bg-muted">
-        {preview.title && (
-          <p className="text-sm font-medium text-foreground truncate">{preview.title}</p>
+        {label && (
+          <p className="text-xs text-muted-foreground truncate">{label}</p>
         )}
         {preview.description && (
           <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{preview.description}</p>
         )}
-        {preview.url && (
-          <p className="text-xs text-[--info] mt-0.5 truncate">{preview.url}</p>
-        )}
+        <p className="text-xs text-[--info] mt-0.5 truncate">{preview.url}</p>
       </div>
     </a>
   )

@@ -122,14 +122,13 @@ function ConversationHeader({ handle, isGroup, conversations, onInfoClick }: Hea
         </div>
       </button>
 
-      {/* Popout button */}
-      <a
-        href={`/popout${popoutParam}`}
-        target="_blank"
-        rel="noopener"
+      {/* Popout button — opens a dedicated narrow window, not a tab */}
+      <button
+        onClick={() => window.open(`/popout${popoutParam}`, '_blank', 'width=480,height=720,noopener')}
         aria-label="Open in popout window"
         className="p-2 rounded-lg text-muted-foreground hover:bg-accent transition-colors"
         title="Popout window"
+        type="button"
       >
         <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"
              strokeLinecap="round" strokeLinejoin="round">
@@ -137,7 +136,7 @@ function ConversationHeader({ handle, isGroup, conversations, onInfoClick }: Hea
           <polyline points="15 3 21 3 21 9"/>
           <line x1="10" y1="14" x2="21" y2="3"/>
         </svg>
-      </a>
+      </button>
 
       {/* Export dropdown */}
       <ExportDropdown handle={handle} isGroup={isGroup} />

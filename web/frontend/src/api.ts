@@ -21,9 +21,17 @@ export interface Attachment {
 }
 
 export interface LinkPreview {
-  title?: string
+  /** The target URL. */
   url?: string
+  /** Registered domain extracted from url (e.g. "apple.com"). */
+  domain?: string
+  /** Absolute path to the preview image on the local filesystem. */
+  image_path?: string
+  /** Optional title (OG or page title, populated by some future backends). */
+  title?: string
+  /** Optional description (OG description). */
   description?: string
+  /** External image URL (used by future OG-fetching backends). */
   image_url?: string
 }
 
