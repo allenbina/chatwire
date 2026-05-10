@@ -249,3 +249,57 @@ export async function sendFile(
 export async function fetchThemes(): Promise<{ themes: string[]; current: string }> {
   return fetchJson('/api/ui/themes')
 }
+
+// ---------------------------------------------------------------------------
+// Contact info sheet
+// ---------------------------------------------------------------------------
+
+export interface HandleRow {
+  handle: string
+  capability: string
+  cap_class: string
+}
+
+export interface MemberRow {
+  handle: string
+  name: string
+  capability: string
+  cap_class: string
+}
+
+export interface MediaEntry {
+  path: string
+  name: string
+  mime: string
+  kind: 'image' | 'video'
+}
+
+export interface HandleContactInfo {
+  kind: 'handle'
+  handle: string
+  name: string
+  subtitle: string
+  handles: HandleRow[]
+  media: MediaEntry[]
+}
+
+export interface GroupContactInfo {
+  kind: 'group'
+  chat: string
+  name: string
+  subtitle: string
+  members: MemberRow[]
+  media: MediaEntry[]
+}
+
+export type ContactInfo = HandleContactInfo | GroupContactInfo
+
+export async function fetchContactInfo(id: string, isGroup: boolean): Promise<ContactInfo> {
+  const params = new URLSearchParams(isGroup ? { guid: id } : { handle: id })
+  return fetchJson(`/api/ui/contact-info?${params}`)
+}
+
+export async function removeFromWhitelist(id: string, isGroup: boolean): Promise<void> {
+  const params = new URLSearchParams(isGroup ? { guid: id } : { handle: id })
+  await fetchJson(`/api/ui/whitelist?${params}`, { method: 'DELETE' })
+}

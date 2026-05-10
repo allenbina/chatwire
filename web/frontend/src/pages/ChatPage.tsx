@@ -11,12 +11,13 @@
  */
 import { useParams, Navigate } from 'react-router-dom'
 import { useQueryClient, useQuery } from '@tanstack/react-query'
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Layout } from '../components/Layout'
 import { MessageList } from '../components/MessageList'
 import { ComposeBox } from '../components/ComposeBox'
 import { ExportDropdown } from '../components/ExportDropdown'
 import { UpdateBanner } from '../components/UpdateBanner'
+import { ContactInfoSheet } from '../components/ContactInfoSheet'
 import { useChatStore } from '../store'
 import { useSSE, type SSEEvent } from '../hooks/useSSE'
 import { fetchConversations, convRouteKey, resolveConvoHandle, type Conversation } from '../api'
@@ -76,9 +77,10 @@ interface HeaderProps {
   handle: string
   isGroup: boolean
   conversations: Conversation[]
+  onInfoClick: () => void
 }
 
-function ConversationHeader({ handle, isGroup, conversations }: HeaderProps) {
+function ConversationHeader({ handle, isGroup, conversations, onInfoClick }: HeaderProps) {
   const displayName = displayNameForHandle(handle, conversations)
   const initials = isGroup ? '##' : (displayName.trim()[0] ?? '?').toUpperCase()
 
@@ -92,24 +94,33 @@ function ConversationHeader({ handle, isGroup, conversations }: HeaderProps) {
       className="flex items-center gap-3 px-4 py-3 border-b border-[--color-border]
                  bg-[--color-bg-primary] flex-shrink-0"
     >
-      <div
-        className={[
-          'flex-shrink-0 w-9 h-9 flex items-center justify-center',
-          'bg-[--color-bg-secondary] text-[--color-accent] font-semibold text-sm',
-          isGroup ? 'rounded-lg' : 'rounded-full',
-        ].join(' ')}
-        aria-hidden="true"
+      {/* Clickable avatar + name → opens contact info sheet */}
+      <button
+        onClick={onInfoClick}
+        aria-label={`View info for ${displayName}`}
+        className="flex items-center gap-3 min-w-0 flex-1 text-left
+                   hover:opacity-80 transition-opacity focus-visible:outline-none
+                   focus-visible:ring-2 focus-visible:ring-[--color-accent] rounded"
       >
-        {initials}
-      </div>
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold text-[--color-text-primary] truncate">
-          {displayName}
-        </p>
-        {isGroup && (
-          <p className="text-[10px] text-[--color-text-muted]">Group conversation</p>
-        )}
-      </div>
+        <div
+          className={[
+            'flex-shrink-0 w-9 h-9 flex items-center justify-center',
+            'bg-[--color-bg-secondary] text-[--color-accent] font-semibold text-sm',
+            isGroup ? 'rounded-lg' : 'rounded-full',
+          ].join(' ')}
+          aria-hidden="true"
+        >
+          {initials}
+        </div>
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-[--color-text-primary] truncate">
+            {displayName}
+          </p>
+          {isGroup && (
+            <p className="text-[10px] text-[--color-text-muted]">Group conversation</p>
+          )}
+        </div>
+      </button>
 
       {/* Popout button */}
       <a
@@ -143,6 +154,7 @@ function ActiveConversation({ slugParam }: { slugParam: string }) {
   const qc = useQueryClient()
   const clearOptimistic = useChatStore((s) => s.clearOptimistic)
   const setActiveHandle = useChatStore((s) => s.setActiveHandle)
+  const [infoOpen, setInfoOpen] = useState(false)
 
   const { data: conversations = [] } = useQuery({
     queryKey: ['conversations'],
@@ -195,9 +207,16 @@ function ActiveConversation({ slugParam }: { slugParam: string }) {
         handle={handle}
         isGroup={isGroup}
         conversations={conversations}
+        onInfoClick={() => setInfoOpen(true)}
       />
       <MessageList handle={handle} isGroup={isGroup} lastSeenRowid={lastSeenRowid} />
       <ComposeBox handle={handle} isGroup={isGroup} />
+      <ContactInfoSheet
+        open={infoOpen}
+        onClose={() => setInfoOpen(false)}
+        handle={handle}
+        isGroup={isGroup}
+      />
     </>
   )
 }

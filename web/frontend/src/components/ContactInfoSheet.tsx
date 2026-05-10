@@ -1,0 +1,248 @@
+/**
+ * Contact info sheet — slides in from the right when the user clicks the
+ * conversation name/avatar in the chat header.
+ *
+ * Shows:
+ *   - Contact name + subtitle (handle for 1:1, member count for groups)
+ *   - Handle rows with capability labels (1:1 only)
+ *   - Group member list (groups only)
+ *   - Shared media thumbnail grid (up to 30 shown)
+ *   - "Remove from whitelist" button with a confirmation step
+ */
+import { useState } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetDescription,
+} from '@/components/ui/sheet'
+import {
+  fetchContactInfo,
+  removeFromWhitelist,
+  type ContactInfo,
+} from '../api'
+
+// ---------------------------------------------------------------------------
+// Sub-components
+// ---------------------------------------------------------------------------
+
+function MediaGrid({ media }: { media: ContactInfo['media'] }) {
+  const visible = media.slice(0, 30)
+  return (
+    <section className="mb-6">
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-[--color-text-muted] mb-2">
+        Media ({media.length})
+      </h3>
+      <div className="grid grid-cols-3 gap-1">
+        {visible.map((m, i) => (
+          <div
+            key={i}
+            className="aspect-square bg-[--color-bg-secondary] rounded overflow-hidden flex items-center justify-center"
+            title={m.name}
+          >
+            {m.kind === 'image' ? (
+              <img
+                src={`/attachment?path=${encodeURIComponent(m.path)}`}
+                alt={m.name}
+                className="w-full h-full object-cover"
+                loading="lazy"
+              />
+            ) : (
+              <div className="flex flex-col items-center gap-0.5">
+                <svg
+                  className="w-5 h-5 text-[--color-text-muted]"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1.5}
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <polygon points="5 3 19 12 5 21 5 3" />
+                </svg>
+                <span className="text-[10px] text-[--color-text-muted]">video</span>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+      {media.length > 30 && (
+        <p className="text-xs text-[--color-text-muted] mt-1">
+          +{media.length - 30} more
+        </p>
+      )}
+    </section>
+  )
+}
+
+interface RemoveButtonProps {
+  isGroup: boolean
+  onConfirm: () => void
+  isPending: boolean
+}
+
+function RemoveButton({ isGroup, onConfirm, isPending }: RemoveButtonProps) {
+  const [confirming, setConfirming] = useState(false)
+  const noun = isGroup ? 'group' : 'contact'
+
+  if (confirming) {
+    return (
+      <div className="space-y-2">
+        <p className="text-sm text-[--color-error]">
+          Remove this {noun} from the whitelist? Messages will no longer be relayed.
+        </p>
+        <div className="flex gap-2">
+          <button
+            onClick={onConfirm}
+            disabled={isPending}
+            className="px-3 py-1 text-sm rounded bg-[--color-error] text-white
+                       hover:opacity-90 transition-opacity disabled:opacity-50"
+          >
+            {isPending ? 'Removing…' : 'Remove'}
+          </button>
+          <button
+            onClick={() => setConfirming(false)}
+            className="px-3 py-1 text-sm rounded border border-[--color-border]
+                       text-[--color-text-muted] hover:bg-[--color-bg-secondary] transition-colors"
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <button
+      onClick={() => setConfirming(true)}
+      className="text-sm text-[--color-error] hover:underline"
+    >
+      Remove from whitelist
+    </button>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Main component
+// ---------------------------------------------------------------------------
+
+interface Props {
+  open: boolean
+  onClose: () => void
+  /** Resolved real handle (1:1) or group GUID. */
+  handle: string
+  isGroup: boolean
+}
+
+export function ContactInfoSheet({ open, onClose, handle, isGroup }: Props) {
+  const qc = useQueryClient()
+
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ['contact-info', handle],
+    queryFn: () => fetchContactInfo(handle, isGroup),
+    enabled: open && !!handle,
+    staleTime: 60_000,
+  })
+
+  const removeMutation = useMutation({
+    mutationFn: () => removeFromWhitelist(handle, isGroup),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['conversations'] })
+      onClose()
+    },
+  })
+
+  const title = data?.name || (isLoading ? '' : handle)
+  const subtitle = data?.subtitle ?? ''
+
+  return (
+    <Sheet open={open} onOpenChange={(v) => { if (!v) onClose() }}>
+      <SheetContent
+        side="right"
+        className="w-80 sm:w-96 overflow-y-auto bg-[--color-bg-primary] border-[--color-border]"
+      >
+        <SheetHeader className="mb-5">
+          <SheetTitle className="text-[--color-text-primary]">
+            {isLoading ? <span className="animate-pulse">Loading…</span> : title}
+          </SheetTitle>
+          {subtitle && (
+            <SheetDescription className="text-[--color-text-muted]">
+              {subtitle}
+            </SheetDescription>
+          )}
+        </SheetHeader>
+
+        {isError && (
+          <p className="text-sm text-[--color-error]">Failed to load contact info.</p>
+        )}
+
+        {data && (
+          <>
+            {/* Handles (1:1) */}
+            {data.kind === 'handle' && data.handles.length > 0 && (
+              <section className="mb-6">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-[--color-text-muted] mb-2">
+                  Handles
+                </h3>
+                <ul className="space-y-2">
+                  {data.handles.map((h) => (
+                    <li key={h.handle}>
+                      <span className="font-mono text-sm text-[--color-text-primary] break-all">
+                        {h.handle}
+                      </span>
+                      {h.capability && (
+                        <span className={`ml-2 text-xs ${h.cap_class}`}>
+                          {h.capability}
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            {/* Members (group) */}
+            {data.kind === 'group' && data.members.length > 0 && (
+              <section className="mb-6">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-[--color-text-muted] mb-2">
+                  Members ({data.members.length})
+                </h3>
+                <ul className="space-y-2">
+                  {data.members.map((m) => (
+                    <li key={m.handle} className="text-sm">
+                      <span className="font-medium text-[--color-text-primary]">
+                        {m.name || m.handle}
+                      </span>
+                      {m.name && (
+                        <span className="ml-1 text-xs font-mono text-[--color-text-muted]">
+                          ({m.handle})
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            {/* Shared media */}
+            {data.media.length > 0 ? (
+              <MediaGrid media={data.media} />
+            ) : (
+              <p className="text-sm text-[--color-text-muted] mb-6">No shared media.</p>
+            )}
+
+            {/* Remove from whitelist */}
+            <div className="border-t border-[--color-border] pt-4">
+              <RemoveButton
+                isGroup={isGroup}
+                onConfirm={() => removeMutation.mutate()}
+                isPending={removeMutation.isPending}
+              />
+            </div>
+          </>
+        )}
+      </SheetContent>
+    </Sheet>
+  )
+}

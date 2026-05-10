@@ -661,4 +661,55 @@ async def ui_stats():
             "dow_counts": dow_counts,
         }
 
+
+# ---------------------------------------------------------------------------
+# Contact info sheet
+# ---------------------------------------------------------------------------
+
+@router.get("/contact-info")
+async def ui_contact_info(
+    handle: str | None = Query(None),
+    guid: str | None = Query(None),
+):
+    """Return metadata + shared media for the contact info sheet.
+
+    Pass ``handle`` for 1:1 conversations, ``guid`` for group chats.
+    """
+    if not handle and not guid:
+        raise HTTPException(400, "handle or guid required")
+
+    def _get():
+        from web.main import contact_for, contact_for_group  # noqa: PLC0415
+        if guid:
+            return contact_for_group(guid)
+        return contact_for(handle)
+
+    try:
+        return await asyncio.to_thread(_get)
+    except Exception as exc:
+        raise HTTPException(500, str(exc)) from exc
+
+
+@router.delete("/whitelist")
+async def ui_whitelist_remove(
+    handle: str | None = Query(None),
+    guid: str | None = Query(None),
+):
+    """Remove one handle or group GUID from the whitelist."""
+    if not handle and not guid:
+        raise HTTPException(400, "handle or guid required")
+
+    def _remove():
+        import whitelist as wl  # noqa: PLC0415
+        if guid:
+            wl.remove_group(guid)
+            return {"ok": True, "removed": guid}
+        wl.remove(handle)
+        return {"ok": True, "removed": handle}
+
+    try:
+        return await asyncio.to_thread(_remove)
+    except Exception as exc:
+        raise HTTPException(500, str(exc)) from exc
+
     return await asyncio.to_thread(_compute)
