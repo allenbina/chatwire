@@ -46,6 +46,21 @@ vi.mock('react-router-dom', async (importOriginal) => {
   }
 })
 
+// Radix-ui AvatarImage hides itself from the DOM when the image fails to load.
+// In jsdom there's no real network so images fail synchronously. Stub the
+// radix primitive so AvatarImage always renders an <img> for src-checking.
+vi.mock('@radix-ui/react-avatar', async () => {
+  const React = await import('react')
+  return {
+    Root: ({ children, className }: React.HTMLAttributes<HTMLDivElement>) =>
+      React.createElement('div', { className }, children),
+    Image: ({ src, alt, className }: React.ImgHTMLAttributes<HTMLImageElement>) =>
+      React.createElement('img', { src, alt, className }),
+    Fallback: ({ children, className }: React.HTMLAttributes<HTMLSpanElement>) =>
+      React.createElement('span', { className }, children),
+  }
+})
+
 vi.mock('../api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../api')>()
   return {
@@ -288,5 +303,21 @@ describe('ConversationList', () => {
     await waitFor(() => expect(screen.getByText('Alice')).toBeInTheDocument())
     await user.keyboard('{Shift>}{Escape}{/Shift}')
     await waitFor(() => expect(mockedMarkAllSeen).toHaveBeenCalledOnce())
+  })
+
+  it('renders an avatar img with /avatar?handle= src for 1:1 conversations (#34)', async () => {
+    mockedFetch.mockResolvedValue([makeHandleConvo({ handle: '+15550001111', name: 'Alice' })])
+    const { container } = renderList()
+    await waitFor(() => expect(screen.getByText('Alice')).toBeInTheDocument())
+    const img = container.querySelector('img[src*="/avatar?handle="]')
+    expect(img).not.toBeNull()
+    expect(img!.getAttribute('src')).toContain(encodeURIComponent('+15550001111'))
+  })
+
+  it('does not render an avatar img for group conversations (#34)', async () => {
+    mockedFetch.mockResolvedValue([makeGroupConvo({ name: 'Team Chat' })])
+    const { container } = renderList()
+    await waitFor(() => expect(screen.getByText('Team Chat')).toBeInTheDocument())
+    expect(container.querySelector('img[src*="/avatar"]')).toBeNull()
   })
 })
