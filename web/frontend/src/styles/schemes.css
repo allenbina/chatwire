@@ -1,0 +1,1351 @@
+/*
+ * Color schemes — ported from web/static/themes/*.css
+ *
+ * Each block sets --color-* tokens + shadcn bridge variables.
+ * Dracula is the default (:root) and also available as [data-theme="dracula"].
+ *
+ * Variable mapping (old → new):
+ *   --app-color-bg              → --color-bg-primary
+ *   --app-color-surface-alt     → --color-bg-tertiary / --color-sidebar-bg
+ *   --app-color-border          → --color-border / --color-bg-secondary / --color-input-bg
+ *   --app-color-surface-hover   → --color-sidebar-hover / --color-sidebar-active / --color-msg-me
+ *   --app-color-text            → --color-text-primary
+ *   --app-color-text-subtle     → --color-text-secondary
+ *   --app-color-text-muted      → --color-text-muted
+ *   --app-color-primary         → --color-accent
+ *   --app-color-primary-hover   → --color-accent-hover
+ *   --app-color-on-primary      → --primary-foreground (literal hex in each block)
+ *   --app-color-bubble-them-bg  → --color-msg-them
+ *   --app-color-success         → --color-success
+ *   --app-color-warning         → --color-warning
+ *   --app-color-danger          → --color-error
+ */
+
+/* ── Dracula (default) ──────────────────────────────────────────────────────
+ * https://draculatheme.com/  (MIT)
+ * Dracula is :root so it loads with zero JS — no FOUC.
+ */
+:root,
+[data-theme="dracula"] {
+  /* Surfaces */
+  --color-bg-primary:     #282a36;
+  --color-bg-secondary:   #44475a;
+  --color-bg-tertiary:    #21222c;
+
+  /* Text */
+  --color-text-primary:   #f8f8f2;
+  --color-text-secondary: #d8d8d2;
+  --color-text-muted:     #a8a8a2;
+
+  /* Accent */
+  --color-accent:         #bd93f9;
+  --color-accent-hover:   #a679f0;
+
+  /* Status */
+  --color-success:        #50fa7b;
+  --color-warning:        #f1fa8c;
+  --color-error:          #ff5555;
+  --color-info:           #8be9fd;
+
+  /* UI chrome */
+  --color-border:         #44475a;
+  --color-input-bg:       #44475a;
+  --color-msg-me:         #343746;
+  --color-msg-them:       #44475a;
+  --color-sidebar-bg:     #21222c;
+  --color-sidebar-active: #44475a;
+  --color-sidebar-hover:  #343746;
+
+  /* shadcn bridge */
+  --background:                     var(--color-bg-primary);
+  --foreground:                     var(--color-text-primary);
+  --card:                           var(--color-bg-secondary);
+  --card-foreground:                var(--color-text-primary);
+  --popover:                        var(--color-bg-secondary);
+  --popover-foreground:             var(--color-text-primary);
+  --primary:                        var(--color-accent);
+  --primary-foreground:             #282a36;
+  --secondary:                      var(--color-bg-secondary);
+  --secondary-foreground:           var(--color-text-primary);
+  --muted:                          var(--color-bg-tertiary);
+  --muted-foreground:               var(--color-text-muted);
+  --accent:                         var(--color-bg-secondary);
+  --accent-foreground:              var(--color-text-primary);
+  --destructive:                    var(--color-error);
+  --destructive-foreground:         var(--color-text-primary);
+  --border:                         var(--color-border);
+  --input:                          var(--color-input-bg);
+  --ring:                           var(--color-accent);
+  --sidebar:                        var(--color-sidebar-bg);
+  --sidebar-foreground:             var(--color-text-primary);
+  --sidebar-primary:                var(--color-accent);
+  --sidebar-primary-foreground:     #282a36;
+  --sidebar-accent:                 var(--color-sidebar-active);
+  --sidebar-accent-foreground:      var(--color-text-primary);
+  --sidebar-border:                 var(--color-border);
+  --sidebar-ring:                   var(--color-accent);
+}
+
+/* ── Default (light blue) ────────────────────────────────────────────────── */
+[data-theme="default"] {
+  /* Surfaces */
+  --color-bg-primary:     #f7f7f8;
+  --color-bg-secondary:   #d4d4d8;
+  --color-bg-tertiary:    #fafbfc;
+
+  /* Text */
+  --color-text-primary:   #111827;
+  --color-text-secondary: #374151;
+  --color-text-muted:     #6b7280;
+
+  /* Accent */
+  --color-accent:         #3b82f6;
+  --color-accent-hover:   #2563eb;
+
+  /* Status */
+  --color-success:        #137333;
+  --color-warning:        #795700;
+  --color-error:          #b91c1c;
+  --color-info:           #0ea5e9;
+
+  /* UI chrome */
+  --color-border:         #d4d4d8;
+  --color-input-bg:       #d4d4d8;
+  --color-msg-me:         #eef2ff;
+  --color-msg-them:       #e5e5ea;
+  --color-sidebar-bg:     #fafbfc;
+  --color-sidebar-active: #d4d4d8;
+  --color-sidebar-hover:  #eef2ff;
+
+  /* shadcn bridge */
+  --background:                     var(--color-bg-primary);
+  --foreground:                     var(--color-text-primary);
+  --card:                           var(--color-bg-secondary);
+  --card-foreground:                var(--color-text-primary);
+  --popover:                        var(--color-bg-secondary);
+  --popover-foreground:             var(--color-text-primary);
+  --primary:                        var(--color-accent);
+  --primary-foreground:             #ffffff;
+  --secondary:                      var(--color-bg-secondary);
+  --secondary-foreground:           var(--color-text-primary);
+  --muted:                          var(--color-bg-tertiary);
+  --muted-foreground:               var(--color-text-muted);
+  --accent:                         var(--color-bg-secondary);
+  --accent-foreground:              var(--color-text-primary);
+  --destructive:                    var(--color-error);
+  --destructive-foreground:         var(--color-text-primary);
+  --border:                         var(--color-border);
+  --input:                          var(--color-input-bg);
+  --ring:                           var(--color-accent);
+  --sidebar:                        var(--color-sidebar-bg);
+  --sidebar-foreground:             var(--color-text-primary);
+  --sidebar-primary:                var(--color-accent);
+  --sidebar-primary-foreground:     #ffffff;
+  --sidebar-accent:                 var(--color-sidebar-active);
+  --sidebar-accent-foreground:      var(--color-text-primary);
+  --sidebar-border:                 var(--color-border);
+  --sidebar-ring:                   var(--color-accent);
+}
+
+/* ── Catppuccin Frappé ───────────────────────────────────────────────────── */
+[data-theme="catppuccin-frappe"] {
+  /* Surfaces */
+  --color-bg-primary:     #303446;
+  --color-bg-secondary:   #51576d;
+  --color-bg-tertiary:    #292c3c;
+
+  /* Text */
+  --color-text-primary:   #c6d0f5;
+  --color-text-secondary: #b5bfe2;
+  --color-text-muted:     #a5adce;
+
+  /* Accent */
+  --color-accent:         #ca9ee6;
+  --color-accent-hover:   #b288ce;
+
+  /* Status */
+  --color-success:        #a6d189;
+  --color-warning:        #e5c890;
+  --color-error:          #e78284;
+  --color-info:           #99d1db;
+
+  /* UI chrome */
+  --color-border:         #51576d;
+  --color-input-bg:       #51576d;
+  --color-msg-me:         #414559;
+  --color-msg-them:       #414559;
+  --color-sidebar-bg:     #292c3c;
+  --color-sidebar-active: #51576d;
+  --color-sidebar-hover:  #414559;
+
+  /* shadcn bridge */
+  --background:                     var(--color-bg-primary);
+  --foreground:                     var(--color-text-primary);
+  --card:                           var(--color-bg-secondary);
+  --card-foreground:                var(--color-text-primary);
+  --popover:                        var(--color-bg-secondary);
+  --popover-foreground:             var(--color-text-primary);
+  --primary:                        var(--color-accent);
+  --primary-foreground:             #303446;
+  --secondary:                      var(--color-bg-secondary);
+  --secondary-foreground:           var(--color-text-primary);
+  --muted:                          var(--color-bg-tertiary);
+  --muted-foreground:               var(--color-text-muted);
+  --accent:                         var(--color-bg-secondary);
+  --accent-foreground:              var(--color-text-primary);
+  --destructive:                    var(--color-error);
+  --destructive-foreground:         var(--color-text-primary);
+  --border:                         var(--color-border);
+  --input:                          var(--color-input-bg);
+  --ring:                           var(--color-accent);
+  --sidebar:                        var(--color-sidebar-bg);
+  --sidebar-foreground:             var(--color-text-primary);
+  --sidebar-primary:                var(--color-accent);
+  --sidebar-primary-foreground:     #303446;
+  --sidebar-accent:                 var(--color-sidebar-active);
+  --sidebar-accent-foreground:      var(--color-text-primary);
+  --sidebar-border:                 var(--color-border);
+  --sidebar-ring:                   var(--color-accent);
+}
+
+/* ── Catppuccin Latte ────────────────────────────────────────────────────── */
+[data-theme="catppuccin-latte"] {
+  /* Surfaces */
+  --color-bg-primary:     #eff1f5;
+  --color-bg-secondary:   #bcc0cc;
+  --color-bg-tertiary:    #e6e9ef;
+
+  /* Text */
+  --color-text-primary:   #4c4f69;
+  --color-text-secondary: #5c5f77;
+  --color-text-muted:     #6c6f85;
+
+  /* Accent */
+  --color-accent:         #8839ef;
+  --color-accent-hover:   #6c2dc0;
+
+  /* Status */
+  --color-success:        #40a02b;
+  --color-warning:        #df8e1d;
+  --color-error:          #d20f39;
+  --color-info:           #04a5e5;
+
+  /* UI chrome */
+  --color-border:         #bcc0cc;
+  --color-input-bg:       #bcc0cc;
+  --color-msg-me:         #ccd0da;
+  --color-msg-them:       #ccd0da;
+  --color-sidebar-bg:     #e6e9ef;
+  --color-sidebar-active: #bcc0cc;
+  --color-sidebar-hover:  #ccd0da;
+
+  /* shadcn bridge */
+  --background:                     var(--color-bg-primary);
+  --foreground:                     var(--color-text-primary);
+  --card:                           var(--color-bg-secondary);
+  --card-foreground:                var(--color-text-primary);
+  --popover:                        var(--color-bg-secondary);
+  --popover-foreground:             var(--color-text-primary);
+  --primary:                        var(--color-accent);
+  --primary-foreground:             #ffffff;
+  --secondary:                      var(--color-bg-secondary);
+  --secondary-foreground:           var(--color-text-primary);
+  --muted:                          var(--color-bg-tertiary);
+  --muted-foreground:               var(--color-text-muted);
+  --accent:                         var(--color-bg-secondary);
+  --accent-foreground:              var(--color-text-primary);
+  --destructive:                    var(--color-error);
+  --destructive-foreground:         var(--color-text-primary);
+  --border:                         var(--color-border);
+  --input:                          var(--color-input-bg);
+  --ring:                           var(--color-accent);
+  --sidebar:                        var(--color-sidebar-bg);
+  --sidebar-foreground:             var(--color-text-primary);
+  --sidebar-primary:                var(--color-accent);
+  --sidebar-primary-foreground:     #ffffff;
+  --sidebar-accent:                 var(--color-sidebar-active);
+  --sidebar-accent-foreground:      var(--color-text-primary);
+  --sidebar-border:                 var(--color-border);
+  --sidebar-ring:                   var(--color-accent);
+}
+
+/* ── Catppuccin Macchiato ────────────────────────────────────────────────── */
+[data-theme="catppuccin-macchiato"] {
+  /* Surfaces */
+  --color-bg-primary:     #24273a;
+  --color-bg-secondary:   #494d64;
+  --color-bg-tertiary:    #1e2030;
+
+  /* Text */
+  --color-text-primary:   #cad3f5;
+  --color-text-secondary: #b8c0e0;
+  --color-text-muted:     #a5adcb;
+
+  /* Accent */
+  --color-accent:         #c6a0f6;
+  --color-accent-hover:   #ad88de;
+
+  /* Status */
+  --color-success:        #a6da95;
+  --color-warning:        #eed49f;
+  --color-error:          #ed8796;
+  --color-info:           #91d7e3;
+
+  /* UI chrome */
+  --color-border:         #494d64;
+  --color-input-bg:       #494d64;
+  --color-msg-me:         #363a4f;
+  --color-msg-them:       #363a4f;
+  --color-sidebar-bg:     #1e2030;
+  --color-sidebar-active: #494d64;
+  --color-sidebar-hover:  #363a4f;
+
+  /* shadcn bridge */
+  --background:                     var(--color-bg-primary);
+  --foreground:                     var(--color-text-primary);
+  --card:                           var(--color-bg-secondary);
+  --card-foreground:                var(--color-text-primary);
+  --popover:                        var(--color-bg-secondary);
+  --popover-foreground:             var(--color-text-primary);
+  --primary:                        var(--color-accent);
+  --primary-foreground:             #24273a;
+  --secondary:                      var(--color-bg-secondary);
+  --secondary-foreground:           var(--color-text-primary);
+  --muted:                          var(--color-bg-tertiary);
+  --muted-foreground:               var(--color-text-muted);
+  --accent:                         var(--color-bg-secondary);
+  --accent-foreground:              var(--color-text-primary);
+  --destructive:                    var(--color-error);
+  --destructive-foreground:         var(--color-text-primary);
+  --border:                         var(--color-border);
+  --input:                          var(--color-input-bg);
+  --ring:                           var(--color-accent);
+  --sidebar:                        var(--color-sidebar-bg);
+  --sidebar-foreground:             var(--color-text-primary);
+  --sidebar-primary:                var(--color-accent);
+  --sidebar-primary-foreground:     #24273a;
+  --sidebar-accent:                 var(--color-sidebar-active);
+  --sidebar-accent-foreground:      var(--color-text-primary);
+  --sidebar-border:                 var(--color-border);
+  --sidebar-ring:                   var(--color-accent);
+}
+
+/* ── Catppuccin Mocha ────────────────────────────────────────────────────── */
+[data-theme="catppuccin-mocha"] {
+  /* Surfaces */
+  --color-bg-primary:     #1e1e2e;
+  --color-bg-secondary:   #45475a;
+  --color-bg-tertiary:    #181825;
+
+  /* Text */
+  --color-text-primary:   #cdd6f4;
+  --color-text-secondary: #bac2de;
+  --color-text-muted:     #a6adc8;
+
+  /* Accent */
+  --color-accent:         #cba6f7;
+  --color-accent-hover:   #b290e0;
+
+  /* Status */
+  --color-success:        #a6e3a1;
+  --color-warning:        #f9e2af;
+  --color-error:          #f38ba8;
+  --color-info:           #89dceb;
+
+  /* UI chrome */
+  --color-border:         #45475a;
+  --color-input-bg:       #45475a;
+  --color-msg-me:         #313244;
+  --color-msg-them:       #313244;
+  --color-sidebar-bg:     #181825;
+  --color-sidebar-active: #45475a;
+  --color-sidebar-hover:  #313244;
+
+  /* shadcn bridge */
+  --background:                     var(--color-bg-primary);
+  --foreground:                     var(--color-text-primary);
+  --card:                           var(--color-bg-secondary);
+  --card-foreground:                var(--color-text-primary);
+  --popover:                        var(--color-bg-secondary);
+  --popover-foreground:             var(--color-text-primary);
+  --primary:                        var(--color-accent);
+  --primary-foreground:             #1e1e2e;
+  --secondary:                      var(--color-bg-secondary);
+  --secondary-foreground:           var(--color-text-primary);
+  --muted:                          var(--color-bg-tertiary);
+  --muted-foreground:               var(--color-text-muted);
+  --accent:                         var(--color-bg-secondary);
+  --accent-foreground:              var(--color-text-primary);
+  --destructive:                    var(--color-error);
+  --destructive-foreground:         var(--color-text-primary);
+  --border:                         var(--color-border);
+  --input:                          var(--color-input-bg);
+  --ring:                           var(--color-accent);
+  --sidebar:                        var(--color-sidebar-bg);
+  --sidebar-foreground:             var(--color-text-primary);
+  --sidebar-primary:                var(--color-accent);
+  --sidebar-primary-foreground:     #1e1e2e;
+  --sidebar-accent:                 var(--color-sidebar-active);
+  --sidebar-accent-foreground:      var(--color-text-primary);
+  --sidebar-border:                 var(--color-border);
+  --sidebar-ring:                   var(--color-accent);
+}
+
+/* ── GitHub Dark ─────────────────────────────────────────────────────────── */
+[data-theme="github-dark"] {
+  /* Surfaces */
+  --color-bg-primary:     #0d1117;
+  --color-bg-secondary:   #3d444d;
+  --color-bg-tertiary:    #010409;
+
+  /* Text */
+  --color-text-primary:   #f0f6fc;
+  --color-text-secondary: #c9d1d9;
+  --color-text-muted:     #9198a1;
+
+  /* Accent */
+  --color-accent:         #4493f8;
+  --color-accent-hover:   #2f7ad8;
+
+  /* Status */
+  --color-success:        #3fb950;
+  --color-warning:        #d29922;
+  --color-error:          #f85149;
+  --color-info:           #4493f8;
+
+  /* UI chrome */
+  --color-border:         #3d444d;
+  --color-input-bg:       #3d444d;
+  --color-msg-me:         #151b23;
+  --color-msg-them:       #151b23;
+  --color-sidebar-bg:     #010409;
+  --color-sidebar-active: #3d444d;
+  --color-sidebar-hover:  #151b23;
+
+  /* shadcn bridge */
+  --background:                     var(--color-bg-primary);
+  --foreground:                     var(--color-text-primary);
+  --card:                           var(--color-bg-secondary);
+  --card-foreground:                var(--color-text-primary);
+  --popover:                        var(--color-bg-secondary);
+  --popover-foreground:             var(--color-text-primary);
+  --primary:                        var(--color-accent);
+  --primary-foreground:             #0d1117;
+  --secondary:                      var(--color-bg-secondary);
+  --secondary-foreground:           var(--color-text-primary);
+  --muted:                          var(--color-bg-tertiary);
+  --muted-foreground:               var(--color-text-muted);
+  --accent:                         var(--color-bg-secondary);
+  --accent-foreground:              var(--color-text-primary);
+  --destructive:                    var(--color-error);
+  --destructive-foreground:         var(--color-text-primary);
+  --border:                         var(--color-border);
+  --input:                          var(--color-input-bg);
+  --ring:                           var(--color-accent);
+  --sidebar:                        var(--color-sidebar-bg);
+  --sidebar-foreground:             var(--color-text-primary);
+  --sidebar-primary:                var(--color-accent);
+  --sidebar-primary-foreground:     #0d1117;
+  --sidebar-accent:                 var(--color-sidebar-active);
+  --sidebar-accent-foreground:      var(--color-text-primary);
+  --sidebar-border:                 var(--color-border);
+  --sidebar-ring:                   var(--color-accent);
+}
+
+/* ── GitHub Light ────────────────────────────────────────────────────────── */
+[data-theme="github-light"] {
+  /* Surfaces */
+  --color-bg-primary:     #ffffff;
+  --color-bg-secondary:   #d1d9e0;
+  --color-bg-tertiary:    #f6f8fa;
+
+  /* Text */
+  --color-text-primary:   #1f2328;
+  --color-text-secondary: #59636e;
+  --color-text-muted:     #6e7781;
+
+  /* Accent */
+  --color-accent:         #0969da;
+  --color-accent-hover:   #0858bc;
+
+  /* Status */
+  --color-success:        #1a7f37;
+  --color-warning:        #9a6700;
+  --color-error:          #d1242f;
+  --color-info:           #0969da;
+
+  /* UI chrome */
+  --color-border:         #d1d9e0;
+  --color-input-bg:       #d1d9e0;
+  --color-msg-me:         #eaeef2;
+  --color-msg-them:       #eaeef2;
+  --color-sidebar-bg:     #f6f8fa;
+  --color-sidebar-active: #d1d9e0;
+  --color-sidebar-hover:  #eaeef2;
+
+  /* shadcn bridge */
+  --background:                     var(--color-bg-primary);
+  --foreground:                     var(--color-text-primary);
+  --card:                           var(--color-bg-secondary);
+  --card-foreground:                var(--color-text-primary);
+  --popover:                        var(--color-bg-secondary);
+  --popover-foreground:             var(--color-text-primary);
+  --primary:                        var(--color-accent);
+  --primary-foreground:             #ffffff;
+  --secondary:                      var(--color-bg-secondary);
+  --secondary-foreground:           var(--color-text-primary);
+  --muted:                          var(--color-bg-tertiary);
+  --muted-foreground:               var(--color-text-muted);
+  --accent:                         var(--color-bg-secondary);
+  --accent-foreground:              var(--color-text-primary);
+  --destructive:                    var(--color-error);
+  --destructive-foreground:         var(--color-text-primary);
+  --border:                         var(--color-border);
+  --input:                          var(--color-input-bg);
+  --ring:                           var(--color-accent);
+  --sidebar:                        var(--color-sidebar-bg);
+  --sidebar-foreground:             var(--color-text-primary);
+  --sidebar-primary:                var(--color-accent);
+  --sidebar-primary-foreground:     #ffffff;
+  --sidebar-accent:                 var(--color-sidebar-active);
+  --sidebar-accent-foreground:      var(--color-text-primary);
+  --sidebar-border:                 var(--color-border);
+  --sidebar-ring:                   var(--color-accent);
+}
+
+/* ── Gruvbox ─────────────────────────────────────────────────────────────── */
+[data-theme="gruvbox"] {
+  /* Surfaces */
+  --color-bg-primary:     #282828;
+  --color-bg-secondary:   #504945;
+  --color-bg-tertiary:    #1d2021;
+
+  /* Text */
+  --color-text-primary:   #ebdbb2;
+  --color-text-secondary: #d5c4a1;
+  --color-text-muted:     #a89984;
+
+  /* Accent */
+  --color-accent:         #d65d0e;
+  --color-accent-hover:   #b3490a;
+
+  /* Status */
+  --color-success:        #b8bb26;
+  --color-warning:        #fabd2f;
+  --color-error:          #fb4934;
+  --color-info:           #83a598;
+
+  /* UI chrome */
+  --color-border:         #504945;
+  --color-input-bg:       #504945;
+  --color-msg-me:         #3c3836;
+  --color-msg-them:       #3c3836;
+  --color-sidebar-bg:     #1d2021;
+  --color-sidebar-active: #504945;
+  --color-sidebar-hover:  #3c3836;
+
+  /* shadcn bridge */
+  --background:                     var(--color-bg-primary);
+  --foreground:                     var(--color-text-primary);
+  --card:                           var(--color-bg-secondary);
+  --card-foreground:                var(--color-text-primary);
+  --popover:                        var(--color-bg-secondary);
+  --popover-foreground:             var(--color-text-primary);
+  --primary:                        var(--color-accent);
+  --primary-foreground:             #282828;
+  --secondary:                      var(--color-bg-secondary);
+  --secondary-foreground:           var(--color-text-primary);
+  --muted:                          var(--color-bg-tertiary);
+  --muted-foreground:               var(--color-text-muted);
+  --accent:                         var(--color-bg-secondary);
+  --accent-foreground:              var(--color-text-primary);
+  --destructive:                    var(--color-error);
+  --destructive-foreground:         var(--color-text-primary);
+  --border:                         var(--color-border);
+  --input:                          var(--color-input-bg);
+  --ring:                           var(--color-accent);
+  --sidebar:                        var(--color-sidebar-bg);
+  --sidebar-foreground:             var(--color-text-primary);
+  --sidebar-primary:                var(--color-accent);
+  --sidebar-primary-foreground:     #282828;
+  --sidebar-accent:                 var(--color-sidebar-active);
+  --sidebar-accent-foreground:      var(--color-text-primary);
+  --sidebar-border:                 var(--color-border);
+  --sidebar-ring:                   var(--color-accent);
+}
+
+/* ── Gruvbox Light ───────────────────────────────────────────────────────── */
+[data-theme="gruvbox-light"] {
+  /* Surfaces */
+  --color-bg-primary:     #fbf1c7;
+  --color-bg-secondary:   #d5c4a1;
+  --color-bg-tertiary:    #f9f5d7;
+
+  /* Text */
+  --color-text-primary:   #3c3836;
+  --color-text-secondary: #504945;
+  --color-text-muted:     #7c6f64;
+
+  /* Accent */
+  --color-accent:         #af3a03;
+  --color-accent-hover:   #8a2e02;
+
+  /* Status */
+  --color-success:        #79740e;
+  --color-warning:        #b57614;
+  --color-error:          #9d0006;
+  --color-info:           #458588;
+
+  /* UI chrome */
+  --color-border:         #d5c4a1;
+  --color-input-bg:       #d5c4a1;
+  --color-msg-me:         #f2e5bc;
+  --color-msg-them:       #f2e5bc;
+  --color-sidebar-bg:     #f9f5d7;
+  --color-sidebar-active: #d5c4a1;
+  --color-sidebar-hover:  #f2e5bc;
+
+  /* shadcn bridge */
+  --background:                     var(--color-bg-primary);
+  --foreground:                     var(--color-text-primary);
+  --card:                           var(--color-bg-secondary);
+  --card-foreground:                var(--color-text-primary);
+  --popover:                        var(--color-bg-secondary);
+  --popover-foreground:             var(--color-text-primary);
+  --primary:                        var(--color-accent);
+  --primary-foreground:             #fbf1c7;
+  --secondary:                      var(--color-bg-secondary);
+  --secondary-foreground:           var(--color-text-primary);
+  --muted:                          var(--color-bg-tertiary);
+  --muted-foreground:               var(--color-text-muted);
+  --accent:                         var(--color-bg-secondary);
+  --accent-foreground:              var(--color-text-primary);
+  --destructive:                    var(--color-error);
+  --destructive-foreground:         var(--color-text-primary);
+  --border:                         var(--color-border);
+  --input:                          var(--color-input-bg);
+  --ring:                           var(--color-accent);
+  --sidebar:                        var(--color-sidebar-bg);
+  --sidebar-foreground:             var(--color-text-primary);
+  --sidebar-primary:                var(--color-accent);
+  --sidebar-primary-foreground:     #fbf1c7;
+  --sidebar-accent:                 var(--color-sidebar-active);
+  --sidebar-accent-foreground:      var(--color-text-primary);
+  --sidebar-border:                 var(--color-border);
+  --sidebar-ring:                   var(--color-accent);
+}
+
+/* ── Night Owl ───────────────────────────────────────────────────────────── */
+[data-theme="night-owl"] {
+  /* Surfaces */
+  --color-bg-primary:     #011627;
+  --color-bg-secondary:   #1d3b53;
+  --color-bg-tertiary:    #010d1a;
+
+  /* Text */
+  --color-text-primary:   #d6deeb;
+  --color-text-secondary: #b8c0d3;
+  --color-text-muted:     #8a93ad;
+
+  /* Accent */
+  --color-accent:         #82aaff;
+  --color-accent-hover:   #618fec;
+
+  /* Status */
+  --color-success:        #addb67;
+  --color-warning:        #ecc48d;
+  --color-error:          #ff5874;
+  --color-info:           #7fdbca;
+
+  /* UI chrome */
+  --color-border:         #1d3b53;
+  --color-input-bg:       #1d3b53;
+  --color-msg-me:         #0e293f;
+  --color-msg-them:       #1d3b53;
+  --color-sidebar-bg:     #010d1a;
+  --color-sidebar-active: #1d3b53;
+  --color-sidebar-hover:  #0e293f;
+
+  /* shadcn bridge */
+  --background:                     var(--color-bg-primary);
+  --foreground:                     var(--color-text-primary);
+  --card:                           var(--color-bg-secondary);
+  --card-foreground:                var(--color-text-primary);
+  --popover:                        var(--color-bg-secondary);
+  --popover-foreground:             var(--color-text-primary);
+  --primary:                        var(--color-accent);
+  --primary-foreground:             #011627;
+  --secondary:                      var(--color-bg-secondary);
+  --secondary-foreground:           var(--color-text-primary);
+  --muted:                          var(--color-bg-tertiary);
+  --muted-foreground:               var(--color-text-muted);
+  --accent:                         var(--color-bg-secondary);
+  --accent-foreground:              var(--color-text-primary);
+  --destructive:                    var(--color-error);
+  --destructive-foreground:         var(--color-text-primary);
+  --border:                         var(--color-border);
+  --input:                          var(--color-input-bg);
+  --ring:                           var(--color-accent);
+  --sidebar:                        var(--color-sidebar-bg);
+  --sidebar-foreground:             var(--color-text-primary);
+  --sidebar-primary:                var(--color-accent);
+  --sidebar-primary-foreground:     #011627;
+  --sidebar-accent:                 var(--color-sidebar-active);
+  --sidebar-accent-foreground:      var(--color-text-primary);
+  --sidebar-border:                 var(--color-border);
+  --sidebar-ring:                   var(--color-accent);
+}
+
+/* ── Nord ────────────────────────────────────────────────────────────────── */
+[data-theme="nord"] {
+  /* Surfaces */
+  --color-bg-primary:     #2e3440;
+  --color-bg-secondary:   #4c566a;
+  --color-bg-tertiary:    #292e39;
+
+  /* Text */
+  --color-text-primary:   #eceff4;
+  --color-text-secondary: #d8dee9;
+  --color-text-muted:     #a8b1c0;
+
+  /* Accent */
+  --color-accent:         #88c0d0;
+  --color-accent-hover:   #6fb1c4;
+
+  /* Status */
+  --color-success:        #a3be8c;
+  --color-warning:        #ebcb8b;
+  --color-error:          #bf616a;
+  --color-info:           #81a1c1;
+
+  /* UI chrome */
+  --color-border:         #4c566a;
+  --color-input-bg:       #4c566a;
+  --color-msg-me:         #3b4252;
+  --color-msg-them:       #3b4252;
+  --color-sidebar-bg:     #292e39;
+  --color-sidebar-active: #4c566a;
+  --color-sidebar-hover:  #3b4252;
+
+  /* shadcn bridge */
+  --background:                     var(--color-bg-primary);
+  --foreground:                     var(--color-text-primary);
+  --card:                           var(--color-bg-secondary);
+  --card-foreground:                var(--color-text-primary);
+  --popover:                        var(--color-bg-secondary);
+  --popover-foreground:             var(--color-text-primary);
+  --primary:                        var(--color-accent);
+  --primary-foreground:             #2e3440;
+  --secondary:                      var(--color-bg-secondary);
+  --secondary-foreground:           var(--color-text-primary);
+  --muted:                          var(--color-bg-tertiary);
+  --muted-foreground:               var(--color-text-muted);
+  --accent:                         var(--color-bg-secondary);
+  --accent-foreground:              var(--color-text-primary);
+  --destructive:                    var(--color-error);
+  --destructive-foreground:         var(--color-text-primary);
+  --border:                         var(--color-border);
+  --input:                          var(--color-input-bg);
+  --ring:                           var(--color-accent);
+  --sidebar:                        var(--color-sidebar-bg);
+  --sidebar-foreground:             var(--color-text-primary);
+  --sidebar-primary:                var(--color-accent);
+  --sidebar-primary-foreground:     #2e3440;
+  --sidebar-accent:                 var(--color-sidebar-active);
+  --sidebar-accent-foreground:      var(--color-text-primary);
+  --sidebar-border:                 var(--color-border);
+  --sidebar-ring:                   var(--color-accent);
+}
+
+/* ── One Dark ────────────────────────────────────────────────────────────── */
+[data-theme="one-dark"] {
+  /* Surfaces */
+  --color-bg-primary:     #282c34;
+  --color-bg-secondary:   #3e4451;
+  --color-bg-tertiary:    #21252b;
+
+  /* Text */
+  --color-text-primary:   #abb2bf;
+  --color-text-secondary: #9da5b4;
+  --color-text-muted:     #828997;
+
+  /* Accent */
+  --color-accent:         #61afef;
+  --color-accent-hover:   #4a96d6;
+
+  /* Status */
+  --color-success:        #98c379;
+  --color-warning:        #e5c07b;
+  --color-error:          #e06c75;
+  --color-info:           #56b6c2;
+
+  /* UI chrome */
+  --color-border:         #3e4451;
+  --color-input-bg:       #3e4451;
+  --color-msg-me:         #2c313a;
+  --color-msg-them:       #3e4451;
+  --color-sidebar-bg:     #21252b;
+  --color-sidebar-active: #3e4451;
+  --color-sidebar-hover:  #2c313a;
+
+  /* shadcn bridge */
+  --background:                     var(--color-bg-primary);
+  --foreground:                     var(--color-text-primary);
+  --card:                           var(--color-bg-secondary);
+  --card-foreground:                var(--color-text-primary);
+  --popover:                        var(--color-bg-secondary);
+  --popover-foreground:             var(--color-text-primary);
+  --primary:                        var(--color-accent);
+  --primary-foreground:             #282c34;
+  --secondary:                      var(--color-bg-secondary);
+  --secondary-foreground:           var(--color-text-primary);
+  --muted:                          var(--color-bg-tertiary);
+  --muted-foreground:               var(--color-text-muted);
+  --accent:                         var(--color-bg-secondary);
+  --accent-foreground:              var(--color-text-primary);
+  --destructive:                    var(--color-error);
+  --destructive-foreground:         var(--color-text-primary);
+  --border:                         var(--color-border);
+  --input:                          var(--color-input-bg);
+  --ring:                           var(--color-accent);
+  --sidebar:                        var(--color-sidebar-bg);
+  --sidebar-foreground:             var(--color-text-primary);
+  --sidebar-primary:                var(--color-accent);
+  --sidebar-primary-foreground:     #282c34;
+  --sidebar-accent:                 var(--color-sidebar-active);
+  --sidebar-accent-foreground:      var(--color-text-primary);
+  --sidebar-border:                 var(--color-border);
+  --sidebar-ring:                   var(--color-accent);
+}
+
+/* ── One Light ───────────────────────────────────────────────────────────── */
+[data-theme="one-light"] {
+  /* Surfaces */
+  --color-bg-primary:     #fafafa;
+  --color-bg-secondary:   #d3d3d3;
+  --color-bg-tertiary:    #f5f5f5;
+
+  /* Text */
+  --color-text-primary:   #383a42;
+  --color-text-secondary: #4f525d;
+  --color-text-muted:     #696c77;
+
+  /* Accent */
+  --color-accent:         #4078f2;
+  --color-accent-hover:   #305dc7;
+
+  /* Status */
+  --color-success:        #50a14f;
+  --color-warning:        #986801;
+  --color-error:          #e45649;
+  --color-info:           #0184bc;
+
+  /* UI chrome */
+  --color-border:         #d3d3d3;
+  --color-input-bg:       #d3d3d3;
+  --color-msg-me:         #ececed;
+  --color-msg-them:       #e5e5e6;
+  --color-sidebar-bg:     #f5f5f5;
+  --color-sidebar-active: #d3d3d3;
+  --color-sidebar-hover:  #ececed;
+
+  /* shadcn bridge */
+  --background:                     var(--color-bg-primary);
+  --foreground:                     var(--color-text-primary);
+  --card:                           var(--color-bg-secondary);
+  --card-foreground:                var(--color-text-primary);
+  --popover:                        var(--color-bg-secondary);
+  --popover-foreground:             var(--color-text-primary);
+  --primary:                        var(--color-accent);
+  --primary-foreground:             #ffffff;
+  --secondary:                      var(--color-bg-secondary);
+  --secondary-foreground:           var(--color-text-primary);
+  --muted:                          var(--color-bg-tertiary);
+  --muted-foreground:               var(--color-text-muted);
+  --accent:                         var(--color-bg-secondary);
+  --accent-foreground:              var(--color-text-primary);
+  --destructive:                    var(--color-error);
+  --destructive-foreground:         var(--color-text-primary);
+  --border:                         var(--color-border);
+  --input:                          var(--color-input-bg);
+  --ring:                           var(--color-accent);
+  --sidebar:                        var(--color-sidebar-bg);
+  --sidebar-foreground:             var(--color-text-primary);
+  --sidebar-primary:                var(--color-accent);
+  --sidebar-primary-foreground:     #ffffff;
+  --sidebar-accent:                 var(--color-sidebar-active);
+  --sidebar-accent-foreground:      var(--color-text-primary);
+  --sidebar-border:                 var(--color-border);
+  --sidebar-ring:                   var(--color-accent);
+}
+
+/* ── Rosé Pine ───────────────────────────────────────────────────────────── */
+[data-theme="rose-pine"] {
+  /* Surfaces */
+  --color-bg-primary:     #191724;
+  --color-bg-secondary:   #403d52;
+  --color-bg-tertiary:    #1f1d2e;
+
+  /* Text */
+  --color-text-primary:   #e0def4;
+  --color-text-secondary: #c8c4e8;
+  --color-text-muted:     #908caa;
+
+  /* Accent */
+  --color-accent:         #c4a7e7;
+  --color-accent-hover:   #a888d0;
+
+  /* Status */
+  --color-success:        #9ccfd8;
+  --color-warning:        #f6c177;
+  --color-error:          #eb6f92;
+  --color-info:           #31748f;
+
+  /* UI chrome */
+  --color-border:         #403d52;
+  --color-input-bg:       #403d52;
+  --color-msg-me:         #26233a;
+  --color-msg-them:       #26233a;
+  --color-sidebar-bg:     #1f1d2e;
+  --color-sidebar-active: #403d52;
+  --color-sidebar-hover:  #26233a;
+
+  /* shadcn bridge */
+  --background:                     var(--color-bg-primary);
+  --foreground:                     var(--color-text-primary);
+  --card:                           var(--color-bg-secondary);
+  --card-foreground:                var(--color-text-primary);
+  --popover:                        var(--color-bg-secondary);
+  --popover-foreground:             var(--color-text-primary);
+  --primary:                        var(--color-accent);
+  --primary-foreground:             #191724;
+  --secondary:                      var(--color-bg-secondary);
+  --secondary-foreground:           var(--color-text-primary);
+  --muted:                          var(--color-bg-tertiary);
+  --muted-foreground:               var(--color-text-muted);
+  --accent:                         var(--color-bg-secondary);
+  --accent-foreground:              var(--color-text-primary);
+  --destructive:                    var(--color-error);
+  --destructive-foreground:         var(--color-text-primary);
+  --border:                         var(--color-border);
+  --input:                          var(--color-input-bg);
+  --ring:                           var(--color-accent);
+  --sidebar:                        var(--color-sidebar-bg);
+  --sidebar-foreground:             var(--color-text-primary);
+  --sidebar-primary:                var(--color-accent);
+  --sidebar-primary-foreground:     #191724;
+  --sidebar-accent:                 var(--color-sidebar-active);
+  --sidebar-accent-foreground:      var(--color-text-primary);
+  --sidebar-border:                 var(--color-border);
+  --sidebar-ring:                   var(--color-accent);
+}
+
+/* ── Rosé Pine Dawn ──────────────────────────────────────────────────────── */
+[data-theme="rose-pine-dawn"] {
+  /* Surfaces */
+  --color-bg-primary:     #faf4ed;
+  --color-bg-secondary:   #cecacd;
+  --color-bg-tertiary:    #f2e9e1;
+
+  /* Text */
+  --color-text-primary:   #575279;
+  --color-text-secondary: #6f6a8e;
+  --color-text-muted:     #797593;
+
+  /* Accent */
+  --color-accent:         #907aa9;
+  --color-accent-hover:   #7a649a;
+
+  /* Status */
+  --color-success:        #286983;
+  --color-warning:        #ea9d34;
+  --color-error:          #b4637a;
+  --color-info:           #56949f;
+
+  /* UI chrome */
+  --color-border:         #cecacd;
+  --color-input-bg:       #cecacd;
+  --color-msg-me:         #ece5de;
+  --color-msg-them:       #f2e9e1;
+  --color-sidebar-bg:     #f2e9e1;
+  --color-sidebar-active: #cecacd;
+  --color-sidebar-hover:  #ece5de;
+
+  /* shadcn bridge */
+  --background:                     var(--color-bg-primary);
+  --foreground:                     var(--color-text-primary);
+  --card:                           var(--color-bg-secondary);
+  --card-foreground:                var(--color-text-primary);
+  --popover:                        var(--color-bg-secondary);
+  --popover-foreground:             var(--color-text-primary);
+  --primary:                        var(--color-accent);
+  --primary-foreground:             #faf4ed;
+  --secondary:                      var(--color-bg-secondary);
+  --secondary-foreground:           var(--color-text-primary);
+  --muted:                          var(--color-bg-tertiary);
+  --muted-foreground:               var(--color-text-muted);
+  --accent:                         var(--color-bg-secondary);
+  --accent-foreground:              var(--color-text-primary);
+  --destructive:                    var(--color-error);
+  --destructive-foreground:         var(--color-text-primary);
+  --border:                         var(--color-border);
+  --input:                          var(--color-input-bg);
+  --ring:                           var(--color-accent);
+  --sidebar:                        var(--color-sidebar-bg);
+  --sidebar-foreground:             var(--color-text-primary);
+  --sidebar-primary:                var(--color-accent);
+  --sidebar-primary-foreground:     #faf4ed;
+  --sidebar-accent:                 var(--color-sidebar-active);
+  --sidebar-accent-foreground:      var(--color-text-primary);
+  --sidebar-border:                 var(--color-border);
+  --sidebar-ring:                   var(--color-accent);
+}
+
+/* ── Rosé Pine Moon ──────────────────────────────────────────────────────── */
+[data-theme="rose-pine-moon"] {
+  /* Surfaces */
+  --color-bg-primary:     #232136;
+  --color-bg-secondary:   #44415a;
+  --color-bg-tertiary:    #2a273f;
+
+  /* Text */
+  --color-text-primary:   #e0def4;
+  --color-text-secondary: #c8c4e8;
+  --color-text-muted:     #908caa;
+
+  /* Accent */
+  --color-accent:         #c4a7e7;
+  --color-accent-hover:   #a888d0;
+
+  /* Status */
+  --color-success:        #9ccfd8;
+  --color-warning:        #f6c177;
+  --color-error:          #eb6f92;
+  --color-info:           #3e8fb0;
+
+  /* UI chrome */
+  --color-border:         #44415a;
+  --color-input-bg:       #44415a;
+  --color-msg-me:         #393552;
+  --color-msg-them:       #393552;
+  --color-sidebar-bg:     #2a273f;
+  --color-sidebar-active: #44415a;
+  --color-sidebar-hover:  #393552;
+
+  /* shadcn bridge */
+  --background:                     var(--color-bg-primary);
+  --foreground:                     var(--color-text-primary);
+  --card:                           var(--color-bg-secondary);
+  --card-foreground:                var(--color-text-primary);
+  --popover:                        var(--color-bg-secondary);
+  --popover-foreground:             var(--color-text-primary);
+  --primary:                        var(--color-accent);
+  --primary-foreground:             #232136;
+  --secondary:                      var(--color-bg-secondary);
+  --secondary-foreground:           var(--color-text-primary);
+  --muted:                          var(--color-bg-tertiary);
+  --muted-foreground:               var(--color-text-muted);
+  --accent:                         var(--color-bg-secondary);
+  --accent-foreground:              var(--color-text-primary);
+  --destructive:                    var(--color-error);
+  --destructive-foreground:         var(--color-text-primary);
+  --border:                         var(--color-border);
+  --input:                          var(--color-input-bg);
+  --ring:                           var(--color-accent);
+  --sidebar:                        var(--color-sidebar-bg);
+  --sidebar-foreground:             var(--color-text-primary);
+  --sidebar-primary:                var(--color-accent);
+  --sidebar-primary-foreground:     #232136;
+  --sidebar-accent:                 var(--color-sidebar-active);
+  --sidebar-accent-foreground:      var(--color-text-primary);
+  --sidebar-border:                 var(--color-border);
+  --sidebar-ring:                   var(--color-accent);
+}
+
+/* ── Solarized Dark ──────────────────────────────────────────────────────── */
+[data-theme="solarized-dark"] {
+  /* Surfaces */
+  --color-bg-primary:     #002b36;
+  --color-bg-secondary:   #586e75;
+  --color-bg-tertiary:    #001f27;
+
+  /* Text */
+  --color-text-primary:   #93a1a1;
+  --color-text-secondary: #839496;
+  --color-text-muted:     #657b83;
+
+  /* Accent */
+  --color-accent:         #268bd2;
+  --color-accent-hover:   #1d6fa5;
+
+  /* Status */
+  --color-success:        #859900;
+  --color-warning:        #b58900;
+  --color-error:          #dc322f;
+  --color-info:           #2aa198;
+
+  /* UI chrome */
+  --color-border:         #586e75;
+  --color-input-bg:       #586e75;
+  --color-msg-me:         #073642;
+  --color-msg-them:       #073642;
+  --color-sidebar-bg:     #001f27;
+  --color-sidebar-active: #586e75;
+  --color-sidebar-hover:  #073642;
+
+  /* shadcn bridge */
+  --background:                     var(--color-bg-primary);
+  --foreground:                     var(--color-text-primary);
+  --card:                           var(--color-bg-secondary);
+  --card-foreground:                var(--color-text-primary);
+  --popover:                        var(--color-bg-secondary);
+  --popover-foreground:             var(--color-text-primary);
+  --primary:                        var(--color-accent);
+  --primary-foreground:             #002b36;
+  --secondary:                      var(--color-bg-secondary);
+  --secondary-foreground:           var(--color-text-primary);
+  --muted:                          var(--color-bg-tertiary);
+  --muted-foreground:               var(--color-text-muted);
+  --accent:                         var(--color-bg-secondary);
+  --accent-foreground:              var(--color-text-primary);
+  --destructive:                    var(--color-error);
+  --destructive-foreground:         var(--color-text-primary);
+  --border:                         var(--color-border);
+  --input:                          var(--color-input-bg);
+  --ring:                           var(--color-accent);
+  --sidebar:                        var(--color-sidebar-bg);
+  --sidebar-foreground:             var(--color-text-primary);
+  --sidebar-primary:                var(--color-accent);
+  --sidebar-primary-foreground:     #002b36;
+  --sidebar-accent:                 var(--color-sidebar-active);
+  --sidebar-accent-foreground:      var(--color-text-primary);
+  --sidebar-border:                 var(--color-border);
+  --sidebar-ring:                   var(--color-accent);
+}
+
+/* ── Solarized Light ─────────────────────────────────────────────────────── */
+[data-theme="solarized-light"] {
+  /* Surfaces */
+  --color-bg-primary:     #fdf6e3;
+  --color-bg-secondary:   #93a1a1;
+  --color-bg-tertiary:    #f5eed4;
+
+  /* Text */
+  --color-text-primary:   #586e75;
+  --color-text-secondary: #657b83;
+  --color-text-muted:     #839496;
+
+  /* Accent */
+  --color-accent:         #268bd2;
+  --color-accent-hover:   #1d6fa5;
+
+  /* Status */
+  --color-success:        #859900;
+  --color-warning:        #b58900;
+  --color-error:          #dc322f;
+  --color-info:           #2aa198;
+
+  /* UI chrome */
+  --color-border:         #93a1a1;
+  --color-input-bg:       #93a1a1;
+  --color-msg-me:         #eee8d5;
+  --color-msg-them:       #eee8d5;
+  --color-sidebar-bg:     #f5eed4;
+  --color-sidebar-active: #93a1a1;
+  --color-sidebar-hover:  #eee8d5;
+
+  /* shadcn bridge */
+  --background:                     var(--color-bg-primary);
+  --foreground:                     var(--color-text-primary);
+  --card:                           var(--color-bg-secondary);
+  --card-foreground:                var(--color-text-primary);
+  --popover:                        var(--color-bg-secondary);
+  --popover-foreground:             var(--color-text-primary);
+  --primary:                        var(--color-accent);
+  --primary-foreground:             #fdf6e3;
+  --secondary:                      var(--color-bg-secondary);
+  --secondary-foreground:           var(--color-text-primary);
+  --muted:                          var(--color-bg-tertiary);
+  --muted-foreground:               var(--color-text-muted);
+  --accent:                         var(--color-bg-secondary);
+  --accent-foreground:              var(--color-text-primary);
+  --destructive:                    var(--color-error);
+  --destructive-foreground:         var(--color-text-primary);
+  --border:                         var(--color-border);
+  --input:                          var(--color-input-bg);
+  --ring:                           var(--color-accent);
+  --sidebar:                        var(--color-sidebar-bg);
+  --sidebar-foreground:             var(--color-text-primary);
+  --sidebar-primary:                var(--color-accent);
+  --sidebar-primary-foreground:     #fdf6e3;
+  --sidebar-accent:                 var(--color-sidebar-active);
+  --sidebar-accent-foreground:      var(--color-text-primary);
+  --sidebar-border:                 var(--color-border);
+  --sidebar-ring:                   var(--color-accent);
+}
+
+/* ── Tokyo Night ─────────────────────────────────────────────────────────── */
+[data-theme="tokyo-night"] {
+  /* Surfaces */
+  --color-bg-primary:     #1a1b26;
+  --color-bg-secondary:   #414868;
+  --color-bg-tertiary:    #16161e;
+
+  /* Text */
+  --color-text-primary:   #c0caf5;
+  --color-text-secondary: #a9b1d6;
+  --color-text-muted:     #828bb8;
+
+  /* Accent */
+  --color-accent:         #7aa2f7;
+  --color-accent-hover:   #5d87e0;
+
+  /* Status */
+  --color-success:        #9ece6a;
+  --color-warning:        #e0af68;
+  --color-error:          #f7768e;
+  --color-info:           #7dcfff;
+
+  /* UI chrome */
+  --color-border:         #414868;
+  --color-input-bg:       #414868;
+  --color-msg-me:         #292e42;
+  --color-msg-them:       #292e42;
+  --color-sidebar-bg:     #16161e;
+  --color-sidebar-active: #414868;
+  --color-sidebar-hover:  #292e42;
+
+  /* shadcn bridge */
+  --background:                     var(--color-bg-primary);
+  --foreground:                     var(--color-text-primary);
+  --card:                           var(--color-bg-secondary);
+  --card-foreground:                var(--color-text-primary);
+  --popover:                        var(--color-bg-secondary);
+  --popover-foreground:             var(--color-text-primary);
+  --primary:                        var(--color-accent);
+  --primary-foreground:             #1a1b26;
+  --secondary:                      var(--color-bg-secondary);
+  --secondary-foreground:           var(--color-text-primary);
+  --muted:                          var(--color-bg-tertiary);
+  --muted-foreground:               var(--color-text-muted);
+  --accent:                         var(--color-bg-secondary);
+  --accent-foreground:              var(--color-text-primary);
+  --destructive:                    var(--color-error);
+  --destructive-foreground:         var(--color-text-primary);
+  --border:                         var(--color-border);
+  --input:                          var(--color-input-bg);
+  --ring:                           var(--color-accent);
+  --sidebar:                        var(--color-sidebar-bg);
+  --sidebar-foreground:             var(--color-text-primary);
+  --sidebar-primary:                var(--color-accent);
+  --sidebar-primary-foreground:     #1a1b26;
+  --sidebar-accent:                 var(--color-sidebar-active);
+  --sidebar-accent-foreground:      var(--color-text-primary);
+  --sidebar-border:                 var(--color-border);
+  --sidebar-ring:                   var(--color-accent);
+}
+
+/* ── System (OS preference) ──────────────────────────────────────────────── */
+@media (prefers-color-scheme: dark) {
+  [data-theme="system"] {
+    /* Uses Dracula values */
+    --color-bg-primary:     #282a36;
+    --color-bg-secondary:   #44475a;
+    --color-bg-tertiary:    #21222c;
+    --color-text-primary:   #f8f8f2;
+    --color-text-secondary: #d8d8d2;
+    --color-text-muted:     #a8a8a2;
+    --color-accent:         #bd93f9;
+    --color-accent-hover:   #a679f0;
+    --color-success:        #50fa7b;
+    --color-warning:        #f1fa8c;
+    --color-error:          #ff5555;
+    --color-info:           #8be9fd;
+    --color-border:         #44475a;
+    --color-input-bg:       #44475a;
+    --color-msg-me:         #343746;
+    --color-msg-them:       #44475a;
+    --color-sidebar-bg:     #21222c;
+    --color-sidebar-active: #44475a;
+    --color-sidebar-hover:  #343746;
+    --background:                     var(--color-bg-primary);
+    --foreground:                     var(--color-text-primary);
+    --card:                           var(--color-bg-secondary);
+    --card-foreground:                var(--color-text-primary);
+    --popover:                        var(--color-bg-secondary);
+    --popover-foreground:             var(--color-text-primary);
+    --primary:                        var(--color-accent);
+    --primary-foreground:             #282a36;
+    --secondary:                      var(--color-bg-secondary);
+    --secondary-foreground:           var(--color-text-primary);
+    --muted:                          var(--color-bg-tertiary);
+    --muted-foreground:               var(--color-text-muted);
+    --accent:                         var(--color-bg-secondary);
+    --accent-foreground:              var(--color-text-primary);
+    --destructive:                    var(--color-error);
+    --destructive-foreground:         var(--color-text-primary);
+    --border:                         var(--color-border);
+    --input:                          var(--color-input-bg);
+    --ring:                           var(--color-accent);
+    --sidebar:                        var(--color-sidebar-bg);
+    --sidebar-foreground:             var(--color-text-primary);
+    --sidebar-primary:                var(--color-accent);
+    --sidebar-primary-foreground:     #282a36;
+    --sidebar-accent:                 var(--color-sidebar-active);
+    --sidebar-accent-foreground:      var(--color-text-primary);
+    --sidebar-border:                 var(--color-border);
+    --sidebar-ring:                   var(--color-accent);
+  }
+}
+
+@media (prefers-color-scheme: light) {
+  [data-theme="system"] {
+    /* Uses GitHub Light values */
+    --color-bg-primary:     #ffffff;
+    --color-bg-secondary:   #d1d9e0;
+    --color-bg-tertiary:    #f6f8fa;
+    --color-text-primary:   #1f2328;
+    --color-text-secondary: #59636e;
+    --color-text-muted:     #6e7781;
+    --color-accent:         #0969da;
+    --color-accent-hover:   #0858bc;
+    --color-success:        #1a7f37;
+    --color-warning:        #9a6700;
+    --color-error:          #d1242f;
+    --color-info:           #0969da;
+    --color-border:         #d1d9e0;
+    --color-input-bg:       #d1d9e0;
+    --color-msg-me:         #eaeef2;
+    --color-msg-them:       #eaeef2;
+    --color-sidebar-bg:     #f6f8fa;
+    --color-sidebar-active: #d1d9e0;
+    --color-sidebar-hover:  #eaeef2;
+    --background:                     var(--color-bg-primary);
+    --foreground:                     var(--color-text-primary);
+    --card:                           var(--color-bg-secondary);
+    --card-foreground:                var(--color-text-primary);
+    --popover:                        var(--color-bg-secondary);
+    --popover-foreground:             var(--color-text-primary);
+    --primary:                        var(--color-accent);
+    --primary-foreground:             #ffffff;
+    --secondary:                      var(--color-bg-secondary);
+    --secondary-foreground:           var(--color-text-primary);
+    --muted:                          var(--color-bg-tertiary);
+    --muted-foreground:               var(--color-text-muted);
+    --accent:                         var(--color-bg-secondary);
+    --accent-foreground:              var(--color-text-primary);
+    --destructive:                    var(--color-error);
+    --destructive-foreground:         var(--color-text-primary);
+    --border:                         var(--color-border);
+    --input:                          var(--color-input-bg);
+    --ring:                           var(--color-accent);
+    --sidebar:                        var(--color-sidebar-bg);
+    --sidebar-foreground:             var(--color-text-primary);
+    --sidebar-primary:                var(--color-accent);
+    --sidebar-primary-foreground:     #ffffff;
+    --sidebar-accent:                 var(--color-sidebar-active);
+    --sidebar-accent-foreground:      var(--color-text-primary);
+    --sidebar-border:                 var(--color-border);
+    --sidebar-ring:                   var(--color-accent);
+  }
+}

@@ -63,7 +63,7 @@ function useSettingsMutation(url: string) {
 // ---------------------------------------------------------------------------
 
 function ThemeSection() {
-  const { current, setTheme, allThemes } = useTheme()
+  const { current, setTheme, allSchemes } = useTheme()
   const [applying, setApplying] = useState(false)
 
   async function handleSelect(name: string) {
@@ -78,9 +78,8 @@ function ThemeSection() {
 
   return (
     <div className="flex flex-wrap gap-2">
-      {allThemes.map((t) => {
+      {allSchemes.map((t) => {
         const isActive = t.name === current
-        const swatch = t.colors.accent
         return (
           <button
             key={t.name}
@@ -96,7 +95,7 @@ function ThemeSection() {
           >
             <span
               className="w-3 h-3 rounded-full flex-shrink-0"
-              style={{ background: swatch }}
+              style={{ background: t.swatch }}
               aria-hidden="true"
             />
             {t.label}

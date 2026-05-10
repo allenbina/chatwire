@@ -1,40 +1,88 @@
 /**
- * useTheme — reads, applies, and persists the active theme.
+ * useTheme — applies and persists the active color scheme and structural style.
  *
- * Priority order for initial theme:
+ * Color scheme  → data-theme attribute on <html>  (Layer 2)
+ * Structural style → data-style attribute on <html>  (Layer 1)
+ *
+ * Priority for initial scheme:
  *   1. localStorage key "chatwire-theme"
- *   2. Server setting from GET /api/ui/themes (fetched once on mount)
+ *   2. Server setting from GET /api/ui/themes (reconciled on mount)
  *   3. Fall back to "dracula"
- *
- * Applying a theme sets --color-* CSS custom properties on :root so that
- * every component's var() references pick up the new values immediately.
- *
- * The "system" theme listens to prefers-color-scheme and re-applies when
- * the OS preference changes.
  */
 import { useState, useEffect, useCallback } from 'react'
-import { ALL_THEMES, THEME_MAP, resolveThemeColors, type ThemeDefinition } from '../themes'
 
-const LS_KEY = 'chatwire-theme'
+const LS_KEY_THEME = 'chatwire-theme'
+const LS_KEY_STYLE = 'chatwire-style'
 
 // ---------------------------------------------------------------------------
-// Imperative helpers (usable outside React)
+// Scheme metadata (used by the theme picker UI)
 // ---------------------------------------------------------------------------
 
-/** Apply a theme's CSS custom properties to :root. */
-export function applyTheme(name: string): void {
-  const theme = THEME_MAP[name]
-  if (!theme) return
-  const colors = resolveThemeColors(theme)
-  const root = document.documentElement
-  ;(Object.entries(colors) as [string, string][]).forEach(([key, value]) => {
-    root.style.setProperty(`--color-${key}`, value)
-  })
+export interface SchemeInfo {
+  name: string
+  label: string
+  isLight: boolean
+  /** Accent hex swatch (used as color dot in picker) */
+  swatch: string
 }
 
-/** Persist the theme choice both in localStorage and on the server. */
-export async function persistTheme(name: string): Promise<void> {
-  localStorage.setItem(LS_KEY, name)
+export const allSchemes: SchemeInfo[] = [
+  { name: 'dracula',              label: 'Dracula',              isLight: false, swatch: '#bd93f9' },
+  { name: 'default',              label: 'Default',              isLight: true,  swatch: '#3b82f6' },
+  { name: 'catppuccin-frappe',    label: 'Catppuccin Frappé',    isLight: false, swatch: '#ca9ee6' },
+  { name: 'catppuccin-latte',     label: 'Catppuccin Latte',     isLight: true,  swatch: '#8839ef' },
+  { name: 'catppuccin-macchiato', label: 'Catppuccin Macchiato', isLight: false, swatch: '#c6a0f6' },
+  { name: 'catppuccin-mocha',     label: 'Catppuccin Mocha',     isLight: false, swatch: '#cba6f7' },
+  { name: 'github-dark',          label: 'GitHub Dark',          isLight: false, swatch: '#4493f8' },
+  { name: 'github-light',         label: 'GitHub Light',         isLight: true,  swatch: '#0969da' },
+  { name: 'gruvbox',              label: 'Gruvbox',              isLight: false, swatch: '#d65d0e' },
+  { name: 'gruvbox-light',        label: 'Gruvbox Light',        isLight: true,  swatch: '#af3a03' },
+  { name: 'night-owl',            label: 'Night Owl',            isLight: false, swatch: '#82aaff' },
+  { name: 'nord',                 label: 'Nord',                 isLight: false, swatch: '#88c0d0' },
+  { name: 'one-dark',             label: 'One Dark',             isLight: false, swatch: '#61afef' },
+  { name: 'one-light',            label: 'One Light',            isLight: true,  swatch: '#4078f2' },
+  { name: 'rose-pine',            label: 'Rosé Pine',            isLight: false, swatch: '#c4a7e7' },
+  { name: 'rose-pine-dawn',       label: 'Rosé Pine Dawn',       isLight: true,  swatch: '#907aa9' },
+  { name: 'rose-pine-moon',       label: 'Rosé Pine Moon',       isLight: false, swatch: '#c4a7e7' },
+  { name: 'solarized-dark',       label: 'Solarized Dark',       isLight: false, swatch: '#268bd2' },
+  { name: 'solarized-light',      label: 'Solarized Light',      isLight: true,  swatch: '#268bd2' },
+  { name: 'tokyo-night',          label: 'Tokyo Night',          isLight: false, swatch: '#7aa2f7' },
+  { name: 'system',               label: 'System',               isLight: false, swatch: '#888888' },
+]
+
+// ---------------------------------------------------------------------------
+// Style metadata
+// ---------------------------------------------------------------------------
+
+export interface StyleInfo {
+  name: string
+  label: string
+  description: string
+}
+
+export const allStyles: StyleInfo[] = [
+  { name: 'default', label: 'Default', description: 'Rounded, comfortable spacing' },
+  { name: 'compact', label: 'Compact', description: 'Tight spacing, small radius' },
+  { name: 'flat',    label: 'Flat',    description: 'No radius, flat shadows' },
+]
+
+// ---------------------------------------------------------------------------
+// Imperative helpers (usable outside React, e.g. in main.tsx)
+// ---------------------------------------------------------------------------
+
+/** Apply a color scheme by setting data-theme on <html>. */
+export function applyTheme(name: string): void {
+  document.documentElement.setAttribute('data-theme', name)
+}
+
+/** Apply a structural style by setting data-style on <html>. */
+export function applyStyle(name: string): void {
+  document.documentElement.setAttribute('data-style', name)
+}
+
+/** Persist the scheme choice in localStorage and on the server. */
+async function persistTheme(name: string): Promise<void> {
+  localStorage.setItem(LS_KEY_THEME, name)
   try {
     const fd = new FormData()
     fd.append('theme', name)
@@ -44,25 +92,34 @@ export async function persistTheme(name: string): Promise<void> {
   }
 }
 
+/** Persist the style choice in localStorage. */
+function persistStyle(name: string): void {
+  localStorage.setItem(LS_KEY_STYLE, name)
+}
+
 // ---------------------------------------------------------------------------
 // Hook
 // ---------------------------------------------------------------------------
 
 export function useTheme() {
-  const [current, setCurrent] = useState<string>(() => localStorage.getItem(LS_KEY) ?? 'dracula')
+  const [current, setCurrent] = useState<string>(
+    () => localStorage.getItem(LS_KEY_THEME) ?? 'dracula',
+  )
+  const [currentStyle, setCurrentStyle] = useState<string>(
+    () => localStorage.getItem(LS_KEY_STYLE) ?? 'default',
+  )
   const [loading, setLoading] = useState(true)
 
-  // Initial load: apply from localStorage immediately, then reconcile with server.
+  // Apply scheme from localStorage immediately; reconcile with server on mount.
   useEffect(() => {
     applyTheme(current)
+    applyStyle(currentStyle)
 
-    // Fetch server setting to reconcile (e.g. first visit, or setting changed on another device).
     fetch('/api/ui/themes', { credentials: 'same-origin' })
       .then((r) => r.json())
       .then((data: { themes: string[]; current: string }) => {
         const fromServer = data.current
-        const fromLocal = localStorage.getItem(LS_KEY)
-        // Local setting wins if it exists; otherwise adopt server setting.
+        const fromLocal = localStorage.getItem(LS_KEY_THEME)
         const effective = fromLocal ?? fromServer
         if (effective !== current) {
           setCurrent(effective)
@@ -74,22 +131,17 @@ export function useTheme() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // When "system" theme is active, re-apply whenever OS dark/light changes.
-  useEffect(() => {
-    if (current !== 'system') return
-    const mq = window.matchMedia('(prefers-color-scheme: dark)')
-    const handler = () => applyTheme('system')
-    mq.addEventListener('change', handler)
-    return () => mq.removeEventListener('change', handler)
-  }, [current])
-
   const setTheme = useCallback(async (name: string) => {
     setCurrent(name)
     applyTheme(name)
     await persistTheme(name)
   }, [])
 
-  const themeDefinition: ThemeDefinition | undefined = THEME_MAP[current]
+  const setStyle = useCallback((name: string) => {
+    setCurrentStyle(name)
+    applyStyle(name)
+    persistStyle(name)
+  }, [])
 
-  return { current, themeDefinition, allThemes: ALL_THEMES, setTheme, loading }
+  return { current, currentStyle, setTheme, setStyle, allSchemes, allStyles, loading }
 }
