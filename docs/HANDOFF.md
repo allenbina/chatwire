@@ -293,12 +293,142 @@ Key restrictions even for `official` tier:
 - **Tests**: 96 Vitest, 15 E2E, 615 pytest. All green.
 - **Build**: 391 KB main bundle, 74 KB CSS, clean.
 
+## C. Read State + Notifications (ship immediately)
+
+### Chunk 5: Core read state tracking
+
+Read state is **core infrastructure**, not a plugin feature. All interfaces
+(web, XMPP, Telegram) report reads through one API. One source of truth.
+
+1. **Create `read_state.py`** (new module in project root alongside bridge.py):
+   ```python
+   import sqlite3
+   from pathlib import Path
+
+   DB_PATH = Path("~/.chatwire/read_state.db").expanduser()
+
+   def _connect():
+       db = sqlite3.connect(str(DB_PATH))
+       db.execute("""CREATE TABLE IF NOT EXISTS read_state (
+           conversation_id TEXT NOT NULL,
+           interface       TEXT NOT NULL,
+           last_seen_rowid INTEGER NOT NULL,
+           updated_at      TEXT NOT NULL DEFAULT (datetime('now')),
+           PRIMARY KEY (conversation_id, interface)
+       )""")
+       return db
+
+   def mark_seen(conversation_id: str, interface: str, last_rowid: int):
+       db = _connect()
+       db.execute(
+           "INSERT OR REPLACE INTO read_state VALUES (?, ?, ?, datetime('now'))",
+           (conversation_id, interface, last_rowid)
+       )
+       db.commit()
+       db.close()
+
+   def get_last_seen(conversation_id: str) -> int:
+       """Highest seen rowid across ALL interfaces."""
+       db = _connect()
+       row = db.execute(
+           "SELECT MAX(last_seen_rowid) FROM read_state WHERE conversation_id = ?",
+           (conversation_id,)
+       ).fetchone()
+       db.close()
+       return row[0] if row and row[0] else 0
+
+   def mark_all_seen(interface: str, conversations: list[dict]):
+       """Mark all conversations as seen up to their latest message."""
+       db = _connect()
+       for c in conversations:
+           conv_id = c.get("chat") or c.get("handle", "")
+           last_rowid = c.get("last_rowid", 0)
+           if conv_id and last_rowid:
+               db.execute(
+                   "INSERT OR REPLACE INTO read_state VALUES (?, ?, ?, datetime('now'))",
+                   (conv_id, interface, last_rowid)
+               )
+       db.commit()
+       db.close()
+   ```
+
+2. **Add API endpoints** in `web/api_ui.py`:
+   ```
+   POST /api/ui/read-state    — body: {conversation_id, last_rowid}
+                                marks conversation as seen from "web" interface
+   POST /api/ui/read-state/all — marks ALL conversations as seen (clear all)
+   GET  /api/ui/read-state     — returns {conversation_id: last_seen_rowid} for all
+   ```
+
+3. **Update `/api/ui/conversations`** response:
+   - Add `last_rowid` field to each conversation (already in chat.db query)
+   - Add `unseen: bool` field — true if conversation has messages newer than
+     `get_last_seen(conversation_id)`
+
+4. **Frontend: unread badges**
+   - `ConversationList.tsx`: use `unseen` field from API for badge display
+   - When user opens a conversation, call `POST /api/ui/read-state` with
+     the conversation's latest rowid
+   - "Mark all read" button in sidebar header → `POST /api/ui/read-state/all`
+
+5. **Frontend: "N new messages" pill in MessageList**
+   - When opening a conversation with unseen messages, show a floating pill
+     "N new messages ↓" that scrolls to the first unseen message on click
+   - After scrolling (or after 3 seconds visible), auto-mark as seen
+
+6. Run: `pytest --tb=short -q && cd web/frontend && npm run build && npm test -- --run`
+   Commit. Push. Deploy.
+
+### Chunk 6: Per-plugin notification depth
+
+1. **Add depth levels** to notification config in `~/.chatwire/config.json`:
+   ```json
+   {
+     "notification_depth": {
+       "web_push": "preview",
+       "ntfy": "sender",
+       "default": "sender"
+     }
+   }
+   ```
+   Three levels:
+   - `"minimal"` — "New message" (no sender, no content)
+   - `"sender"` — "New message from Sarah" (default for third-party)
+   - `"preview"` — "Sarah: Hey are you free tonight?" (opt-in, partial text)
+
+2. **Update `SanitizedEvent`** — add optional `preview` field:
+   ```python
+   @dataclass
+   class SanitizedEvent:
+       event: str
+       sender_display_name: str | None  # None for "minimal" depth
+       is_group: bool
+       group_name: str | None
+       has_attachment: bool
+       timestamp: str
+       preview: str | None = None  # first ~50 chars, only if depth="preview"
+   ```
+
+3. **Update bridge.py fan-out**: read plugin's configured depth, populate
+   SanitizedEvent fields accordingly (strip sender for minimal, add preview
+   for preview level)
+
+4. **Skip notification for already-seen conversations**: if `get_last_seen()`
+   >= message rowid, don't fire `on_notify()` for that plugin
+
+5. **Settings UI**: Notifications accordion with per-plugin depth dropdown
+   (minimal / sender / preview)
+
+6. Run tests. Commit. Push. Deploy.
+
 ## 2. Task list
 
 - [ ] Chunk 1: Backend sandbox (SandboxedContext, ConversationMap, tier gating)
 - [ ] Chunk 2: Frontend sandbox (PluginFrame iframe, CSP headers)
 - [ ] Chunk 3: Consent UI + audit logging + tier badges
-- [ ] Chunk 4: UI polish (photo icon, sidebar, URL slugs, notifications)
+- [ ] Chunk 4: UI polish (photo icon, sidebar, URL slugs, notifications section)
+- [ ] Chunk 5: Core read state tracking + clear all + unseen badges
+- [ ] Chunk 6: Per-plugin notification depth control
 
 ## 3. Follow-ups (not in this phase)
 
@@ -308,7 +438,6 @@ Key restrictions even for `official` tier:
 - Accent color layer
 - Per-theme custom CSS scoping
 - Custom color picker UI
-- Chatwire-side read state tracking (#3)
 
 ## 4. Next prompt
 
@@ -358,6 +487,9 @@ STEP 6: Third-party plugins
 
 STEP 7: pytest --tb=short -q
   Fix failures. Commit when green. Push.
+
+Then continue to Chunks 2-6 in order. Each chunk's full spec is in
+the HANDOFF sections above. Read the relevant section before starting.
 
 After EACH chunk — commit, push, deploy to mbair, notify:
   SITE="/Users/allen/.local/pipx/venvs/chatwire/lib/python3.14/site-packages/web"
