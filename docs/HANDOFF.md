@@ -2,7 +2,7 @@
 
 > Phase 11 shipped: plugin sandbox (tiers, SandboxedContext, ConversationMap),
 > read state tracking, unread pill, URL slugs, photo icon, sidebar cleanup,
-> accent color layer, notification depth. All committed and pushed.
+> accent color layer, custom accent color picker. All committed and pushed.
 >
 > CRITICAL ISSUE: Theme colors don't work. Tailwind v4 purges all
 > [data-theme="..."] CSS blocks because they use hex values in custom
@@ -18,15 +18,38 @@ See docs/PHASE12-THEMING.md for full architecture doc.
 
 ## 1. State
 
-- **mbair**: v1.11.0 + Phase 10/11 features deployed.
-- **Tests**: 96+ Vitest, 15 E2E, 615 pytest. All green.
+- **mbair**: v1.11.0 + Phase 11 features + custom accent picker deployed (2026-05-10).
+- **Tests**: 124 Vitest (12 new), 645 pytest. All green.
 - **Problem**: Only Dracula colors render. All other themes purged by Tailwind.
+- **Last commit**: `e23e1af` — custom accent color picker (hex input + swatch).
+- **Uncommitted**: `web/frontend/src/index.css` has an experimental `@layer base`
+  wrap of the CSS imports — leave it; Phase 12 Chunk 3 will rewrite index.css fully.
 
-## 2. Task list
+## 2. What shipped last session (e23e1af)
+
+### Custom accent color picker
+
+Replaced the bare `<input type="color">` in ThemeSection (Settings → Appearance)
+with a purpose-built `AccentColorPicker` component:
+
+- **Swatch button** — shows current accent color; clicking opens hidden native picker
+- **Hex text input** — monospace, `#rrggbb` only; live validation (red border when invalid); blur/Enter reverts bad draft
+- **Native picker** fallback via hidden `<input type="color">` (swatch click)
+- 12 new Vitest cases in `AccentColorPicker.test.tsx`
+
+## 3. Task list — Phase 12
 
 - [ ] Chunk 1: Convert schemes.css to HSL + fix purging
 - [ ] Chunk 2: Convert all components to shadcn utility classes
 - [ ] Chunk 3: Update useTheme + SettingsPage + deploy
+
+## 4. Other follow-ups (not yet done)
+
+- Custom favicon — needs user-provided design (#9)
+- Per-theme custom CSS scoping
+- Plugin sandbox Chunk 2 (frontend iframe sandbox + CSP headers)
+- Plugin sandbox Chunk 3 (consent UI + audit log)
+- Media grid "Show all" / pagination — currently capped at 30 items
 
 ## 6. Next prompt
 
@@ -36,6 +59,7 @@ PHASE12-THEMING.md has the complete architecture and chunk specs.
 
 STATE: Theme system is broken. Tailwind v4 purges all [data-theme]
   blocks. Only :root Dracula colors survive. UI looks like wireframe.
+  645 pytest, 124 Vitest, build+tsc clean.
 
 PRIORITY: Chunk 1 — Convert schemes.css to HSL.
 
@@ -61,6 +85,7 @@ STEP 3: Rewrite web/frontend/src/index.css
   - Keep sr-only utility
   - REMOVE the @theme block entirely
   - REMOVE all :root color definitions (they're in schemes.css now)
+  - NOTE: there is an uncommitted @layer base wrapper in index.css — discard it.
 
 STEP 4: Verify purging is fixed
   npm run build
