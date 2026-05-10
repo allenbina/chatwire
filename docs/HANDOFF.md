@@ -18,7 +18,7 @@ Components reference `var(--radius-bubble)`, `var(--spacing-message)`, etc.
 
 ### Layer 2: Color Scheme (`data-theme` attribute on `<html>`)
 Controls all colors — backgrounds, text, borders, accents, bubbles.
-Ships with 22 schemes ported from the old `web/static/themes/*.css`.
+Ships with 21 schemes ported from the old `web/static/themes/*.css`.
 Uses exact hex values from the original files.
 
 ### Layer 3: Custom CSS (user overrides, stored in config)
@@ -48,12 +48,12 @@ Old (--app-color-*)         → New (--color-*)
 --app-color-danger          → --color-error
 
 Derived (set per theme):
---color-bg-secondary        ← --app-color-border or surface-hover
+--color-bg-secondary        ← --app-color-border (medium surface)
 --color-info                ← cyan/blue from palette or primary
---color-input-bg            ← --app-color-border or surface-alt
---color-msg-me              ← --app-color-border or surface-hover
+--color-input-bg            ← --app-color-border
+--color-msg-me              ← --app-color-surface-hover
 --color-sidebar-bg          ← --app-color-surface-alt
---color-sidebar-active      ← --app-color-surface-hover
+--color-sidebar-active      ← --app-color-border
 ```
 
 ### shadcn Bridge (inside each color scheme block)
@@ -86,28 +86,32 @@ Derived (set per theme):
 
 - **mbair**: v1.11.0 deployed, serving from /.
 - **Tests**: 84 Vitest, 15 E2E, 615 pytest. All green.
-- **Build**: 398 KB main bundle, clean.
-- **Icon**: ImagePlus shipped (commit 1967a0a).
-- **Base path**: Serving from / (commit 8f24c07).
+- **Build**: 390 KB main bundle, 73 KB CSS, clean.
+- **Chunk 1**: SHIPPED (commit 5398bfb). CSS-native theme system live.
+  - `web/frontend/src/styles/schemes.css` — 21 color schemes
+  - `web/frontend/src/styles/themes.css` — 3 structural styles
+  - `web/frontend/src/index.css` — simplified, no more :root colors
+  - `web/frontend/src/hooks/useTheme.ts` — data-attribute setter, allSchemes/allStyles
+  - `web/frontend/src/themes/index.ts` — DELETED (660-line JS theme objects gone)
+  - `web/frontend/src/main.tsx` — sets data-theme + data-style on load
+  - `web/frontend/src/components/ui/sonner.tsx` — uses allSchemes.isLight
+  - `web/frontend/src/pages/SettingsPage.tsx` — uses allSchemes (Style picker pending)
 
 ## 2. Files to Change
 
-### DELETE:
-- `web/frontend/src/themes/index.ts` — 660+ lines of JS theme objects (replaced by CSS)
+### DONE:
+- ~~`web/frontend/src/themes/index.ts`~~ — DELETED
+- ~~`web/frontend/src/index.css`~~ — REWRITTEN
+- ~~`web/frontend/src/hooks/useTheme.ts`~~ — REWRITTEN
+- ~~`web/frontend/src/styles/themes.css`~~ — CREATED
+- ~~`web/frontend/src/styles/schemes.css`~~ — CREATED
+- ~~`web/frontend/src/main.tsx`~~ — UPDATED
+- ~~`web/frontend/src/components/ui/sonner.tsx`~~ — UPDATED
+- ~~`web/frontend/src/pages/SettingsPage.tsx`~~ — partial (allSchemes wired, Style picker pending)
 
-### REWRITE:
-- `web/frontend/src/index.css` — new variable system with structural + color layers
-- `web/frontend/src/hooks/useTheme.ts` — simplify to data attribute setter
-
-### NEW:
-- `web/frontend/src/styles/themes.css` — 3 structural themes (default, compact, flat)
-- `web/frontend/src/styles/schemes.css` — 22 color schemes from old CSS files
-- (import both from index.css)
-
-### UPDATE:
-- `web/frontend/src/pages/SettingsPage.tsx` — separate Theme picker and Color Scheme picker sections
-- `web/frontend/src/main.tsx` — remove applyTheme() call, rely on CSS
-- Components with hardcoded spacing/radius — use structural variables instead:
+### STILL TO DO:
+- `web/frontend/src/pages/SettingsPage.tsx` — add Style (structural theme) picker section
+- Components with hardcoded spacing/radius — use structural variables:
   - `MessageBubble.tsx` — `rounded-2xl` → `rounded-[var(--radius-bubble)]`
   - `ComposeBox.tsx` — padding, radius
   - `ConversationList.tsx` — padding, spacing
@@ -116,84 +120,7 @@ Derived (set per theme):
 
 ## 3. Spec — Chunk Breakdown
 
-### Chunk 1: Foundation (CSS files + useTheme rewrite)
-
-1. Create `web/frontend/src/styles/schemes.css`:
-   - Read ALL files in `web/static/themes/` (skip _bridge.css, system.css)
-   - Convert each to a `[data-theme="name"]` block with `--color-*` variables
-   - Use exact hex values from originals (see mapping above)
-   - Include shadcn bridge variables in each block
-   - Dracula is the `:root` default (no selector needed)
-   - For "system" theme: use `@media (prefers-color-scheme: dark)` with dracula,
-     `@media (prefers-color-scheme: light)` with github-light
-
-2. Create `web/frontend/src/styles/themes.css`:
-   ```css
-   /* Structural themes — layout, spacing, radius, shadows */
-   :root, [data-style="default"] {
-     --radius: 1rem;
-     --radius-bubble: 1.25rem;
-     --radius-input: 9999px;
-     --spacing-message: 0.75rem;
-     --spacing-sidebar: 0.625rem;
-     --font-size-message: 0.875rem;
-     --font-size-sidebar: 0.875rem;
-     --shadow-card: 0 1px 2px rgba(0,0,0,.05);
-     --sidebar-width: 320px;
-   }
-   [data-style="compact"] {
-     --radius: 0.375rem;
-     --radius-bubble: 0.5rem;
-     --radius-input: 0.5rem;
-     --spacing-message: 0.375rem;
-     --spacing-sidebar: 0.375rem;
-     --font-size-message: 0.8125rem;
-     --font-size-sidebar: 0.8125rem;
-     --shadow-card: none;
-     --sidebar-width: 280px;
-   }
-   [data-style="flat"] {
-     --radius: 0;
-     --radius-bubble: 0.25rem;
-     --radius-input: 0.25rem;
-     --spacing-message: 0.5rem;
-     --spacing-sidebar: 0.5rem;
-     --font-size-message: 0.875rem;
-     --font-size-sidebar: 0.875rem;
-     --shadow-card: none;
-     --sidebar-width: 320px;
-   }
-   ```
-
-3. Rewrite `web/frontend/src/index.css`:
-   - `@import "tailwindcss";`
-   - `@import "./styles/themes.css";`
-   - `@import "./styles/schemes.css";`
-   - Keep sr-only utility
-   - Keep @theme block but simplified — only register the variables once
-   - Remove ALL `:root` color definitions (they come from schemes.css now)
-   - Remove the shadcn bridge block (it's inside each scheme now)
-   - `--radius` comes from themes.css
-
-4. Rewrite `web/frontend/src/hooks/useTheme.ts`:
-   - `applyTheme(name)` → `document.documentElement.setAttribute('data-theme', name)`
-   - `applyStyle(name)` → `document.documentElement.setAttribute('data-style', name)`
-   - Delete the `setProperty()` loop entirely
-   - Keep localStorage + server persist logic
-   - Add `currentStyle` state alongside `current` (theme = color scheme)
-   - Export `useTheme` with: `{ current, currentStyle, setTheme, setStyle, allSchemes, allStyles }`
-
-5. Update `web/frontend/src/main.tsx`:
-   - Replace `applyTheme(saved ?? 'dracula')` with:
-     ```ts
-     document.documentElement.setAttribute('data-theme', localStorage.getItem('chatwire-theme') ?? 'dracula')
-     document.documentElement.setAttribute('data-style', localStorage.getItem('chatwire-style') ?? 'default')
-     ```
-
-6. Delete `web/frontend/src/themes/index.ts`
-
-7. Run: `npm run build && npm test -- --run`
-   Commit when green. Push.
+### ~~Chunk 1: Foundation (CSS files + useTheme rewrite)~~ DONE
 
 ### Chunk 2: Component Updates (structural variables)
 
@@ -218,15 +145,16 @@ Derived (set per theme):
 1. Update `SettingsPage.tsx`:
    - Split "Appearance" accordion into two sections:
      a. **Style** — 3 structural theme cards (Default, Compact, Flat) with preview
-     b. **Color Scheme** — 22 color swatches (existing grid, just rewired)
+     b. **Color Scheme** — 21 color swatches (existing grid, rewired to allSchemes)
    - Each section saves independently to localStorage + server
    - Wire to `useTheme().setTheme()` and `useTheme().setStyle()`
+   - `useTheme()` exports: `{ current, currentStyle, setTheme, setStyle, allSchemes, allStyles }`
 
 2. Add regression tests:
    - Theme application: verify `data-theme` attribute is set on `<html>`
    - Style application: verify `data-style` attribute is set on `<html>`
    - Switching: verify attribute changes when user picks a different scheme
-   - CSS variables: verify key variables are set (getComputedStyle check)
+   - allSchemes has 21 entries, allStyles has 3 entries
    - ~6-8 new tests
 
 3. Run full suite: `npm run build && npm test -- --run`
@@ -242,12 +170,12 @@ Derived (set per theme):
 
 5. Send ntfy notification:
    ```bash
-   curl -s -d "Phase 10 complete — theme system rebuilt. 3 structural themes + 22 color schemes. Deploy to mbair done." ntfy.sh/p9SKpYzY70LlyK1N
+   curl -s -d "Phase 10 complete — theme system rebuilt. 3 structural themes + 21 color schemes. Deploy to mbair done." ntfy.sh/p9SKpYzY70LlyK1N
    ```
 
 ## 4. Task list
 
-- [ ] Chunk 1: Foundation (CSS files + useTheme rewrite + delete themes/index.ts)
+- [x] Chunk 1: Foundation (CSS files + useTheme rewrite + delete themes/index.ts)
 - [ ] Chunk 2: Component updates (structural variables)
 - [ ] Chunk 3: Settings UI + tests + deploy
 
@@ -267,55 +195,46 @@ Derived (set per theme):
 Read docs/HANDOFF.md in full. This is your state file.
 
 STATE: Phase 10 — Theme & Color Scheme System Rebuild.
+  Chunk 1 (Foundation) shipped — commit 5398bfb.
+  CSS-native theme system live. 21 color schemes in schemes.css.
+  3 structural styles in themes.css. themes/index.ts deleted.
   84 Vitest, 15 E2E, 615 pytest — all passing. v1.11.0 on mbair.
-  SPA serves from / (not /app/).
 
-PRIORITY: Chunk 1 — Foundation.
+PRIORITY: Chunk 2 — Component Updates (structural variables).
 
-STEP 1: Create web/frontend/src/styles/schemes.css
-  Read ALL theme files in web/static/themes/ (skip _bridge.css, system.css).
-  Convert each to [data-theme="name"] blocks using --color-* variable names.
-  See §3 Chunk 1 step 1 for the exact variable mapping.
-  Use the exact hex values from the original CSS files.
-  Dracula values go on :root (default, no selector).
-  Include shadcn bridge variables (--background, --foreground, etc.) in each block.
+For each component listed in §3 Chunk 2, replace hardcoded Tailwind
+values with CSS variable references. Only replace values that should
+change with the structural theme (rounded-2xl, paddings, sidebar width).
 
-STEP 2: Create web/frontend/src/styles/themes.css
-  3 structural themes: default, compact, flat.
-  See §3 Chunk 1 step 2 for exact CSS.
+Components to update:
+- web/frontend/src/components/MessageBubble.tsx
+- web/frontend/src/components/ComposeBox.tsx
+- web/frontend/src/components/ConversationList.tsx
+- web/frontend/src/components/Layout.tsx
+- web/frontend/src/pages/LoginPage.tsx
+- web/frontend/src/pages/ChatPage.tsx (if any hardcoded spacing)
 
-STEP 3: Rewrite web/frontend/src/index.css
-  Import tailwindcss, themes.css, schemes.css.
-  Keep sr-only utility.
-  Simplified @theme block — register variables for Tailwind utilities.
-  Remove ALL :root color definitions and shadcn bridge (now in schemes.css).
+After all components: npm run build && npm test -- --run
+Commit when green. Push.
 
-STEP 4: Rewrite web/frontend/src/hooks/useTheme.ts
-  Kill setProperty loop. Use data attributes only.
-  applyTheme(name) → document.documentElement.setAttribute('data-theme', name)
-  applyStyle(name) → document.documentElement.setAttribute('data-style', name)
-  Add currentStyle + setStyle. Keep localStorage + server persist.
-  Export allSchemes (list of {name, label, isLight, swatch} for the picker).
+THEN: Chunk 3 — Settings UI + Tests + Deploy.
 
-STEP 5: Update web/frontend/src/main.tsx
-  Set data-theme and data-style attributes from localStorage on load.
-  Remove applyTheme() import.
+1. Update SettingsPage.tsx — add Style picker section above the Color Scheme picker.
+   Use useTheme().setStyle() and allStyles. 3 cards: Default, Compact, Flat.
+   See §3 Chunk 3 for full spec.
 
-STEP 6: Delete web/frontend/src/themes/index.ts
+2. Add ~6-8 Vitest tests for the new theme/style system:
+   - data-theme attribute set on html when setTheme() called
+   - data-style attribute set on html when setStyle() called
+   - allSchemes has 21 entries
+   - allStyles has 3 entries
 
-STEP 7: npm run build && npm test -- --run
-  Fix any import errors from deleted themes/index.ts.
-  If SettingsPage imports from themes/index.ts, stub it or update to use
-  the new allSchemes from useTheme.
-  Commit when green. Push.
+3. npm run build && npm test -- --run
 
-IMPORTANT: After each chunk, commit, push, then deploy to mbair and notify:
-  # Build is already done (STEP 7). Deploy the dist:
-  SITE="/Users/allen/.local/pipx/venvs/chatwire/lib/python3.14/site-packages/web"
-  ssh mbair "rm -rf $SITE/frontend/dist"
-  scp -r web/frontend/dist mbair:"$SITE/frontend/dist"
-  ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.web"
-  ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
-  # Then notify:
-  curl -s -d "Phase 10 Chunk N complete + deployed — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+4. Deploy to mbair (see §3 Chunk 3 step 4 for exact commands).
+
+5. Send ntfy + update HANDOFF.md.
+
+IMPORTANT: After each chunk, commit, push, and send an ntfy notification:
+  curl -s -d "Phase 10 Chunk N complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 ```
