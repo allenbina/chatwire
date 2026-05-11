@@ -228,7 +228,7 @@ export function LogsPage() {
             )}
             title={connected ? 'Live stream connected' : 'Disconnected'}
           >
-            {connected ? '● live' : '○ offline'}
+            {connected ? '● live' : allEntries.length > 0 ? '○ history' : '○ connecting…'}
           </span>
         </div>
 

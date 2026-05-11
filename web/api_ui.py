@@ -1200,11 +1200,18 @@ async def ui_logs_stream(
 
     async def _generate():
         nonlocal offset
+        heartbeat_counter = 0
         while True:
             entries, offset = tail_from_offset(offset, source=source, level=level)
             for entry in entries:
                 import json as _json  # noqa: PLC0415
                 yield f"data: {_json.dumps(entry, ensure_ascii=False)}\n\n"
+                heartbeat_counter = 0  # reset after real data
+            heartbeat_counter += 1
+            # Send SSE comment as keepalive every 15s to prevent CF/proxy timeout
+            if heartbeat_counter >= 15:
+                yield ": heartbeat\n\n"
+                heartbeat_counter = 0
             await _asyncio.sleep(1)
 
     return StreamingResponse(
