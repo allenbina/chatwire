@@ -521,9 +521,9 @@ Your job:
         local site="/Users/allen/.local/pipx/venvs/chatwire/lib/python3.14/site-packages/web"
         ssh mbair "rm -rf $site/frontend/dist" 2>/dev/null || true
         scp -r "$REPO_DIR/web/frontend/dist" "mbair:$site/frontend/dist" 2>/dev/null || true
-        # pip install from git — gets all Python files, new modules, everything
-        echo "  pip install from chatwire-dev..." | tee -a "$LOG"
-        ssh mbair "~/.local/pipx/venvs/chatwire/bin/pip install --no-cache-dir --no-deps 'git+https://github.com/allenbina/chatwire-dev.git'" 2>>"$LOG" || true
+        # pip install from git via deploy key — gets all Python files, new modules, everything
+        echo "  pip install from chatwire-dev (deploy key)..." | tee -a "$LOG"
+        ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install --no-cache-dir --no-deps 'git+ssh://git@github.com-chatwire/allenbina/chatwire-dev.git'" 2>>"$LOG" || true
         # Restart services
         ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.web" 2>/dev/null || true
         ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.bridge" 2>/dev/null || true
