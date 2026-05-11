@@ -17,6 +17,7 @@ import { LogOut } from 'lucide-react'
 import { useChatStore } from '../store'
 import { ConversationList } from './ConversationList'
 import { SlotRenderer } from '../plugins/SlotRenderer'
+import { useOnline } from '../hooks/useOnline'
 import {
   Sheet,
   SheetContent,
@@ -29,6 +30,7 @@ interface LayoutProps {
 
 function SidebarContent() {
   const setSidebarOpen = useChatStore((s) => s.setSidebarOpen)
+  const isOnline = useOnline()
 
   const { data: authData } = useQuery<{ has_password: boolean }>({
     queryKey: ['auth-has-password'],
@@ -53,6 +55,13 @@ function SidebarContent() {
         <ConversationList />
         <SlotRenderer slot="sidebar.panel" />
       </div>
+      {/* Offline banner */}
+      {!isOnline && (
+        <div className="px-3 py-1.5 bg-destructive/10 border-t border-destructive/20 flex items-center gap-1.5">
+          <span className="w-2 h-2 rounded-full bg-destructive flex-shrink-0" aria-hidden="true" />
+          <span className="text-xs text-destructive font-medium">Offline</span>
+        </div>
+      )}
       {/* Sidebar footer */}
       <div className="px-4 py-2 border-t border-border flex items-center gap-2 flex-wrap">
         <Link

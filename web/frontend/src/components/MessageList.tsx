@@ -69,6 +69,8 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0 }: Mess
   const scrollRef = useRef<HTMLDivElement>(null)
   const atBottomRef = useRef(true)
   const [showScrollBtn, setShowScrollBtn] = useState(false)
+  // Ref so handleScroll can read the latest messages without stale closure
+  const allMsgsRef = useRef<Message[]>([])
   const [olderMsgs, setOlderMsgs] = useState<Message[]>([])
   const [loadingOlder, setLoadingOlder] = useState(false)
   const [hasMore, setHasMore] = useState(false)
@@ -98,6 +100,8 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0 }: Mess
 
   const recentMessages: Message[] = data?.messages ?? []
   const allMessages = collapseSmsFallback([...olderMsgs, ...recentMessages, ...optimistic])
+  // Keep ref in sync so scroll handler can access latest messages without stale closures
+  allMsgsRef.current = allMessages
 
   // Self-chat detection: every message is from_me (notes to yourself).
   // Only treat as self-chat when there's at least one message to avoid
@@ -120,16 +124,14 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0 }: Mess
     [allMessages.length],
   )
 
-  // Show pill once when messages first load and there are unseen ones and user isn't at bottom.
+  // Show pill once when messages first load and there are unseen ones.
   const pillShownRef = useRef(false)
   useEffect(() => {
     if (!pillShownRef.current && newMessageCount > 0 && allMessages.length > 0) {
       pillShownRef.current = true
       setShowPill(true)
-      pillTimerRef.current = setTimeout(() => {
-        setShowPill(false)
-        markSeen(handle, allMessages[allMessages.length - 1]?.rowid ?? 0)
-      }, 3000)
+      // Auto-dismiss pill after 3s (markSeen happens on scroll, not here)
+      pillTimerRef.current = setTimeout(() => setShowPill(false), 3000)
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allMessages.length])
@@ -150,7 +152,7 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0 }: Mess
     } else {
       scrollToBottom()
     }
-    markSeen(handle, allMessages[allMessages.length - 1]?.rowid ?? 0)
+    // markSeen fires via handleScroll / auto-scroll effect when user reaches bottom
   }
 
   // ---------------------------------------------------------------------------
@@ -163,10 +165,12 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0 }: Mess
     overscan: 10, // extra rows to pre-render above/below viewport
   })
 
-  // Scroll to bottom on new messages (only when already at bottom)
+  // Scroll to bottom on new messages (only when already at bottom); mark seen immediately
   useEffect(() => {
     if (atBottomRef.current && allMessages.length > 0) {
       virtualizer.scrollToIndex(allMessages.length - 1, { align: 'end' })
+      const lastRowid = allMessages[allMessages.length - 1]?.rowid
+      if (lastRowid) markSeen(handle, lastRowid)
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allMessages.length])
@@ -177,7 +181,12 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0 }: Mess
     const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80
     atBottomRef.current = nearBottom
     setShowScrollBtn(!nearBottom)
-  }, [])
+    // Mark seen when user scrolls to (or is already at) the bottom
+    if (nearBottom && allMsgsRef.current.length > 0) {
+      const lastRowid = allMsgsRef.current[allMsgsRef.current.length - 1]?.rowid
+      if (lastRowid) markSeen(handle, lastRowid)
+    }
+  }, [handle])
 
   function scrollToBottom() {
     virtualizer.scrollToIndex(allMessages.length - 1, { align: 'end' })

@@ -18,6 +18,7 @@ import { ImagePlus, Send } from 'lucide-react'
 import { sendMessage, sendFile, getFuseStatus } from '../api'
 import { useChatStore, nextOptimisticId } from '../store'
 import { SlotRenderer } from '../plugins/SlotRenderer'
+import { useOnline } from '../hooks/useOnline'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 
@@ -52,6 +53,7 @@ export function ComposeBox({ handle, isGroup = false }: ComposeBoxProps) {
   const qc = useQueryClient()
   const addOptimistic = useChatStore((s) => s.addOptimistic)
   const clearOptimistic = useChatStore((s) => s.clearOptimistic)
+  const isOnline = useOnline()
 
   const { data: fuseStatus } = useQuery({
     queryKey: ['fuse-status'],
@@ -197,6 +199,16 @@ export function ComposeBox({ handle, isGroup = false }: ComposeBoxProps) {
   return (
     <div className="border-t border-border bg-background px-4 py-3">
       <SlotRenderer slot="compose.extension" handle={handle} />
+
+      {/* Offline notice — shown above compose area when network is unavailable */}
+      {!isOnline && (
+        <div className="mb-2 px-3 py-1.5 rounded-md border border-destructive/30 bg-destructive/5 flex items-center gap-2">
+          <span className="w-2 h-2 rounded-full bg-destructive flex-shrink-0" aria-hidden="true" />
+          <span className="text-xs text-destructive">
+            No connection — messages will send when back online
+          </span>
+        </div>
+      )}
 
       {isCoolingDown ? (
         <CooldownBanner countdown={countdown} />
