@@ -175,12 +175,16 @@ function ActiveConversation({ slugParam }: { slugParam: string }) {
     staleTime: 30_000,
   })
 
-  // Resolve slug → real handle. Falls back to slugParam while conversations load.
-  const handle = useMemo(
-    () => resolveConvoHandle(slugParam, conversations) ?? slugParam,
+  // Resolve slug → real handle. Returns null while conversations are still loading
+  // to prevent fetching messages with an unresolved slug.
+  const resolved = useMemo(
+    () => resolveConvoHandle(slugParam, conversations),
     [slugParam, conversations],
   )
-  const isGroup = isGroupHandle(handle)
+  // If the slug looks like a raw handle already (contains +, @, or ;), use it directly.
+  // Otherwise wait for conversations to load so we can resolve the slug.
+  const handle = resolved ?? (/[+@;]/.test(slugParam) ? slugParam : null)
+  const isGroup = handle ? isGroupHandle(handle) : false
 
   /**
    * Called when "Remove from whitelist" succeeds. Closes the info sheet
@@ -230,6 +234,15 @@ function ActiveConversation({ slugParam }: { slugParam: string }) {
     const el = document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Type a message"]')
     if (el) el.focus()
   }, [handle])
+
+  // Still resolving slug → show loading state
+  if (!handle) {
+    return (
+      <div className="flex-1 flex items-center justify-center">
+        <p className="text-muted-foreground text-sm animate-pulse">Loading...</p>
+      </div>
+    )
+  }
 
   return (
     <>
