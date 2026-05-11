@@ -39,12 +39,15 @@ function linkify(text: string): string {
 // ---------------------------------------------------------------------------
 
 function VideoAttachment({ att }: { att: Attachment }) {
-  const src = `/attachment?path=${encodeURIComponent(att.path)}&dl=${encodeURIComponent(att.name)}`
+  // No &dl= param for inline playback — browser will play instead of download.
+  // The download fallback link below uses &dl= for explicit download.
+  const inlineSrc = `/attachment?path=${encodeURIComponent(att.path)}`
+  const downloadSrc = `/attachment?path=${encodeURIComponent(att.path)}&dl=${encodeURIComponent(att.name)}`
   const [videoError, setVideoError] = useState(false)
   if (videoError) {
     return (
       <a
-        href={src}
+        href={downloadSrc}
         download={att.name}
         className="flex items-center gap-2 px-3 py-2 rounded bg-muted
                    text-xs text-foreground hover:text-primary transition-colors"
@@ -72,7 +75,7 @@ function VideoAttachment({ att }: { att: Attachment }) {
       controls
       preload="metadata"
       aria-label={att.name}
-      src={src}
+      src={inlineSrc}
       onError={() => setVideoError(true)}
     />
   )

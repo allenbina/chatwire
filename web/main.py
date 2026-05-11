@@ -1482,8 +1482,15 @@ async def attachment(path: str, size: str = "", dl: str = ""):
     # download link in the template. See README "Firefox-compatible video
     # playback" for the transcode path if it's ever needed.
     if p.suffix.lower() == ".mov":
-        fname = (Path(dl).stem + ".mp4") if dl else p.stem + ".mp4"
-        return FileResponse(p, media_type="video/mp4", filename=fname)
+        if dl:
+            # Explicit download requested — set Content-Disposition: attachment
+            fname = Path(dl).stem + ".mp4"
+            return FileResponse(p, media_type="video/mp4", filename=fname)
+        # Inline playback — no filename so browser plays instead of downloading
+        return FileResponse(
+            p, media_type="video/mp4",
+            headers={"Content-Disposition": "inline"},
+        )
     # pluginPayloadAttachment files have no extension — sniff magic bytes.
     if "pluginPayloadAttachment" in p.name:
         mt = _sniff_image_type(p)
