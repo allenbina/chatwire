@@ -1734,6 +1734,11 @@ async def _start_push_tailer():
     _ls.info("core", f"chatwire web started v{RELEASE_VERSION}")
     asyncio.create_task(_push_tailer())
     asyncio.create_task(_reminder_checker())
+
+
+@app.on_event("shutdown")
+async def _log_shutdown():
+    _ls.info("core", "chatwire web shutting down")
     asyncio.create_task(_thumb_cache_evictor())
 
 
