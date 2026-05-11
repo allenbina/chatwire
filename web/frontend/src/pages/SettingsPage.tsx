@@ -494,6 +494,9 @@ function ApiKeySection() {
   const [newScopes, setNewScopes] = useState<string[]>([...ALL_SCOPES])
   const [revealed, setRevealed] = useState<{ key: string; prefix: string } | null>(null)
   const [adding, setAdding] = useState(false)
+  const [editingPrefix, setEditingPrefix] = useState<string | null>(null)
+  const [editName, setEditName] = useState('')
+  const [editScopes, setEditScopes] = useState<string[]>([])
 
   const { data } = useQuery<{ keys: ApiKeyInfo[] }>({
     queryKey: ['ui-api-keys'],
@@ -538,8 +541,45 @@ function ApiKeySection() {
     }
   }
 
+  function startEdit(k: ApiKeyInfo) {
+    setEditingPrefix(k.prefix)
+    setEditName(k.name)
+    setEditScopes([...k.scopes])
+  }
+
+  function cancelEdit() {
+    setEditingPrefix(null)
+    setEditName('')
+    setEditScopes([])
+  }
+
+  async function handleUpdate(prefix: string) {
+    const name = editName.trim()
+    if (!name || editScopes.length === 0) return
+    const r = await fetch(`/api/ui/api-keys/${prefix}`, {
+      method: 'PATCH',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, scopes: editScopes }),
+    })
+    if (r.ok) {
+      cancelEdit()
+      qc.invalidateQueries({ queryKey: ['ui-api-keys'] })
+      toast.success('Key updated.')
+    } else {
+      const d = await r.json()
+      toast.error(d.detail ?? 'Failed to update key.')
+    }
+  }
+
   function toggleScope(scope: string) {
     setNewScopes((prev) =>
+      prev.includes(scope) ? prev.filter((s) => s !== scope) : [...prev, scope],
+    )
+  }
+
+  function toggleEditScope(scope: string) {
+    setEditScopes((prev) =>
       prev.includes(scope) ? prev.filter((s) => s !== scope) : [...prev, scope],
     )
   }
@@ -592,33 +632,87 @@ function ApiKeySection() {
       {/* Key table */}
       {keys.length > 0 && (
         <div className="divide-y divide-border border border-border rounded-lg overflow-hidden">
-          {keys.map((k) => (
-            <div key={k.prefix} className="px-4 py-3 flex items-start gap-3">
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium text-foreground">{k.name}</p>
-                <p className="text-xs text-muted-foreground font-mono">
-                  cwk_{k.prefix}…
-                </p>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  {k.scopes.map((s) => SCOPE_LABELS[s] ?? s).join(', ')}
-                </p>
+          {keys.map((k) =>
+            editingPrefix === k.prefix ? (
+              <div key={k.prefix} className="px-4 py-3 space-y-2 bg-muted/30">
+                <Input
+                  autoFocus
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  placeholder="Key name"
+                  className="text-sm h-8"
+                />
+                <div className="grid grid-cols-2 gap-1">
+                  {ALL_SCOPES.map((scope) => (
+                    <label key={scope} className="flex items-center gap-2 cursor-pointer text-xs">
+                      <input
+                        type="checkbox"
+                        checked={editScopes.includes(scope)}
+                        onChange={() => toggleEditScope(scope)}
+                        className="w-3.5 h-3.5 rounded border-border"
+                      />
+                      {SCOPE_LABELS[scope]}
+                    </label>
+                  ))}
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={!editName.trim() || editScopes.length === 0}
+                    onClick={() => handleUpdate(k.prefix)}
+                    className="h-7 text-xs"
+                  >
+                    Save
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={cancelEdit}
+                    className="h-7 text-xs"
+                  >
+                    Cancel
+                  </Button>
+                </div>
               </div>
-              <div className="flex items-center gap-2 flex-shrink-0 mt-0.5">
-                <span className="text-[10px] text-muted-foreground">
-                  {k.created_at ? k.created_at.slice(0, 10) : ''}
-                </span>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => handleDelete(k.prefix, k.name)}
-                  className="text-destructive hover:text-destructive h-auto py-1 px-2"
-                >
-                  Delete
-                </Button>
+            ) : (
+              <div key={k.prefix} className="px-4 py-3 flex items-start gap-3">
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium text-foreground">{k.name}</p>
+                  <p className="text-xs text-muted-foreground font-mono">
+                    cwk_{k.prefix}…
+                  </p>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    {k.scopes.map((s) => SCOPE_LABELS[s] ?? s).join(', ')}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 flex-shrink-0 mt-0.5">
+                  <span className="text-[10px] text-muted-foreground">
+                    {k.created_at ? k.created_at.slice(0, 10) : ''}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => startEdit(k)}
+                    className="h-auto py-1 px-2 text-xs"
+                  >
+                    Edit
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => handleDelete(k.prefix, k.name)}
+                    className="text-destructive hover:text-destructive h-auto py-1 px-2"
+                  >
+                    Delete
+                  </Button>
+                </div>
               </div>
-            </div>
-          ))}
+            )
+          )}
         </div>
       )}
 
