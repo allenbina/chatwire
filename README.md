@@ -314,6 +314,8 @@ templates/launchd/    plist templates rendered by install-agents
 scripts/              install.sh, chatwire-loop.sh (dev automation)
 docs/                 OPEN_SOURCE_PLAN.md, REFERENCE_INSTALL.md, HANDOFF.md,
                       PLUGIN_DEVELOPMENT.md, master-migration-plan.md
+docs/wiki/            Developer reference: architecture, disk layout, permissions,
+                      plugin development, install/uninstall
 ```
 
 ## Trademarks
@@ -336,6 +338,9 @@ plugin — get involved. Check the [plugin system docs](docs/OPEN_SOURCE_PLAN.md
 if you want to build an integration, or browse the
 [open issues](https://github.com/allenbina/chatwire/issues) to find something
 to pick up.
+
+The [developer wiki](docs/wiki/) covers architecture, disk layout, macOS
+permissions, plugin development, and install/uninstall in detail.
 
 **Looking for beta testers.** If you have a Mac with iMessage and want to
 try chatwire, [open an issue](https://github.com/allenbina/chatwire/issues)
