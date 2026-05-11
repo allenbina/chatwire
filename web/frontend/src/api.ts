@@ -321,6 +321,7 @@ export interface FuseStatus {
   step: number                     // 0 = inactive, 1-5 = timed, 6 = permanent
   cooldown_remaining_s: number | null
   unlock_code: string | null
+  unlock_form_url?: string | null  // Google Form URL for unlock requests (null/absent = not configured)
 }
 
 export async function getFuseStatus(): Promise<FuseStatus> {

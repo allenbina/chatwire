@@ -20,7 +20,9 @@ import { getFuseStatus, postUnlock, type FuseStatus } from '../api'
 
 const UNLOCK_FORM_FALLBACK = 'https://chatwireapp.com/unlock'
 
-function getUnlockFormUrl(): string {
+function getUnlockFormUrl(fromApi?: string | null): string {
+  // Priority: API config → window injection → hard-coded fallback
+  if (fromApi) return fromApi
   return (
     (window as Window & { __CHATWIRE_UNLOCK_FORM_URL__?: string })
       .__CHATWIRE_UNLOCK_FORM_URL__ ?? UNLOCK_FORM_FALLBACK
@@ -173,7 +175,7 @@ export function LockoutOverlay({ fuseStatus }: LockoutOverlayProps) {
 
             {/* Request form link */}
             <a
-              href={getUnlockFormUrl()}
+              href={getUnlockFormUrl(fuseStatus.unlock_form_url)}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-block w-full rounded-lg border border-primary/40 bg-primary/10

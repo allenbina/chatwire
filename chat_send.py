@@ -594,9 +594,34 @@ def check_send_guard(recipient: str, body: str, source: str = "unknown") -> str:
     return h
 
 
+def _get_unlock_form_url() -> str | None:
+    """Return the Google Form URL for unlock requests, or None if not configured.
+
+    Reads (in priority order):
+      1. CHATWIRE_UNLOCK_FORM_URL environment variable
+      2. unlock_form_url key in ~/.chatwire/config.json
+    """
+    env_url = os.environ.get("CHATWIRE_UNLOCK_FORM_URL", "").strip()
+    if env_url:
+        return env_url
+    try:
+        from config import load_config as _load  # noqa: PLC0415
+        cfg = _load()
+        url = cfg.get("unlock_form_url", "")
+        return str(url).strip() if url else None
+    except Exception:
+        return None
+
+
 def get_fuse_status() -> dict:
-    """Return the current fuse status dict for the /api/ui/fuse-status endpoint."""
-    return _fuse.status()
+    """Return the current fuse status dict for the /api/ui/fuse-status endpoint.
+
+    Includes ``unlock_form_url`` so the frontend can link to the request form
+    without hard-coding it.
+    """
+    status = _fuse.status()
+    status["unlock_form_url"] = _get_unlock_form_url()
+    return status
 
 
 OSASCRIPT_TIMEOUT_S = 30
