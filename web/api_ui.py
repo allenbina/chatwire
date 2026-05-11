@@ -862,8 +862,20 @@ async def ui_whitelist_remove(
 # Plugin management
 # ---------------------------------------------------------------------------
 
+import re as _re
+import subprocess as _subprocess
+import sys as _sys
+import shutil as _shutil
+
+_PACKAGE_NAME_RE = _re.compile(r'^[A-Za-z0-9_.\-]+(?:==[\w.]+)?$')
+
+
 class PluginConfigBody(BaseModel):
     config: dict
+
+
+class PluginInstallBody(BaseModel):
+    package_name: str
 
 
 @router.get("/plugins")
@@ -959,5 +971,86 @@ async def ui_plugin_disable(name: str):
     try:
         await asyncio.to_thread(_disable)
         return {"ok": True, "enabled": False}
+    except Exception as exc:
+        raise HTTPException(500, str(exc)) from exc
+
+
+@router.post("/plugins/install")
+async def ui_plugin_install(body: PluginInstallBody):
+    """Install a plugin package via pip.
+
+    Validates the package name against a strict allowlist regex to prevent
+    shell injection, runs pip install, then verifies the plugin signature.
+    Returns {ok, package, signed} on success.
+    """
+    package_name = body.package_name.strip()
+    if not _PACKAGE_NAME_RE.match(package_name):
+        raise HTTPException(400, f"Invalid package name: {package_name!r}")
+
+    def _install():
+        result = _subprocess.run(
+            [_sys.executable, "-m", "pip", "install", "--no-cache-dir", package_name],
+            capture_output=True, text=True, timeout=300,
+        )
+        if result.returncode != 0:
+            raise RuntimeError(
+                f"pip install failed (exit {result.returncode}): "
+                f"{(result.stderr or result.stdout)[:500]}"
+            )
+
+        dist_name = package_name.split("==")[0]
+        signed = False
+        try:
+            from verify import verify_plugin, PluginNotTrusted  # noqa: PLC0415
+            verify_plugin(dist_name)
+            signed = True
+        except Exception:
+            pass  # unsigned plugins install but are flagged
+
+        return {"ok": True, "package": package_name, "dist_name": dist_name, "signed": signed}
+
+    try:
+        return await asyncio.to_thread(_install)
+    except RuntimeError as exc:
+        raise HTTPException(500, str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(500, str(exc)) from exc
+
+
+@router.delete("/plugins/{name}")
+async def ui_plugin_uninstall(
+    name: str,
+    dist_name: str = Query(..., description="pip distribution name"),
+):
+    """Uninstall a plugin package and remove its config directory.
+
+    *name* is the plugin's NAME attribute; *dist_name* is the pip package
+    name (e.g. chatwire-telegram). Confirm dialog on the frontend.
+    """
+    if not _PACKAGE_NAME_RE.match(dist_name):
+        raise HTTPException(400, f"Invalid dist_name: {dist_name!r}")
+
+    def _uninstall():
+        result = _subprocess.run(
+            [_sys.executable, "-m", "pip", "uninstall", "-y", dist_name],
+            capture_output=True, text=True, timeout=120,
+        )
+        if result.returncode not in (0, 1):  # 1 = package not installed — OK
+            raise RuntimeError(
+                f"pip uninstall failed (exit {result.returncode}): "
+                f"{(result.stderr or result.stdout)[:500]}"
+            )
+
+        from plugin_state import plugin_config_dir  # noqa: PLC0415
+        config_dir = plugin_config_dir(name)
+        if config_dir.exists():
+            _shutil.rmtree(config_dir)
+
+        return {"ok": True}
+
+    try:
+        return await asyncio.to_thread(_uninstall)
+    except RuntimeError as exc:
+        raise HTTPException(500, str(exc)) from exc
     except Exception as exc:
         raise HTTPException(500, str(exc)) from exc

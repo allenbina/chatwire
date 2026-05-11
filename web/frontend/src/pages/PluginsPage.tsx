@@ -80,6 +80,18 @@ interface Plugin {
   enabled: boolean
   health: PluginHealth
   needs_config: boolean
+  dist_name: string | null
+}
+
+interface RegistryPlugin {
+  name: string
+  pypi: string
+  description: string
+  author: string
+  signed: boolean
+  homepage: string
+  icon: string | null
+  tags?: string[]
 }
 
 // ---------------------------------------------------------------------------
@@ -342,9 +354,11 @@ function SchemaForm({
 function PluginRow({
   plugin,
   onToggle,
+  onRemove,
 }: {
   plugin: Plugin
   onToggle: (p: Plugin, enabled: boolean) => void
+  onRemove: (p: Plugin) => void
 }) {
   const queryClient = useQueryClient()
 
@@ -496,9 +510,271 @@ function PluginRow({
               No configurable settings for this plugin.
             </p>
           )}
+
+          {/* Remove button — only for pip-installed plugins */}
+          {plugin.dist_name && (
+            <div className="pt-2 border-t border-border">
+              <Button
+                size="sm"
+                variant="outline"
+                className="text-destructive border-destructive hover:bg-muted text-xs"
+                onClick={() => onRemove(plugin)}
+              >
+                Remove plugin
+              </Button>
+            </div>
+          )}
         </div>
       </AccordionContent>
     </AccordionItem>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Install progress overlay
+// ---------------------------------------------------------------------------
+
+function InstallOverlay({
+  packageName,
+  onClose,
+}: {
+  packageName: string
+  onClose: () => void
+}) {
+  const queryClient = useQueryClient()
+  type Step = { label: string; done: boolean; error?: string }
+  const [steps, setSteps] = useState<Step[]>([
+    { label: 'Downloading package…', done: false },
+    { label: 'Verifying signature…', done: false },
+    { label: 'Registering plugin…', done: false },
+  ])
+  const [error, setError] = useState<string | null>(null)
+  const [done, setDone] = useState(false)
+
+  // Run install on mount
+  useState(() => {
+    fetch('/api/ui/plugins/install', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ package_name: packageName }),
+    })
+      .then(async (r) => {
+        const data = await r.json()
+        if (!r.ok) throw new Error(data.detail ?? `${r.status}`)
+        setSteps([
+          { label: 'Package downloaded', done: true },
+          { label: data.signed ? 'Signature verified ✓' : 'Unsigned (community plugin)', done: true },
+          { label: 'Plugin registered', done: true },
+        ])
+        setDone(true)
+        queryClient.invalidateQueries({ queryKey: ['plugins'] })
+      })
+      .catch((e) => {
+        setError(e.message ?? 'Install failed')
+        setSteps((prev) => prev.map((s) => (s.done ? s : { ...s, error: 'failed' })))
+      })
+  })
+
+  return (
+    <Dialog open onOpenChange={() => (done || error) && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Installing {packageName}</DialogTitle>
+          <DialogDescription>Please wait while the plugin is installed.</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-2 px-6 py-2">
+          {steps.map((step, i) => (
+            <div key={i} className="flex items-center gap-2 text-sm">
+              <span className={step.done ? 'text-green-500' : step.error ? 'text-destructive' : 'text-muted-foreground'}>
+                {step.done ? '✓' : step.error ? '✗' : '○'}
+              </span>
+              <span className={step.done ? 'text-foreground' : 'text-muted-foreground'}>{step.label}</span>
+            </div>
+          ))}
+          {error && <p className="text-xs text-destructive mt-2">{error}</p>}
+        </div>
+        <DialogFooter>
+          {(done || error) && (
+            <Button size="sm" onClick={onClose}>{done ? 'Done' : 'Close'}</Button>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Remove confirm dialog
+// ---------------------------------------------------------------------------
+
+function RemoveDialog({
+  plugin,
+  onConfirm,
+  onCancel,
+}: {
+  plugin: Plugin
+  onConfirm: () => void
+  onCancel: () => void
+}) {
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) onCancel() }}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Remove {plugin.display_name}?</DialogTitle>
+          <DialogDescription>
+            This will uninstall the plugin package and delete its settings and
+            health data. This action cannot be undone.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" size="sm" onClick={onCancel}>Cancel</Button>
+          <Button
+            size="sm"
+            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            onClick={onConfirm}
+          >
+            Remove
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Marketplace section
+// ---------------------------------------------------------------------------
+
+const ALL_TAGS = ['notify', 'action', 'theme', 'color', 'ui', 'bridge']
+
+function MarketplaceSection({ installedNames }: { installedNames: Set<string> }) {
+  const [search, setSearch] = useState('')
+  const [activeTag, setActiveTag] = useState<string | null>(null)
+  const [installing, setInstalling] = useState<string | null>(null)
+
+  const { data, isLoading, isError } = useQuery<{ plugins: RegistryPlugin[] }>({
+    queryKey: ['plugins-marketplace'],
+    queryFn: () =>
+      fetch('/api/ui/plugins/marketplace', { credentials: 'same-origin' }).then((r) => r.json()),
+    staleTime: 10 * 60_000,
+  })
+
+  const registry = data?.plugins ?? []
+
+  const filtered = registry.filter((p) => {
+    const matchSearch =
+      !search ||
+      p.name.toLowerCase().includes(search.toLowerCase()) ||
+      p.description.toLowerCase().includes(search.toLowerCase())
+    const matchTag = !activeTag || (p.tags ?? []).includes(activeTag)
+    return matchSearch && matchTag
+  })
+
+  return (
+    <section>
+      <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">
+        Browse Marketplace
+      </h2>
+
+      {/* Search + tag filters */}
+      <div className="space-y-2 mb-4">
+        <Input
+          type="search"
+          placeholder="Search plugins…"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="text-xs"
+        />
+        <div className="flex flex-wrap gap-1">
+          <button
+            onClick={() => setActiveTag(null)}
+            className={cn(
+              'text-[11px] px-2 py-0.5 rounded-full border transition-colors',
+              activeTag === null
+                ? 'bg-primary text-primary-foreground border-primary'
+                : 'border-border text-muted-foreground hover:border-primary hover:text-primary',
+            )}
+          >
+            All
+          </button>
+          {ALL_TAGS.map((tag) => (
+            <button
+              key={tag}
+              onClick={() => setActiveTag(tag === activeTag ? null : tag)}
+              className={cn(
+                'text-[11px] px-2 py-0.5 rounded-full border transition-colors',
+                activeTag === tag
+                  ? 'bg-primary text-primary-foreground border-primary'
+                  : 'border-border text-muted-foreground hover:border-primary hover:text-primary',
+              )}
+            >
+              {tag}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {isLoading && <p className="text-sm text-muted-foreground animate-pulse">Loading marketplace…</p>}
+      {isError && <p className="text-sm text-destructive">Failed to load marketplace.</p>}
+      {!isLoading && !isError && filtered.length === 0 && (
+        <p className="text-sm text-muted-foreground">No plugins found.</p>
+      )}
+
+      {!isLoading && !isError && filtered.length > 0 && (
+        <div className="space-y-2">
+          {filtered.map((pkg) => {
+            const isInstalled = installedNames.has(pkg.pypi) || installedNames.has(pkg.name)
+            return (
+              <div
+                key={pkg.pypi}
+                className="flex items-start gap-3 py-2 border-b border-border last:border-0"
+              >
+                <span className="text-xl flex-shrink-0" aria-hidden="true">
+                  {pkg.icon || '🔌'}
+                </span>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-sm font-medium text-foreground">{pkg.name}</span>
+                    {!pkg.signed && (
+                      <span className="text-[10px] text-yellow-500 font-mono">unsigned</span>
+                    )}
+                    {(pkg.tags ?? []).map((tag) => (
+                      <span key={tag} className="text-[10px] text-muted-foreground font-mono bg-muted px-1 rounded">
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-0.5">{pkg.description}</p>
+                  <p className="text-[10px] text-muted-foreground mt-0.5">by {pkg.author}</p>
+                </div>
+                <div className="flex-shrink-0">
+                  {isInstalled ? (
+                    <span className="text-xs text-green-500">Installed ✓</span>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="text-xs"
+                      onClick={() => setInstalling(pkg.pypi)}
+                    >
+                      Install
+                    </Button>
+                  )}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
+
+      {installing && (
+        <InstallOverlay
+          packageName={installing}
+          onClose={() => setInstalling(null)}
+        />
+      )}
+    </section>
   )
 }
 
@@ -510,6 +786,7 @@ export function PluginsPage() {
   const queryClient = useQueryClient()
   const [consentFor, setConsentFor] = useState<Plugin | null>(null)
   const [pendingToggle, setPendingToggle] = useState<boolean | null>(null)
+  const [removeFor, setRemoveFor] = useState<Plugin | null>(null)
 
   const { data, isLoading, isError } = useQuery<{ plugins: Plugin[] }>({
     queryKey: ['plugins'],
@@ -519,6 +796,7 @@ export function PluginsPage() {
   })
 
   const plugins = data?.plugins ?? []
+  const installedNames = new Set(plugins.flatMap((p) => [p.name, p.dist_name ?? ''].filter(Boolean)))
 
   const enableMutation = useMutation({
     mutationFn: ({ name, enabled }: { name: string; enabled: boolean }) =>
@@ -536,6 +814,26 @@ export function PluginsPage() {
     onError: () => toast.error('Failed to update plugin state.'),
   })
 
+  const removeMutation = useMutation({
+    mutationFn: ({ name, dist_name }: { name: string; dist_name: string }) =>
+      fetch(`/api/ui/plugins/${name}?dist_name=${encodeURIComponent(dist_name)}`, {
+        method: 'DELETE',
+        credentials: 'same-origin',
+      }).then((r) => {
+        if (!r.ok) throw new Error(`${r.status}`)
+        return r.json()
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['plugins'] })
+      toast.success('Plugin removed.')
+      setRemoveFor(null)
+    },
+    onError: () => {
+      toast.error('Failed to remove plugin.')
+      setRemoveFor(null)
+    },
+  })
+
   function handleToggle(plugin: Plugin, targetEnabled: boolean) {
     if (targetEnabled && (plugin.tier === 'official' || plugin.tier === 'notify')) {
       setConsentFor(plugin)
@@ -543,6 +841,10 @@ export function PluginsPage() {
     } else {
       enableMutation.mutate({ name: plugin.name, enabled: targetEnabled })
     }
+  }
+
+  function handleRemove(plugin: Plugin) {
+    setRemoveFor(plugin)
   }
 
   return (
@@ -587,19 +889,15 @@ export function PluginsPage() {
                       key={plugin.name}
                       plugin={plugin}
                       onToggle={handleToggle}
+                      onRemove={handleRemove}
                     />
                   ))}
                 </Accordion>
               )}
             </section>
 
-            {/* Marketplace placeholder — Chunk 3 */}
-            <section>
-              <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">
-                Browse Marketplace
-              </h2>
-              <p className="text-sm text-muted-foreground">Coming soon — marketplace browse &amp; install.</p>
-            </section>
+            {/* Marketplace section */}
+            <MarketplaceSection installedNames={installedNames} />
           </div>
         </div>
       </div>
@@ -617,6 +915,19 @@ export function PluginsPage() {
             setConsentFor(null)
             setPendingToggle(null)
           }}
+        />
+      )}
+
+      {/* Remove confirm dialog */}
+      {removeFor && (
+        <RemoveDialog
+          plugin={removeFor}
+          onConfirm={() => {
+            if (removeFor.dist_name) {
+              removeMutation.mutate({ name: removeFor.name, dist_name: removeFor.dist_name })
+            }
+          }}
+          onCancel={() => setRemoveFor(null)}
         />
       )}
     </Layout>

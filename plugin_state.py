@@ -210,14 +210,18 @@ def _looks_like_integration(cls: object) -> bool:
     )
 
 
-def discover_plugin_classes() -> dict[str, type]:
+def discover_plugin_classes() -> dict[str, tuple[type, str | None]]:
     """Find every Integration class available to this install.
 
     Mirrors bridge._discover_integration_classes() but without signature
     verification (verification happens at bridge startup). Safe to call
     from the web process.
+
+    Returns a dict mapping plugin NAME → (cls, dist_name_or_None).
+    dist_name is the pip distribution name for pip-installed plugins;
+    None for built-in integrations that are part of the chatwire package.
     """
-    out: dict[str, type] = {}
+    out: dict[str, tuple[type, str | None]] = {}
 
     integrations_dir = Path(__file__).parent / "integrations"
     if integrations_dir.is_dir():
@@ -229,7 +233,7 @@ def discover_plugin_classes() -> dict[str, type]:
                 for cls in vars(mod).values():
                     if (_looks_like_integration(cls)
                             and getattr(cls, "__module__", "") == mod.__name__):
-                        out[cls.NAME] = cls
+                        out[cls.NAME] = (cls, None)  # built-in, no dist_name
             except Exception:
                 log.exception("plugin discovery: failed to import integrations.%s", child.name)
 
@@ -247,7 +251,9 @@ def discover_plugin_classes() -> dict[str, type]:
             continue
         if cls.NAME in out:
             continue
-        out[cls.NAME] = cls
+        dist = getattr(ep, "dist", None)
+        dist_name = dist.metadata["Name"] if dist is not None else ep.name
+        out[cls.NAME] = (cls, dist_name)
 
     return out
 
@@ -258,13 +264,13 @@ def build_plugin_list(cfg: dict) -> list[dict]:
 
     Each dict shape:
         name, display_name, description, icon, tier, version,
-        tags, settings_schema, enabled, health, needs_config
+        tags, settings_schema, enabled, health, needs_config, dist_name
     """
     classes = discover_plugin_classes()
     int_cfg = cfg.get("integrations") or {}
 
     out = []
-    for name, cls in sorted(classes.items()):
+    for name, (cls, dist_name) in sorted(classes.items()):
         block = int_cfg.get(name) or {}
         plugin_cfg = load_plugin_config(name)
         health = get_plugin_health(name)
@@ -303,5 +309,6 @@ def build_plugin_list(cfg: dict) -> list[dict]:
             "enabled": bool(block.get("enabled")),
             "health": health,
             "needs_config": needs_config,
+            "dist_name": dist_name,  # pip distribution name, None for built-ins
         })
     return out
