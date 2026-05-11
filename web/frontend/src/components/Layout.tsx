@@ -43,12 +43,19 @@ function SidebarContent() {
         <SlotRenderer slot="sidebar.panel" />
       </div>
       {/* Sidebar footer */}
-      <div className="px-4 py-2 border-t border-border flex items-center gap-2">
+      <div className="px-4 py-2 border-t border-border flex items-center gap-2 flex-wrap">
         <Link
           to="/settings"
           className="text-xs text-muted-foreground hover:text-primary transition-colors"
         >
           Settings
+        </Link>
+        <span className="text-border">|</span>
+        <Link
+          to="/plugins"
+          className="text-xs text-muted-foreground hover:text-primary transition-colors"
+        >
+          Plugins
         </Link>
         <span className="text-border">|</span>
         <Link
