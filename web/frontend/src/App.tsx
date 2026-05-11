@@ -30,6 +30,9 @@ const PopoutPage = lazy(() =>
 const PluginsPage = lazy(() =>
   import('./pages/PluginsPage').then((m) => ({ default: m.PluginsPage }))
 )
+const LogsPage = lazy(() =>
+  import('./pages/LogsPage').then((m) => ({ default: m.LogsPage }))
+)
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -79,6 +82,14 @@ export default function App() {
             element={
               <Suspense fallback={<PageLoading />}>
                 <PluginsPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/logs"
+            element={
+              <Suspense fallback={<PageLoading />}>
+                <LogsPage />
               </Suspense>
             }
           />

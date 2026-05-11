@@ -64,6 +64,13 @@ function SidebarContent() {
         >
           Appearance
         </Link>
+        <span className="text-border">|</span>
+        <Link
+          to="/logs"
+          className="text-xs text-muted-foreground hover:text-primary transition-colors"
+        >
+          Logs
+        </Link>
       </div>
     </div>
   )

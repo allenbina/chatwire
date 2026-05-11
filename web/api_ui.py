@@ -1082,3 +1082,70 @@ async def ui_plugin_uninstall(
         raise HTTPException(500, str(exc)) from exc
     except Exception as exc:
         raise HTTPException(500, str(exc)) from exc
+
+
+# ---------------------------------------------------------------------------
+# Log viewer
+# ---------------------------------------------------------------------------
+
+import asyncio as _asyncio
+from fastapi.responses import StreamingResponse
+
+
+@router.get("/logs")
+async def ui_logs_history(
+    since: str = Query("", description="ISO timestamp; return only entries after this"),
+    limit: int = Query(200, ge=1, le=1000),
+    source: str = Query("", description="Filter by source name or 'all'"),
+    level: str = Query("", description="Minimum level: info|warn|error"),
+):
+    """Return recent structured log entries from ~/.chatwire/chatwire.jsonl.
+
+    Response::
+
+        {"entries": [{"ts": "...", "source": "...", "level": "...", "msg": "..."}]}
+    """
+    def _read():
+        from web.log_stream import read_history  # noqa: PLC0415
+        return read_history(since=since, limit=limit, source=source, level=level)
+
+    try:
+        entries = await asyncio.to_thread(_read)
+        return {"entries": entries}
+    except Exception as exc:
+        raise HTTPException(500, str(exc)) from exc
+
+
+@router.get("/logs/stream")
+async def ui_logs_stream(
+    source: str = Query("", description="Filter by source or 'all'"),
+    level: str = Query("", description="Minimum level: info|warn|error"),
+):
+    """Server-Sent Events stream of new log entries.
+
+    Each SSE event carries a single JSON-encoded log line as its data.
+    The client should reconnect automatically on disconnect (standard SSE
+    behaviour).  Poll interval inside the generator is 1 second.
+    """
+    from web.log_stream import current_size, tail_from_offset  # noqa: PLC0415
+
+    # Start from current end-of-file so we only stream *new* entries.
+    offset = current_size()
+
+    async def _generate():
+        nonlocal offset
+        while True:
+            entries, offset = tail_from_offset(offset, source=source, level=level)
+            for entry in entries:
+                import json as _json  # noqa: PLC0415
+                yield f"data: {_json.dumps(entry, ensure_ascii=False)}\n\n"
+            await _asyncio.sleep(1)
+
+    return StreamingResponse(
+        _generate(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",  # disable Nginx buffering
+        },
+    )
