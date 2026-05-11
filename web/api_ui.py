@@ -616,6 +616,19 @@ async def ui_settings_password(body: PasswordBody, request: Request, response: R
 # Auth — public login endpoint (no session cookie required)
 # ---------------------------------------------------------------------------
 
+@router.get("/auth/has-password")
+async def ui_auth_has_password():
+    """Return whether a web UI password is currently configured.
+
+    Used by the sidebar to decide whether to show the logout icon.
+    This endpoint is intentionally public (no auth required) so the
+    login page can also check it — it reveals no sensitive data.
+    """
+    from web.main import app as _app  # noqa: PLC0415
+    has_pw = getattr(_app.state, "auth_block", None) is not None
+    return {"has_password": has_pw}
+
+
 @router.post("/auth/login")
 async def ui_auth_login(body: LoginBody, request: Request, response: Response):
     """Exchange a password for a session cookie.

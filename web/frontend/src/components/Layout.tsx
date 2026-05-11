@@ -12,6 +12,8 @@
  */
 import { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
+import { LogOut } from 'lucide-react'
 import { useChatStore } from '../store'
 import { ConversationList } from './ConversationList'
 import { SlotRenderer } from '../plugins/SlotRenderer'
@@ -27,6 +29,15 @@ interface LayoutProps {
 
 function SidebarContent() {
   const setSidebarOpen = useChatStore((s) => s.setSidebarOpen)
+
+  const { data: authData } = useQuery<{ has_password: boolean }>({
+    queryKey: ['auth-has-password'],
+    queryFn: () =>
+      fetch('/api/ui/auth/has-password', { credentials: 'same-origin' }).then((r) => r.json()),
+    staleTime: 60_000,
+  })
+  const hasPassword = authData?.has_password ?? false
+
   return (
     <div className="flex flex-col h-full bg-sidebar-bg">
       {/* Mobile close button — hidden on desktop, sits in top-right corner */}
@@ -71,6 +82,19 @@ function SidebarContent() {
         >
           Logs
         </Link>
+        {hasPassword && (
+          <>
+            <span className="text-border">|</span>
+            <a
+              href="/logout"
+              className="text-muted-foreground hover:text-destructive transition-colors"
+              title="Sign out"
+              aria-label="Sign out"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+            </a>
+          </>
+        )}
       </div>
     </div>
   )
