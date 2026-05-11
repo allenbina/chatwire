@@ -512,8 +512,13 @@ Your job:
         if [[ -d "$REPO_DIR/web/frontend/dist" ]]; then
             echo "Auto-deploying to mbair..." | tee -a "$LOG"
             local site="/Users/allen/.local/pipx/venvs/chatwire/lib/python3.14/site-packages/web"
+            # Deploy ALL Python files (not just individual ones — new modules get missed otherwise)
+            scp "$REPO_DIR"/web/*.py "mbair:$site/" 2>/dev/null || true
+            # Deploy frontend dist
             ssh mbair "rm -rf $site/frontend/dist" 2>/dev/null || true
             scp -r "$REPO_DIR/web/frontend/dist" "mbair:$site/frontend/dist" 2>/dev/null || true
+            # Clear pycache + restart
+            ssh mbair "find $site -name __pycache__ -exec rm -rf {} + 2>/dev/null; true" 2>/dev/null || true
             ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.web" 2>/dev/null || true
             local health
             health=$(ssh mbair "/usr/bin/curl -sf localhost:8723/healthz" 2>/dev/null || echo "FAILED")
