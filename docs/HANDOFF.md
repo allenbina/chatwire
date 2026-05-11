@@ -1,124 +1,52 @@
-# Handoff — Phase 23: Structured Logging Migration + Ready Features
+# Handoff — Phase 24: Follow-up Features
 
-> Phase 22 complete. v1.13.0 on mbair. 163 Vitest, 751 pytest.
+> Phase 23 complete. v1.13.0 on mbair. 163 Vitest, 757 pytest.
 
 ## 1. State
 
 - **mbair**: v1.13.0 deployed and healthy.
-- **Tests**: 163 Vitest, 751 pytest. E2E: continue-on-error.
+- **Tests**: 163 Vitest, 757 pytest. E2E: continue-on-error.
 
-## 2. Chunks
+## 2. What shipped in Phase 23
 
-### Chunk 1: Migrate all official plugins + core to structured logger (#67)
+### Chunk 1: Structured logging — all official plugins + core (#67)
+- `bridge.py` — startup, shutdown, inbound (sender name only), fan-out errors, tier violations
+- `integrations/webhook/` — POST success/warn/error with URL + status
+- `integrations/mcp/` — tool calls, rate limit, broadcast block, result
+- `integrations/tinfoil/` — encrypt/decrypt events
+- `integrations/content_filter/` — filter matches
+- `chat_send.py` — rate limit exceeded, broadcast warn/block (source: `anti_spam`)
+- `contacts.py` — sync start + complete with count (source: `contacts`)
 
-Everything native to the app should log through `_ls` (web.log_stream)
-so events appear in the Log Viewer.
+### Chunk 2: Theme/style dropdowns (#37)
+- Replaced swatch-button grids in `SettingsPage.tsx` with `<select>` dropdowns
+- Color scheme: one dropdown listing all 21 schemes with `<optgroup>` for dark/light
+- Structural style: one dropdown listing Default / Compact / Flat with descriptions
+- Auto sub-scheme pickers preserved; applying state removed
 
-1. **Bridge process** (`bridge.py`):
-   - Import log_stream: `from web import log_stream as _ls`
-   - Log: poll cycle start, inbound message (sender name only), plugin
-     fan-out, errors, startup, shutdown
-   - Source: `"bridge"`
+### Chunk 3: SDK logging + LOGS_VISIBLE (#66)
+- `integrations/sandbox.py` — added `log_info()`, `log_warn()`, `log_error()` methods
+  routing to `web.log_stream` (if `LOGS_VISIBLE=True`) or private plugin file otherwise
+- `packages/sdk/` — `PluginManifest.logs_visible` field; `BaseIntegration.LOGS_VISIBLE`
+  class var; `log_info/warn/error` convenience methods; manifest() picks up the flag
+- `bridge.py` — passes `logs_visible=` to `SandboxedContext` from integration manifest
 
-2. **integrations/webhook/**:
-   - Log: POST success/failure, URL, status code
-   - Source: `"webhook"`
+### Chunk 4: `chatwire uninstall --purge` (#50)
+- `chatwire_cli.py` — `uninstall` subcommand:
+  - No `--purge`: prints pipx/brew instructions, notes config is preserved
+  - `--purge`: per-item [y/N] prompts (config, plugins, read_state, *.jsonl, LaunchAgents)
+  - `--purge --dry-run`: preview without changes
+- `tests/test_uninstall.py` — 6 new `TestUninstallNoPurge` tests + existing dry-run suite
 
-3. **integrations/mcp/**:
-   - Log: tool calls, connection events
-   - Source: `"mcp"`
+### Chunk 5: Developer wiki (#68)
+- `docs/wiki/install-uninstall.md` — all install methods + manual uninstall steps
+- `docs/wiki/disk-layout.md` — every file and directory chatwire creates
+- `docs/wiki/permissions.md` — FDA, Automation→Messages, Contacts, TCC troubleshooting
+- `docs/wiki/plugin-development.md` — tiers, SDK quick start, settings schema, LOGS_VISIBLE, official-tier API, publishing
+- `docs/wiki/architecture.md` — process model, IPC channels, config format, log sources, sandbox diagram
+- `README.md` — wiki links added (Repo layout + Contributing sections)
 
-4. **integrations/tinfoil/**:
-   - Log: encrypt/decrypt events
-   - Source: `"tinfoil"`
-
-5. **integrations/content_filter/**:
-   - Log: filter matches
-   - Source: `"content_filter"`
-
-6. **chat_send.py**:
-   - Log: anti-spam fuse triggers, rate limit events
-   - Source: `"anti_spam"`
-
-7. **contacts.py**:
-   - Log: contact sync start/complete + count
-   - Source: `"contacts"`
-
-8. Run: `python3 -m pytest tests/ --tb=short -q`
-   Commit. Push.
-
-### Chunk 2: Theme/scheme dropdowns (#37)
-
-Replace icon-button swatch pickers with searchable dropdowns.
-
-1. **SettingsPage.tsx** — Appearance section:
-   - Color scheme: `<select>` dropdown with all 21 schemes
-   - Structural style: `<select>` dropdown with Default/Compact/Flat
-   - Both apply live on change
-   - Remove the swatch grid
-
-2. Run: `npm run build && npm test -- --run`
-   Commit. Push.
-
-### Chunk 3: SDK logging method + plugin manifest logs_visible (#66)
-
-1. **Add log methods to SandboxedContext** (`integrations/sandbox.py`):
-   ```python
-   def log_info(self, msg: str):
-       from web import log_stream as _ls
-       _ls.info(self._plugin_name, msg)
-
-   def log_warn(self, msg: str):
-       from web import log_stream as _ls
-       _ls.warn(self._plugin_name, msg)
-
-   def log_error(self, msg: str):
-       from web import log_stream as _ls
-       _ls.error(self._plugin_name, msg)
-   ```
-
-2. **Add `logs_visible` to plugin manifest** (default True):
-   - If True: log_info/warn/error write to chatwire.jsonl (visible in viewer)
-   - If False: write to `~/.chatwire/plugins/<name>/plugin.log` instead
-
-3. **Update SDK docs** in `packages/sdk/`:
-   - Document `self._ctx.log_info()` as recommended logging method
-   - Note: private logs via Python logging still allowed
-
-4. Run tests. Commit. Push.
-
-### Chunk 4: chatwire uninstall --purge (#50)
-
-1. **Add `uninstall` subcommand** to `chatwire_cli.py`:
-   ```
-   chatwire uninstall --purge
-   ```
-   Prompts for each:
-   - Remove config (~/.chatwire/config.json)? [y/N]
-   - Remove plugins (~/.chatwire/plugins/)? [y/N]
-   - Remove read state (~/.chatwire/read_state.db)? [y/N]
-   - Remove logs (~/.chatwire/*.jsonl)? [y/N]
-   - Remove LaunchAgents (dev.chatwire.*)? [y/N]
-
-2. Without `--purge`: just prints "Run `pipx uninstall chatwire` or
-   `brew uninstall chatwire`. Config at ~/.chatwire/ is preserved."
-
-3. Run tests. Commit. Push.
-
-### Chunk 5: Developer wiki content (#68)
-
-1. **Create `docs/wiki/` directory** with markdown files:
-   - `install-uninstall.md` — all install methods + manual uninstall steps
-   - `disk-layout.md` — every file and directory chatwire creates
-   - `permissions.md` — FDA, Contacts, Accessibility requirements
-   - `plugin-development.md` — tiers, SDK, settings schema, logging
-   - `architecture.md` — bridge vs web, LaunchAgents, config format
-
-2. **Add link to wiki** in README.md
-
-3. Commit. Push. Deploy.
-
-## 3. Follow-ups (not in this phase)
+## 3. Follow-ups
 
 - #20 Automation engine + #28 trigger grammar
 - #27 MQTT output
@@ -139,29 +67,32 @@ Replace icon-button swatch pickers with searchable dropdowns.
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Phase 23 — Structured Logging Migration + Ready Features.
-  v1.13.0 on mbair. 163 Vitest, 751 pytest — all green.
+STATE: Phase 24 — Follow-up features.
+  v1.13.0 on mbair. 163 Vitest, 757 pytest — all green.
 
-PRIORITY: Chunk 1 — Migrate all official plugins + core to structured logger.
+Pick the highest-priority items from §3 and implement them.
 
-Read each file listed in §2 Chunk 1. For each:
-  1. Import log_stream: from web import log_stream as _ls
-  2. Replace key logging.getLogger() calls with _ls.info/warn/error
-  3. Use the source name specified in the spec
-  4. Keep Python logging for internal debug — only migrate user-visible events
+Suggested order:
+  1. #44 Apprise notification plugin — new notify-tier integration using the
+     apprise Python library. Scaffold under integrations/apprise/, add
+     SETTINGS_SCHEMA for the Apprise URL, on_notify fires apprise.notify().
+     Add to integration discovery. Tests in tests/test_apprise.py.
 
-Start with bridge.py (most important — it's a separate process that
-currently has zero structured logging). Then do the integrations.
+  2. #53 Hiatus mode — bridge reads a `hiatus_until` ISO timestamp from
+     config.json; if now < hiatus_until, skip fan-out and log via _ls.
+     CLI: `chatwire hiatus <duration>` (e.g. "2h", "1d", "off").
+     Web UI toggle in Settings → General.
 
-STEP FINAL: python3 -m pytest tests/ --tb=short -q
-  Fix failures. Commit when green. Push.
+  3. #27 MQTT output — new official-tier integration that publishes inbound
+     messages to an MQTT topic. Uses paho-mqtt. SETTINGS_SCHEMA: broker,
+     port, topic template, optional user/pass. Source: "mqtt".
 
-Then continue to Chunks 2-5 in order.
+For each: implement, add tests, commit, push, notify via ntfy.
 
 NOTE: Run pytest as: python3 -m pytest tests/ --tb=short -q
 
 After EACH chunk — commit, push, and notify:
-  curl -s -d "Phase 23 Chunk N complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+  curl -s -d "Phase 24 Chunk N complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 
 The loop script auto-deploys via pip install from git after each session.
 ```
