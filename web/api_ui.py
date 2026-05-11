@@ -27,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from fastapi import APIRouter, File, Form, HTTPException, Query, Request, Response, UploadFile
 from pydantic import BaseModel
+from web import log_stream as _ls
 
 router = APIRouter()
 
@@ -202,6 +203,7 @@ async def ui_send(body: SendBody):
                 429, {"message": str(exc), "cooldown_remaining": exc.retry_after, "step": exc.step}
             ) from exc
         result = await asyncio.to_thread(send_text_to_chat_confirm, body.guid, body.text)
+        _ls.info("core", f"outbound send to group {body.guid} ({result.status})")
         return {"status": result.status, "hint": result.hint, "service": result.service}
 
     if body.handle.lower() not in _relay_handles():
@@ -217,6 +219,7 @@ async def ui_send(body: SendBody):
             429, {"message": str(exc), "cooldown_remaining": exc.retry_after, "step": exc.step}
         ) from exc
     result = await asyncio.to_thread(send_text_confirm, body.handle, body.text)
+    _ls.info("core", f"outbound send to {body.handle} ({result.status})")
     return {"status": result.status, "hint": result.hint, "service": result.service}
 
 

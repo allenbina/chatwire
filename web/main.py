@@ -72,6 +72,9 @@ _VERSION_CACHE_FILE = STATE_DIR / "plugin_version_cache.json"
 # Plugin audit log
 from web.plugin_audit import log_event as _audit_log  # noqa: E402
 
+# Structured JSONL logger (writes ~/.chatwire/chatwire.jsonl for LogsPage)
+from web import log_stream as _ls  # noqa: E402
+
 
 def _fetch_registry_blocking() -> list[dict]:
     """Thin wrapper: calls web.registry.fetch_registry with the app cache path."""
@@ -1388,8 +1391,14 @@ async def send(request: Request,
     # Worst-case status wins: failed > pending > sent > delivered.
     rank = {"delivered": 0, "sent": 1, "pending": 2, "failed": 3}
     worst = max(results, key=lambda x: rank.get(x["status"], 0)) if results else None
+    dest = chat or handle
+    final_status = worst["status"] if worst else "delivered"
+    if final_status == "failed":
+        _ls.error("core", f"outbound send failed to {dest}")
+    else:
+        _ls.info("core", f"outbound send to {dest} ({final_status})")
     return {"ok": worst is None or worst["status"] != "failed",
-            "status": worst["status"] if worst else "delivered",
+            "status": final_status,
             "hint": worst["hint"] if worst else "",
             "fell_back_to_sms": any(r.get("fell_back_to_sms") for r in results),
             "results": results}
@@ -1423,6 +1432,10 @@ async def events():
                         if h and "name" not in evt:
                             evt["name"] = _name(h)
                             out = json.dumps(evt)
+                        # Log inbound messages (sender name only, no message text)
+                        if evt.get("type") == "message" and h:
+                            sender = evt.get("name") or h
+                            _ls.info("core", f"inbound message from {sender}")
                     except Exception:
                         pass
                     yield f"data: {out}\n\n"
@@ -1718,6 +1731,7 @@ async def _fire_reminder_pushes(reminder: dict) -> None:
 
 @app.on_event("startup")
 async def _start_push_tailer():
+    _ls.info("core", f"chatwire web started v{RELEASE_VERSION}")
     asyncio.create_task(_push_tailer())
     asyncio.create_task(_reminder_checker())
     asyncio.create_task(_thumb_cache_evictor())
@@ -2512,6 +2526,8 @@ async def api_plugins_configure(request: Request):
     # Audit log for official/core plugin state changes (always write all tiers).
     event = "plugin_enable" if enabled else "plugin_disable"
     _audit_log(event, plugin=name, was_enabled=was_enabled)
+    action = "enabled" if enabled else "disabled"
+    _ls.info("core", f"plugin {name} {action}")
 
     return {"ok": True, "name": name, "enabled": enabled}
 
