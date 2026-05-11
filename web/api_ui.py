@@ -156,14 +156,12 @@ async def ui_messages(
     """
     before = (before_date, before_rowid) if before_date and before_rowid else None
 
+    # No whitelist guard on READ — if a conversation is in chat.db the user
+    # owns it.  Whitelist controls who can SEND, not who can READ.
     if guid:
-        if guid not in _wl_all_groups():
-            raise HTTPException(403, "guid not in group whitelist")
         msgs, has_more = await asyncio.to_thread(_history_for_group, guid, before)
         key = guid
     elif handle:
-        if handle.lower() not in _relay_handles():
-            raise HTTPException(403, "handle not in relay scope")
         msgs, has_more = await asyncio.to_thread(_history_for, handle, before)
         key = handle
     else:
