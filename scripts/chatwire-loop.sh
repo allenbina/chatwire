@@ -509,21 +509,27 @@ Your job:
         fi
 
         # --- Auto-deploy to mbair after each successful session ---
-        if [[ -d "$REPO_DIR/web/frontend/dist" ]]; then
-            echo "Auto-deploying to mbair..." | tee -a "$LOG"
-            local site="/Users/allen/.local/pipx/venvs/chatwire/lib/python3.14/site-packages/web"
-            # Deploy ALL Python files (not just individual ones — new modules get missed otherwise)
-            scp "$REPO_DIR"/web/*.py "mbair:$site/" 2>/dev/null || true
-            # Deploy frontend dist
-            ssh mbair "rm -rf $site/frontend/dist" 2>/dev/null || true
-            scp -r "$REPO_DIR/web/frontend/dist" "mbair:$site/frontend/dist" 2>/dev/null || true
-            # Clear pycache + restart
-            ssh mbair "find $site -name __pycache__ -exec rm -rf {} + 2>/dev/null; true" 2>/dev/null || true
-            ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.web" 2>/dev/null || true
-            local health
-            health=$(ssh mbair "/usr/bin/curl -sf localhost:8723/healthz" 2>/dev/null || echo "FAILED")
-            echo "mbair deploy: $health" | tee -a "$LOG"
+        # Full pip install from git — correct every time, no missing modules.
+        # Commits must be pushed first (the loop does this before reaching here).
+        echo "Auto-deploying to mbair (pip install from git)..." | tee -a "$LOG"
+        # Build frontend locally first (pip install from git won't run npm)
+        if [[ -d "$REPO_DIR/web/frontend" ]] && command -v npm &>/dev/null; then
+            echo "  Building frontend..." | tee -a "$LOG"
+            (cd "$REPO_DIR/web/frontend" && npm run build 2>>"$LOG") || true
         fi
+        # Push frontend dist to mbair (pip install from git won't include uncommitted dist/)
+        local site="/Users/allen/.local/pipx/venvs/chatwire/lib/python3.14/site-packages/web"
+        ssh mbair "rm -rf $site/frontend/dist" 2>/dev/null || true
+        scp -r "$REPO_DIR/web/frontend/dist" "mbair:$site/frontend/dist" 2>/dev/null || true
+        # pip install from git — gets all Python files, new modules, everything
+        echo "  pip install from chatwire-dev..." | tee -a "$LOG"
+        ssh mbair "~/.local/pipx/venvs/chatwire/bin/pip install --no-cache-dir --no-deps 'git+https://github.com/allenbina/chatwire-dev.git'" 2>>"$LOG" || true
+        # Restart services
+        ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.web" 2>/dev/null || true
+        ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.bridge" 2>/dev/null || true
+        local health
+        health=$(ssh mbair "/usr/bin/curl -sf localhost:8723/healthz" 2>/dev/null || echo "FAILED")
+        echo "  mbair deploy: $health" | tee -a "$LOG"
 
         # Check if §6 changed
         new_prompt_body="$(extract_section6)"
