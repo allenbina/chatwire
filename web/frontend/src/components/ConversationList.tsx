@@ -56,7 +56,7 @@ function ConversationRow({ convo }: { convo: Conversation }) {
         onClick={handleClick}
         aria-current={isActive ? 'page' : undefined}
         className={cn(
-          'w-full text-left flex items-center gap-3 px-[var(--spacing-sidebar)] py-[var(--spacing-sidebar)]',
+          'w-full text-left flex items-center gap-3 px-4 py-2.5',
           'hover:bg-accent transition-colors',
           isActive && 'bg-accent',
         )}
@@ -64,7 +64,7 @@ function ConversationRow({ convo }: { convo: Conversation }) {
         {/* Avatar — round for 1:1, rounded-lg for groups */}
         <Avatar
           className={cn(
-            'flex-shrink-0 h-9 w-9 bg-card',
+            'flex-shrink-0 h-10 w-10 bg-card',
             convo.kind === 'group' ? 'rounded-lg' : 'rounded-full',
           )}
           aria-hidden="true"

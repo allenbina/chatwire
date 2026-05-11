@@ -204,7 +204,7 @@ export function ComposeBox({ handle, isGroup = false }: ComposeBoxProps) {
         <>
           <div
             className="flex items-end gap-2 rounded-[var(--radius-input)] border border-border
-                       bg-input px-2 py-1.5 focus-within:border-primary transition-colors"
+                       bg-input px-3 py-2 focus-within:border-primary transition-colors"
           >
             {/* Hidden file input */}
             <input
