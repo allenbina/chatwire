@@ -92,7 +92,7 @@ function ConversationRow({ convo }: { convo: Conversation }) {
               className={cn(
                 'text-[length:var(--font-size-sidebar)] font-medium truncate',
                 convo.is_favorite
-                  ? 'text-[--warning]'
+                  ? 'text-warning'
                   : 'text-foreground',
               )}
             >

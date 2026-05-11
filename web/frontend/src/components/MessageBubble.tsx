@@ -29,7 +29,7 @@ function linkify(text: string): string {
     URL_RE,
     (url) =>
       `<a href="${url}" target="_blank" rel="noopener noreferrer"
-          class="text-[--info] underline hover:text-primary"
+          class="text-info underline hover:text-primary"
         >${url}</a>`,
   )
 }
@@ -175,7 +175,7 @@ function PreviewCard({ preview }: { preview: LinkPreview }) {
         {preview.description && (
           <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{preview.description}</p>
         )}
-        <p className="text-xs text-[--info] mt-0.5 truncate">{preview.url}</p>
+        <p className="text-xs text-info mt-0.5 truncate">{preview.url}</p>
       </div>
     </a>
   )
@@ -203,7 +203,7 @@ function DeliveryBadge({ status, hint }: { status: string; hint?: string }) {
   }
   // ghost / other
   return (
-    <Badge variant="outline" className="text-[10px] px-1.5 py-0.5 text-[--warning]" title={hint}>
+    <Badge variant="outline" className="text-[10px] px-1.5 py-0.5 text-warning" title={hint}>
       {status}
     </Badge>
   )
@@ -269,8 +269,8 @@ export function MessageBubble({ msg, pending = false }: MessageBubbleProps) {
           className={[
             'rounded-2xl p-[var(--spacing-message)] text-[length:var(--font-size-message)] break-words',
             isMine
-              ? 'rounded-br-sm bg-[--msg-me] text-foreground'
-              : 'rounded-bl-sm bg-[--msg-them] text-foreground',
+              ? 'rounded-br-sm bg-msg-me text-foreground'
+              : 'rounded-bl-sm bg-msg-them text-foreground',
           ].join(' ')}
         >
           <p
@@ -286,8 +286,8 @@ export function MessageBubble({ msg, pending = false }: MessageBubbleProps) {
           className={[
             'rounded-2xl p-[var(--spacing-message)] text-[length:var(--font-size-message)] break-words',
             isMine
-              ? 'rounded-br-sm bg-[--msg-me] text-foreground'
-              : 'rounded-bl-sm bg-[--msg-them] text-foreground',
+              ? 'rounded-br-sm bg-msg-me text-foreground'
+              : 'rounded-bl-sm bg-msg-them text-foreground',
           ].join(' ')}
         >
           {msg.text && (

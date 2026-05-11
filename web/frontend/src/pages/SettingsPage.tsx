@@ -46,7 +46,7 @@ function SaveButton({ pending }: { pending?: boolean }) {
 
 function SaveOk({ visible }: { visible: boolean }) {
   if (!visible) return null
-  return <span className="text-xs text-[--success]">Saved</span>
+  return <span className="text-xs text-success">Saved</span>
 }
 
 /** POST a FormData to an endpoint; shows the ok flash briefly on success. */
@@ -406,7 +406,7 @@ function WhitelistSection() {
         >
           ↻ Sync contacts
         </Button>
-        {syncMsg && <span className="text-xs text-[--success]">{syncMsg}</span>}
+        {syncMsg && <span className="text-xs text-success">{syncMsg}</span>}
         <Button
           type="button"
           variant="outline"
@@ -1123,7 +1123,7 @@ function AdvancedSection() {
           className="w-32"
         />
         {portSaved && (
-          <p className="mt-1 text-xs text-[--warning]">
+          <p className="mt-1 text-xs text-warning">
             Port change saved — restart chatwire web for it to take effect.
           </p>
         )}
@@ -1144,7 +1144,7 @@ function AdvancedSection() {
           <option value="0.0.0.0">all interfaces</option>
           <option value="custom">custom…</option>
         </select>
-        {bindSaved && <span className="ml-2 text-xs text-[--success]">Saved</span>}
+        {bindSaved && <span className="ml-2 text-xs text-success">Saved</span>}
       </div>
 
       {/* Reverse proxy */}
@@ -1166,7 +1166,7 @@ function AdvancedSection() {
           <code className="bg-muted px-1 rounded">X-Forwarded-Proto</code> headers
           from an upstream proxy. Do not enable if exposed directly to the internet.
         </p>
-        {proxySaved && <span className="text-xs text-[--success] ml-7">Saved</span>}
+        {proxySaved && <span className="text-xs text-success ml-7">Saved</span>}
       </div>
     </div>
   )
@@ -1567,7 +1567,7 @@ function AboutSection() {
         <p className="text-sm font-semibold text-foreground">
           chatwire <span className="font-normal text-muted-foreground">v{version}</span>
           {hasUpdate && (
-            <span className="ml-2 text-xs text-[--warning]">(v{latest} available)</span>
+            <span className="ml-2 text-xs text-warning">(v{latest} available)</span>
           )}
         </p>
         <p className="text-xs text-muted-foreground mt-0.5">

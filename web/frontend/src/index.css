@@ -65,6 +65,14 @@
   /* Alias so bg-tertiary keeps working (maps to muted surface) */
   --color-tertiary:             hsl(var(--muted));
 
+  /* Chatwire-specific color utilities */
+  --color-msg-me:               hsl(var(--msg-me));
+  --color-msg-them:             hsl(var(--msg-them));
+  --color-sidebar-bg:           hsl(var(--sidebar-bg));
+  --color-info:                 hsl(var(--info));
+  --color-success:              hsl(var(--success));
+  --color-warning:              hsl(var(--warning));
+
   /* Radius utilities — driven by structural theme (themes.css) */
   --radius-sm:  calc(var(--radius) - 4px);
   --radius-md:  calc(var(--radius) - 2px);
