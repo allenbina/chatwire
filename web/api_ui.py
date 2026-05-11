@@ -856,3 +856,108 @@ async def ui_whitelist_remove(
         raise HTTPException(500, str(exc)) from exc
 
     return await asyncio.to_thread(_compute)
+
+
+# ---------------------------------------------------------------------------
+# Plugin management
+# ---------------------------------------------------------------------------
+
+class PluginConfigBody(BaseModel):
+    config: dict
+
+
+@router.get("/plugins")
+async def ui_plugins_list():
+    """List all installed plugins with health, tier, and settings schema.
+
+    Returns every Integration class found via built-in discovery and pip
+    entry points, merged with the current enabled/disabled state from
+    config.json and live health stats.
+    """
+    def _get():
+        import config as _cfg  # noqa: PLC0415
+        from plugin_state import build_plugin_list  # noqa: PLC0415
+        cfg = _cfg.load_config()
+        return build_plugin_list(cfg)
+
+    try:
+        plugins = await asyncio.to_thread(_get)
+        return {"plugins": plugins}
+    except Exception as exc:
+        raise HTTPException(500, str(exc)) from exc
+
+
+@router.get("/plugins/marketplace")
+async def ui_plugins_marketplace():
+    """Return the plugin marketplace registry (24-hour cached)."""
+    def _get():
+        from config import STATE_DIR  # noqa: PLC0415
+        from web.registry import fetch_registry  # noqa: PLC0415
+        cache = STATE_DIR / "plugin_registry_cache.json"
+        return fetch_registry(cache)
+
+    try:
+        plugins = await asyncio.to_thread(_get)
+        return {"plugins": plugins}
+    except Exception as exc:
+        raise HTTPException(500, str(exc)) from exc
+
+
+@router.get("/plugins/{name}/config")
+async def ui_plugin_config_get(name: str):
+    """Return the current isolated config for plugin *name*."""
+    def _get():
+        from plugin_state import load_plugin_config  # noqa: PLC0415
+        return load_plugin_config(name)
+
+    try:
+        cfg = await asyncio.to_thread(_get)
+        return {"config": cfg}
+    except Exception as exc:
+        raise HTTPException(500, str(exc)) from exc
+
+
+@router.post("/plugins/{name}/config")
+async def ui_plugin_config_set(name: str, body: PluginConfigBody):
+    """Save the isolated config for plugin *name*."""
+    def _save():
+        from plugin_state import save_plugin_config  # noqa: PLC0415
+        save_plugin_config(name, body.config)
+
+    try:
+        await asyncio.to_thread(_save)
+        return {"ok": True}
+    except Exception as exc:
+        raise HTTPException(500, str(exc)) from exc
+
+
+@router.post("/plugins/{name}/enable")
+async def ui_plugin_enable(name: str):
+    """Set integrations.<name>.enabled = true in config.json."""
+    def _enable():
+        import config as _cfg  # noqa: PLC0415
+        cfg = _cfg.load_config()
+        cfg.setdefault("integrations", {}).setdefault(name, {})["enabled"] = True
+        _cfg.save_config(cfg)
+
+    try:
+        await asyncio.to_thread(_enable)
+        return {"ok": True, "enabled": True}
+    except Exception as exc:
+        raise HTTPException(500, str(exc)) from exc
+
+
+@router.post("/plugins/{name}/disable")
+async def ui_plugin_disable(name: str):
+    """Set integrations.<name>.enabled = false in config.json."""
+    def _disable():
+        import config as _cfg  # noqa: PLC0415
+        cfg = _cfg.load_config()
+        cfg.setdefault("integrations", {}).setdefault(name, {})["enabled"] = False
+        _cfg.save_config(cfg)
+
+    try:
+        await asyncio.to_thread(_disable)
+        return {"ok": True, "enabled": False}
+    except Exception as exc:
+        raise HTTPException(500, str(exc)) from exc

@@ -680,6 +680,9 @@ async def _fan_out(
     for integ in integrations:
         tier = getattr(integ, "TIER", "official")
         name = getattr(integ, "NAME", "?")
+        _ran = False
+        _success = False
+        _error_msg: str | None = None
         try:
             if tier == "ui":
                 # UI plugins get no bridge hooks at all.
@@ -701,23 +704,38 @@ async def _fan_out(
                         )
                     depth = _notification_depth_for(name, cfg)
                     event = _build_sanitized_event(msg, display_name, depth)
+                    _ran = True
                     await fn(event)
+                    _success = True
             elif tier == "official":
                 fn = getattr(integ, "on_official_message", None)
+                _ran = True
                 if fn is not None:
                     official_msg = _build_official_message(msg, display_name, conv_map)
                     await fn(official_msg)
                 else:
                     # Backward-compat: official plugins that still use on_inbound().
                     await integ.on_inbound(msg)
+                _success = True
             else:
                 # "core" or anything unrecognised: full access, on_inbound().
+                _ran = True
                 await integ.on_inbound(msg)
+                _success = True
         except PermissionError as exc:
             log.warning("integration %s tier violation (tier=%s): %s", name, tier, exc)
             _audit_log("tier_violation", plugin=name, tier=tier, detail=str(exc))
-        except Exception:
+            _error_msg = str(exc)
+        except Exception as exc:
             log.exception("integration %s fan-out failed (tier=%s)", name, tier)
+            _error_msg = str(exc)
+        finally:
+            if _ran:
+                try:
+                    from plugin_state import record_plugin_run  # noqa: PLC0415
+                    record_plugin_run(name, _success, _error_msg)
+                except Exception:
+                    log.exception("health tracking failed for %s", name)
 
 
 async def poll_loop(reader: ChatDBReader, integrations: list, conv_map: ConversationMap) -> None:
@@ -826,12 +844,14 @@ async def amain() -> None:
     try:
         for integ in integrations:
             tier = getattr(integ, "TIER", "official")
+            name = getattr(integ, "NAME", "")
             # core tier: pass real context unchanged.
-            # All other tiers: wrap in SandboxedContext.
+            # All other tiers: wrap in SandboxedContext so the plugin can
+            # access its own isolated config via ctx.plugin_config.
             if tier == "core":
                 start_ctx = ctx
             else:
-                start_ctx = SandboxedContext(ctx, tier, conv_map)
+                start_ctx = SandboxedContext(ctx, tier, conv_map, plugin_name=name)
             await integ.start(start_ctx)
             started.append(integ)
         await poll_loop(reader, integrations, conv_map)

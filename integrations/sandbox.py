@@ -116,19 +116,26 @@ class SandboxedContext:
     """Wraps BridgeContextImpl; enforces tier data restrictions.
 
     For ``official`` tier: exposes only ``send_text`` and ``send_file``
-    (via opaque conversation ID) and ``mirror``.
+    (via opaque conversation ID), ``mirror``, and ``plugin_config``.
 
-    For ``notify`` and ``ui`` tiers: no methods are exposed.
+    For ``notify`` and ``ui`` tiers: only ``plugin_config`` is exposed.
 
     ``core`` tier bypasses this wrapper entirely — the real BridgeContextImpl
     is passed directly.
     """
 
-    def __init__(self, real_ctx, tier: str, conv_map: ConversationMap) -> None:
+    def __init__(
+        self,
+        real_ctx,
+        tier: str,
+        conv_map: ConversationMap,
+        plugin_name: str = "",
+    ) -> None:
         # Store on object __dict__ directly to avoid __getattr__ recursion.
         object.__setattr__(self, "_ctx", real_ctx)
         object.__setattr__(self, "_tier", tier)
         object.__setattr__(self, "_conv_map", conv_map)
+        object.__setattr__(self, "_plugin_name", plugin_name)
 
     async def send_text(self, conversation_id: str, body: str):
         """Send text via an opaque conversation ID. Core resolves internally."""
@@ -182,6 +189,21 @@ class SandboxedContext:
         """Allow mirror calls for cross-integration echo (all tiers)."""
         ctx = object.__getattribute__(self, "_ctx")
         return ctx.mirror(event, **fields)
+
+    @property
+    def plugin_config(self) -> dict:
+        """Return this plugin's isolated config dict (read-only snapshot).
+
+        Plugins call ``self._ctx.plugin_config`` to read settings that the
+        user configured via the web UI.  The dict is freshly loaded from
+        disk each call so plugins always see the latest values without
+        needing a restart.
+        """
+        from plugin_state import load_plugin_config  # noqa: PLC0415
+        name = object.__getattribute__(self, "_plugin_name")
+        if not name:
+            return {}
+        return load_plugin_config(name)
 
     def __getattr__(self, name: str):
         """Block every other BridgeContext attribute."""
