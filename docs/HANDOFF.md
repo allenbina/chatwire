@@ -1,72 +1,272 @@
-# Handoff — Phase 18: Bug Fixes (complete)
+# Handoff — Phase 19: Plugin Management System
 
-> v1.12.0 shipped. 144 Vitest, 15 E2E, 615 pytest — all green.
-> Phase 18 all 6 bugs fixed and deployed to mbair.
+> Phase 18 bugs fixed. v1.12.0 on mbair. 144 Vitest, 15 E2E, 615 pytest.
+> Plugin sandbox (tiers, SandboxedContext) already shipped in Phase 11.
+> This phase builds the user-facing plugin management UI and lifecycle.
+
+## Overview
+
+Build the full plugin management experience:
+1. Plugin page UI (VS Code / Notepad++ style)
+2. Plugin settings isolation + inline config
+3. Health monitoring + status indicators
+4. Update checking + version badges
+5. Marketplace browse + install flow
+6. Log viewer with filtering + export
+7. Logout icon on main screen
+
+## Architecture
+
+### Plugin storage
+```
+~/.chatwire/
+  config.json              ← app config (password, self handles, etc.)
+  plugins/
+    <plugin-name>/
+      config.json          ← plugin-specific settings (isolated)
+      state.json           ← health data (last run, error count)
+  read_state.db            ← conversation read tracking
+  chatwire.jsonl           ← structured app logs
+  plugin-audit.jsonl       ← security audit log (already exists)
+```
+
+Each plugin can only access its own `plugins/<name>/` directory.
+SandboxedContext enforces this.
+
+### Plugin manifest (in plugin's Python package)
+```python
+class MyPlugin(Integration):
+    NAME = "my-plugin"
+    TIER = "notify"
+    VERSION = "1.0.0"
+    MIN_SDK = "1.12.0"
+    MAX_SDK = "2.0.0"
+    ICON = "bell"                    # lucide icon name, or emoji
+    DISPLAY_NAME = "My Plugin"
+    DESCRIPTION = "Does cool things"
+    TAGS = ["notify", "push"]
+    SETTINGS_SCHEMA = {
+        "api_url": {"type": "text", "label": "API URL", "required": True},
+        "enabled": {"type": "toggle", "label": "Enabled", "default": False},
+    }
+```
+
+### Health tracking
+```json
+// ~/.chatwire/plugins/<name>/state.json
+{
+  "last_run": "2026-05-10T16:42:31Z",
+  "last_success": "2026-05-10T16:42:31Z",
+  "last_error": null,
+  "errors_24h": 0,
+  "total_runs": 1847,
+  "status": "healthy"          // healthy | degraded | failing
+}
+```
+
+Status derived from:
+- healthy: 0 errors in 24h
+- degraded: 1-5 errors in 24h
+- failing: 5+ errors in 24h OR last 3 consecutive runs failed
+
+## Chunks
+
+### Chunk 1: Plugin settings isolation + health tracking
+
+1. **Create `plugin_state.py`** (alongside bridge.py):
+   - `plugin_config_dir(name)` → `~/.chatwire/plugins/<name>/`
+   - `load_plugin_config(name)` → reads plugin's config.json
+   - `save_plugin_config(name, data)` → writes plugin's config.json
+   - `record_plugin_run(name, success, error_msg=None)` → updates state.json
+   - `get_plugin_health(name)` → returns status + stats from state.json
+   - `get_all_plugin_health()` → returns health for all installed plugins
+
+2. **Update bridge.py**:
+   - After each `on_inbound` / `on_notify` / `on_official_message` call,
+     wrap in try/except and call `record_plugin_run(name, success, error)`
+   - Pass plugin config dir to SandboxedContext so plugins can read their
+     own config via `self._ctx.plugin_config`
+
+3. **Add API endpoints** in `web/api_ui.py`:
+   - `GET /api/ui/plugins` — list installed plugins with health, tier, settings schema
+   - `GET /api/ui/plugins/<name>/config` — get plugin config
+   - `POST /api/ui/plugins/<name>/config` — save plugin config
+   - `POST /api/ui/plugins/<name>/enable` — enable plugin
+   - `POST /api/ui/plugins/<name>/disable` — disable plugin
+   - `GET /api/ui/plugins/marketplace` — fetch registry (already exists in registry.py)
+
+4. Run: `pytest --tb=short -q`
+   Commit. Push.
+
+### Chunk 2: Plugin management UI — installed section
+
+1. **Create `web/frontend/src/pages/PluginsPage.tsx`**:
+   - Route: `/plugins` (add to App.tsx, lazy-loaded)
+   - Top section: **Installed Plugins** (non-scrollable)
+   - Each plugin row:
+     - Icon (lucide icon from manifest, or first-letter fallback)
+     - Plugin name + description
+     - Tier badge (🟢 ui / 🟡 notify / ⚡ action / 🔵 official)
+     - Health dot (green / yellow / red)
+     - Status text: "✓ Connected" / "⚠️ Setup required" / "❌ Error: ..."
+     - [Disable] / [Enable] button
+     - [Remove] button
+     - Update badge: ↑ arrow if newer version available
+   - Each row is an accordion — expand to show inline settings form
+   - Settings form generated from plugin's SETTINGS_SCHEMA:
+     - `text` → Input field
+     - `password` → Password input
+     - `toggle` → Switch
+     - `select` → Dropdown
+     - `textarea` → Textarea
+     - [Save] button per plugin
+   - Plugins with missing required settings show ⚠️ badge
+
+2. **Add link to Plugins page**:
+   - Sidebar footer: "Settings | Plugins"
+   - Or within Settings as a prominent link/section
+
+3. Run: `npm run build && npm test -- --run`
+   Commit. Push.
+
+### Chunk 3: Marketplace browse + install flow
+
+1. **Bottom section of PluginsPage**: **Browse Marketplace**
+   - Search text input for filtering by name/description
+   - Tag filter buttons: notify, action, theme, color, ui, bridge
+   - Scrollable list of available plugins from registry
+   - Each row: icon, name, tier badge, description, [Install] button
+   - Already-installed plugins show "Installed ✓" instead of Install button
+
+2. **Install flow** — when [Install] is clicked:
+   - Show progress overlay with steps:
+     ```
+     ☐ Downloading package...
+     ☐ Verifying signature...
+     ☐ Installing dependencies...
+     ☐ Registering plugin...
+     ```
+   - Each step gets ✓ as it completes
+   - Backend endpoint: `POST /api/ui/plugins/install` with `{package_name}`
+   - Backend runs: `pip install <package>` in the chatwire venv
+   - On success: plugin appears in Installed section (disabled, ⚠️ if needs config)
+   - On failure: show error, offer retry
+   - **No forced config** — plugin sits disabled until user configures and enables
+
+3. **Uninstall**: `DELETE /api/ui/plugins/<name>`
+   - Backend: `pip uninstall -y <package>`, remove `~/.chatwire/plugins/<name>/`
+   - Confirm dialog: "Remove plugin and its settings?"
+
+4. Run: `npm run build && npm test -- --run`
+   Commit. Push.
+
+### Chunk 4: Update checking + SDK version compat
+
+1. **Update check** on app start + daily:
+   - Compare installed plugin versions against registry
+   - Store latest check result in `~/.chatwire/plugin-updates.json`
+   - API: `GET /api/ui/plugins/updates` → list of plugins with available updates
+
+2. **Update badge**: ↑ on plugin icon in the installed list
+   - Click → runs `pip install --upgrade <package>`
+   - Shows same progress overlay as install
+
+3. **SDK version check**:
+   - On chatwire upgrade, check each plugin's MIN_SDK / MAX_SDK
+   - If outside range, show warning: "Plugin X may not be compatible with
+     this version of chatwire"
+   - Don't prevent loading — just warn
+
+4. Run tests. Commit. Push.
+
+### Chunk 5: Log viewer
+
+1. **Backend structured logging**:
+   - Create `web/log_stream.py`:
+     - All log output goes to `~/.chatwire/chatwire.jsonl`
+     - Each line: `{"ts": "...", "source": "core|<plugin>", "level": "info|warn|error", "msg": "..."}`
+     - Auto-rotate at 10MB
+   - Update bridge.py to use structured logger for all events
+   - Update each integration to log through the structured logger
+
+2. **SSE endpoint**: `GET /api/ui/logs/stream?source=all&level=warn`
+   - Streams new log lines as SSE events
+   - Filterable by source and level
+
+3. **History endpoint**: `GET /api/ui/logs?since=<ts>&limit=100&source=&level=`
+   - Returns recent log lines as JSON array
+
+4. **Frontend `LogsPage.tsx`**:
+   - Route: `/logs` (add to App.tsx, lazy-loaded)
+   - Filter bar: source dropdown (All / Core / each plugin), level dropdown
+   - Search text input
+   - Log lines in a virtualised list (reuse @tanstack/react-virtual)
+   - Pause button (stops auto-scroll, keeps receiving)
+   - Export button → downloads as .log or .json
+   - Auto-scroll follows latest unless user scrolls up
+
+5. **Link from sidebar footer**: "Settings | Plugins | Logs"
+
+6. Run tests. Commit. Push.
+
+### Chunk 6: Logout icon + final deploy
+
+1. **Logout icon** (#45):
+   - Check if password is set: `GET /api/ui/auth/has-password`
+   - If yes, show small `LogOut` icon from lucide in sidebar footer
+   - Click → `GET /logout`
+   - If no password, don't show the icon
+
+2. **Final test suite**: `npm run build && npm test -- --run && pytest --tb=short -q`
+
+3. **Deploy to mbair**:
+   ```bash
+   SITE="/Users/allen/.local/pipx/venvs/chatwire/lib/python3.14/site-packages/web"
+   ssh mbair "rm -rf $SITE/frontend/dist"
+   scp -r web/frontend/dist mbair:"$SITE/frontend/dist"
+   scp web/main.py mbair:"$SITE/main.py"
+   scp web/api_ui.py mbair:"$SITE/api_ui.py"
+   ssh mbair "find $SITE -name __pycache__ -exec rm -rf {} + 2>/dev/null; true"
+   ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.web"
+   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
+   ```
+
+4. **Notify**:
+   ```bash
+   curl -s -d "Phase 19 complete — plugin management UI, marketplace, health, logs, logout icon" ntfy.sh/p9SKpYzY70LlyK1N
+   ```
 
 ## 1. State
 
-- **mbair**: v1.12.0 deployed and healthy (`/healthz` → ok).
-- **Vitest**: 144 tests (up from 132). All green.
-- **Phase 18**: All three chunks shipped.
+- **mbair**: v1.12.0 deployed and healthy.
+- **Tests**: 144 Vitest, 15 E2E, 615 pytest. All green.
 
-## 2. What shipped this phase
+## 2. Task list
 
-### Chunk 1 (commit a20dd8a)
-1. **Link previews (#30)** — `LinkPreview` TypeScript type updated to include
-   `domain` and `image_path` (matching what the backend actually sends).
-   `PreviewCard` now serves the image via `/attachment?path=...&size=thumb`
-   and shows `domain` as the label — matching the old Jinja2 `_messages.html`.
-
-2. **Video fallback (#32)** — `VideoAttachment` uses `useState(false)` for
-   `videoError`. On `<video onError>`, swaps the video for a `<a download>`
-   link so HEVC-incapable browsers get a useful fallback.
-
-3. **Popout window (#35)** — `ConversationHeader` now uses `<button>` +
-   `window.open(url, '_blank', 'width=480,height=720,noopener')` instead of
-   `<a target="_blank">`, so the popout opens as a true window, not a tab.
-
-### Chunk 2 (commit 0cc3793)
-4. **Bubble shapes (#33)** — replaced `rounded-[var(--radius-bubble)]` with
-   `rounded-2xl` in all three bubble containers. The Tailwind v4 arbitrary-
-   value class was conflicting with `rounded-br-sm` / `rounded-bl-sm` ordering;
-   using the named class makes the CSS output order deterministic.
-
-5. **About section (#31)** — removed About from the settings accordion.
-   `AboutSection` now renders below the accordion as always-visible plain text
-   (smaller font, muted color). `InfoIcon` helper removed (was only used here).
-
-6. **Contact photos (#34)** — `ConversationList` and `ConversationHeader`
-   (ChatPage) now include `<AvatarImage src="/avatar?handle=...">` inside the
-   shadcn `Avatar` shell for 1:1 conversations. `AvatarFallback` (initials)
-   shows automatically when the endpoint returns no image.
-
-### Chunk 3 (commit 7d293d8)
-- Added `MessageBubble.test.tsx` (6 new tests):
-  link preview renders, preview img uses /attachment endpoint, video onError
-  replaces element with download link, bubble corner classes.
-- Added 2 tests to `ConversationList.test.tsx`:
-  avatar img has `/avatar?handle=` src for 1:1, no avatar img for groups.
-  Added `@radix-ui/react-avatar` mock so AvatarImage renders unconditionally
-  in jsdom (radix removes the img from DOM on load error in jsdom).
-- Deployed dist to mbair; health check confirmed green.
+- [ ] Chunk 1: Plugin settings isolation + health tracking (backend)
+- [ ] Chunk 2: Plugin management UI — installed section (frontend)
+- [ ] Chunk 3: Marketplace browse + install flow
+- [ ] Chunk 4: Update checking + SDK version compat
+- [ ] Chunk 5: Log viewer (backend + frontend)
+- [ ] Chunk 6: Logout icon + final deploy
 
 ## 3. Follow-ups (not in this phase)
 
-- #20 Automation engine
-- #28 Trigger grammar
+- #20 Automation engine + #28 trigger grammar
 - #27 MQTT output
 - #23 Data exposure warning
-- #14 Theme plugin registration
-- #15 Per-theme custom CSS scoping
-- #36 Pinnable settings
 - #37 Theme picker dropdowns
 - #38 Photo CDN
 - #39 Full semantic color picker
 - #40 CSS library evaluation
-- #41 Demo app with sample data
+- #41 Demo app
+- #42 Visual polish pass
+- #43 Downloadable theme packages
+- #44 Apprise notification plugin
+- #14, #15 Theme plugin registration, per-theme CSS
+- #36 Pinnable settings
 - #21, #22 Documentation
 - #24 Discord server
-- #25 Uninstaller
 - #1 Mac DMG
 - #2 Custom marketplaces
 
@@ -75,13 +275,34 @@
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Phase 18 complete — all 6 bugs fixed and deployed.
+STATE: Phase 19 — Plugin Management System.
   v1.12.0 on mbair. 144 Vitest, 15 E2E, 615 pytest — all green.
+  Plugin sandbox (tiers, SandboxedContext) already shipped in Phase 11.
 
-Pick the highest-value item from §3 (Follow-ups) and implement it.
-Suggested next: #20 Automation engine or #36 Pinnable settings.
+PRIORITY: Chunk 1 — Plugin settings isolation + health tracking.
 
-Before starting, check the issue tracker / any relevant design docs.
-Implement, test (npm run build && npm test -- --run), commit, push.
-Update HANDOFF.md when done. Notify ntfy.sh/p9SKpYzY70LlyK1N on completion.
+STEP 1: Create plugin_state.py
+  See §Architecture "Plugin storage" for directory structure.
+  Functions: plugin_config_dir, load/save_plugin_config,
+  record_plugin_run, get_plugin_health, get_all_plugin_health.
+  See §Chunks Chunk 1 step 1 for full spec.
+
+STEP 2: Update bridge.py
+  Wrap on_inbound/on_notify/on_official_message in try/except.
+  Call record_plugin_run after each. Pass plugin config dir to
+  SandboxedContext.
+
+STEP 3: Add API endpoints in web/api_ui.py
+  GET/POST /api/ui/plugins, GET/POST /api/ui/plugins/<name>/config,
+  POST enable/disable. See §Chunks Chunk 1 step 3.
+
+STEP 4: pytest --tb=short -q
+  Fix failures. Commit when green. Push.
+
+Then continue to Chunks 2-6 in order. Read each spec before starting.
+
+After EACH chunk — commit, push, and notify:
+  curl -s -d "Phase 19 Chunk N complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+
+The loop script auto-deploys frontend dist to mbair after each session.
 ```
