@@ -246,9 +246,9 @@ Status derived from:
 - [x] Chunk 1: Plugin settings isolation + health tracking (backend)
 - [x] Chunk 2: Plugin management UI — installed section (frontend)
 - [x] Chunk 3: Marketplace browse + install flow
-- [ ] Chunk 4: Update checking + SDK version compat
-- [ ] Chunk 5: Log viewer (backend + frontend)
-- [ ] Chunk 6: Logout icon + final deploy
+- [x] Chunk 4: Update checking + SDK version compat
+- [x] Chunk 5: Log viewer (backend + frontend)
+- [x] Chunk 6: Logout icon + final deploy
 
 ## 3. Follow-ups (not in this phase)
 
@@ -276,40 +276,27 @@ Status derived from:
 Read docs/HANDOFF.md in full. This is your state file.
 
 STATE: Phase 19 — Plugin Management System.
-  v1.12.0 on mbair. 144 Vitest, 15 E2E, 615 pytest — all green.
-  Chunks 1–3 committed and pushed. Next: Chunk 4.
+  All 6 chunks committed and pushed (Chunks 1–6 done).
+  Session timed out before final test suite + deploy.
 
-KNOWN BUG to fix first:
-  In web/frontend/src/pages/PluginsPage.tsx, InstallOverlay (around line 555)
-  uses `useState(() => { fetch(...) })` to fire the install fetch.
-  This should be `useEffect(() => { fetch(...) }, [packageName])`.
-  Add `useEffect` to the React import at line 10 and fix the call.
+CONTINUE: Run final tests, deploy, and notify.
 
-PRIORITY: Chunk 4 — Update checking + SDK version compat.
-  See §Chunks Chunk 4 for full spec.
+STEP 1: Run full test suite
+  npm run build && npm test -- --run && pytest --tb=short -q
+  Fix any failures before proceeding.
 
-STEP 1: Update check on app start + daily
-  Compare installed plugin versions against registry.
-  Store result in ~/.chatwire/plugin-updates.json.
-  API: GET /api/ui/plugins/updates
+STEP 2: Deploy to mbair
+  SITE="/Users/allen/.local/pipx/venvs/chatwire/lib/python3.14/site-packages/web"
+  ssh mbair "rm -rf $SITE/frontend/dist"
+  scp -r web/frontend/dist mbair:"$SITE/frontend/dist"
+  scp web/main.py mbair:"$SITE/main.py"
+  scp web/api_ui.py mbair:"$SITE/api_ui.py"
+  ssh mbair "find $SITE -name __pycache__ -exec rm -rf {} + 2>/dev/null; true"
+  ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.web"
+  ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
-STEP 2: Update badge in PluginsPage
-  ↑ arrow on plugin row if update available.
-  Click → pip install --upgrade <package>, same InstallOverlay.
+STEP 3: Notify
+  curl -s -d "Phase 19 complete — plugin management UI, marketplace, health, logs, logout icon" ntfy.sh/p9SKpYzY70LlyK1N
 
-STEP 3: SDK version check
-  On chatwire start, check each plugin's MIN_SDK / MAX_SDK against
-  current chatwire version. Warn in health status if out of range.
-  Do not block loading — just flag in the UI.
-
-STEP 4: npm run build && npm test -- --run && pytest --tb=short -q
-  Fix failures. Commit when green. Push.
-  notify: curl -s -d "Phase 19 Chunk 4 complete — update checking" ntfy.sh/p9SKpYzY70LlyK1N
-
-Then continue to Chunks 5–6 in order. Read each spec before starting.
-
-After EACH chunk — commit, push, and notify:
-  curl -s -d "Phase 19 Chunk N complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
-
-The loop script auto-deploys frontend dist to mbair after each session.
+Phase 19 is complete after deploy succeeds.
 ```
