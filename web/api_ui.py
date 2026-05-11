@@ -876,6 +876,7 @@ class PluginConfigBody(BaseModel):
 
 class PluginInstallBody(BaseModel):
     package_name: str
+    upgrade: bool = False
 
 
 @router.get("/plugins")
@@ -911,6 +912,29 @@ async def ui_plugins_marketplace():
     try:
         plugins = await asyncio.to_thread(_get)
         return {"plugins": plugins}
+    except Exception as exc:
+        raise HTTPException(500, str(exc)) from exc
+
+
+@router.get("/plugins/updates")
+async def ui_plugins_updates():
+    """Return plugins that have newer versions available on PyPI.
+
+    Results are cached in ~/.chatwire/plugin-updates.json for 24 hours.
+    The cache is refreshed automatically when it is stale.
+
+    Response::
+
+        {"updates": [{"name": "...", "dist_name": "...",
+                      "current_version": "...", "latest_version": "..."}]}
+    """
+    def _check():
+        from plugin_state import get_plugin_updates  # noqa: PLC0415
+        return get_plugin_updates()
+
+    try:
+        updates = await asyncio.to_thread(_check)
+        return {"updates": updates}
     except Exception as exc:
         raise HTTPException(500, str(exc)) from exc
 
@@ -988,8 +1012,12 @@ async def ui_plugin_install(body: PluginInstallBody):
         raise HTTPException(400, f"Invalid package name: {package_name!r}")
 
     def _install():
+        pip_args = [_sys.executable, "-m", "pip", "install", "--no-cache-dir"]
+        if body.upgrade:
+            pip_args.append("--upgrade")
+        pip_args.append(package_name)
         result = _subprocess.run(
-            [_sys.executable, "-m", "pip", "install", "--no-cache-dir", package_name],
+            pip_args,
             capture_output=True, text=True, timeout=300,
         )
         if result.returncode != 0:

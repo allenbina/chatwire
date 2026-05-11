@@ -264,7 +264,7 @@ class TestDiscoverPluginClasses:
 
     def test_all_values_have_name_and_schema(self):
         classes = ps.discover_plugin_classes()
-        for name, cls in classes.items():
+        for name, (cls, dist_name) in classes.items():
             assert isinstance(name, str)
             assert hasattr(cls, "NAME")
             assert hasattr(cls, "SETTINGS_SCHEMA")
@@ -296,7 +296,177 @@ class TestBuildPluginList:
         required = {
             "name", "display_name", "description", "icon", "tier",
             "version", "tags", "settings_schema", "enabled", "health",
-            "needs_config",
+            "needs_config", "sdk_compat", "sdk_warning",
         }
         for p in result:
             assert required <= set(p.keys()), f"Missing keys in plugin {p['name']}"
+
+
+# ---------------------------------------------------------------------------
+# Version comparison utilities
+# ---------------------------------------------------------------------------
+
+class TestParseVersion:
+    @pytest.mark.parametrize("v,expected", [
+        ("1.0.0", (1, 0, 0)),
+        ("1.12.3", (1, 12, 3)),
+        ("2.0.0-beta", (2, 0, 0)),
+        ("0.9", (0, 9)),
+        ("bad", ()),
+    ])
+    def test_parse_version(self, v, expected):
+        assert ps._parse_version(v) == expected
+
+    def test_version_gt(self):
+        assert ps._version_gt("1.2.0", "1.1.0")
+        assert not ps._version_gt("1.0.0", "1.0.0")
+        assert not ps._version_gt("1.0.0", "2.0.0")
+
+    def test_version_lt(self):
+        assert ps._version_lt("1.0.0", "2.0.0")
+        assert not ps._version_lt("2.0.0", "1.0.0")
+        assert not ps._version_lt("1.0.0", "1.0.0")
+
+
+# ---------------------------------------------------------------------------
+# SDK compat
+# ---------------------------------------------------------------------------
+
+class TestSdkCompat:
+    class _Plugin:
+        """Stub integration class for SDK compat tests."""
+        MIN_SDK = None
+        MAX_SDK = None
+
+    def test_no_constraints_always_compat(self):
+        ok, warn = ps._sdk_compat(self._Plugin, "1.12.0")
+        assert ok is True
+        assert warn is None
+
+    def test_below_min_sdk(self):
+        class P(self._Plugin):
+            MIN_SDK = "2.0.0"
+
+        ok, warn = ps._sdk_compat(P, "1.12.0")
+        assert ok is False
+        assert "2.0.0" in warn
+
+    def test_above_max_sdk(self):
+        class P(self._Plugin):
+            MAX_SDK = "1.11.0"
+
+        ok, warn = ps._sdk_compat(P, "1.12.0")
+        assert ok is False
+        assert "1.11.0" in warn
+
+    def test_within_range(self):
+        class P(self._Plugin):
+            MIN_SDK = "1.10.0"
+            MAX_SDK = "2.0.0"
+
+        ok, warn = ps._sdk_compat(P, "1.12.0")
+        assert ok is True
+        assert warn is None
+
+    def test_exact_min_sdk_boundary(self):
+        class P(self._Plugin):
+            MIN_SDK = "1.12.0"
+
+        ok, warn = ps._sdk_compat(P, "1.12.0")
+        assert ok is True  # equal is not "less than"
+
+    def test_exact_max_sdk_boundary(self):
+        class P(self._Plugin):
+            MAX_SDK = "1.12.0"
+
+        ok, warn = ps._sdk_compat(P, "1.12.0")
+        assert ok is True  # equal is not "greater than"
+
+
+# ---------------------------------------------------------------------------
+# Update checking
+# ---------------------------------------------------------------------------
+
+class TestCheckPluginUpdates:
+    class _Cls:
+        NAME = "test-plugin"
+        VERSION = "1.0.0"
+        SETTINGS_SCHEMA = {}
+
+    def test_no_pip_plugins_returns_empty(self):
+        """Built-in plugins (dist_name=None) are skipped."""
+        classes = {"test-plugin": (self._Cls, None)}
+        updates = ps.check_plugin_updates(classes=classes)
+        assert updates == []
+
+    def test_no_version_returns_empty(self):
+        class NoCls:
+            NAME = "x"
+            SETTINGS_SCHEMA = {}
+            # No VERSION attribute
+
+        classes = {"x": (NoCls, "chatwire-x")}
+        updates = ps.check_plugin_updates(classes=classes)
+        assert updates == []
+
+    def test_newer_version_found(self, monkeypatch):
+        """If PyPI returns a newer version, it should appear in updates."""
+        monkeypatch.setattr(ps, "_pypi_latest_version", lambda dist, **kw: "2.0.0")
+        classes = {"test-plugin": (self._Cls, "chatwire-test")}
+        updates = ps.check_plugin_updates(classes=classes)
+        assert len(updates) == 1
+        assert updates[0]["name"] == "test-plugin"
+        assert updates[0]["latest_version"] == "2.0.0"
+        assert updates[0]["current_version"] == "1.0.0"
+
+    def test_same_version_not_in_updates(self, monkeypatch):
+        monkeypatch.setattr(ps, "_pypi_latest_version", lambda dist, **kw: "1.0.0")
+        classes = {"test-plugin": (self._Cls, "chatwire-test")}
+        updates = ps.check_plugin_updates(classes=classes)
+        assert updates == []
+
+    def test_older_registry_not_in_updates(self, monkeypatch):
+        monkeypatch.setattr(ps, "_pypi_latest_version", lambda dist, **kw: "0.9.0")
+        classes = {"test-plugin": (self._Cls, "chatwire-test")}
+        updates = ps.check_plugin_updates(classes=classes)
+        assert updates == []
+
+    def test_pypi_error_silently_skipped(self, monkeypatch):
+        monkeypatch.setattr(ps, "_pypi_latest_version", lambda dist, **kw: None)
+        classes = {"test-plugin": (self._Cls, "chatwire-test")}
+        updates = ps.check_plugin_updates(classes=classes)
+        assert updates == []
+
+
+class TestSaveLoadPluginUpdates:
+    def test_roundtrip(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(ps, "_UPDATES_CACHE", tmp_path / "plugin-updates.json")
+        data = [{"name": "x", "dist_name": "chatwire-x",
+                 "current_version": "1.0.0", "latest_version": "2.0.0"}]
+        ps.save_plugin_updates(data)
+        assert ps.load_plugin_updates() == data
+
+    def test_load_missing_returns_empty(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(ps, "_UPDATES_CACHE", tmp_path / "no-file.json")
+        assert ps.load_plugin_updates() == []
+
+    def test_get_uses_cache_when_fresh(self, tmp_path, monkeypatch):
+        cache = tmp_path / "plugin-updates.json"
+        monkeypatch.setattr(ps, "_UPDATES_CACHE", cache)
+        cached = [{"name": "cached"}]
+        ps.save_plugin_updates(cached)
+        # Should return cached without calling check_plugin_updates
+        called = []
+        monkeypatch.setattr(ps, "check_plugin_updates", lambda **kw: called.append(1) or [])
+        result = ps.get_plugin_updates(force=False)
+        assert result == cached
+        assert not called  # cache was fresh
+
+    def test_get_force_bypasses_cache(self, tmp_path, monkeypatch):
+        cache = tmp_path / "plugin-updates.json"
+        monkeypatch.setattr(ps, "_UPDATES_CACHE", cache)
+        ps.save_plugin_updates([{"name": "old"}])
+        monkeypatch.setattr(ps, "check_plugin_updates",
+                            lambda **kw: [{"name": "fresh"}])
+        result = ps.get_plugin_updates(force=True)
+        assert result == [{"name": "fresh"}]

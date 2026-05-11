@@ -4,6 +4,7 @@ Directory structure:
     ~/.chatwire/plugins/<name>/
         config.json   — plugin-specific settings (isolated per-plugin)
         state.json    — health data (last run, error count, consecutive fails)
+    ~/.chatwire/plugin-updates.json — cached update-check results (24 h TTL)
 
 Health status derivation:
     healthy   — 0 errors in last 24 h
@@ -18,18 +19,74 @@ import inspect
 import json
 import logging
 import os
+import re
 import stat
+import time
+import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
 log = logging.getLogger("chatwire.plugin_state")
 
 _PLUGINS_DIR = Path.home() / ".chatwire" / "plugins"
+_UPDATES_CACHE = Path.home() / ".chatwire" / "plugin-updates.json"
+_UPDATES_TTL = 86_400  # 24 hours
 
 _FAILING_CONSEC = 3   # consecutive failures → failing
 _FAILING_24H = 5      # errors in 24 h → failing
 _DEGRADED_24H = 1     # errors in 24 h → degraded (below _FAILING_24H)
 _WINDOW_S = 86_400    # 24 hours in seconds
+
+try:
+    from _version import __version__ as _CHATWIRE_VERSION  # noqa: PLC0415
+except ImportError:
+    _CHATWIRE_VERSION = "0.0.0"
+
+
+# ---------------------------------------------------------------------------
+# Version comparison utilities
+# ---------------------------------------------------------------------------
+
+def _parse_version(v: str) -> tuple[int, ...]:
+    """Parse a semver-ish string to a comparable int tuple.
+
+    Examples: "1.12.0" → (1, 12, 0), "2.0.0-beta" → (2, 0, 0).
+    Returns (0,) for unparseable strings.
+    """
+    try:
+        parts = re.split(r"[.\-]", v)
+        return tuple(int(p) for p in parts if p.isdigit())
+    except Exception:
+        return (0,)
+
+
+def _version_gt(a: str, b: str) -> bool:
+    """Return True if version string a is strictly greater than b."""
+    return _parse_version(a) > _parse_version(b)
+
+
+def _version_lt(a: str, b: str) -> bool:
+    """Return True if version string a is strictly less than b."""
+    return _parse_version(a) < _parse_version(b)
+
+
+# ---------------------------------------------------------------------------
+# SDK compatibility check
+# ---------------------------------------------------------------------------
+
+def _sdk_compat(cls: type, current_version: str) -> tuple[bool, str | None]:
+    """Check whether a plugin's MIN_SDK / MAX_SDK allows *current_version*.
+
+    Returns (compatible: bool, warning_message: str | None).
+    """
+    min_sdk = getattr(cls, "MIN_SDK", None)
+    max_sdk = getattr(cls, "MAX_SDK", None)
+
+    if min_sdk and _version_lt(current_version, min_sdk):
+        return False, f"Requires chatwire >= {min_sdk} (installed: {current_version})"
+    if max_sdk and _version_gt(current_version, max_sdk):
+        return False, f"Requires chatwire <= {max_sdk} (installed: {current_version})"
+    return True, None
 
 
 # ---------------------------------------------------------------------------
@@ -199,6 +256,102 @@ def get_all_plugin_health() -> dict[str, dict]:
 
 
 # ---------------------------------------------------------------------------
+# Plugin update checking (compare installed vs PyPI latest)
+# ---------------------------------------------------------------------------
+
+def _pypi_latest_version(dist_name: str, timeout: int = 10) -> str | None:
+    """Fetch the latest release version of *dist_name* from PyPI.
+
+    Returns the version string on success, None on any error.
+    """
+    try:
+        url = f"https://pypi.org/pypi/{dist_name}/json"
+        req = urllib.request.Request(
+            url, headers={"User-Agent": "chatwire/1 update-check"}
+        )
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = json.loads(resp.read())
+        version: str = data["info"]["version"]
+        return version
+    except Exception as exc:
+        log.debug("update check: PyPI fetch failed for %s: %s", dist_name, exc)
+        return None
+
+
+def check_plugin_updates(classes: dict | None = None) -> list[dict]:
+    """Compare installed pip-plugin versions against PyPI latest releases.
+
+    Returns a list of dicts for plugins where an update is available::
+
+        [{"name": "...", "dist_name": "...", "current_version": "...", "latest_version": "..."}]
+
+    Built-in (non-pip) plugins are skipped. Network errors are silently
+    skipped per-plugin so a single bad lookup never blocks the rest.
+    """
+    if classes is None:
+        classes = discover_plugin_classes()
+
+    updates = []
+    for name, (cls, dist_name) in sorted(classes.items()):
+        if dist_name is None:
+            continue  # built-in — not pip-installed
+        current = getattr(cls, "VERSION", None)
+        if not current:
+            continue
+        latest = _pypi_latest_version(dist_name)
+        if latest and _version_gt(latest, current):
+            updates.append({
+                "name": name,
+                "dist_name": dist_name,
+                "current_version": current,
+                "latest_version": latest,
+            })
+    return updates
+
+
+def save_plugin_updates(updates: list[dict]) -> None:
+    """Persist update-check results to ~/.chatwire/plugin-updates.json."""
+    _UPDATES_CACHE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = _UPDATES_CACHE.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(updates, indent=2, sort_keys=True))
+    tmp.replace(_UPDATES_CACHE)
+
+
+def load_plugin_updates() -> list[dict]:
+    """Load cached update-check results. Returns [] if not yet written."""
+    if not _UPDATES_CACHE.exists():
+        return []
+    try:
+        data = json.loads(_UPDATES_CACHE.read_text())
+        return data if isinstance(data, list) else []
+    except Exception:
+        log.exception("failed to read plugin-updates.json")
+        return []
+
+
+def get_plugin_updates(force: bool = False) -> list[dict]:
+    """Return plugin update info, refreshing from PyPI if the cache is stale.
+
+    The cache file (~/.chatwire/plugin-updates.json) is considered fresh for
+    24 hours. Pass ``force=True`` to bypass the TTL and always re-fetch.
+    """
+    if not force and _UPDATES_CACHE.exists():
+        try:
+            age = time.time() - _UPDATES_CACHE.stat().st_mtime
+            if age < _UPDATES_TTL:
+                return load_plugin_updates()
+        except Exception:
+            pass
+
+    updates = check_plugin_updates()
+    try:
+        save_plugin_updates(updates)
+    except Exception:
+        log.exception("failed to save plugin-updates.json")
+    return updates
+
+
+# ---------------------------------------------------------------------------
 # Integration class discovery (for the web UI plugin list)
 # ---------------------------------------------------------------------------
 
@@ -295,6 +448,8 @@ def build_plugin_list(cfg: dict) -> list[dict]:
             for f in required_fields
         )
 
+        compat, sdk_warning = _sdk_compat(cls, _CHATWIRE_VERSION)
+
         out.append({
             "name": name,
             "display_name": getattr(cls, "DISPLAY_NAME", name),
@@ -310,5 +465,7 @@ def build_plugin_list(cfg: dict) -> list[dict]:
             "health": health,
             "needs_config": needs_config,
             "dist_name": dist_name,  # pip distribution name, None for built-ins
+            "sdk_compat": compat,
+            "sdk_warning": sdk_warning,
         })
     return out

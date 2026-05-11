@@ -7,7 +7,7 @@
  *
  * Route: /plugins  (lazy-loaded from App.tsx)
  */
-import { useState, useCallback } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -81,6 +81,15 @@ interface Plugin {
   health: PluginHealth
   needs_config: boolean
   dist_name: string | null
+  sdk_compat: boolean
+  sdk_warning: string | null
+}
+
+interface PluginUpdate {
+  name: string
+  dist_name: string
+  current_version: string
+  latest_version: string
 }
 
 interface RegistryPlugin {
@@ -353,12 +362,16 @@ function SchemaForm({
 
 function PluginRow({
   plugin,
+  update,
   onToggle,
   onRemove,
+  onUpdate,
 }: {
   plugin: Plugin
+  update?: PluginUpdate
   onToggle: (p: Plugin, enabled: boolean) => void
   onRemove: (p: Plugin) => void
+  onUpdate: (p: Plugin, u: PluginUpdate) => void
 }) {
   const queryClient = useQueryClient()
 
@@ -423,6 +436,27 @@ function PluginRow({
               )}
               {plugin.needs_config && (
                 <span className="text-[10px] text-yellow-500" title="Setup required">⚠️</span>
+              )}
+              {!plugin.sdk_compat && plugin.sdk_warning && (
+                <span
+                  className="text-[10px] text-orange-500 font-mono"
+                  title={plugin.sdk_warning}
+                >
+                  ⚠ SDK
+                </span>
+              )}
+              {update && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    onUpdate(plugin, update)
+                  }}
+                  className="inline-flex items-center gap-0.5 text-[10px] text-blue-400 hover:text-blue-300 font-mono bg-blue-500/10 px-1.5 py-0.5 rounded transition-colors"
+                  title={`Update to v${update.latest_version}`}
+                >
+                  ↑ v{update.latest_version}
+                </button>
               )}
             </div>
             <div className="flex items-center gap-1.5 mt-0.5">
@@ -536,9 +570,11 @@ function PluginRow({
 
 function InstallOverlay({
   packageName,
+  upgradeMode = false,
   onClose,
 }: {
   packageName: string
+  upgradeMode?: boolean
   onClose: () => void
 }) {
   const queryClient = useQueryClient()
@@ -551,13 +587,13 @@ function InstallOverlay({
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState(false)
 
-  // Run install on mount
-  useState(() => {
+  // Run install on mount (or when packageName changes)
+  useEffect(() => {
     fetch('/api/ui/plugins/install', {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ package_name: packageName }),
+      body: JSON.stringify({ package_name: packageName, upgrade: upgradeMode }),
     })
       .then(async (r) => {
         const data = await r.json()
@@ -569,19 +605,20 @@ function InstallOverlay({
         ])
         setDone(true)
         queryClient.invalidateQueries({ queryKey: ['plugins'] })
+        queryClient.invalidateQueries({ queryKey: ['plugin-updates'] })
       })
       .catch((e) => {
         setError(e.message ?? 'Install failed')
         setSteps((prev) => prev.map((s) => (s.done ? s : { ...s, error: 'failed' })))
       })
-  })
+  }, [packageName]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <Dialog open onOpenChange={() => (done || error) && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Installing {packageName}</DialogTitle>
-          <DialogDescription>Please wait while the plugin is installed.</DialogDescription>
+          <DialogTitle>{upgradeMode ? 'Updating' : 'Installing'} {packageName}</DialogTitle>
+          <DialogDescription>Please wait while the plugin is {upgradeMode ? 'updated' : 'installed'}.</DialogDescription>
         </DialogHeader>
         <div className="space-y-2 px-6 py-2">
           {steps.map((step, i) => (
@@ -787,6 +824,7 @@ export function PluginsPage() {
   const [consentFor, setConsentFor] = useState<Plugin | null>(null)
   const [pendingToggle, setPendingToggle] = useState<boolean | null>(null)
   const [removeFor, setRemoveFor] = useState<Plugin | null>(null)
+  const [updateFor, setUpdateFor] = useState<{ plugin: Plugin; update: PluginUpdate } | null>(null)
 
   const { data, isLoading, isError } = useQuery<{ plugins: Plugin[] }>({
     queryKey: ['plugins'],
@@ -794,6 +832,17 @@ export function PluginsPage() {
       fetch('/api/ui/plugins', { credentials: 'same-origin' }).then((r) => r.json()),
     staleTime: 30_000,
   })
+
+  const { data: updatesData } = useQuery<{ updates: PluginUpdate[] }>({
+    queryKey: ['plugin-updates'],
+    queryFn: () =>
+      fetch('/api/ui/plugins/updates', { credentials: 'same-origin' }).then((r) => r.json()),
+    staleTime: 60 * 60_000, // 1 hour — server caches for 24h anyway
+  })
+
+  const updateMap = new Map<string, PluginUpdate>(
+    (updatesData?.updates ?? []).map((u) => [u.name, u])
+  )
 
   const plugins = data?.plugins ?? []
   const installedNames = new Set(plugins.flatMap((p) => [p.name, p.dist_name ?? ''].filter(Boolean)))
@@ -847,6 +896,10 @@ export function PluginsPage() {
     setRemoveFor(plugin)
   }
 
+  function handleUpdate(plugin: Plugin, update: PluginUpdate) {
+    setUpdateFor({ plugin, update })
+  }
+
   return (
     <Layout>
       <div className="flex flex-col h-full">
@@ -888,8 +941,10 @@ export function PluginsPage() {
                     <PluginRow
                       key={plugin.name}
                       plugin={plugin}
+                      update={updateMap.get(plugin.name)}
                       onToggle={handleToggle}
                       onRemove={handleRemove}
+                      onUpdate={handleUpdate}
                     />
                   ))}
                 </Accordion>
@@ -928,6 +983,15 @@ export function PluginsPage() {
             }
           }}
           onCancel={() => setRemoveFor(null)}
+        />
+      )}
+
+      {/* Update overlay */}
+      {updateFor && (
+        <InstallOverlay
+          packageName={updateFor.update.dist_name}
+          upgradeMode
+          onClose={() => setUpdateFor(null)}
         />
       )}
     </Layout>
