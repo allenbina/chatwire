@@ -269,7 +269,7 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0 }: Mess
                   width: '100%',
                   transform: `translateY(${vItem.start}px)`,
                 }}
-                className="px-4 py-1.5"
+                className="px-4 py-1.5 flex flex-col"
               >
                 {/* Sender label for incoming group messages */}
                 {isGroup && !msg.from_me && msg.sender_name && (
