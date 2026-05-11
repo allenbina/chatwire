@@ -1,148 +1,90 @@
-# Handoff — Phase 22: Bug Fixes + Missing Backend Wiring
+# Handoff — Phase 23: Follow-ups and New Features
 
-> Phase 21 complete. v1.12.0 on mbair. 163 Vitest, 737 pytest.
+> Phase 22 complete. v1.13.0 on mbair. 163 Vitest, 751 pytest.
 
 ## 1. State
 
-- **mbair**: v1.12.0 deployed. pip install from git via deploy key working.
-- **Tests**: 163 Vitest, 737 pytest. E2E: continue-on-error (mocks stale).
+- **mbair**: v1.13.0 deployed and healthy (`/healthz` returns ok).
+- **Tests**: 163 Vitest, 751 pytest. E2E: continue-on-error (mocks stale).
+- **Phase 22 shipped**: All 5 chunks complete — log viewer wiring, groups
+  fix, API key edit, auto dark/light theme, offline indicator + mark-seen
+  on scroll.
 
-## 2. Bugs and missing wiring to fix
+## 2. What shipped in Phase 22
 
-### Chunk 1: Fix log viewer — wire structured logging
+| Chunk | Issue | Summary |
+|-------|-------|---------|
+| 1 | #60 | `web.log_stream` wired into web process — startup, inbound msg (sender name only), outbound send, plugin enable/disable written to `~/.chatwire/chatwire.jsonl` |
+| 2 | #61 | Removed WHITELIST guard from `GET /api/ui/messages` — groups 403 on open fixed |
+| 3 | #63 | API key inline edit — Edit button per row, inline name+scope form, PATCH endpoint |
+| 4 | #62 | Auto dark/light theme — 'Auto' option in scheme picker, matchMedia listener, dark/light sub-dropdowns |
+| 5 | #64 #65 | Mark seen on scroll (not on open); offline indicator in sidebar + compose box |
 
-The log viewer UI exists but no logs are being written.
-`~/.chatwire/chatwire.jsonl` doesn't exist.
+## 3. Follow-ups (pick from here)
 
-1. **Wire `log_stream.py` into the web process**:
-   - In `web/main.py` startup, initialize the structured logger
-   - Log key events: inbound message (sender name only), outbound send,
-     plugin hook calls, errors, service start/stop
-   - Write to `~/.chatwire/chatwire.jsonl` in the format LogsPage expects:
-     `{"ts": "ISO8601", "source": "core|plugin_name", "level": "info|warn|error", "msg": "..."}`
+### High priority
 
-2. **Fix the SSE stream endpoint** if it's not connected:
-   - Check `GET /api/ui/logs/stream` — should stream new lines as SSE
-   - The LogsPage shows "offline" if the SSE fails to connect
+- **#20 Automation engine + #28 trigger grammar**: Visual rule builder for
+  `if message contains X → do Y`. Core feature for power users.
+- **#27 MQTT output plugin**: Publish inbound messages as JSON to an MQTT
+  broker. ~50 lines in `integrations/mqtt/`.
+- **#44 Apprise notification plugin**: Send push to arbitrary services via
+  Apprise. Hook into the notify tier.
+- **#53 Hiatus mode + reminders**: Scheduled quiet hours + per-contact
+  reminder cadence (already has a partial backend in the bridge).
 
-3. **Fix the history endpoint**:
-   - `GET /api/ui/logs?limit=N` reads from the jsonl file
-   - Currently returns empty because no file exists
+### Medium priority
 
-4. Run: `python3 -m pytest tests/ --tb=short -q`
-   Commit. Push.
+- **#37 Theme/scheme dropdowns**: Replace the icon-button picker in Settings
+  with searchable dropdowns (especially helpful now there are 20+ schemes).
+- **#39 Full semantic color picker**: Per-token color overrides, not just
+  accent. Extend the custom CSS approach with a structured UI.
+- **#43 Downloadable theme packages**: Export/import theme JSON bundles.
+- **#38 Photo CDN**: Proxy attachment thumbnails through a CDN or local cache
+  to reduce repeated reads of the macOS Attachments dir.
+- **#36 Pinnable settings**: Favorite/pin frequently-used settings to a
+  "Quick settings" panel.
 
-### Chunk 2: Fix groups whitelist (#61)
+### Low priority / deferred
 
-Groups show in conversation list but return 403 because their GUIDs
-aren't in WHITELIST_HANDLES.
-
-1. **Remove the whitelist check on message READS**:
-   - In `web/api_ui.py` `ui_messages()`: remove the check
-     `if guid not in _wl_all_groups(): raise HTTPException(403)`
-   - Same for handle check: `if handle not in _relay_handles(): raise 403`
-   - The whitelist controls who can SEND, not who can READ.
-   - If a conversation appears in chat.db, the user owns it — let them read it.
-   - Keep the whitelist check on SEND endpoints only.
-
-2. Run tests. Commit. Push.
-
-### Chunk 3: API key edit/rescope (#63)
-
-1. **Add `update_key()` to `web/api_keys.py`**:
-   - Takes key_id, optional new name, optional new scopes list
-   - Updates in place, saves to api_keys.json
-
-2. **Add API endpoint**:
-   - `PATCH /api/ui/api-keys/<key-id>` with `{name?, scopes?}`
-
-3. **Update frontend API Keys table**:
-   - Inline edit: click name to rename, click scopes to toggle
-   - Save button per row
-
-4. Run tests. Commit. Push.
-
-### Chunk 4: Auto dark/light switching (#62)
-
-1. **Add "Auto" option to color scheme dropdown** in SettingsPage:
-   - When selected, show two sub-dropdowns: dark scheme + light scheme
-   - Default: Dracula for dark, GitHub Light for light
-   - Save both to localStorage
-
-2. **Update useTheme.ts**:
-   - When mode is "auto": listen to `matchMedia('(prefers-color-scheme: dark)')`
-   - On change: set `data-theme` to the appropriate scheme
-   - ~10 lines of code
-
-3. Run tests. Commit. Push.
-
-### Chunk 5: Mark seen on scroll (#64) + offline indicator (#65)
-
-1. **Mark seen on scroll**:
-   - Add IntersectionObserver in MessageList on the last message element
-   - When it enters viewport, call `POST /api/ui/read-state`
-   - Don't mark seen just on conversation open
-   - If user is at bottom and new message arrives, mark seen immediately
-
-2. **Offline indicator**:
-   - Check navigator.onLine + SSE connection status
-   - If offline: show red dot in header + "Offline" text
-   - Compose box: "No connection — messages will send when back online"
-   - When connection returns: clear indicator, refresh data
-
-3. Run tests. Commit. Push. Deploy.
-
-## 3. Follow-ups (not in this phase)
-
-- #20 Automation engine + #28 trigger grammar
-- #27 MQTT output + #23 data exposure warning
-- #37 Theme/scheme dropdowns
-- #39 Full semantic color picker
-- #43 Downloadable theme packages
-- #44 Apprise notification plugin
-- #53 Hiatus mode + reminders
-- #38 Photo CDN
-- #36 Pinnable settings
-- #50 chatwire uninstall --purge
-- #41 Demo app on chatwire.app
-- #14, #15 Theme plugin registration, per-theme CSS
-- #21, #22 Documentation
-- #24 Discord server
-- #25 Uninstaller testing
-- #1 Mac DMG, #2 Custom marketplaces
+- **#50 chatwire uninstall --purge**: CLI flag to wipe state dir on uninstall.
+- **#41 Demo app on chatwire.app**: Hosted demo with fake data.
+- **#14 #15 Theme plugin registration, per-theme CSS**: Let plugins inject
+  their own CSS scoped to a theme.
+- **#21 #22 Documentation**: Improve docs site.
+- **#24 Discord server**: Community server setup.
+- **#25 Uninstaller testing**: Add tests for `uninstall.sh`.
+- **#1 Mac DMG, #2 Custom marketplaces**: Packaging work.
+- **#23 Data exposure warning**: Warn when a plugin requests broad data access.
 
 ## 6. Next prompt
 
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Phase 22 — Bug Fixes + Missing Backend Wiring.
-  v1.12.0 on mbair. 163 Vitest, 737 pytest — all green.
+STATE: Phase 23 — Follow-ups and New Features.
+  v1.13.0 on mbair. 163 Vitest, 751 pytest — all green.
 
-PRIORITY: Chunk 1 — Fix log viewer (wire structured logging).
+PRIORITY: Pick ONE item from §3. Small, shippable unit preferred.
+  Good candidates: #27 MQTT plugin, #50 uninstall --purge, #37 theme
+  dropdowns, #36 pinnable settings.
 
-The LogsPage UI exists but shows "No log entries yet" / "offline"
-because nothing writes to ~/.chatwire/chatwire.jsonl.
+For each item:
+  1. Read the relevant source files before writing any code.
+  2. Implement the feature.
+  3. python3 -m pytest tests/ --tb=short -q  — fix failures.
+  4. npm test --prefix web/frontend -- --run  — fix failures.
+  5. Commit + push + notify ntfy.
 
-STEP 1: Wire log_stream.py into web/main.py
-  On startup, import and initialize the structured logger.
-  Log events: inbound messages (sender display name only, no text),
-  outbound sends, plugin hooks, errors, service lifecycle.
-  Format: {"ts": "...", "source": "core", "level": "info", "msg": "..."}
-  File: ~/.chatwire/chatwire.jsonl
-
-STEP 2: Verify GET /api/ui/logs returns entries after logging starts.
-  Verify GET /api/ui/logs/stream SSE endpoint works.
-
-STEP 3: python3 -m pytest tests/ --tb=short -q
-  Fix failures. Commit when green. Push.
-
-Then continue to Chunks 2-5 in order. Read each spec before starting.
+After ALL work in the session:
+  - Bump _version.py (minor if new feature, patch if fix only).
+  - Commit, tag vX.Y.Z, push tag.
+  - Deploy: scp dist to mbair, pip install from git, restart, healthz.
+  - Rewrite HANDOFF.md §1, §2, §3, §6 for the next session. Commit + push.
 
 NOTE: Run pytest as: python3 -m pytest tests/ --tb=short -q
+NOTE: Visual QA requires mbair GUI — skip and note in HANDOFF.md.
 
-After EACH chunk — commit, push, and notify:
-  curl -s -d "Phase 22 Chunk N complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
-
-The loop script auto-deploys via pip install from git after each session.
+After deployment notify:
+  curl -s -d "Phase 23 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 ```
