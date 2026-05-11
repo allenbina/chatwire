@@ -680,6 +680,63 @@ function RemoveDialog({
 }
 
 // ---------------------------------------------------------------------------
+// ntfy alerts section — spam-alert push notifications
+// ---------------------------------------------------------------------------
+
+function NtfyAlertsSection() {
+  const { data } = useQuery<{ ntfy_topic: string }>({
+    queryKey: ['settings-antispam'],
+    queryFn: () =>
+      fetch('/api/ui/settings/antispam', { credentials: 'same-origin' }).then((r) => r.json()),
+    staleTime: 30_000,
+  })
+  const queryClient = useQueryClient()
+  const [saved, setSaved] = useState(false)
+
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const fd = new FormData(e.currentTarget)
+    const r = await fetch('/api/settings/ntfy_topic', {
+      method: 'POST',
+      credentials: 'same-origin',
+      body: fd,
+    })
+    if (r.ok) {
+      queryClient.invalidateQueries({ queryKey: ['settings-antispam'] })
+      setSaved(true)
+      setTimeout(() => setSaved(false), 2000)
+    } else {
+      toast.error('Failed to save ntfy topic.')
+    }
+  }
+
+  return (
+    <section>
+      <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">
+        ntfy (spam alerts)
+      </h2>
+      <div className="p-4 rounded-lg border border-border bg-card space-y-3">
+        <p className="text-xs text-muted-foreground">
+          Push an alert to your ntfy.sh topic when the anti-spam fuse trips.
+          Leave blank to suppress alerts.
+        </p>
+        <form onSubmit={handleSubmit} className="flex items-center gap-2">
+          <Input
+            type="text"
+            name="ntfy_topic"
+            defaultValue={data?.ntfy_topic ?? ''}
+            placeholder="my-topic-id"
+            className="flex-1"
+          />
+          <Button type="submit" size="sm">Save</Button>
+          {saved && <span className="text-xs text-success">✓ Saved</span>}
+        </form>
+      </div>
+    </section>
+  )
+}
+
+// ---------------------------------------------------------------------------
 // Marketplace section
 // ---------------------------------------------------------------------------
 
@@ -950,6 +1007,9 @@ export function PluginsPage() {
                 </Accordion>
               )}
             </section>
+
+            {/* ntfy spam-alert alerts */}
+            <NtfyAlertsSection />
 
             {/* Marketplace section */}
             <MarketplaceSection installedNames={installedNames} />

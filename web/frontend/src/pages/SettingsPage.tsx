@@ -710,13 +710,6 @@ function NotificationsSection() {
     staleTime: 30_000,
   })
 
-  const { data: spamData } = useQuery<{ ntfy_topic: string }>({
-    queryKey: ['settings-antispam'],
-    queryFn: () =>
-      fetch('/api/ui/settings/antispam', { credentials: 'same-origin' }).then((r) => r.json()),
-    staleTime: 30_000,
-  })
-
   const { data: plugins = [] } = useQuery<InstalledPlugin[]>({
     queryKey: ['plugins-installed'],
     queryFn: () => fetch('/api/plugins/installed', { credentials: 'same-origin' }).then((r) => r.json()),
@@ -727,7 +720,6 @@ function NotificationsSection() {
   const { mutation: detailMut, saved: detailSaved } = useSettingsMutation('/api/settings/notification_detail')
   const { mutation: hiatusMut, saved: hiatusSaved } = useSettingsMutation('/api/settings/hiatus_settings')
   const { mutation: reminderMut, saved: reminderSaved } = useSettingsMutation('/api/settings/reminder_settings')
-  const { mutation: ntfyMut, saved: ntfySaved } = useSettingsMutation('/api/settings/ntfy_topic')
 
   const depthMutation = useMutation({
     mutationFn: (depths: Record<string, string>) =>
@@ -810,26 +802,6 @@ function NotificationsSection() {
         <div className="flex items-center gap-2 mt-2">
           <SaveButton pending={detailMut.isPending} />
           <SaveOk visible={detailSaved} />
-        </div>
-      </form>
-
-      {/* ntfy topic */}
-      <form onSubmit={(e) => { e.preventDefault(); ntfyMut.mutate(new FormData(e.currentTarget)) }}>
-        <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">
-          ntfy topic
-        </label>
-        <p className="text-xs text-muted-foreground mb-2">
-          Your ntfy.sh topic for push notifications. Leave blank to suppress.
-        </p>
-        <Input
-          type="text"
-          name="ntfy_topic"
-          defaultValue={spamData?.ntfy_topic ?? ''}
-          placeholder="my-topic-id"
-        />
-        <div className="flex items-center gap-2 mt-2">
-          <SaveButton pending={ntfyMut.isPending} />
-          <SaveOk visible={ntfySaved} />
         </div>
       </form>
 
