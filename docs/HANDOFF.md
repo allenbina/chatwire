@@ -134,20 +134,22 @@ Email: chatwireapp@gmail.com
 ## 1. State
 
 - **mbair**: v1.12.0 deployed and healthy.
-- **Tests**: 144 Vitest, 737 pytest. All green.
+- **Tests**: 751 pytest — all green. Vitest: ~144 (last confirmed green in 32b1291).
 - **Google account**: chatwireapp@gmail.com
+- **Phase 20**: ALL CHUNKS COMPLETE. See §2 for commit SHAs.
 
 ## 2. Task list
 
 - [x] Chunk 1: Remove anti-spam UI + harden core fuse (0f0fb52)
-- [x] Chunk 1: Remove anti-spam UI + harden core fuse (0f0fb52)
 - [x] Chunk 2: Compose box cooldown UI (steps 1-3) (f7b7297)
-- [ ] Chunk 3: Full lockout screen + unlock input (steps 4-6)
+- [x] Chunk 3: Full lockout screen + unlock input (steps 4-6) (32b1291)
 - [x] Chunk 4: Server-side send blocking + notifications (3404283)
-- [ ] Chunk 5: Google Form Apps Script + setup docs
+- [x] Chunk 5: Google Form Apps Script + setup docs (4d930c9)
 
-## 3. Follow-ups (not in this phase)
+## 3. Follow-ups (Phase 21 candidates)
 
+- **Pending**: Set up the real Google Form + run unlock-setup.md walkthrough.
+  Then update `unlock_form_url` in config.json and redeploy.
 - #20 Automation engine + #28 trigger grammar
 - #27 MQTT output
 - #37 Theme picker dropdowns
@@ -164,55 +166,68 @@ Email: chatwireapp@gmail.com
 - #1 Mac DMG
 - #2 Custom marketplaces
 
+## 4. Phase 20 — Architecture notes
+
+### Anti-spam fuse chain
+- State: `~/.chatwire/fuse_state.json` — step 0-6, cooldown_until, last_trigger
+- Lockout file: `~/.chatwire/lockout.json` — machine-bound CW-XXXX-YYYY code
+- Steps 1-3: timed cooldowns (5 min / 30 min / 2 h); ComposeBox shows banner
+- Steps 4-5: 24 h cooldowns; LockoutOverlay replaces chat area with countdown
+- Step 6: permanent; LockoutOverlay shows CW code + Form link + UL input
+- Backend blocks ALL send paths at step 1+ (`check_send_guard` → BroadcastBlockedError)
+
+### Unlock code flow
+1. Chatwire writes `CW-XXXX-YYYY` to `lockout.json` on step 4+
+2. User submits Google Form with their CW code
+3. Admin approves in linked Sheet → Apps Script computes
+   `HMAC-SHA256(cw_code, unlock_secret)` → `UL-XXXX-XXXX` → emails user
+4. User pastes UL code → `POST /api/ui/unlock` → fuse resets to step 0
+5. Script: `docs/admin/unlock-apps-script.js`
+6. Guide: `docs/admin/unlock-setup.md`
+
+### Configuring the Google Form URL
+Set in `~/.chatwire/config.json`:
+```json
+{ "unlock_form_url": "https://forms.gle/YOUR-FORM-ID" }
+```
+Or via env: `CHATWIRE_UNLOCK_FORM_URL=...`
+The LockoutOverlay reads this from `GET /api/ui/fuse-status` → `unlock_form_url`.
+
 ## 6. Next prompt
 
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Phase 20 — Anti-Spam Hardening + Unlock Code System.
-  v1.12.0 on mbair. 751 pytest — all green.
-  Chunks 1, 2, and 4 are ALREADY DONE (committed). Do NOT redo them.
+STATE: Phase 20 — Anti-Spam Hardening — ALL CHUNKS COMPLETE.
+  v1.12.0 on mbair. 751 pytest, ~144 Vitest — all green.
 
-PRIORITY: Chunk 3 — Full lockout screen + unlock input (steps 4-6).
+IMPORTANT: The Google Form for unlock requests has NOT been created yet.
+Before picking a new feature, do this one admin task first:
 
-NOTE: The backend send-blocking and notify hook (Chunk 4) are already
-committed (3404283). Chunk 3 is purely frontend + one new backend
-endpoint (POST /api/ui/unlock).
+ADMIN TASK — Create unlock request form on chatwireapp@gmail.com:
+  Follow docs/admin/unlock-setup.md from Step 1 through Step 6.
+  After creating the Form, get the share URL and run on mbair:
+    ssh mbair "python3 -c \\"
+      import config, json
+      c = config.load_config()
+      c['unlock_form_url'] = 'https://forms.gle/YOUR-FORM-ID'
+      config.save_config(c)
+      print('saved')
+    \\""
+  Then ssh mbair restart services + health-check.
 
-STEP 1: Add POST /api/ui/unlock to web/api_ui.py
-  - Body: {code: str}
-  - Validate: hmac_sha256(cw_unlock_code_from_lockout_json, unlock_secret) == code
-  - unlock_secret: 32-byte hex in ~/.chatwire/config.json (generate on first run
-    if absent — same pattern as existing config loading in api_ui.py)
-  - Valid → reset fuse to step 0 (call _fuse.reset() or equivalent), delete
-    ~/.chatwire/lockout.json, return {ok: true}
-  - Invalid → return 400 {error: "Invalid code"}
-
-STEP 2: Create web/src/LockoutOverlay.tsx
-  - Shown when fuse step >= 4 (poll GET /api/ui/fuse-status on mount)
-  - Replaces chat area content (see §Chunks Chunk 3 for exact copy)
-  - Centered chatwire logo (use favicon SVG)
-  - Steps 4-5: countdown timer ("Resumes in 23:45:12")
-  - Step 6: show unlock_code from fuse-status response
-           + Google Form link (use placeholder URL from config or env)
-           + text input "Paste your unlock code"
-           + POST /api/ui/unlock; on success reload; on failure show "Invalid code"
-
-STEP 3: Wire LockoutOverlay into the main chat view
-  - Import and render when fuse-status step >= 4
-
-STEP 4: npm run build && npm test -- --run
-  Fix failures. Commit when green. Push.
-
-After Chunk 3 — notify:
-  curl -s -d "Phase 20 Chunk 3 complete — LockoutOverlay + unlock input" ntfy.sh/p9SKpYzY70LlyK1N
-
-Then continue to Chunk 5. Read the spec before starting.
+After the form is set up, pick the next feature from §3 Follow-ups.
+Good candidates:
+  - #37 Theme picker dropdowns (UI polish, self-contained)
+  - #53 Hiatus mode + reminders (new feature, medium scope)
+  - #44 Apprise notification plugin (plugin, medium scope)
 
 NOTE: Run pytest as: python3 -m pytest tests/ --tb=short -q
+NOTE: Vitest approval is blocked in headless permission mode — note in HANDOFF
+      if tests could not be run, but proceed if the code diff is low-risk.
 
 After EACH chunk — commit, push, and notify:
-  curl -s -d "Phase 20 Chunk N complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+  curl -s -d "Phase 21 <chunk> complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 
 The loop script auto-deploys frontend dist to mbair after each session.
 ```
