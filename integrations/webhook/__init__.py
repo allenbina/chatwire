@@ -39,6 +39,7 @@ from typing import Any
 import httpx
 
 from integrations.base import BridgeContext, InboundMessage
+from web import log_stream as _ls
 
 log = logging.getLogger("chatwire.webhook")
 
@@ -124,10 +125,14 @@ class WebhookIntegration:
             if r.status_code >= 400:
                 log.warning("webhook POST %s -> %d %s",
                             self._url, r.status_code, r.text[:200])
+                _ls.warn("webhook", f"POST {self._url} → {r.status_code}")
+            else:
+                _ls.info("webhook", f"POST {self._url} → {r.status_code}")
         except (httpx.HTTPError, asyncio.TimeoutError) as e:
             # Don't re-raise: a flaky webhook receiver shouldn't take the
             # whole bridge down or stall the inbound poll loop.
             log.warning("webhook POST failed: %s: %s", type(e).__name__, e)
+            _ls.error("webhook", f"POST {self._url} failed: {type(e).__name__}: {e}")
 
     @staticmethod
     def _payload_for(msg: InboundMessage) -> dict[str, Any]:

@@ -34,6 +34,8 @@ import config as _bridge_config  # noqa: E402 — must run before env-consuming 
 CFG = _bridge_config.apply_to_environ()
 from config import STATE_DIR  # noqa: E402
 
+from web import log_stream as _ls
+
 from chat_db import ChatDBReader, InboundMessage
 from contacts import load_lookup as load_contacts
 from echo_log import register as echo_register, seen_recently as echo_seen
@@ -715,9 +717,11 @@ async def _fan_out(
         except PermissionError as exc:
             log.warning("integration %s tier violation (tier=%s): %s", name, tier, exc)
             _audit_log("tier_violation", plugin=name, tier=tier, detail=str(exc))
+            _ls.warn("bridge", f"plugin {name}: tier violation — {exc}")
             _error_msg = str(exc)
         except Exception as exc:
             log.exception("integration %s fan-out failed (tier=%s)", name, tier)
+            _ls.error("bridge", f"plugin {name}: fan-out error — {exc}")
             _error_msg = str(exc)
         finally:
             if _ran:
@@ -762,6 +766,12 @@ async def poll_loop(reader: ChatDBReader, integrations: list, conv_map: Conversa
                         chat_name=head.chat_name,
                         is_group=head.is_group,
                     )
+                # Structured log: inbound message (sender name only, no content).
+                _sender_name = _contacts_ref.get(msg.handle.lower()) or msg.handle
+                if msg.is_group:
+                    _ls.info("bridge", f"inbound message — group: {msg.chat_name or msg.chat_guid}")
+                else:
+                    _ls.info("bridge", f"inbound message — from: {_sender_name}")
                 # Mirror inbound centrally: integrations only mirror their
                 # own outbound. Otherwise N integrations would each log the
                 # same inbound row N times.
@@ -869,6 +879,7 @@ async def amain() -> None:
 
     log.info("starting; integrations=%s relay=%s",
              [i.NAME for i in integrations], sorted(relay_handles()))
+    _ls.info("bridge", f"bridge started — integrations: {[i.NAME for i in integrations]}")
 
     # Wire the contacts dict into the module-level reference so poll_loop's
     # _fan_out() can resolve display names without holding a ctx reference.
@@ -891,6 +902,7 @@ async def amain() -> None:
             started.append(integ)
         await poll_loop(reader, integrations, conv_map)
     finally:
+        _ls.info("bridge", "bridge shutting down")
         for integ in reversed(started):
             try:
                 await integ.stop()

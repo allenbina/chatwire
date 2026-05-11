@@ -37,6 +37,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from chat_db import CHAT_DB
+from web import log_stream as _ls
 
 log = logging.getLogger("chat_send")
 
@@ -550,6 +551,7 @@ def check_send_guard(recipient: str, body: str, source: str = "unknown") -> str:
 
     # 2. Global rate limit
     if not _rate_bucket.consume():
+        _ls.warn("anti_spam", "rate limit exceeded — send blocked (20 messages/minute)")
         raise RateLimitError(
             "Send rate limit exceeded (20 messages / minute). Try again shortly."
         )
@@ -564,6 +566,7 @@ def check_send_guard(recipient: str, body: str, source: str = "unknown") -> str:
         if unique_count == _BROADCAST_WARN_AT:
             log.warning("broadcast warning: same message to %d recipients hash=%s",
                         unique_count, h[:8])
+            _ls.warn("anti_spam", f"broadcast warning — same message to {unique_count} recipients")
             _ntfy_warning(
                 f"chatwire anti-spam: same message sent to {unique_count} "
                 "different recipients. Possible broadcast spam."
@@ -578,6 +581,7 @@ def check_send_guard(recipient: str, body: str, source: str = "unknown") -> str:
                 detail = f"blocked for {cooldown_s / 60:.0f} min"
             log.warning("broadcast block: hash=%s unique=%d step=%d action=%s",
                         h[:8], unique_count, current_step, detail)
+            _ls.error("anti_spam", f"broadcast blocked — {unique_count} recipients, step {current_step}: {detail}")
             _ntfy_warning(
                 f"chatwire anti-spam: broadcast blocked. Same message to "
                 f"{unique_count} recipients. Sending {detail}."
