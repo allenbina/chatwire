@@ -139,8 +139,8 @@ Email: chatwireapp@gmail.com
 
 ## 2. Task list
 
-- [ ] Chunk 1: Remove anti-spam UI + harden core fuse
-- [ ] Chunk 2: Compose box cooldown UI (steps 1-3)
+- [x] Chunk 1: Remove anti-spam UI + harden core fuse (0f0fb52)
+- [x] Chunk 2: Compose box cooldown UI (steps 1-3) (f7b7297)
 - [ ] Chunk 3: Full lockout screen + unlock input (steps 4-6)
 - [ ] Chunk 4: Server-side send blocking + notifications
 - [ ] Chunk 5: Google Form Apps Script + setup docs
@@ -170,29 +170,33 @@ Read docs/HANDOFF.md in full. This is your state file.
 
 STATE: Phase 20 — Anti-Spam Hardening + Unlock Code System.
   v1.12.0 on mbair. 144 Vitest, 737 pytest — all green.
+  Chunks 1 and 2 are ALREADY DONE (committed). Do NOT redo them.
 
-PRIORITY: Chunk 1 — Remove anti-spam UI + harden core fuse.
+PRIORITY: Chunk 3 — Full lockout screen + unlock input (steps 4-6).
 
-STEP 1: Remove anti-spam settings from SettingsPage.tsx
-  Delete accordion section, whitelist textarea, related API endpoints.
+STEP 1: Create LockoutOverlay.tsx
+  - Show when fuse step >= 4 (poll GET /api/ui/fuse-status on load)
+  - Replaces chat area content
+  - Centered chatwire logo (use favicon SVG)
+  - Warm, firm message (see §Chunks Chunk 3 for exact copy)
+  - Steps 4-5: countdown timer ("Resumes in 23:45:12")
+  - Step 6: unlock code display + Google Form link + unlock code input
 
-STEP 2: Harden chat_send.py with escalating fuse
-  6-step chain: 5m → 30m → 2h → 24h → 24h → permanent.
-  State in ~/.chatwire/fuse_state.json.
-  Remove all whitelist/bypass code paths.
-  See §Chunks Chunk 1 for full spec.
+STEP 2: Unlock code input (step 6)
+  - Text field: "Paste your unlock code"
+  - POST /api/ui/unlock with {code: "UL-XXXX-XXXX"}
+  - Backend validates: hmac_sha256(cw_code, secret) matches
+  - Valid → reset fuse to step 0, clear lockout.json, reload
+  - Invalid → "Invalid code"
+  - HMAC secret: 32-byte hex, stored in ~/.chatwire/config.json as unlock_secret
 
-STEP 3: Machine-bound unlock code generation
-  CW-XXXX-YYYY. XXXX from sha256(machine_id + first_run_ts).
-  macOS machine ID: ioreg IOPlatformUUID.
-  Write to ~/.chatwire/lockout.json on step 4+.
-
-STEP 4: API endpoint GET /api/ui/fuse-status
-
-STEP 5: python3 -m pytest tests/ --tb=short -q
+STEP 3: npm run build && npm test -- --run
   Fix failures. Commit when green. Push.
 
-Then continue to Chunks 2-5. Read each spec before starting.
+After Chunk 3 — notify:
+  curl -s -d "Phase 20 Chunk 3 complete — LockoutOverlay + unlock input" ntfy.sh/p9SKpYzY70LlyK1N
+
+Then continue to Chunks 4 and 5. Read each spec before starting.
 
 NOTE: Run pytest as: python3 -m pytest tests/ --tb=short -q
 
