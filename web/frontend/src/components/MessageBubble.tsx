@@ -267,7 +267,7 @@ export function MessageBubble({ msg, pending = false }: MessageBubbleProps) {
       {msg.text && !msg.link_preview && (
         <div
           className={[
-            'rounded-2xl p-[var(--spacing-message)] text-[length:var(--font-size-message)] break-words',
+            'rounded-2xl px-4 py-2 text-sm break-words',
             isMine
               ? 'rounded-br-sm bg-primary text-primary-foreground'
               : 'rounded-bl-sm bg-msg-them text-foreground',
@@ -284,7 +284,7 @@ export function MessageBubble({ msg, pending = false }: MessageBubbleProps) {
       {msg.link_preview && (
         <div
           className={[
-            'rounded-2xl p-[var(--spacing-message)] text-[length:var(--font-size-message)] break-words',
+            'rounded-2xl px-4 py-2 text-sm break-words',
             isMine
               ? 'rounded-br-sm bg-primary text-primary-foreground'
               : 'rounded-bl-sm bg-msg-them text-foreground',
