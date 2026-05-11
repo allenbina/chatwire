@@ -326,3 +326,11 @@ export interface FuseStatus {
 export async function getFuseStatus(): Promise<FuseStatus> {
   return fetchJson('/api/ui/fuse-status')
 }
+
+export async function postUnlock(code: string): Promise<void> {
+  await fetchJson('/api/ui/unlock', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code }),
+  })
+}

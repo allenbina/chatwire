@@ -22,6 +22,7 @@ before reaching the AppleScript layer.  The guard enforces:
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import logging
 import os
@@ -405,6 +406,55 @@ def _read_unlock_code() -> str | None:
         return json.loads(_LOCKOUT_FILE.read_text()).get("unlock_code")
     except Exception:
         return None
+
+
+def _get_unlock_secret() -> str:
+    """Return (or generate) the HMAC secret for unlock-code verification.
+
+    Stored in ``~/.chatwire/config.json`` as ``unlock_secret`` (32-byte hex).
+    Generated on first call and persisted immediately.
+    """
+    try:
+        from config import load_config as _load, save_config as _save  # noqa: PLC0415
+        cfg = _load()
+        secret = cfg.get("unlock_secret")
+        if secret:
+            return str(secret)
+        secret = secrets.token_hex(32)
+        cfg["unlock_secret"] = secret
+        _save(cfg)
+        return secret
+    except Exception:
+        # Fallback: derive from machine ID so restarts stay consistent.
+        return hashlib.sha256(_get_machine_id().encode()).hexdigest()
+
+
+def _compute_unlock_response(cw_code: str, secret: str) -> str:
+    """Compute the admin-issued unlock code for a given CW machine code.
+
+    Algorithm: HMAC-SHA256(cw_code, secret) → first 8 hex chars → UL-XXXX-XXXX.
+    The Apps Script in docs/admin/unlock-apps-script.js uses the same formula.
+    """
+    digest = hmac.new(
+        secret.encode(), cw_code.encode(), hashlib.sha256
+    ).hexdigest()
+    return f"UL-{digest[:4].upper()}-{digest[4:8].upper()}"
+
+
+def validate_and_reset_fuse(unlock_code: str) -> bool:
+    """Validate an admin-issued unlock code and reset the fuse if correct.
+
+    Returns True on success (fuse reset to step 0), False on failure.
+    """
+    cw_code = _read_unlock_code()
+    if not cw_code:
+        return False
+    secret = _get_unlock_secret()
+    expected = _compute_unlock_response(cw_code, secret)
+    if not hmac.compare_digest(unlock_code.strip().upper(), expected.upper()):
+        return False
+    _fuse._reset()
+    return True
 
 
 def _msg_hash(normalized: str) -> str:

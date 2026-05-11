@@ -84,6 +84,10 @@ class LoginBody(BaseModel):
     next: str = "/"
 
 
+class UnlockBody(BaseModel):
+    code: str
+
+
 # ---------------------------------------------------------------------------
 # Endpoints
 # ---------------------------------------------------------------------------
@@ -544,6 +548,24 @@ async def ui_fuse_status():
     """
     from chat_send import get_fuse_status  # noqa: PLC0415
     return get_fuse_status()
+
+
+@router.post("/unlock")
+async def ui_unlock(body: UnlockBody):
+    """Validate an admin-issued unlock code and reset the anti-spam fuse.
+
+    The unlock code is computed by the admin's Google Apps Script as
+    ``HMAC-SHA256(cw_code, unlock_secret)`` formatted as ``UL-XXXX-XXXX``.
+    The same secret is stored in ``~/.chatwire/config.json`` as
+    ``unlock_secret``.
+
+    Returns ``{"ok": true}`` on success. Raises 400 on invalid code.
+    """
+    from chat_send import validate_and_reset_fuse  # noqa: PLC0415
+    ok = await asyncio.to_thread(validate_and_reset_fuse, body.code)
+    if not ok:
+        raise HTTPException(400, "Invalid unlock code")
+    return {"ok": True}
 
 
 @router.get("/settings/advanced")

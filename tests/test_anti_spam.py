@@ -391,3 +391,115 @@ class TestCheckSendGuardAuditLog:
             cs.check_send_guard("+15550001", "hi", "my_plugin")
         parts = audit_file.read_text().strip().split("\t")
         assert parts[2] == "my_plugin"
+
+
+# ---------------------------------------------------------------------------
+# validate_and_reset_fuse — HMAC unlock code validation
+# ---------------------------------------------------------------------------
+
+class TestValidateAndResetFuse:
+    def setup_method(self):
+        _reset_singletons()
+
+    def _trip_to_step(self, cs, target: int, fuse_file, lockout_file) -> None:
+        """Trip the fuse enough times to reach target step."""
+        with (
+            patch.object(cs, "_FUSE_FILE", fuse_file),
+            patch.object(cs, "_LOCKOUT_FILE", lockout_file),
+            patch.object(cs, "_ntfy_warning", lambda *a, **k: None),
+        ):
+            for _ in range(target):
+                cs._fuse.trigger()
+
+    def test_compute_unlock_response_format(self):
+        """Generated unlock code has UL-XXXX-XXXX shape."""
+        import chat_send as cs
+        result = cs._compute_unlock_response("CW-ABCD-1234", "secret")
+        assert result.startswith("UL-")
+        parts = result.split("-")
+        assert len(parts) == 3
+        assert len(parts[1]) == 4
+        assert len(parts[2]) == 4
+
+    def test_compute_unlock_response_deterministic(self):
+        """Same inputs always produce the same code."""
+        import chat_send as cs
+        r1 = cs._compute_unlock_response("CW-ABCD-1234", "mysecret")
+        r2 = cs._compute_unlock_response("CW-ABCD-1234", "mysecret")
+        assert r1 == r2
+
+    def test_compute_unlock_response_differs_on_different_cw_code(self):
+        import chat_send as cs
+        r1 = cs._compute_unlock_response("CW-AAAA-1111", "s")
+        r2 = cs._compute_unlock_response("CW-BBBB-2222", "s")
+        assert r1 != r2
+
+    def test_validate_and_reset_fuse_no_lockout(self):
+        """Returns False when no lockout file exists (no active lockout)."""
+        import chat_send as cs
+        with patch.object(cs, "_read_unlock_code", return_value=None):
+            assert cs.validate_and_reset_fuse("UL-ABCD-1234") is False
+
+    def test_validate_and_reset_fuse_valid_code(self, tmp_path):
+        """Valid HMAC unlock code resets the fuse to step 0."""
+        import chat_send as cs
+        cw_code = "CW-ABCD-EFGH"
+        secret = "deadbeef" * 8  # 64-char hex
+
+        expected = cs._compute_unlock_response(cw_code, secret)
+
+        with patch.object(cs, "_read_unlock_code", return_value=cw_code):
+            with patch.object(cs, "_get_unlock_secret", return_value=secret):
+                with patch.object(cs, "_FUSE_FILE", tmp_path / "fuse_state.json"):
+                    with patch.object(cs, "_LOCKOUT_FILE", tmp_path / "lockout.json"):
+                        result = cs.validate_and_reset_fuse(expected)
+
+        assert result is True
+        # Fuse should be at step 0 after reset
+        assert cs._fuse._step == 0
+
+    def test_validate_and_reset_fuse_invalid_code(self):
+        """Wrong code returns False without resetting the fuse."""
+        import chat_send as cs
+        cw_code = "CW-ABCD-EFGH"
+        secret = "deadbeef" * 8
+
+        with patch.object(cs, "_read_unlock_code", return_value=cw_code):
+            with patch.object(cs, "_get_unlock_secret", return_value=secret):
+                result = cs.validate_and_reset_fuse("UL-ZZZZ-ZZZZ")
+
+        assert result is False
+
+    def test_validate_and_reset_fuse_case_insensitive(self, tmp_path):
+        """Code comparison is case-insensitive."""
+        import chat_send as cs
+        cw_code = "CW-ABCD-EFGH"
+        secret = "cafebabe" * 8
+
+        expected = cs._compute_unlock_response(cw_code, secret)
+
+        with patch.object(cs, "_read_unlock_code", return_value=cw_code):
+            with patch.object(cs, "_get_unlock_secret", return_value=secret):
+                with patch.object(cs, "_FUSE_FILE", tmp_path / "fuse_state.json"):
+                    with patch.object(cs, "_LOCKOUT_FILE", tmp_path / "lockout.json"):
+                        result = cs.validate_and_reset_fuse(expected.lower())
+
+        assert result is True
+
+    def test_get_unlock_secret_generates_and_persists(self):
+        """_get_unlock_secret creates a 64-char hex secret if absent."""
+        import chat_send as cs
+        fake_cfg: dict = {}
+
+        def fake_load():
+            return fake_cfg
+
+        def fake_save(cfg):
+            fake_cfg.update(cfg)
+
+        with patch("config.load_config", side_effect=fake_load):
+            with patch("config.save_config", side_effect=fake_save):
+                secret = cs._get_unlock_secret()
+
+        assert len(secret) == 64
+        assert all(c in "0123456789abcdef" for c in secret)

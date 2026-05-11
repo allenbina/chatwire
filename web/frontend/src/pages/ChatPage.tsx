@@ -19,9 +19,10 @@ import { ComposeBox } from '../components/ComposeBox'
 import { ExportDropdown } from '../components/ExportDropdown'
 import { UpdateBanner } from '../components/UpdateBanner'
 import { ContactInfoSheet } from '../components/ContactInfoSheet'
+import { LockoutOverlay } from '../components/LockoutOverlay'
 import { useChatStore } from '../store'
 import { useSSE, type SSEEvent } from '../hooks/useSSE'
-import { fetchConversations, convRouteKey, resolveConvoHandle, type Conversation } from '../api'
+import { fetchConversations, convRouteKey, resolveConvoHandle, getFuseStatus, type Conversation } from '../api'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -235,6 +236,15 @@ function ActiveConversation({ slugParam }: { slugParam: string }) {
     if (el) el.focus()
   }, [handle])
 
+  // Check fuse status for full lockout (steps 4+)
+  const { data: fuseStatus } = useQuery({
+    queryKey: ['fuse-status'],
+    queryFn: getFuseStatus,
+    staleTime: 0,
+    refetchInterval: false,
+  })
+  const isLockedOut = !!(fuseStatus?.locked && fuseStatus.step >= 4)
+
   // Still resolving slug → show loading state
   if (!handle) {
     return (
@@ -242,6 +252,11 @@ function ActiveConversation({ slugParam }: { slugParam: string }) {
         <p className="text-muted-foreground text-sm animate-pulse">Loading...</p>
       </div>
     )
+  }
+
+  // Full lockout (step 4+): replace chat content with overlay
+  if (isLockedOut && fuseStatus) {
+    return <LockoutOverlay fuseStatus={fuseStatus} />
   }
 
   return (
