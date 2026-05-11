@@ -234,7 +234,7 @@ export function MessageBubble({ msg, pending = false }: MessageBubbleProps) {
       role="article"
       aria-label={`${senderLabel}, ${msg.ts}`}
       className={[
-        'flex flex-col max-w-xs lg:max-w-md gap-0.5',
+        'flex flex-col max-w-[75%] gap-0.5',
         isMine ? 'self-end items-end' : 'self-start items-start',
         pending ? 'opacity-60' : '',
       ].join(' ')}
