@@ -12,7 +12,7 @@
  * Accessibility: each bubble has role="article" and an aria-label with
  * sender name + timestamp, matching the Jinja2 _messages.html template.
  */
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import type { Message, Attachment, LinkPreview } from '../api'
 import { MediaGallery, PendingAttachment } from './MediaGallery'
 import { SlotRenderer } from '../plugins/SlotRenderer'
@@ -125,10 +125,72 @@ function FileAttachment({ att }: { att: Attachment }) {
   )
 }
 
+// ---------------------------------------------------------------------------
+// VCF contact card
+// ---------------------------------------------------------------------------
+
+interface VCardData {
+  fn: string
+  org: string
+  tels: string[]
+  emails: string[]
+}
+
+function parseVCard(text: string): VCardData {
+  const get = (key: string): string => {
+    const m = new RegExp(`^${key}[^:\\r\\n]*:([^\\r\\n]+)`, 'im').exec(text)
+    return m ? m[1].trim() : ''
+  }
+  const getAll = (key: string): string[] =>
+    [...text.matchAll(new RegExp(`^${key}[^:\\r\\n]*:([^\\r\\n]+)`, 'gim'))].map(
+      (m) => m[1].trim(),
+    ).filter(Boolean)
+  return { fn: get('FN'), org: get('ORG'), tels: getAll('TEL'), emails: getAll('EMAIL') }
+}
+
+function VcfCard({ att }: { att: Attachment }) {
+  const [card, setCard] = useState<VCardData | null>(null)
+  const href = `/attachment?path=${encodeURIComponent(att.path)}&dl=${encodeURIComponent(att.name)}`
+
+  useEffect(() => {
+    fetch(href)
+      .then((r) => r.text())
+      .then((text) => setCard(parseVCard(text)))
+      .catch(() => {/* fall through to FileAttachment below */})
+  }, [href])
+
+  if (!card) return <FileAttachment att={att} />
+
+  return (
+    <div className="flex flex-col gap-1 px-3 py-2 rounded bg-muted text-xs text-foreground min-w-[180px]">
+      {card.fn && <p className="font-semibold text-sm">{card.fn}</p>}
+      {card.org && <p className="text-muted-foreground">{card.org}</p>}
+      {card.tels.map((t, i) => (
+        <a key={i} href={`tel:${t}`} className="text-primary hover:underline">
+          {t}
+        </a>
+      ))}
+      {card.emails.map((e, i) => (
+        <a key={i} href={`mailto:${e}`} className="text-info hover:underline">
+          {e}
+        </a>
+      ))}
+      <a
+        href={href}
+        download={att.name}
+        className="mt-1 text-muted-foreground hover:text-primary underline text-[10px]"
+      >
+        Save contact
+      </a>
+    </div>
+  )
+}
+
 function NonImageAttachment({ att }: { att: Attachment }) {
   if (!att.ready) return <PendingAttachment name={att.name} />
   if (att.kind === 'video') return <VideoAttachment att={att} />
   if (att.kind === 'audio') return <AudioAttachment att={att} />
+  if (att.kind === 'file' && att.name.toLowerCase().endsWith('.vcf')) return <VcfCard att={att} />
   return <FileAttachment att={att} />
 }
 
