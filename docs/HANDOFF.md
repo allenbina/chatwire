@@ -138,30 +138,32 @@
 Read docs/HANDOFF.md in full. This is your state file.
 
 STATE: Phase 21 — UI Fixes + SMS Colors + Polish.
-  v1.12.0 on mbair. 144 Vitest, 737 pytest — all green.
+  Chunks 1-4 committed. Chunk 5 Step 1 committed (0a48011).
+  v1.12.0 on mbair. 144 Vitest, 737 pytest — all green before Chunk 5.
 
-PRIORITY: Chunk 1 — SMS bubble color + remove sent badge.
+PRIORITY: CONTINUE Chunk 5 — Visual polish + deploy.
+  Step 1 (ntfy config move) is already done and pushed. Skip it.
 
-STEP 1: Add --msg-sms and --msg-sms-text to ALL 21 schemes in schemes.css
-  Each theme picks its own green. Dracula: 135 94% 65%.
-  Register in @theme block: --color-msg-sms: hsl(var(--msg-sms))
+STEP 1 (DONE): ntfy config moved to PluginsPage ✓
 
-STEP 2: Update MessageBubble.tsx
-  msg.service === "SMS" && msg.from_me → bg-msg-sms text-msg-sms-text
-  Otherwise keep existing iMessage (bg-primary) and received (bg-msg-them)
+STEP 2: Visual polish (#42)
+  Compare current UI against: git show a026de1:web/static/style.css
+  Focus on: conversation list row padding, message spacing,
+    compose box height, header sizing.
+  Do NOT change colors — only spacing/sizing.
 
-STEP 3: Remove "sent" badge from DeliveryBadge
-  Delete status === "sent" case. Only show failed + ghost/pending.
-
-STEP 4: npm run build && npm test -- --run
+STEP 3: npm run build && npm test -- --run
   Fix failures. Commit when green. Push.
 
-Then continue to Chunks 2-5 in order. Read each spec before starting.
+STEP 4: Deploy to mbair:
+  SITE="/Users/allen/.local/pipx/venvs/chatwire/lib/python3.14/site-packages/web"
+  ssh mbair "rm -rf $SITE/frontend/dist"
+  scp -r web/frontend/dist mbair:"$SITE/frontend/dist"
+  ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.web"
+  ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
+
+STEP 5: Notify:
+  curl -s -d "Phase 21 complete — SMS colors, self-chat fix, VCF cards, ntfy move, polish" ntfy.sh/p9SKpYzY70LlyK1N
 
 NOTE: Run pytest as: python3 -m pytest tests/ --tb=short -q
-
-After EACH chunk — commit, push, and notify:
-  curl -s -d "Phase 21 Chunk N complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
-
-The loop script auto-deploys frontend dist to mbair after each session.
 ```
