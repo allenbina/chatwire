@@ -231,49 +231,23 @@ function CustomCssSection() {
 
 function ThemeSection() {
   const { current, currentAccent, setTheme, setAccentColor, allSchemes, autoDark, autoLight, setAutoDark, setAutoLight } = useTheme()
-  const [applying, setApplying] = useState(false)
-
-  async function handleSelect(name: string) {
-    if (applying || name === current) return
-    setApplying(true)
-    try {
-      await setTheme(name)
-    } finally {
-      setApplying(false)
-    }
-  }
 
   const darkSchemes = allSchemes.filter((s) => s.name !== 'auto' && !s.isLight)
   const lightSchemes = allSchemes.filter((s) => s.name !== 'auto' && s.isLight)
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap gap-2">
-        {allSchemes.map((t) => {
-          const isActive = t.name === current
-          return (
-            <button
-              key={t.name}
-              type="button"
-              onClick={() => handleSelect(t.name)}
-              disabled={applying}
-              className={cn(
-                'flex items-center gap-2 px-3 py-2 rounded-lg text-sm border transition-colors',
-                isActive
-                  ? 'border-primary bg-primary text-primary-foreground font-semibold'
-                  : 'border-border text-foreground hover:border-primary',
-              )}
-            >
-              <span
-                className="w-3 h-3 rounded-full flex-shrink-0"
-                style={{ background: t.swatch }}
-                aria-hidden="true"
-              />
-              {t.label}
-            </button>
-          )
-        })}
-      </div>
+      {/* Color scheme dropdown */}
+      <select
+        value={current}
+        onChange={(e) => setTheme(e.target.value)}
+        className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary"
+        aria-label="Color scheme"
+      >
+        {allSchemes.map((s) => (
+          <option key={s.name} value={s.name}>{s.label}</option>
+        ))}
+      </select>
 
       {/* Auto sub-scheme pickers (shown only when Auto is selected) */}
       {current === 'auto' && (
@@ -345,27 +319,16 @@ function StyleSection() {
   const { currentStyle, setStyle, allStyles } = useTheme()
 
   return (
-    <div className="flex flex-wrap gap-3">
-      {allStyles.map((s) => {
-        const isActive = s.name === currentStyle
-        return (
-          <button
-            key={s.name}
-            type="button"
-            onClick={() => setStyle(s.name)}
-            className={cn(
-              'flex flex-col gap-1 px-4 py-3 rounded-lg border text-left transition-colors min-w-[7rem]',
-              isActive
-                ? 'border-primary bg-primary/10 text-primary'
-                : 'border-border text-foreground hover:border-primary',
-            )}
-          >
-            <span className="text-sm font-semibold">{s.label}</span>
-            <span className="text-xs text-muted-foreground">{s.description}</span>
-          </button>
-        )
-      })}
-    </div>
+    <select
+      value={currentStyle}
+      onChange={(e) => setStyle(e.target.value)}
+      className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary"
+      aria-label="Structural style"
+    >
+      {allStyles.map((s) => (
+        <option key={s.name} value={s.name}>{s.label} — {s.description}</option>
+      ))}
+    </select>
   )
 }
 
