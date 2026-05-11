@@ -311,3 +311,18 @@ export async function removeFromWhitelist(id: string, isGroup: boolean): Promise
   const params = new URLSearchParams(isGroup ? { guid: id } : { handle: id })
   await fetchJson(`/api/ui/whitelist?${params}`, { method: 'DELETE' })
 }
+
+// ---------------------------------------------------------------------------
+// Anti-spam fuse status
+// ---------------------------------------------------------------------------
+
+export interface FuseStatus {
+  locked: boolean
+  step: number                     // 0 = inactive, 1-5 = timed, 6 = permanent
+  cooldown_remaining_s: number | null
+  unlock_code: string | null
+}
+
+export async function getFuseStatus(): Promise<FuseStatus> {
+  return fetchJson('/api/ui/fuse-status')
+}
