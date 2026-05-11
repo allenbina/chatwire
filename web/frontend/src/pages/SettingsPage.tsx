@@ -230,7 +230,7 @@ function CustomCssSection() {
 }
 
 function ThemeSection() {
-  const { current, currentAccent, setTheme, setAccentColor, allSchemes } = useTheme()
+  const { current, currentAccent, setTheme, setAccentColor, allSchemes, autoDark, autoLight, setAutoDark, setAutoLight } = useTheme()
   const [applying, setApplying] = useState(false)
 
   async function handleSelect(name: string) {
@@ -242,6 +242,9 @@ function ThemeSection() {
       setApplying(false)
     }
   }
+
+  const darkSchemes = allSchemes.filter((s) => s.name !== 'auto' && !s.isLight)
+  const lightSchemes = allSchemes.filter((s) => s.name !== 'auto' && s.isLight)
 
   return (
     <div className="space-y-4">
@@ -271,6 +274,40 @@ function ThemeSection() {
           )
         })}
       </div>
+
+      {/* Auto sub-scheme pickers (shown only when Auto is selected) */}
+      {current === 'auto' && (
+        <div className="grid grid-cols-2 gap-4 p-3 border border-border rounded-lg bg-muted/30">
+          <div>
+            <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">
+              Dark scheme
+            </label>
+            <select
+              value={autoDark}
+              onChange={(e) => setAutoDark(e.target.value)}
+              className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-sm"
+            >
+              {darkSchemes.map((s) => (
+                <option key={s.name} value={s.name}>{s.label}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">
+              Light scheme
+            </label>
+            <select
+              value={autoLight}
+              onChange={(e) => setAutoLight(e.target.value)}
+              className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-sm"
+            >
+              {lightSchemes.map((s) => (
+                <option key={s.name} value={s.name}>{s.label}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+      )}
 
       {/* Accent color override */}
       <div>

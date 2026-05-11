@@ -15,6 +15,8 @@ const LS_KEY_THEME = 'chatwire-theme'
 const LS_KEY_STYLE = 'chatwire-style'
 const LS_KEY_ACCENT = 'chatwire-accent'
 const LS_KEY_CUSTOM_CSS = 'chatwire-custom-css'
+const LS_KEY_AUTO_DARK = 'chatwire-auto-dark'
+const LS_KEY_AUTO_LIGHT = 'chatwire-auto-light'
 
 /** ID of the injected <style> element that overrides --color-accent. */
 const _ACCENT_STYLE_ID = 'chatwire-accent-override'
@@ -55,7 +57,7 @@ export const allSchemes: SchemeInfo[] = [
   { name: 'solarized-dark',       label: 'Solarized Dark',       isLight: false, swatch: '#268bd2' },
   { name: 'solarized-light',      label: 'Solarized Light',      isLight: true,  swatch: '#268bd2' },
   { name: 'tokyo-night',          label: 'Tokyo Night',          isLight: false, swatch: '#7aa2f7' },
-  { name: 'system',               label: 'System',               isLight: false, swatch: '#888888' },
+  { name: 'auto',                  label: 'Auto',                 isLight: false, swatch: '#888888' },
 ]
 
 // ---------------------------------------------------------------------------
@@ -81,6 +83,19 @@ export const allStyles: StyleInfo[] = [
 /** Apply a color scheme by setting data-theme on <html>. */
 export function applyTheme(name: string): void {
   document.documentElement.setAttribute('data-theme', name)
+}
+
+/**
+ * Apply the effective color scheme, resolving 'auto' to the correct
+ * dark or light sub-scheme based on the system preference.
+ */
+function _applyEffectiveTheme(scheme: string, darkSub: string, lightSub: string): void {
+  if (scheme === 'auto') {
+    const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches
+    applyTheme(isDark ? darkSub : lightSub)
+  } else {
+    applyTheme(scheme)
+  }
 }
 
 /** Apply a structural style by setting data-style on <html>. */
@@ -218,11 +233,27 @@ export function useTheme() {
   const [customCss, setCustomCssState] = useState<string>(
     () => localStorage.getItem(LS_KEY_CUSTOM_CSS) ?? '',
   )
+  const [autoDark, setAutoDarkState] = useState<string>(
+    () => localStorage.getItem(LS_KEY_AUTO_DARK) ?? 'dracula',
+  )
+  const [autoLight, setAutoLightState] = useState<string>(
+    () => localStorage.getItem(LS_KEY_AUTO_LIGHT) ?? 'github-light',
+  )
   const [loading, setLoading] = useState(true)
+
+  // When in auto mode: apply the right sub-scheme and re-apply when system pref changes.
+  useEffect(() => {
+    if (current !== 'auto') return
+    const mq = window.matchMedia('(prefers-color-scheme: dark)')
+    const apply = () => applyTheme(mq.matches ? autoDark : autoLight)
+    apply()
+    mq.addEventListener('change', apply)
+    return () => mq.removeEventListener('change', apply)
+  }, [current, autoDark, autoLight])
 
   // Apply scheme/style/accent/customCss from localStorage immediately; reconcile with server on mount.
   useEffect(() => {
-    applyTheme(current)
+    _applyEffectiveTheme(current, autoDark, autoLight)
     applyStyle(currentStyle)
     applyAccentColor(currentAccent)
     applyCustomCss(customCss)
@@ -274,8 +305,18 @@ export function useTheme() {
 
   const setTheme = useCallback(async (name: string) => {
     setCurrent(name)
-    applyTheme(name)
+    _applyEffectiveTheme(name, autoDark, autoLight)
     await persistTheme(name)
+  }, [autoDark, autoLight])
+
+  const setAutoDark = useCallback((name: string) => {
+    setAutoDarkState(name)
+    localStorage.setItem(LS_KEY_AUTO_DARK, name)
+  }, [])
+
+  const setAutoLight = useCallback((name: string) => {
+    setAutoLightState(name)
+    localStorage.setItem(LS_KEY_AUTO_LIGHT, name)
   }, [])
 
   const setStyle = useCallback((name: string) => {
@@ -296,5 +337,5 @@ export function useTheme() {
     await persistCustomCss(css)
   }, [])
 
-  return { current, currentStyle, currentAccent, customCss, setTheme, setStyle, setAccentColor, setCustomCss, allSchemes, allStyles, loading }
+  return { current, currentStyle, currentAccent, customCss, autoDark, autoLight, setTheme, setStyle, setAccentColor, setCustomCss, setAutoDark, setAutoLight, allSchemes, allStyles, loading }
 }
