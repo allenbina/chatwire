@@ -68,6 +68,8 @@
   /* Chatwire-specific color utilities */
   --color-msg-me:               hsl(var(--msg-me));
   --color-msg-them:             hsl(var(--msg-them));
+  --color-msg-sms:              hsl(var(--msg-sms));
+  --color-msg-sms-text:         hsl(var(--msg-sms-text));
   --color-sidebar-bg:           hsl(var(--sidebar-bg));
   --color-info:                 hsl(var(--info));
   --color-success:              hsl(var(--success));

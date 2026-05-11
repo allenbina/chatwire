@@ -194,13 +194,6 @@ function DeliveryBadge({ status, hint }: { status: string; hint?: string }) {
       </Badge>
     )
   }
-  if (status === 'sent') {
-    return (
-      <Badge variant="secondary" className="text-[10px] px-1.5 py-0.5">
-        sent
-      </Badge>
-    )
-  }
   // ghost / other
   return (
     <Badge variant="outline" className="text-[10px] px-1.5 py-0.5 text-warning" title={hint}>
@@ -268,9 +261,11 @@ export function MessageBubble({ msg, pending = false }: MessageBubbleProps) {
         <div
           className={[
             'rounded-2xl px-4 py-2 text-sm break-words',
-            isMine
-              ? 'rounded-br-sm bg-primary text-primary-foreground'
-              : 'rounded-bl-sm bg-msg-them text-foreground',
+            isMine && msg.service === 'SMS'
+              ? 'rounded-br-sm bg-msg-sms text-msg-sms-text'
+              : isMine
+                ? 'rounded-br-sm bg-primary text-primary-foreground'
+                : 'rounded-bl-sm bg-msg-them text-foreground',
           ].join(' ')}
         >
           <p
@@ -285,9 +280,11 @@ export function MessageBubble({ msg, pending = false }: MessageBubbleProps) {
         <div
           className={[
             'rounded-2xl px-4 py-2 text-sm break-words',
-            isMine
-              ? 'rounded-br-sm bg-primary text-primary-foreground'
-              : 'rounded-bl-sm bg-msg-them text-foreground',
+            isMine && msg.service === 'SMS'
+              ? 'rounded-br-sm bg-msg-sms text-msg-sms-text'
+              : isMine
+                ? 'rounded-br-sm bg-primary text-primary-foreground'
+                : 'rounded-bl-sm bg-msg-them text-foreground',
           ].join(' ')}
         >
           {msg.text && (
