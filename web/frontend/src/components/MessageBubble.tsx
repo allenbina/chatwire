@@ -269,7 +269,7 @@ export function MessageBubble({ msg, pending = false }: MessageBubbleProps) {
           className={[
             'rounded-2xl p-[var(--spacing-message)] text-[length:var(--font-size-message)] break-words',
             isMine
-              ? 'rounded-br-sm bg-msg-me text-foreground'
+              ? 'rounded-br-sm bg-primary text-primary-foreground'
               : 'rounded-bl-sm bg-msg-them text-foreground',
           ].join(' ')}
         >
@@ -286,7 +286,7 @@ export function MessageBubble({ msg, pending = false }: MessageBubbleProps) {
           className={[
             'rounded-2xl p-[var(--spacing-message)] text-[length:var(--font-size-message)] break-words',
             isMine
-              ? 'rounded-br-sm bg-msg-me text-foreground'
+              ? 'rounded-br-sm bg-primary text-primary-foreground'
               : 'rounded-bl-sm bg-msg-them text-foreground',
           ].join(' ')}
         >
