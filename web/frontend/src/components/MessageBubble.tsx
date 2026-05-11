@@ -209,10 +209,14 @@ function DeliveryBadge({ status, hint }: { status: string; hint?: string }) {
 interface MessageBubbleProps {
   msg: Message
   pending?: boolean
+  /** In a self-chat, alternate messages are rendered on the opposite side. */
+  selfChatAlt?: boolean
 }
 
-export function MessageBubble({ msg, pending = false }: MessageBubbleProps) {
-  const isMine = msg.from_me
+export function MessageBubble({ msg, pending = false, selfChatAlt = false }: MessageBubbleProps) {
+  // In a self-chat every message is from_me, but we alternate alignment by
+  // rowid parity so odd-rowid bubbles appear on the left as if from another "you".
+  const isMine = msg.from_me && !selfChatAlt
   const senderLabel = msg.sender_name ?? (isMine ? 'You' : 'Them')
 
   // Split attachments: ready images → gallery; everything else → inline

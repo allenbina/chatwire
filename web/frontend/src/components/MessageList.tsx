@@ -99,6 +99,11 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0 }: Mess
   const recentMessages: Message[] = data?.messages ?? []
   const allMessages = collapseSmsFallback([...olderMsgs, ...recentMessages, ...optimistic])
 
+  // Self-chat detection: every message is from_me (notes to yourself).
+  // Only treat as self-chat when there's at least one message to avoid
+  // false positives on first render.
+  const isSelfChat = allMessages.length > 0 && allMessages.every((m) => m.from_me)
+
   // ---------------------------------------------------------------------------
   // Unread pill — "N new messages ↓"
   // ---------------------------------------------------------------------------
@@ -275,6 +280,7 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0 }: Mess
                 <MessageBubble
                   msg={msg}
                   pending={'pending' in msg && (msg as Message & { pending?: boolean }).pending === true}
+                  selfChatAlt={isSelfChat && msg.rowid % 2 !== 0}
                 />
               </div>
             )
