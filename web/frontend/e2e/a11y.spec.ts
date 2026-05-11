@@ -32,7 +32,6 @@ test.describe('Accessibility (@axe-core)', () => {
           ntfy_topic: '',
           notification_detail: 'full',
           notify_mode: 'all',
-          spam_whitelist: false,
           hiatus_active: false,
           reminder_active: false,
           api_key_set: false,

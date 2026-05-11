@@ -2036,14 +2036,6 @@ def _installed_plugins() -> list[dict]:
 
 
 
-def _spam_whitelist_text() -> str:
-    """Return spam_whitelist as newline-separated text for the settings textarea."""
-    names = _bridge_config.load_config().get("web", {}).get("spam_whitelist", [])
-    if isinstance(names, list):
-        return "\n".join(n for n in names if n.strip())
-    return ""
-
-
 def _ntfy_topic() -> str:
     """Return the configured ntfy topic (empty string if not set)."""
     return str(_bridge_config.load_config().get("web", {}).get("ntfy_topic", "") or "")
@@ -2135,18 +2127,6 @@ async def api_settings_custom_css(request: Request):
     cfg.setdefault("web", {})["custom_css"] = css
     _bridge_config.save_config(cfg)
     return {"ok": True}
-
-
-@app.post("/api/settings/spam_whitelist")
-async def api_settings_spam_whitelist(
-    request: Request, spam_whitelist: str = Form(""),
-):
-    """Persist the broadcast-detection name whitelist to web.spam_whitelist."""
-    names = [n.strip() for n in spam_whitelist.splitlines() if n.strip()]
-    cfg = _bridge_config.load_config()
-    cfg.setdefault("web", {})["spam_whitelist"] = names
-    _bridge_config.save_config(cfg)
-    return {"ok": True, "count": len(names)}
 
 
 @app.post("/api/settings/ntfy_topic")

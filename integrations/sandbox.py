@@ -211,5 +211,5 @@ class SandboxedContext:
         raise PermissionError(
             f"Plugin tier '{tier}' cannot access BridgeContext.{name}. "
             f"Blocked attributes: contacts, name_for, relay_scope, list_groups, "
-            f"services_for, outcomes_for, reload_contacts, spam_whitelist, chatdb."
+            f"services_for, outcomes_for, reload_contacts, chatdb."
         )

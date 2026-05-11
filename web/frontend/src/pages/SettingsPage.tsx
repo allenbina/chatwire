@@ -1030,48 +1030,6 @@ function NotificationsSection() {
 }
 
 // ---------------------------------------------------------------------------
-// Anti-spam section
-// ---------------------------------------------------------------------------
-
-function AntiSpamSection() {
-  const { data } = useQuery<{ spam_whitelist_text: string }>({
-    queryKey: ['settings-antispam'],
-    queryFn: () =>
-      fetch('/api/ui/settings/antispam', { credentials: 'same-origin' }).then((r) => r.json()),
-    staleTime: 30_000,
-  })
-
-  const { mutation: spamMut, saved: spamSaved } = useSettingsMutation('/api/settings/spam_whitelist')
-
-  if (!data) return <p className="text-xs text-muted-foreground">Loading…</p>
-
-  return (
-    <div className="space-y-5">
-      <form onSubmit={(e) => { e.preventDefault(); spamMut.mutate(new FormData(e.currentTarget)) }}>
-        <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">
-          Broadcast-whitelist names
-        </label>
-        <p className="text-xs text-muted-foreground mb-2">
-          Contact names or words stripped from messages before broadcast hashing.
-          One entry per line. Prevents false positives for personalised greetings.
-        </p>
-        <Textarea
-          name="spam_whitelist"
-          rows={5}
-          defaultValue={data.spam_whitelist_text}
-          placeholder={"Alice\nBob\n+15551234567"}
-          className="font-mono resize-y"
-        />
-        <div className="flex items-center gap-2 mt-2">
-          <SaveButton pending={spamMut.isPending} />
-          <SaveOk visible={spamSaved} />
-        </div>
-      </form>
-    </div>
-  )
-}
-
-// ---------------------------------------------------------------------------
 // Advanced section
 // ---------------------------------------------------------------------------
 
@@ -1692,18 +1650,6 @@ export function SettingsPage() {
                 </AccordionContent>
               </AccordionItem>
 
-              <AccordionItem value="anti-spam">
-                <AccordionTrigger className="px-5 py-4 font-medium text-sm text-foreground bg-muted hover:bg-accent hover:no-underline transition-colors">
-                  <span className="flex items-center gap-2">
-                    <ShieldIcon />
-                    Anti-spam
-                  </span>
-                </AccordionTrigger>
-                <AccordionContent className="px-5 py-4 bg-background text-sm text-foreground">
-                  <AntiSpamSection />
-                </AccordionContent>
-              </AccordionItem>
-
               <AccordionItem value="notifications">
                 <AccordionTrigger className="px-5 py-4 font-medium text-sm text-foreground bg-muted hover:bg-accent hover:no-underline transition-colors">
                   <span className="flex items-center gap-2">
@@ -1816,13 +1762,6 @@ function SunIcon() {
       <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
       <line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/>
       <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
-    </svg>
-  )
-}
-function ShieldIcon() {
-  return (
-    <svg className="w-4 h-4 text-muted-foreground" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
     </svg>
   )
 }

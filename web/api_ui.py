@@ -529,18 +529,21 @@ async def ui_settings_notification_depth_set(body: NotificationDepthBody):
     return {"ok": True, "notification_depth": body.depths}
 
 
-@router.get("/settings/antispam")
-async def ui_settings_antispam():
-    """Return anti-spam settings."""
-    import config as _cfg  # noqa: PLC0415
-    cfg = _cfg.load_config()
-    spam = cfg.get("spam") or {}
-    ntfy_topic = (cfg.get("notifications") or {}).get("ntfy_topic", "")
-    whitelist_entries = spam.get("whitelist") or []
-    return {
-        "spam_whitelist_text": "\n".join(whitelist_entries),
-        "ntfy_topic": ntfy_topic,
-    }
+@router.get("/fuse-status")
+async def ui_fuse_status():
+    """Return the current anti-spam fuse status.
+
+    Response schema::
+
+        {
+          "locked": bool,
+          "step": int,           # 0 = inactive, 1-5 = timed, 6 = permanent
+          "cooldown_remaining_s": float | null,
+          "unlock_code": str | null   # present on step 4+
+        }
+    """
+    from chat_send import get_fuse_status  # noqa: PLC0415
+    return get_fuse_status()
 
 
 @router.get("/settings/advanced")

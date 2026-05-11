@@ -401,23 +401,6 @@ class BridgeContextImpl:
             "groups": frozenset(relay_groups()),
         }
 
-    @property
-    def spam_whitelist(self) -> frozenset[str]:
-        """Read-only view of the spam-detection name whitelist.
-
-        Returns the names that are stripped from outbound text before
-        broadcast-detection hashing.  Plugins may read this but cannot
-        modify it — the whitelist lives in config.json and is only
-        writable via the web settings route.
-        """
-        try:
-            names = CFG.get("web", {}).get("spam_whitelist", [])
-            if isinstance(names, list):
-                return frozenset(n.strip() for n in names if n.strip())
-        except Exception:
-            pass
-        return frozenset()
-
     def list_groups(self) -> list[dict]:
         if self.chatdb is None:
             return []
