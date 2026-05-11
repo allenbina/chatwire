@@ -30,6 +30,39 @@ interface MessageListProps {
 // useSyncExternalStore's getSnapshot cache check.
 const EMPTY_OPTIMISTIC: never[] = []
 
+/**
+ * Collapse iMessage→SMS fallback pairs into a single SMS bubble.
+ *
+ * When iMessage fails and Messages.app retries via SMS, the database stores
+ * two consecutive rows: a failed iMessage (status="failed") immediately
+ * followed by the SMS send with identical text. We hide the failed row and
+ * annotate the SMS row with fell_back_to_sms=true so the bubble can show a
+ * small note.
+ */
+function collapseSmsFallback(messages: Message[]): Message[] {
+  const result: Message[] = []
+  let i = 0
+  while (i < messages.length) {
+    const curr = messages[i]
+    const next = messages[i + 1]
+    if (
+      curr.from_me &&
+      curr.status === 'failed' &&
+      next?.from_me &&
+      next.service === 'SMS' &&
+      curr.text === next.text
+    ) {
+      // Suppress the failed iMessage bubble; show only the SMS bubble with a note.
+      result.push({ ...next, fell_back_to_sms: true })
+      i += 2
+    } else {
+      result.push(curr)
+      i++
+    }
+  }
+  return result
+}
+
 export function MessageList({ handle, isGroup = false, lastSeenRowid = 0 }: MessageListProps) {
   const queryClient = useQueryClient()
   const optimistic = useChatStore((s) => s.optimistic[handle] ?? EMPTY_OPTIMISTIC)
@@ -64,7 +97,7 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0 }: Mess
   }, [handle])
 
   const recentMessages: Message[] = data?.messages ?? []
-  const allMessages = [...olderMsgs, ...recentMessages, ...optimistic]
+  const allMessages = collapseSmsFallback([...olderMsgs, ...recentMessages, ...optimistic])
 
   // ---------------------------------------------------------------------------
   // Unread pill — "N new messages ↓"

@@ -312,6 +312,13 @@ export function MessageBubble({ msg, pending = false }: MessageBubbleProps) {
         {/* Plugin slot: extra toolbar items per message */}
         <SlotRenderer slot="message.toolbar" msgRowid={msg.rowid} fromMe={isMine} />
       </div>
+
+      {/* SMS fallback note — shown when iMessage failed and SMS succeeded */}
+      {msg.fell_back_to_sms && (
+        <p className="text-[10px] text-muted-foreground italic">
+          iMessage unavailable — sent via SMS
+        </p>
+      )}
     </div>
   )
 }
