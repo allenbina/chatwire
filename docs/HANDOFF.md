@@ -140,9 +140,10 @@ Email: chatwireapp@gmail.com
 ## 2. Task list
 
 - [x] Chunk 1: Remove anti-spam UI + harden core fuse (0f0fb52)
+- [x] Chunk 1: Remove anti-spam UI + harden core fuse (0f0fb52)
 - [x] Chunk 2: Compose box cooldown UI (steps 1-3) (f7b7297)
 - [ ] Chunk 3: Full lockout screen + unlock input (steps 4-6)
-- [ ] Chunk 4: Server-side send blocking + notifications
+- [x] Chunk 4: Server-side send blocking + notifications (3404283)
 - [ ] Chunk 5: Google Form Apps Script + setup docs
 
 ## 3. Follow-ups (not in this phase)
@@ -169,34 +170,44 @@ Email: chatwireapp@gmail.com
 Read docs/HANDOFF.md in full. This is your state file.
 
 STATE: Phase 20 — Anti-Spam Hardening + Unlock Code System.
-  v1.12.0 on mbair. 144 Vitest, 737 pytest — all green.
-  Chunks 1 and 2 are ALREADY DONE (committed). Do NOT redo them.
+  v1.12.0 on mbair. 751 pytest — all green.
+  Chunks 1, 2, and 4 are ALREADY DONE (committed). Do NOT redo them.
 
 PRIORITY: Chunk 3 — Full lockout screen + unlock input (steps 4-6).
 
-STEP 1: Create LockoutOverlay.tsx
-  - Show when fuse step >= 4 (poll GET /api/ui/fuse-status on load)
-  - Replaces chat area content
+NOTE: The backend send-blocking and notify hook (Chunk 4) are already
+committed (3404283). Chunk 3 is purely frontend + one new backend
+endpoint (POST /api/ui/unlock).
+
+STEP 1: Add POST /api/ui/unlock to web/api_ui.py
+  - Body: {code: str}
+  - Validate: hmac_sha256(cw_unlock_code_from_lockout_json, unlock_secret) == code
+  - unlock_secret: 32-byte hex in ~/.chatwire/config.json (generate on first run
+    if absent — same pattern as existing config loading in api_ui.py)
+  - Valid → reset fuse to step 0 (call _fuse.reset() or equivalent), delete
+    ~/.chatwire/lockout.json, return {ok: true}
+  - Invalid → return 400 {error: "Invalid code"}
+
+STEP 2: Create web/src/LockoutOverlay.tsx
+  - Shown when fuse step >= 4 (poll GET /api/ui/fuse-status on mount)
+  - Replaces chat area content (see §Chunks Chunk 3 for exact copy)
   - Centered chatwire logo (use favicon SVG)
-  - Warm, firm message (see §Chunks Chunk 3 for exact copy)
   - Steps 4-5: countdown timer ("Resumes in 23:45:12")
-  - Step 6: unlock code display + Google Form link + unlock code input
+  - Step 6: show unlock_code from fuse-status response
+           + Google Form link (use placeholder URL from config or env)
+           + text input "Paste your unlock code"
+           + POST /api/ui/unlock; on success reload; on failure show "Invalid code"
 
-STEP 2: Unlock code input (step 6)
-  - Text field: "Paste your unlock code"
-  - POST /api/ui/unlock with {code: "UL-XXXX-XXXX"}
-  - Backend validates: hmac_sha256(cw_code, secret) matches
-  - Valid → reset fuse to step 0, clear lockout.json, reload
-  - Invalid → "Invalid code"
-  - HMAC secret: 32-byte hex, stored in ~/.chatwire/config.json as unlock_secret
+STEP 3: Wire LockoutOverlay into the main chat view
+  - Import and render when fuse-status step >= 4
 
-STEP 3: npm run build && npm test -- --run
+STEP 4: npm run build && npm test -- --run
   Fix failures. Commit when green. Push.
 
 After Chunk 3 — notify:
   curl -s -d "Phase 20 Chunk 3 complete — LockoutOverlay + unlock input" ntfy.sh/p9SKpYzY70LlyK1N
 
-Then continue to Chunks 4 and 5. Read each spec before starting.
+Then continue to Chunk 5. Read the spec before starting.
 
 NOTE: Run pytest as: python3 -m pytest tests/ --tb=short -q
 
