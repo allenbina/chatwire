@@ -5,6 +5,35 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.13.0] - 2026-05-11
+
+### Added
+- **Structured log viewer** (#60): `web.log_stream` is now wired into the web
+  process. Startup, inbound messages (sender name only), outbound sends, and
+  plugin enable/disable events are written to `~/.chatwire/chatwire.jsonl`.
+  The LogsPage `GET /api/ui/logs` and SSE `GET /api/ui/logs/stream` endpoints
+  now have data to display.
+- **Auto dark/light theme** (#62): New "Auto" option in the color scheme
+  picker. When selected, two sub-dropdowns appear (dark scheme + light scheme,
+  defaulting to Dracula / GitHub Light). `useTheme` listens to
+  `matchMedia('(prefers-color-scheme: dark)')` and switches `data-theme`
+  automatically on OS preference changes.
+- **API key inline edit/rescope** (#63): Edit button per row in the API Keys
+  settings section; click to rename a key and toggle its permission scopes
+  inline with a Save/Cancel form. Backed by the existing
+  `PATCH /api/ui/api-keys/{prefix}` endpoint.
+- **Offline indicator** (#65): `useOnline` hook tracks `navigator.onLine`.
+  When offline: sidebar shows a red dot + "Offline" pill; compose box shows
+  "No connection — messages will send when back online".
+- **Mark seen on scroll** (#64): `markSeen` now fires when the user scrolls
+  to the bottom of the message list, or immediately when new messages arrive
+  while already at the bottom. Removed the imprecise 3-second timer.
+
+### Fixed
+- **Group chats 403 on open** (#61): Removed the WHITELIST_HANDLES guard from
+  `GET /api/ui/messages`. Whitelist controls who can SEND; if a conversation
+  is in chat.db the user owns it and can read it.
+
 ## [1.12.0] - 2026-05-10
 
 ### Added
