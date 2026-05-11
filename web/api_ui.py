@@ -194,10 +194,12 @@ async def ui_send(body: SendBody):
         try:
             await asyncio.to_thread(check_send_guard, body.guid, body.text, "ui-group")
         except RateLimitError as exc:
-            raise HTTPException(429, str(exc)) from exc
+            raise HTTPException(
+                429, {"message": str(exc), "cooldown_remaining": None, "step": 0}
+            ) from exc
         except BroadcastBlockedError as exc:
             raise HTTPException(
-                429, {"error": str(exc), "retry_after": exc.retry_after}
+                429, {"message": str(exc), "cooldown_remaining": exc.retry_after, "step": exc.step}
             ) from exc
         result = await asyncio.to_thread(send_text_to_chat_confirm, body.guid, body.text)
         return {"status": result.status, "hint": result.hint, "service": result.service}
@@ -207,10 +209,12 @@ async def ui_send(body: SendBody):
     try:
         await asyncio.to_thread(check_send_guard, body.handle, body.text, "ui")
     except RateLimitError as exc:
-        raise HTTPException(429, str(exc)) from exc
+        raise HTTPException(
+            429, {"message": str(exc), "cooldown_remaining": None, "step": 0}
+        ) from exc
     except BroadcastBlockedError as exc:
         raise HTTPException(
-            429, {"error": str(exc), "retry_after": exc.retry_after}
+            429, {"message": str(exc), "cooldown_remaining": exc.retry_after, "step": exc.step}
         ) from exc
     result = await asyncio.to_thread(send_text_confirm, body.handle, body.text)
     return {"status": result.status, "hint": result.hint, "service": result.service}
@@ -229,6 +233,9 @@ async def ui_upload(
     then deleted.  Max 50 MB.
     """
     from chat_send import (  # noqa: PLC0415
+        BroadcastBlockedError,
+        RateLimitError,
+        check_send_guard,
         send_file_confirm,
         send_file_to_chat_confirm,
     )
@@ -244,6 +251,19 @@ async def ui_upload(
         raise HTTPException(403, "guid not in group whitelist")
     if handle and handle.lower() not in _relay_handles():
         raise HTTPException(403, "handle not in relay scope")
+
+    recipient = guid if guid else handle
+    source = "ui-group-upload" if guid else "ui-upload"
+    try:
+        await asyncio.to_thread(check_send_guard, recipient, "", source)
+    except RateLimitError as exc:
+        raise HTTPException(
+            429, {"message": str(exc), "cooldown_remaining": None, "step": 0}
+        ) from exc
+    except BroadcastBlockedError as exc:
+        raise HTTPException(
+            429, {"message": str(exc), "cooldown_remaining": exc.retry_after, "step": exc.step}
+        ) from exc
 
     _UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     # Preserve original extension for MIME detection by Messages.app

@@ -38,8 +38,11 @@ from chat_db import ChatDBReader, InboundMessage
 from contacts import load_lookup as load_contacts
 from echo_log import register as echo_register, seen_recently as echo_seen
 from chat_send import (
-    SendResult, send_file_confirm, send_file_to_chat_confirm,
+    BroadcastBlockedError, RateLimitError,
+    SendResult, check_send_guard,
+    send_file_confirm, send_file_to_chat_confirm,
     send_text_confirm, send_text_to_chat_confirm,
+    register_trigger_notify_hook,
 )
 from whitelist import all_groups as wl_all_groups, all_handles as wl_all
 from integrations.base import BridgeContext, SendOutcome, SendTarget
@@ -361,6 +364,8 @@ class BridgeContextImpl:
 
     async def send_text(self, target: SendTarget, body: str) -> SendOutcome:
         body = _run_transform_outbound(self.integrations, body, target)
+        # Anti-spam guard — raises RateLimitError / BroadcastBlockedError if blocked.
+        await asyncio.to_thread(check_send_guard, target.value, body, "integration")
         if target.is_group:
             r = await asyncio.to_thread(send_text_to_chat_confirm, target.value, body)
         else:
@@ -375,6 +380,8 @@ class BridgeContextImpl:
         # an empty string so transforms that inspect target still fire. We
         # discard the return value — send_file carries no text.
         _run_transform_outbound(self.integrations, "", target)
+        # Anti-spam guard — file sends pass empty body; still subject to fuse.
+        await asyncio.to_thread(check_send_guard, target.value, "", "integration-file")
         if target.is_group:
             r = await asyncio.to_thread(send_file_to_chat_confirm, target.value, path)
         else:
@@ -786,6 +793,50 @@ async def poll_loop(reader: ChatDBReader, integrations: list, conv_map: Conversa
 _contacts_ref: dict[str, str] = {}
 
 
+def _register_anti_spam_notifier(
+    loop: asyncio.AbstractEventLoop, integrations: list
+) -> None:
+    """Register a trigger hook that fans out anti_spam_triggered to notify plugins.
+
+    The hook is called from a worker thread (inside asyncio.to_thread), so it
+    schedules the async notification coroutine on the bridge's event loop via
+    ``call_soon_threadsafe``.
+    """
+    import datetime as _dt  # noqa: PLC0415
+
+    async def _notify_coro() -> None:
+        from integrations.sandbox import SanitizedEvent  # noqa: PLC0415
+        event = SanitizedEvent(
+            event="anti_spam_triggered",
+            sender_display_name=None,
+            is_group=False,
+            group_name=None,
+            has_attachment=False,
+            timestamp=_dt.datetime.now(_dt.timezone.utc).isoformat(),
+        )
+        for integ in integrations:
+            if getattr(integ, "TIER", "") == "notify":
+                fn = getattr(integ, "on_notify", None)
+                if fn is not None:
+                    try:
+                        await fn(event)
+                    except Exception:
+                        log.exception(
+                            "notify plugin %s failed on anti_spam_triggered",
+                            getattr(integ, "NAME", "?"),
+                        )
+
+    def _sync_hook() -> None:
+        try:
+            loop.call_soon_threadsafe(
+                lambda: asyncio.ensure_future(_notify_coro(), loop=loop)
+            )
+        except Exception:
+            log.exception("failed to schedule anti_spam_triggered notification")
+
+    register_trigger_notify_hook(_sync_hook)
+
+
 # ---------- main ----------
 
 async def amain() -> None:
@@ -808,6 +859,7 @@ async def amain() -> None:
 
     integrations = _build_integrations(CFG)
     ctx.integrations = integrations
+    _register_anti_spam_notifier(asyncio.get_event_loop(), integrations)
     if not integrations:
         raise SystemExit(
             "No integrations enabled. Run `chatwire web` and walk the "

@@ -80,11 +80,40 @@ class BroadcastBlockedError(Exception):
 
     Attributes:
         retry_after: seconds until the fuse expires, or None if permanent.
+        step:        current fuse step (1-6).
     """
 
-    def __init__(self, msg: str, retry_after: float | None = None) -> None:
+    def __init__(
+        self, msg: str, retry_after: float | None = None, step: int = 0
+    ) -> None:
         super().__init__(msg)
         self.retry_after = retry_after
+        self.step = step
+
+
+# ---------------------------------------------------------------------------
+# Trigger-notify hook registry
+# ---------------------------------------------------------------------------
+
+# bridge.py registers a callback here after building integrations.
+# Called (from a thread) whenever the fuse fires to notify all notify-tier
+# plugins.  Callbacks must be synchronous and short; they schedule async
+# work via the event loop.
+_trigger_notify_hooks: list = []
+
+
+def register_trigger_notify_hook(fn: object) -> None:
+    """Register a sync callable to be invoked when the anti-spam fuse trips."""
+    _trigger_notify_hooks.append(fn)
+
+
+def _call_trigger_notify_hooks() -> None:
+    """Invoke all registered trigger-notify hooks.  Never raises."""
+    for hook in _trigger_notify_hooks:
+        try:
+            hook()  # type: ignore[operator]
+        except Exception:
+            log.exception("trigger notify hook failed")
 
 
 # ---------------------------------------------------------------------------
@@ -216,6 +245,7 @@ class _FuseState:
                     "Outbound sending is permanently locked. "
                     "Request an unlock code at chatwireapp@gmail.com.",
                     None,
+                    step=self._step,
                 )
             if self._cooldown_until is not None:
                 remaining = self._cooldown_until - time.time()
@@ -224,6 +254,7 @@ class _FuseState:
                         f"Sends paused for {remaining / 60:.0f} min "
                         "— chatwire detected a broadcast pattern.",
                         remaining,
+                        step=self._step,
                     )
 
     def trigger(self) -> float | None:
@@ -540,19 +571,22 @@ def check_send_guard(recipient: str, body: str, source: str = "unknown") -> str:
 
         if unique_count >= _BROADCAST_BLOCK_AT:
             cooldown_s = _fuse.trigger()
+            current_step = _fuse._step
             if cooldown_s is None:
                 detail = "permanently locked — request an unlock code"
             else:
                 detail = f"blocked for {cooldown_s / 60:.0f} min"
             log.warning("broadcast block: hash=%s unique=%d step=%d action=%s",
-                        h[:8], unique_count, _fuse._step, detail)
+                        h[:8], unique_count, current_step, detail)
             _ntfy_warning(
                 f"chatwire anti-spam: broadcast blocked. Same message to "
                 f"{unique_count} recipients. Sending {detail}."
             )
+            _call_trigger_notify_hooks()
             raise BroadcastBlockedError(
                 f"Broadcast detected ({unique_count} recipients). Sending {detail}.",
                 cooldown_s,
+                step=current_step,
             )
 
     # 4. Audit log
