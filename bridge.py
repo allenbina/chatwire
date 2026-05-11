@@ -897,7 +897,8 @@ async def amain() -> None:
             if tier == "core":
                 start_ctx = ctx
             else:
-                start_ctx = SandboxedContext(ctx, tier, conv_map, plugin_name=name)
+                logs_visible = bool(getattr(integ, "LOGS_VISIBLE", True))
+                start_ctx = SandboxedContext(ctx, tier, conv_map, plugin_name=name, logs_visible=logs_visible)
             await integ.start(start_ctx)
             started.append(integ)
         await poll_loop(reader, integrations, conv_map)

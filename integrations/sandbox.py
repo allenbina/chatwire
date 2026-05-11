@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass, field
+from pathlib import Path
 
 
 # ---------------------------------------------------------------------------
@@ -130,12 +131,14 @@ class SandboxedContext:
         tier: str,
         conv_map: ConversationMap,
         plugin_name: str = "",
+        logs_visible: bool = True,
     ) -> None:
         # Store on object __dict__ directly to avoid __getattr__ recursion.
         object.__setattr__(self, "_ctx", real_ctx)
         object.__setattr__(self, "_tier", tier)
         object.__setattr__(self, "_conv_map", conv_map)
         object.__setattr__(self, "_plugin_name", plugin_name)
+        object.__setattr__(self, "_logs_visible", logs_visible)
 
     async def send_text(self, conversation_id: str, body: str):
         """Send text via an opaque conversation ID. Core resolves internally."""
@@ -204,6 +207,47 @@ class SandboxedContext:
         if not name:
             return {}
         return load_plugin_config(name)
+
+    def _write_plugin_log(self, level: str, msg: str) -> None:
+        """Write to ~/.chatwire/plugins/<name>/plugin.log (private mode)."""
+        import time
+        name = object.__getattribute__(self, "_plugin_name")
+        log_dir = Path.home() / ".chatwire" / "plugins" / name
+        try:
+            log_dir.mkdir(parents=True, exist_ok=True)
+            log_path = log_dir / "plugin.log"
+            ts = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+            with log_path.open("a", encoding="utf-8") as fh:
+                fh.write(f"{ts} [{level.upper()}] {msg}\n")
+        except Exception:
+            pass
+
+    def log_info(self, msg: str) -> None:
+        """Log an info message. Appears in the Log Viewer when logs_visible=True."""
+        name = object.__getattribute__(self, "_plugin_name")
+        if object.__getattribute__(self, "_logs_visible"):
+            from web import log_stream as _ls  # noqa: PLC0415
+            _ls.info(name, msg)
+        else:
+            self._write_plugin_log("info", msg)
+
+    def log_warn(self, msg: str) -> None:
+        """Log a warning. Appears in the Log Viewer when logs_visible=True."""
+        name = object.__getattribute__(self, "_plugin_name")
+        if object.__getattribute__(self, "_logs_visible"):
+            from web import log_stream as _ls  # noqa: PLC0415
+            _ls.warn(name, msg)
+        else:
+            self._write_plugin_log("warn", msg)
+
+    def log_error(self, msg: str) -> None:
+        """Log an error. Appears in the Log Viewer when logs_visible=True."""
+        name = object.__getattribute__(self, "_plugin_name")
+        if object.__getattribute__(self, "_logs_visible"):
+            from web import log_stream as _ls  # noqa: PLC0415
+            _ls.error(name, msg)
+        else:
+            self._write_plugin_log("error", msg)
 
     def __getattr__(self, name: str):
         """Block every other BridgeContext attribute."""
