@@ -1,53 +1,66 @@
-# Handoff — Phase 31: Theme import preference cascade (Chunk 1)
+# Handoff — Phase 31: Custom notification sounds (Chunk 2)
 
-> Phase 31 Chunk 1 (theme import cascade) shipped (2026-05-12, commit 9556866).
-> 865 pytest + 171 Vitest — all green. Deployed to mbair.
+> Phase 31 Chunk 2 (custom notification sounds) shipped (2026-05-12, commit c5179ca).
+> 898 pytest + 171 Vitest — all green. Deployed to mbair.
 
 ## §1 Current state
 
-- **mbair**: commit 9556866 deployed and healthy (`/healthz` → ok).
-- **Tests**: 865 pytest / 171 Vitest — all green.
+- **mbair**: commit c5179ca deployed and healthy (`/healthz` → ok).
+- **Tests**: 898 pytest / 171 Vitest — all green.
 - **PyPI**: v1.14.0 (no version bump — feature work, deploy from git+ssh).
 - **Deploy pipeline**: `dist/` committed to git. Deploy via pip --force-reinstall
   --no-deps from git+ssh works end-to-end.
 - **Open bugs**: 0.
 
-## §2 What shipped in Phase 31 Chunk 1 (2026-05-12)
+## §2 What shipped in Phase 31 Chunk 2 (2026-05-12)
 
-### Theme import preference cascade
-
-**Backend** (`web/theme_loader.py`):
-- `_KNOWN_SCHEMES` set — 20 built-in slugs matching `allSchemes` in `useTheme.ts`.
-- `parse_package()` now accepts optional `scheme_dark` and `scheme_light` fields.
-  Values are validated against `_KNOWN_SCHEMES`; unknown/non-string values are
-  silently dropped (never stored).
+### Custom notification sounds (#73)
 
 **Backend** (`web/api_ui.py`):
-- `ThemePackSaveBody` gets `scheme_dark`/`scheme_light` optional fields.
-- `GET /api/ui/theme-packages` list includes `scheme_dark`/`scheme_light` per pack.
-- `POST /api/ui/theme-packages/apply` response includes `scheme_dark`/`scheme_light`.
-- `POST /api/ui/theme-packages/save` round-trips scheme fields to the JSON file.
+- `_SOUNDS_DIR = ~/.chatwire/sounds/`, `_VALID_SOUND_EXTS`, `_SOUND_TYPES`, `_SOUND_MODES` constants.
+- `SoundsConfigBody` pydantic model.
+- `GET /api/ui/sounds/config` — returns `{sent, received}` each one of
+  `"default"` | `"none"` | `"custom"`.
+- `POST /api/ui/sounds/config` — persists mode for sent and/or received;
+  validates against `_SOUND_MODES`.
+- `POST /api/ui/sounds/upload` — accepts FormData `sound_type` + `file`
+  (WAV/MP3/OGG/M4A/AAC, ≤5 MB). Stores to
+  `~/.chatwire/sounds/custom-{sent|received}.{ext}` (removes old file first).
+  Sets config mode to `"custom"`.
+- `GET /api/ui/sounds/custom-sent` and `custom-received` — `FileResponse`
+  serving the uploaded files; 404 if none uploaded.
+- `DELETE /api/ui/sounds/custom-sent` and `custom-received` — deletes custom
+  file, resets config to `"default"`.
+- Helper `_custom_sound_path(sound_type)` scans for any valid extension.
+
+**Frontend** (`web/frontend/src/hooks/useSounds.ts`):
+- Added `SoundMode` type, `SoundsConfig` interface, `configureSounds()` export.
+- `playSentSound` / `playReceivedSound` now respect `"none"` mode and use
+  `/api/ui/sounds/custom-*` URLs when mode is `"custom"`.
+- Audio elements are lazily re-created when `configureSounds()` is called
+  (old elements are cleared).
+
+**Frontend** (`web/frontend/src/pages/ChatPage.tsx`):
+- One-time `useEffect` on mount fetches `/api/ui/sounds/config` and calls
+  `configureSounds()` so custom settings take effect before the first sound plays.
 
 **Frontend** (`web/frontend/src/pages/SettingsPage.tsx`):
-- `ThemePackMeta` / `ThemePackPayload` interfaces include `scheme_dark`/`scheme_light`.
-- `ThemePackSection` now calls `useTheme()` to access `themeMode`, `setThemeMode`,
-  `setAutoDark`, `setAutoLight`.
-- `applyPack()` implements the full cascade:
-  - dark+light both set → update both autoDark/autoLight, keep user's mode.
-  - dark only → set autoDark, force mode to dark.
-  - light only → set autoLight, force mode to light.
-  - neither → no scheme change.
-  - Clears per-scheme color overrides (layer 3) for affected schemes via
-    `DELETE /api/ui/theme-override?theme=<slug>`.
-  - Re-fetches and re-injects override CSS so remaining themes still show tweaks.
-- `buildCurrentPackage()` snapshots `autoDark`/`autoLight` into exported packs.
-  Round-trip: export → import restores scheme selection.
-- Imports `restoreThemeOverride` from `useTheme.ts`.
+- Imports `configureSounds`, `SoundsConfig`, `SoundMode` from `useSounds`.
+- `NotificationSoundsSection` component added (before Custom CSS in Appearance):
+  - Two rows: Message Sent / Message Received.
+  - Mode radio buttons: Default / None / Custom (selecting Custom requires upload).
+  - **Preview** button — plays the current sound inline.
+  - **Upload…** button — hidden `<input type="file">` for audio/*; upload
+    POSTs to `/api/ui/sounds/upload`, invalidates query, calls
+    `configureSounds()`.
+  - **Reset to default** button — visible when mode is `"custom"`; DELETEs
+    custom file, resets mode.
+  - Inline flash ("Uploaded" / "Reset") on success via `toast` / local state.
 
-**Tests** (`tests/test_theme_loader.py`):
-- `TestSchemeFields` — 10 new tests covering: valid slugs accepted, unknown slugs
-  rejected, non-string rejected, injection attempt rejected, all 20 known slugs
-  accepted, absent fields default to `None`.
+**Tests** (`tests/test_sounds.py`):
+- 33 new tests in 4 classes: `TestGetSoundsConfigDefaults`,
+  `TestSetSoundsConfigValid`, `TestSetSoundsConfigInvalid`,
+  `TestUploadValidation`, `TestCustomSoundPath`.
 
 ## §3 Open bugs
 
@@ -55,13 +68,7 @@ None.
 
 ## §4 Follow-ups (Phase 31 candidates)
 
-**Remaining Phase 31 chunks (in order)**:
-- Chunk 2: Custom notification sounds (#73)
-  - Settings UI: two file upload slots (sent, received) + preview + Reset + None
-  - Backend: `POST /api/ui/sounds/upload`, `GET /api/ui/sounds/custom-sent` /
-    `custom-received`
-  - Frontend: `useSounds.ts` checks custom sounds first, falls back to defaults
-  - Section near bottom of Appearance accordion
+**Remaining Phase 31 chunk**:
 - Chunk 3: Full semantic color picker (#39)
   - Contrast-ratio badge (WCAG AA/AAA) next to each color row
   - Hex/HSL display next to swatch
@@ -90,6 +97,15 @@ None.
 - Public repo sync: chatwire-dev → chatwire (Phases 13-31 not synced)
 
 ## §5 Architecture notes
+
+### Custom notification sounds (added Phase 31 Chunk 2)
+- Sound files: `~/.chatwire/sounds/custom-{sent|received}.{ext}` (ext = wav/mp3/ogg/m4a/aac)
+- Config in `~/.chatwire/config.json`: `web.sounds.{sent,received}` = `"default"|"none"|"custom"`
+- Default sounds still at `/static/sounds/sent.wav` and `received.wav`
+- Custom sounds served at `/api/ui/sounds/custom-sent` / `custom-received`
+- `useSounds.ts` module-level config: call `configureSounds({sent, received})` to switch modes
+  at runtime (ChatPage does this on mount; SettingsPage does it on each change).
+- File scanner: `_custom_sound_path(type)` iterates extensions to find the stored file.
 
 ### Deploy pipeline (updated 2026-05-12)
 - `dist/` is committed to git — no separate scp step
@@ -138,31 +154,22 @@ None.
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Phase 31 Chunk 1 complete — theme import preference cascade shipped (commit 9556866).
-  865 pytest, 171 Vitest — all green. Deployed to mbair.
+STATE: Phase 31 Chunk 2 complete — custom notification sounds shipped (commit c5179ca).
+  898 pytest, 171 Vitest — all green. Deployed to mbair.
 
 PRIORITY: Work through Phase 31 chunks in order:
 
-Chunk 2: Custom notification sounds (#73)
-  - Settings UI: two file upload slots (sent sound, received sound)
-    with preview play buttons + "Reset to default" + "None" option
-    (None = no sound for that event, different from default)
-  - Backend: POST /api/ui/sounds/upload saves to ~/.chatwire/sounds/,
-    GET /api/ui/sounds/custom-sent (and custom-received) serves them
-  - Frontend: useSounds.ts checks for custom sounds first, falls back
-    to /static/sounds/sent.wav and received.wav defaults
-  - Settings section near the bottom of the Appearance page
-
 Chunk 3: Full semantic color picker (#39)
-  - Contrast-ratio badge (WCAG AA/AAA) next to each color row
-  - Hex/HSL display next to swatch
-  - Import JSON: upload a previously exported override dict
+  - Contrast-ratio badge (WCAG AA/AAA) next to each color row in ColorEditorSection
+  - Hex/HSL display next to each color swatch (show current value)
+  - Import JSON: upload a previously exported override dict (re-use the existing
+    export format from ThemeExportSection — the colors dict inside the pack JSON)
 
 After chunks, pick from §4.
 
 Run: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
-Run: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
-After frontend changes: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend run build
+Run: node /home/mediafront/git/chatwire-dev/web/frontend/node_modules/.bin/vitest run
+After frontend changes: node /home/mediafront/git/chatwire-dev/web/frontend/node_modules/.bin/vite build --outDir /home/mediafront/git/chatwire-dev/web/frontend/dist
 Commit dist/ with source changes.
 All tests must pass before committing.
 
@@ -172,7 +179,9 @@ DEPLOY:
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
 Notify when done:
-  curl -s -d "Phase 31 Chunk 2 done — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+  curl -s -d "Phase 31 Chunk 3 done — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 
 NOTE: Run pytest as: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
+NOTE: Run vitest as: node /home/mediafront/git/chatwire-dev/web/frontend/node_modules/.bin/vitest run
+NOTE: Run build as: node /home/mediafront/git/chatwire-dev/web/frontend/node_modules/.bin/vite build --outDir /home/mediafront/git/chatwire-dev/web/frontend/dist
 ```
