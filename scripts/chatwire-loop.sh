@@ -48,7 +48,7 @@ FALLBACK_MODEL="claude-opus-4-7"
 BUDGET_USD=""
 MAX_ITERATIONS=10
 MAX_PHASES=99            # how many approval cycles before hard stop
-SESSION_TIMEOUT_M=15     # kill session after N minutes; 0 = no timeout
+SESSION_TIMEOUT_M=45     # kill session after N minutes; 0 = no timeout
 NTFY_TOPIC="p9SKpYzY70LlyK1N"
 APPROVAL_TIMEOUT_S=14400 # 4 hours to respond during awake hours
 SLEEP_START=25           # disabled — always send notifications
