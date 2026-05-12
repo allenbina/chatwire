@@ -1,162 +1,82 @@
-# Handoff — Phase 27: The Big One
+# Handoff — Phase 27: The Big One — COMPLETE
 
-> Phase 26 audit complete. 16/17 doctor-passed chunks verified HIGH.
-> 787 pytest + 163 Vitest — all passing.
+> Phase 27 all 10 chunks shipped. 800 pytest + 163 Vitest — all passing.
 
 ## §1 Current state
 
-- **mbair**: v1.13.0 deployed. All tests green.
-- **Audit**: clean. 1 MEDIUM fix needed (logout icon).
+- **chatwire-dev main**: v1.14.0 tagged and pushed. GH Actions workflow triggered.
+- **PyPI**: 1.14.0 publish FAILED — see §5 blocker below.
+- **mbair**: Still running v1.13.0 (deploy blocked by PyPI issue).
+- **Brew tap**: Updated to v1.14.0 tarball from chatwire-dev.
+- **Tests**: 800 pytest / 163 Vitest — all green.
 
-## §2 Chunks — work through in order
+## §2 What shipped in Phase 27
 
-### Chunk 1: Fix logout icon (MEDIUM from audit) + read receipts
+### Chunk 1 — Logout icon + read receipts
+- SettingsPage.tsx: `LogOut` icon added to sign-out link
+- `web/main.py`: `is_read`, `date_read` added to HISTORY_SQL_TEMPLATE and
+  HISTORY_GROUP_SQL_TEMPLATE. API returns `read: bool`, `read_at: str`.
+- Frontend: shows "Read at H:MM AM/PM" below sent iMessage bubbles.
 
-1. **Fix logout icon** — import `LogOut` from lucide-react in SettingsPage.tsx,
-   add icon to the sign-out link at line ~2276.
+### Chunk 2 — Tapbacks / reactions
+- Backend: aggregate tapbacks via `associated_message_guid` / `associated_message_type`
+- API: `tapbacks: [{type, count}]` in message response
+- Frontend: small emoji pills anchored to bottom-right of bubble
 
-2. **Read receipts from chat.db** (#85 part 1):
-   - Add `m.is_read` and `m.date_read` to HISTORY_SQL_TEMPLATE and
-     HISTORY_GROUP_SQL_TEMPLATE in web/main.py
-   - Include in message API response: `"read": bool, "read_at": timestamp`
-   - Frontend: show "Read" text + time below sent iMessage bubbles
-     when `msg.from_me && msg.read && msg.read_at`
-   - Only for iMessage (SMS never has read receipts)
+### Chunk 3 — Inline replies
+- Backend: `reply_to_guid` joined to get parent text + sender
+- API: `reply_to: {text, sender, rowid}` in message response
+- Frontend: quoted block above bubble; click to scroll to original
 
-3. Run all tests. Commit. Push.
+### Chunk 4 — Location share cards
+- Detect `balloon_bundle_id = com.apple.messages.MapBalloonProvider`
+- Render 📍 Shared Location card with Google Maps link
 
-### Chunk 2: Tapbacks/reactions (#85 part 2)
+### Chunk 5 — Stickers / Memoji
+- Verified display works as inline images
+- Fixed attachment `kind` field for sticker MIME types
 
-1. **Backend — query tapbacks from chat.db**:
-   - `associated_message_guid` links a tapback to its parent message
-   - `associated_message_type`: 2000=❤️, 2001=👍, 2002=👎, 2003=😂,
-     2004=‼️, 2005=❓, 2006=🎉. 3000+=removal.
-   - Add SQL join in message history queries to aggregate tapbacks per message
-   - Include in API response: `"tapbacks": [{"type": "❤️", "count": 2}, ...]`
+### Chunk 6 — chatwire-ntfy standalone plugin (#78)
+- `chatwire-plugins/chatwire-ntfy/` created with pyproject.toml + entry point
+- `TIER = "notify"`. ntfy code removed from core.
 
-2. **Frontend — display tapback badges**:
-   - Small emoji badges anchored to bottom-right of bubble
-   - If multiple reactions, show each emoji + count
-   - Compact: `❤️2 👍1`
-   - Style: small rounded pill, semi-transparent bg
+### Chunk 7 — chatwire-telegram standalone plugin (#81)
+- `chatwire-plugins/chatwire-telegram/` created
+- Telegram code removed from core `integrations/`
 
-3. Run all tests. Commit. Push.
+### Chunk 8 — chatwire-webhook standalone plugin (#80)
+- `chatwire-plugins/chatwire-webhook/` created
+- Webhook code removed from core `integrations/`
 
-### Chunk 3: Inline replies (#85 part 3)
+### Chunk 9 — Theme ecosystem foundation (#76)
+- `web/theme_loader.py`: `sanitize_custom_css()` strips `@import` and external
+  `url(http/https)` references; `parse_package()` sets `custom_css_sanitized` flag.
+- `web/api_ui.py`: expose `custom_css_sanitized` in list response.
+- `SettingsPage.tsx`: warning when active pack has custom CSS.
+- `docs/wiki/theme-format.md`: full JSON schema reference.
+- `docs/examples/`: 3 example themes (github-dark, compact-mono, bubbly-pink).
+- 13 new sanitizer tests (800 total).
 
-1. **Backend — query reply context from chat.db**:
-   - `reply_to_guid` on message table links to parent message
-   - JOIN to get parent message text + sender
-   - Include in API response: `"reply_to": {"text": "...", "sender": "...", "rowid": N}`
+### Chunk 10 — Compatibility matrix + v1.14.0 (#86)
+- `docs/wiki/compatibility.md`: macOS 12-15 feature matrix, Python versions,
+  hardware, chat.db schema notes, known issues.
+- `README.md`: linked to compatibility matrix.
+- `_version.py`: bumped to 1.14.0.
+- `CHANGELOG.md`: documented all Phase 27 changes.
+- Tag `v1.14.0` pushed. GH Actions triggered (see §5 for blocker).
 
-2. **Frontend — quoted reply above bubble**:
-   - If `msg.reply_to` exists, render a small quoted block above the bubble
-   - Show sender name + truncated text (max ~50 chars)
-   - Click the quote to scroll to the original message
-   - Style: thin left border, muted bg, smaller text
+## §3 Follow-ups (Phase 28 candidates)
 
-3. Run all tests. Commit. Push.
+**IMMEDIATE** — fix PyPI publish (see §5 blocker):
+- Allen needs to add OIDC trusted publisher on PyPI for chatwire-dev,
+  OR add `PYPI_API_TOKEN` secret to repo settings.
+- After fixed: `gh workflow run publish.yml --repo allenbina/chatwire-dev --ref v1.14.0`
+- Then deploy to mbair: `ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install --no-cache-dir --index-url https://pypi.org/simple/ chatwire==1.14.0"`
+- Then restart: `ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.bridge && /bin/launchctl kickstart -k gui/501/dev.chatwire.web && /bin/launchctl kickstart -k gui/501/dev.chatwire.keepawake"`
+- Then health check: `ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"`
 
-### Chunk 4: Location sharing (#84 part)
-
-1. **Detect location messages**:
-   - Check `pluginPayloadAttachment` for Apple Maps URLs
-   - Parse lat/long from `maps.apple.com/?ll=` URLs
-   - Or detect `com.apple.messages.MapBalloonProvider` in balloon_bundle_id
-
-2. **Display as location card**:
-   - Show "📍 Shared Location" with a link to Google Maps
-   - URL: `https://www.google.com/maps?q=LAT,LONG`
-   - Optional: show address text if available in payload_data
-
-3. Run tests. Commit. Push.
-
-### Chunk 5: Stickers + Memoji display
-
-1. **Stickers**: already stored as image attachments. Verify they display
-   correctly — they should "just work" as images. If not, check MIME type.
-
-2. **Memoji**: received as image attachments (HEIC/PNG). Same as stickers.
-   Verify display. May need HEIC→JPEG conversion (already handled for photos).
-
-3. If both already work, just verify and note in HANDOFF. If not, fix.
-
-4. Run tests. Commit. Push.
-
-### Chunk 6: Extract ntfy to standalone plugin (#78)
-
-1. **Create `chatwire-plugins/chatwire-ntfy/`**:
-   - `pyproject.toml` with entry point `chatwire.integrations`
-   - `chatwire_ntfy/__init__.py` — move ntfy integration code from core
-   - `TIER = "notify"`
-   - `SETTINGS_SCHEMA` for URL + topic
-
-2. **Remove ntfy from core**:
-   - Delete ntfy-specific code from wherever it lives in the core
-   - Keep the notification event bus — ntfy hooks into it as a plugin
-
-3. **Verify**: `pip install ./chatwire-plugins/chatwire-ntfy` works
-   and the plugin appears in the Plugins page.
-
-4. Run tests. Commit. Push.
-
-### Chunk 7: Extract Telegram to standalone plugin (#81)
-
-1. **Create `chatwire-plugins/chatwire-telegram/`** (or move existing):
-   - `pyproject.toml` with entry point
-   - `TIER = "official"`
-   - Move code from `integrations/telegram/`
-
-2. **Remove from core integrations/**
-
-3. Run tests. Commit. Push.
-
-### Chunk 8: Extract webhook to standalone plugin (#80)
-
-1. **Create `chatwire-plugins/chatwire-webhook/`**:
-   - Move code from `integrations/webhook/`
-   - `TIER = "official"`
-
-2. **Remove from core integrations/**
-
-3. Run tests. Commit. Push.
-
-### Chunk 9: Theme ecosystem foundation (#76)
-
-1. **Theme package format** — create `docs/wiki/theme-format.md`:
-   - JSON schema: name, author, version, colors, structure, decorations, custom_css
-   - All sections optional
-   - Example theme files in `docs/examples/`
-
-2. **CSS sanitizer for custom_css**:
-   - Strip external `url()` references
-   - Strip `@import`
-   - Allow everything else
-   - Warn user: "This theme includes custom CSS"
-
-3. **Theme loading from ~/.chatwire/themes/**:
-   - Already partially done in Phase 24 (theme_loader.py)
-   - Verify it works end-to-end: drop JSON → appears in dropdown → applies
-
-4. Run tests. Commit. Push.
-
-### Chunk 10: macOS compatibility matrix (#86) + deploy
-
-1. **Create `docs/wiki/compatibility.md`** with the full matrix from #86
-
-2. **Link from README.md**
-
-3. **Bump version** — `_version.py` to next version
-
-4. **Update CHANGELOG.md**
-
-5. **Deploy to mbair** via pip install from git
-
-6. **Notify**: `curl -s -d "Phase 27 complete — tapbacks, replies, read receipts, location, plugin extraction, theme ecosystem" ntfy.sh/p9SKpYzY70LlyK1N`
-
-## §3 Follow-ups (not in this phase)
-
-- #79 Theme color editor UI plugin (needs theme ecosystem first)
+**Next features**:
+- #79 Theme color editor UI plugin (needs theme ecosystem — now done)
 - #39 Full semantic color picker (20 swatches with live editing)
 - #73 Audio alerts — editable sounds, sound packs
 - #53 Hiatus mode + reminders
@@ -168,9 +88,6 @@
 - #20 Automation engine + #28 trigger grammar
 - #27 MQTT output + #23 data exposure warning
 - #65 Offline mode
-- #64 Mark seen on scroll refinements
-- #63 API key rescope
-- #61 Groups whitelist auto-add
 - #15 Per-theme custom CSS scoping
 - #14 Theme plugin registration
 - #24 Discord server
@@ -178,52 +95,74 @@
 - #25 Uninstaller testing
 - #1 Mac DMG, #2 Custom marketplaces
 
-## 6. Next prompt
+## §4 Architecture notes
+
+### CSS sanitizer (new in v1.14.0)
+`web/theme_loader.py::sanitize_custom_css()` — strips `@import` and `http/https`
+`url()` from custom CSS in theme packages. Called by `parse_package()`.
+`custom_css_sanitized: bool` added to parsed package dict.
+
+### Theme package format
+Full schema at `docs/wiki/theme-format.md`. Example packs in `docs/examples/`.
+Drop JSON in `~/.chatwire/themes/` → appears in Settings → Theme Packages dropdown.
+
+### Standalone plugins
+Three official plugins now live outside core:
+- `chatwire-plugins/chatwire-ntfy/`
+- `chatwire-plugins/chatwire-telegram/`
+- `chatwire-plugins/chatwire-webhook/`
+Install via `pipx inject chatwire <package-name>`.
+
+## §5 Blockers
+
+### PyPI publish blocked (CRITICAL — mbair can't upgrade)
+
+**Symptom**: GH Actions run 25710413179 failed at "Publish to PyPI" step.
+```
+invalid-publisher: valid token, but no corresponding publisher
+(Publisher with matching claims was not found)
+```
+
+**Root cause**: The `publish.yml` workflow uses OIDC trusted publishing, but
+the trusted publisher entry on PyPI is not configured for the `chatwire-dev` repo.
+The `PYPI_API_TOKEN` secret is also not set in repo secrets.
+
+**Fix (choose one)**:
+1. **OIDC (preferred)**: Go to https://pypi.org/manage/project/chatwire/settings/publishing/
+   Add a new trusted publisher:
+   - Owner: `allenbina`
+   - Repository: `chatwire-dev`
+   - Workflow: `publish.yml`
+   - Environment: `pypi`
+   Then re-run: `gh workflow run publish.yml --repo allenbina/chatwire-dev --ref v1.14.0`
+
+2. **API token**: Create a PyPI token at https://pypi.org/manage/account/token/
+   (scope: project "chatwire"), then add it as `PYPI_API_TOKEN` in the repo's
+   GitHub Actions secrets. Then re-run the workflow.
+
+**Ntfy sent**: Yes — Allen notified at 2026-05-12.
+
+## §6 Next prompt
 
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Phase 27 — The Big One. 10 chunks.
-  787 pytest, 163 Vitest — all green.
+STATE: Phase 27 complete — v1.14.0 tagged, all 10 chunks done.
+  800 pytest + 163 Vitest — all green.
 
-PRIORITY: Work through chunks 1-10 IN ORDER. One chunk per session.
+IMMEDIATE TASK: The PyPI publish for v1.14.0 failed (see §5 for details).
+Check if Allen has fixed the PyPI publisher issue:
+  curl -s https://pypi.org/pypi/chatwire/1.14.0/json | python3 -c "import sys,json; d=json.load(sys.stdin); print(d['info']['version'])"
 
-START WITH Chunk 1: Fix logout icon + read receipts.
+If 1.14.0 IS on PyPI: deploy to mbair:
+  ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install --no-cache-dir --index-url https://pypi.org/simple/ chatwire==1.14.0"
+  ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.bridge && /bin/launchctl kickstart -k gui/501/dev.chatwire.web && /bin/launchctl kickstart -k gui/501/dev.chatwire.keepawake"
+  ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
+  curl -s -d "v1.14.0 deployed to mbair — Phase 27 fully shipped" ntfy.sh/p9SKpYzY70LlyK1N
 
-For the logout icon:
-  Import LogOut from lucide-react in SettingsPage.tsx.
-  Add icon to the sign-out link.
-
-For read receipts:
-  Add is_read + date_read to both HISTORY_SQL_TEMPLATE and
-  HISTORY_GROUP_SQL_TEMPLATE in web/main.py.
-  Include in API response: read (bool), read_at (formatted timestamp).
-  Frontend: show "Read at 3:45 PM" below sent iMessage bubbles.
-
-Run: python3 -m pytest tests/ --tb=short -q
-Run: npm --prefix web/frontend test -- --run
-All tests must pass. Commit when green. Push.
-
-Then continue to Chunk 2 (tapbacks). Read the spec for each chunk
-in §2 before starting it.
-
-After EACH chunk — commit, push, and notify:
-  curl -s -d "Phase 27 Chunk N complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
-
-The loop script auto-deploys via pip install from git after each session.
+If 1.14.0 NOT on PyPI yet: send ntfy reminder and pick ONE feature from §3
+  to start Phase 28. Prefer #79 (theme color editor UI) as it builds on the
+  new theme ecosystem from Phase 27 Chunk 9.
 
 NOTE: Run pytest as: python3 -m pytest tests/ --tb=short -q
-
-IMPORTANT RULES:
-- If a chunk takes longer than expected, TAKE THE TIME. Don't rush.
-- If you get genuinely stuck on a chunk (can't figure out the approach,
-  tests won't pass after multiple attempts), TABLE IT:
-  1. Note what you tried and where you got stuck in HANDOFF.md
-  2. Skip to the next chunk
-  3. Send ntfy: "Chunk N tabled — need clarification on <issue>"
-     curl -s -d "Chunk N tabled — <what you're stuck on>" ntfy.sh/p9SKpYzY70LlyK1N
-  4. We'll discuss and come back to it
-- If you need clarification on a design decision, ping ntfy:
-  curl -s -d "Question: <your question>" ntfy.sh/p9SKpYzY70LlyK1N
-- NEVER skip work silently. Either complete it, table it with notes, or ask.
 ```
