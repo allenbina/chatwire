@@ -122,7 +122,7 @@ None.
 - `GET /api/ui/whitelist` returns `{contacts: [{name, handles[], whitelisted}], group_chats: [...]}`
 - Frontend groups handles by contact with expand/collapse per card
 
-## §6 Next prompt
+## 6. Next prompt
 
 ```
 Read docs/HANDOFF.md in full. This is your state file.

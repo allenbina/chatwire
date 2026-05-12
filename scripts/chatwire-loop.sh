@@ -254,9 +254,9 @@ trap _failure_ntfy EXIT
 [[ -f "$HANDOFF" ]] || { echo "HANDOFF.md not found at $HANDOFF" >&2; exit 2; }
 
 # --- Extract §6 prompt from HANDOFF.md ---
-# §6 is a fenced code block after "## 6." heading. Extract content between ``` fences.
+# §6 is a fenced code block after "## 6." or "## §6" heading. Extract content between ``` fences.
 extract_section6() {
-    sed -n '/^## 6\./,$ p' "$HANDOFF" \
+    sed -n '/^## \(6\.\|§6\)/,$ p' "$HANDOFF" \
         | sed -n '/^```$/,/^```$/ { /^```$/d; p; }'
 }
 
