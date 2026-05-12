@@ -130,18 +130,42 @@ Read docs/HANDOFF.md in full. This is your state file.
 STATE: Phase 30 complete — theme color editor shipped (commit 6d1637e).
   Phase 29 + 30 deployed to mbair. 855 pytest, 171 Vitest — all green.
 
-PRIORITY: Work through Phase 31 candidates from §4.
+PRIORITY: Work through these chunks in order:
 
-Best candidate — #39 Full semantic color picker:
-  The ColorEditorSection (Phase 30) already shows 20 swatches with live
-  editing. Issue #39 asks for a richer picker experience:
-  - Contrast-ratio badge (WCAG AA/AAA pass/fail) shown next to each row
-    comparing the color against its paired foreground (e.g. primary vs
-    primary-foreground, background vs foreground).
-  - A small hex/HSL display next to the swatch so the raw value is visible.
-  - Import JSON: paste/upload a previously exported override dict and apply it.
+Chunk 1: Theme import preference cascade
+  Spec at ~/.claude/projects/-home-mediafront/memory/project_chatwire_theme_import_spec.md
+  Rules:
+  - Always prefer the theme's color scheme on import.
+  - Theme has dark+light → match user's mode, set both if auto.
+  - Theme has only dark → switch user to dark.
+  - Theme has only light → switch user to light.
+  - Theme has unspecified scheme (no dark/light flag) → switch to light.
+  - Theme has no scheme → keep user's current scheme.
+  - Same rules for standalone color scheme import.
+  - Clear user overrides (layer 3) for imported scheme(s) on import.
+  - Overrides are PER-SCHEME (keyed by slug). Switching dracula→nord→dracula
+    preserves dracula's overrides.
+  - "Reset to defaults" clears overrides for current scheme only.
+  Wire this into the theme pack loader and scheme switching logic.
+  The old standalone accent color picker was already removed.
+  Scheme dropdown already clears overrides+accent on switch.
 
-Alternatively, pick any smaller feature from §4.
+Chunk 2: Custom notification sounds (#73)
+  - Settings UI: two file upload slots (sent sound, received sound)
+    with preview play buttons + "Reset to default" + "None" option
+    (None = no sound for that event, different from default)
+  - Backend: POST /api/ui/sounds/upload saves to ~/.chatwire/sounds/,
+    GET /api/ui/sounds/custom-sent (and custom-received) serves them
+  - Frontend: useSounds.ts checks for custom sounds first, falls back
+    to /static/sounds/sent.wav and received.wav defaults
+  - Settings section near the bottom of the Appearance page
+
+Chunk 3: Full semantic color picker (#39)
+  - Contrast-ratio badge (WCAG AA/AAA) next to each color row
+  - Hex/HSL display next to swatch
+  - Import JSON: upload a previously exported override dict
+
+After chunks, pick from §4.
 
 Run: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 Run: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
