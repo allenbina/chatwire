@@ -1,61 +1,53 @@
-# Handoff — Phase 30: Theme color editor (complete)
+# Handoff — Phase 31: Theme import preference cascade (Chunk 1)
 
-> Phase 29 deployed + Phase 30 (theme color variable editor) shipped in
-> this session (2026-05-12). 855 pytest + 171 Vitest — all green.
+> Phase 31 Chunk 1 (theme import cascade) shipped (2026-05-12, commit 9556866).
+> 865 pytest + 171 Vitest — all green. Deployed to mbair.
 
 ## §1 Current state
 
-- **mbair**: commit 6d1637e deployed and healthy (`/healthz` → ok).
-- **Tests**: 855 pytest / 171 Vitest — all green.
+- **mbair**: commit 9556866 deployed and healthy (`/healthz` → ok).
+- **Tests**: 865 pytest / 171 Vitest — all green.
 - **PyPI**: v1.14.0 (no version bump — feature work, deploy from git+ssh).
 - **Deploy pipeline**: `dist/` committed to git. Deploy via pip --force-reinstall
   --no-deps from git+ssh works end-to-end.
 - **Open bugs**: 0.
 
-## §2 What shipped in Phase 30 (2026-05-12)
+## §2 What shipped in Phase 31 Chunk 1 (2026-05-12)
 
-### Phase 29 deploy (previously pending)
-- Deployed commit 280d174 (Phase 29: SMS reactions, whitelist UI, Apprise,
-  video stub fix) to mbair via pip force-reinstall.
+### Theme import preference cascade
 
-### Phase 30 — Theme color editor (#79)
+**Backend** (`web/theme_loader.py`):
+- `_KNOWN_SCHEMES` set — 20 built-in slugs matching `allSchemes` in `useTheme.ts`.
+- `parse_package()` now accepts optional `scheme_dark` and `scheme_light` fields.
+  Values are validated against `_KNOWN_SCHEMES`; unknown/non-string values are
+  silently dropped (never stored).
 
 **Backend** (`web/api_ui.py`):
-- `GET /api/ui/theme-override/css` — returns combined `[data-theme="X"] { … }`
-  CSS for all themes that have stored overrides. Frontend injects this on
-  page load so overrides survive reloads.
-- `GET /api/ui/theme-override?theme=<slug>` — returns stored colors dict for
-  a specific theme (empty dict if no overrides yet).
-- `PATCH /api/ui/theme-override` — body `{theme, colors}` — merges into
-  `~/.chatwire/theme-overrides/<slug>.json`. Empty-string values clear a key.
-- `DELETE /api/ui/theme-override?theme=<slug>` — removes the override file.
-- Security: unknown CSS var keys, values with `{};:<>`, and invalid slugs all
-  rejected via the `_COLOR_VARS` allowlist and `_safe_value` from theme_loader.
-
-**Frontend** (`web/frontend/src/hooks/useTheme.ts`):
-- `applyThemeOverride(css)` — injects/updates `<style id="chatwire-theme-override">`
-  in `<head>`.
-- `restoreThemeOverride()` — async, fetches `/api/ui/theme-override/css` and
-  applies the CSS. Called from the reconcile effect alongside accent/customCss.
+- `ThemePackSaveBody` gets `scheme_dark`/`scheme_light` optional fields.
+- `GET /api/ui/theme-packages` list includes `scheme_dark`/`scheme_light` per pack.
+- `POST /api/ui/theme-packages/apply` response includes `scheme_dark`/`scheme_light`.
+- `POST /api/ui/theme-packages/save` round-trips scheme fields to the JSON file.
 
 **Frontend** (`web/frontend/src/pages/SettingsPage.tsx`):
-- `ColorEditorSection` — new section in the Appearance accordion (between
-  Color Scheme and Decorations).
-- Shows 20 color variables in 4 groups: Core (8), Surfaces (5), Semantic (4),
-  Chat (3).
-- Each row: `<input type="color">` swatch + label. Overridden vars shown with
-  a `•` dot.
-- On change: converts hex → HSL string, live-sets CSS var on
-  `documentElement`, then PATCH-saves to backend and re-injects CSS.
-- Export JSON: downloads `{theme, colors}` as `chatwire-override-<slug>.json`.
-- Reset: DELETEs the override file, removes inline CSS vars, clears injected
-  style block.
+- `ThemePackMeta` / `ThemePackPayload` interfaces include `scheme_dark`/`scheme_light`.
+- `ThemePackSection` now calls `useTheme()` to access `themeMode`, `setThemeMode`,
+  `setAutoDark`, `setAutoLight`.
+- `applyPack()` implements the full cascade:
+  - dark+light both set → update both autoDark/autoLight, keep user's mode.
+  - dark only → set autoDark, force mode to dark.
+  - light only → set autoLight, force mode to light.
+  - neither → no scheme change.
+  - Clears per-scheme color overrides (layer 3) for affected schemes via
+    `DELETE /api/ui/theme-override?theme=<slug>`.
+  - Re-fetches and re-injects override CSS so remaining themes still show tweaks.
+- `buildCurrentPackage()` snapshots `autoDark`/`autoLight` into exported packs.
+  Round-trip: export → import restores scheme selection.
+- Imports `restoreThemeOverride` from `useTheme.ts`.
 
-**Tests** (`tests/test_theme_override.py`):
-- 28 new pytest tests covering write/read/delete, CSS generation, merge
-  semantics, explicit key clearing, multi-theme isolation, and all security
-  edge cases (CSS injection via value, unknown keys, corrupted JSON, invalid
-  slug filenames).
+**Tests** (`tests/test_theme_loader.py`):
+- `TestSchemeFields` — 10 new tests covering: valid slugs accepted, unknown slugs
+  rejected, non-string rejected, injection attempt rejected, all 20 known slugs
+  accepted, absent fields default to `None`.
 
 ## §3 Open bugs
 
@@ -63,14 +55,22 @@ None.
 
 ## §4 Follow-ups (Phase 31 candidates)
 
+**Remaining Phase 31 chunks (in order)**:
+- Chunk 2: Custom notification sounds (#73)
+  - Settings UI: two file upload slots (sent, received) + preview + Reset + None
+  - Backend: `POST /api/ui/sounds/upload`, `GET /api/ui/sounds/custom-sent` /
+    `custom-received`
+  - Frontend: `useSounds.ts` checks custom sounds first, falls back to defaults
+  - Section near bottom of Appearance accordion
+- Chunk 3: Full semantic color picker (#39)
+  - Contrast-ratio badge (WCAG AA/AAA) next to each color row
+  - Hex/HSL display next to swatch
+  - Import JSON: upload a previously exported override dict
+
 **Theme ecosystem follow-ups**:
-- #39 Full semantic color picker — 20 swatches already ship in ColorEditorSection;
-  this ticket asks for a dedicated picker modal with contrast-ratio feedback and
-  a WCAG pass/fail indicator. Can build on top of Phase 30 infrastructure.
-- #73 Audio alerts — editable sounds, sound packs
 - #53 Hiatus mode + reminders
 - #43 Downloadable theme packages (Winamp sharing)
-- #15 Per-theme custom CSS scoping (CSS scope to `[data-theme="X"]` auto-prefix)
+- #15 Per-theme custom CSS scoping (auto-prefix to `[data-theme="X"]`)
 
 **Other features**:
 - #41 Demo app on chatwire.app
@@ -87,12 +87,12 @@ None.
 
 **Infrastructure**:
 - Set up plinux-local test env (chat.db snapshot, separate port)
-- Public repo sync: chatwire-dev → chatwire (Phases 13-30 not synced)
+- Public repo sync: chatwire-dev → chatwire (Phases 13-31 not synced)
 
 ## §5 Architecture notes
 
 ### Deploy pipeline (updated 2026-05-12)
-- `dist/` is committed to git — no more separate scp step
+- `dist/` is committed to git — no separate scp step
 - Deploy: `pip install --no-cache-dir --force-reinstall --no-deps 'chatwire @ git+ssh://git@github.com-chatwire/allenbina/chatwire-dev.git@main'`
 - Restart: `/bin/launchctl kickstart -k gui/501/dev.chatwire.web && /bin/launchctl kickstart -k gui/501/dev.chatwire.bridge`
 - Health: `/usr/bin/curl -sf localhost:8723/healthz`
@@ -101,6 +101,17 @@ None.
 - After any frontend code change: `npm --prefix /home/mediafront/git/chatwire-dev/web/frontend run build`
 - Commit the updated `dist/` with the source changes
 - `.gitattributes` treats JS/CSS in dist/ as binary (no line-level diffs)
+
+### Theme import preference cascade (added Phase 31 Chunk 1)
+- Theme pack JSON: add `"scheme_dark": "<slug>"` and/or `"scheme_light": "<slug>"`
+- Slugs validated against `_KNOWN_SCHEMES` in `theme_loader.py`
+- Frontend cascade rules (in `ThemePackSection.applyPack`):
+  - Both set → update both, keep user's mode (auto/dark/light)
+  - Dark only → update autoDark, force mode=dark
+  - Light only → update autoLight, force mode=light
+  - Neither → no change
+- Clearing overrides: `DELETE /api/ui/theme-override?theme=<slug>` for each affected
+  scheme, then `restoreThemeOverride()` to re-inject remaining overrides.
 
 ### Theme override system (added Phase 30)
 - Files: `~/.chatwire/theme-overrides/<slug>.json` → `{"colors": {"primary": "265 89% 78%", ...}}`
@@ -122,33 +133,15 @@ None.
 - `GET /api/ui/whitelist` returns `{contacts: [{name, handles[], whitelisted}], group_chats: [...]}`
 - Frontend groups handles by contact with expand/collapse per card
 
-## 6. Next prompt
+## §6 Next prompt
 
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Phase 30 complete — theme color editor shipped (commit 6d1637e).
-  Phase 29 + 30 deployed to mbair. 855 pytest, 171 Vitest — all green.
+STATE: Phase 31 Chunk 1 complete — theme import preference cascade shipped (commit 9556866).
+  865 pytest, 171 Vitest — all green. Deployed to mbair.
 
-PRIORITY: Work through these chunks in order:
-
-Chunk 1: Theme import preference cascade
-  Spec at ~/.claude/projects/-home-mediafront/memory/project_chatwire_theme_import_spec.md
-  Rules:
-  - Always prefer the theme's color scheme on import.
-  - Theme has dark+light → match user's mode, set both if auto.
-  - Theme has only dark → switch user to dark.
-  - Theme has only light → switch user to light.
-  - Theme has unspecified scheme (no dark/light flag) → switch to light.
-  - Theme has no scheme → keep user's current scheme.
-  - Same rules for standalone color scheme import.
-  - Clear user overrides (layer 3) for imported scheme(s) on import.
-  - Overrides are PER-SCHEME (keyed by slug). Switching dracula→nord→dracula
-    preserves dracula's overrides.
-  - "Reset to defaults" clears overrides for current scheme only.
-  Wire this into the theme pack loader and scheme switching logic.
-  The old standalone accent color picker was already removed.
-  Scheme dropdown already clears overrides+accent on switch.
+PRIORITY: Work through Phase 31 chunks in order:
 
 Chunk 2: Custom notification sounds (#73)
   - Settings UI: two file upload slots (sent sound, received sound)
@@ -179,7 +172,7 @@ DEPLOY:
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
 Notify when done:
-  curl -s -d "Phase 31 done — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+  curl -s -d "Phase 31 Chunk 2 done — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 
 NOTE: Run pytest as: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 ```
