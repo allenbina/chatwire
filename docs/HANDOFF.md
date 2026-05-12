@@ -1,51 +1,76 @@
-# Handoff — Phase 31: Chunk 3 shipped
+# Handoff — Phase 32: Plugin cleanup, text overflow, SMS unicode
 
-> Phase 31 Chunk 3 (semantic color picker enhancements) shipped (2026-05-12, commit e840061).
+> Phase 32 shipped (2026-05-12, commit 38a79d8).
 > 898 pytest + 171 Vitest — all green. Deployed to mbair.
 
 ## §1 Current state
 
-- **mbair**: commit e840061 deployed and healthy (`/healthz` → ok, v1.14.0).
+- **mbair**: commit 38a79d8 deployed and healthy (`/healthz` → ok, v1.14.0).
 - **Tests**: 898 pytest / 171 Vitest — all green.
-- **PyPI**: v1.14.0 (no version bump — feature work, deploy from git+ssh).
+- **PyPI**: v1.14.0 (no version bump — feature/fix work, deploy from git+ssh).
 - **Deploy pipeline**: `dist/` committed to git. Deploy via pip --force-reinstall
   --no-deps from git+ssh works end-to-end.
 - **Open bugs**: 0.
 
-## §2 What shipped in Phase 31 Chunk 3 (2026-05-12)
+## §2 What shipped in Phase 32 (2026-05-12)
 
-### Semantic color picker enhancements (#39)
+### Chunk 1 — Plugin system cleanup
 
-**Frontend** (`web/frontend/src/pages/SettingsPage.tsx`):
+- **Deleted** `chatwire-plugins/chatwire-ntfy/` directory and `chatwire-ntfy.md`
+  (replaced by chatwire-apprise; package already uninstalled on mbair).
+- **Updated** `chatwire-plugins/plugins.json`:
+  - Removed deprecated `chatwire-ntfy` entry.
+  - Added `chatwire-webhook` (action/notify tags, pypi: chatwire-webhook).
+  - Added `chatwire-stats` (ui tag, unsigned, dummy marketplace entry for testing).
+  - Added `tags` arrays to all existing entries.
+- **Fixed** `MarketplaceSection` in `PluginsPage.tsx`:
+  - Added `deprecated?: boolean` to `RegistryPlugin` interface.
+  - `filtered` now excludes `p.deprecated` entries AND already-installed plugins
+    (`installedNames.has(p.pypi) || installedNames.has(p.name)`).
+  - Previously, installed plugins showed an "Installed ✓" badge in the browse
+    list; now they are hidden from the list entirely.
 
-- `_hexToLuminance(hex)` — converts `#rrggbb` to WCAG 2.1 relative luminance.
-- `_contrastRatio(hex1, hex2)` — returns WCAG contrast ratio (1–21).
-- `CONTRAST_PAIRS` map — for each of the 20 editable color variables, defines
-  which variable it should be measured against (e.g. `foreground` vs `background`,
-  `primary-foreground` vs `primary`, `muted-foreground` vs `muted`, etc.).
-- `ContrastBadge` component — tiny 9px pill to the right of each color row:
-  - `AAA` (green, ≥7:1), `AA` (primary color, ≥4.5:1),
-    `AA⁺` (warning, ≥3:1, large-text AA), `✗` (destructive, <3:1).
-  - `title` tooltip shows the exact ratio, e.g. "Contrast ratio 8.3:1".
-- Hex display — `#rrggbb` value shown in tabular-nums monospace to the right of
-  each label, so the exact current value is always visible without hovering.
-- Import JSON — new "Import JSON" button next to "Export JSON":
-  - Hidden `<input type="file" accept=".json">` opens a file picker.
-  - Accepts the same format exported by `exportJson()`:
-    `{"theme": "…", "colors": {"background": "270 60% 10%", …}}`.
-  - Applies all colors to the DOM immediately, PATCHes the server, and
-    re-injects the CSS override via `applyThemeOverride`.
-  - Shows a toast: "Imported N color overrides".
-- Color row grid changed from `grid-cols-2` to `grid-cols-1` to accommodate
-  the hex value + contrast badge without truncation.
+### Chunk 2 — Text overflow fixes
+
+- **SettingsPage.tsx** — notification depth `<select>` elements: added `min-w-0`
+  to force the flex-1 select to respect its container width (prevents long option
+  labels like `'Minimal — "New message" (no sender, no content)'` from overflowing).
+- **PluginsPage.tsx** — marketplace card descriptions: added `break-words`.
+- **PluginsPage.tsx** — SchemaForm hint text: added `break-words`.
+
+### Chunk 3 — Theme dropdown verified (code inspection, no fixes needed)
+
+The unified theme dropdown shipped in 6e1b26c is correct:
+- Scheme switch → `handleMainSchemeChange` updates `autoDark`/`autoLight`;
+  `ColorEditorSection` MutationObserver on `data-theme` reloads per-scheme
+  overrides from server automatically.
+- Day/Night checkbox → `toggleDayNight` sets mode to `'auto'`; night scheme
+  picker shown conditionally via `{isDayNight && ...}`.
+- "Reset to defaults" → `DELETE /api/ui/theme-override?theme=<slug>` scoped
+  to current scheme only.
+- Visual QA skipped (headless) — note for next interactive session.
+
+### Bonus — SMS reaction unicode fix (`web/sms_reactions.py`)
+
+- Pre-existing uncommitted fix included in this commit.
+- `_SMS_REACTION_RE` now accepts curly/unicode left+right double quotes
+  (`\u201c`/`\u201d`) in addition to straight `"`.
+- Strip Android zero-width spaces (hair space, ZWNJ, ZWJ, BOM) before matching.
 
 ## §3 Open bugs
 
 None.
 
-## §4 Follow-ups (Phase 31+ candidates)
+## §4 Follow-ups (Phase 33+ candidates)
 
-**Theme ecosystem follow-ups**:
+**Plugin system**:
+- On mbair, `chatwire-ntfy` may still be pip-installed — run
+  `pip uninstall chatwire-ntfy` if it shows in the installed plugins list.
+- Registry cache on mbair may still have the old `plugins.json` for up to 24h;
+  delete `~/.chatwire/plugin_registry_cache.json` to force refresh.
+
+**Theme ecosystem**:
+- Visual QA of unified theme dropdown — needs interactive session on mbair.
 - #53 Hiatus mode + reminders
 - #43 Downloadable theme packages (Winamp sharing)
 - #15 Per-theme custom CSS scoping (auto-prefix to `[data-theme="X"]`)
@@ -65,9 +90,14 @@ None.
 
 **Infrastructure**:
 - Set up plinux-local test env (chat.db snapshot, separate port)
-- Public repo sync: chatwire-dev → chatwire (Phases 13-31 not synced)
+- Public repo sync: chatwire-dev → chatwire (Phases 13-32 not synced)
 
 ## §5 Architecture notes
+
+### Plugin marketplace filtering (updated Phase 32)
+- `plugins.json` now has `tags` on all entries; no deprecated entries remain.
+- Frontend `MarketplaceSection` filters: `p.deprecated || installedNames.has(p.pypi) || installedNames.has(p.name)` → exclude.
+- `installedNames = new Set(plugins.flatMap((p) => [p.name, p.dist_name ?? '']))` — covers both Python module name and PyPI dist name.
 
 ### Color editor — contrast pairs (added Phase 31 Chunk 3)
 - `CONTRAST_PAIRS` in `SettingsPage.tsx` maps each CSS variable to its semantic
@@ -117,9 +147,10 @@ None.
   secondary, secondary-foreground, muted, muted-foreground, card, card-foreground,
   accent, border, input, destructive, success, warning, info, msg-me, msg-them, msg-sms)
 
-### SMS reaction detection (updated Phase 29)
+### SMS reaction detection (updated Phase 32)
 - Module: `web/sms_reactions.py` — imported by `web/main.py`
-- Text reactions: `^(Liked|Loved|...|😢)\s+(?:to\s+)?"(.+)"$`
+- Text reactions: accepts straight `"` AND curly `\u201c`/`\u201d` quotes around message text
+- Android zero-width spaces stripped before matching (hair space, ZWNJ, ZWJ, BOM)
 - Media reactions: `^(Liked|Loved|...|😢)\s+(?:to\s+)?a[n]?\s+(image|photo|video|GIF|sticker|attachment)$`
 - Backward search window: 50 messages
 
@@ -127,48 +158,26 @@ None.
 - `GET /api/ui/whitelist` returns `{contacts: [{name, handles[], whitelisted}], group_chats: [...]}`
 - Frontend groups handles by contact with expand/collapse per card
 
-## 6. Next prompt
+## §6 Next prompt
 
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Phase 31 complete + interactive QA fixes shipped (commit 6e1b26c).
-  898 pytest, 171 Vitest — all green.
+STATE: Phase 32 complete (commit 38a79d8).
+  898 pytest, 171 Vitest — all green. Deployed to mbair (v1.14.0).
 
-PRIORITY: Work through these chunks in order:
+FOLLOW-UPS from §4:
+  - Check if chatwire-ntfy is still pip-installed on mbair and uninstall if so.
+    Test: ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -c \"import importlib.metadata; print(importlib.metadata.version('chatwire-ntfy'))\"" — if it prints a version, run pip uninstall.
+  - Delete stale plugin registry cache on mbair if 24h hasn't passed:
+    ssh mbair "rm -f ~/.chatwire/plugin_registry_cache.json"
+  - Visual QA of unified theme dropdown is pending (needs interactive session).
+    If possible, take a screenshot or note it in HANDOFF.md.
 
-Chunk 1: Plugin system cleanup
-  Problems:
-  - chatwire-ntfy still shows as installed even though Apprise replaced it.
-    The ntfy plugin directory still exists at chatwire-plugins/chatwire-ntfy/.
-    Delete it. Remove from plugins.json (already marked deprecated).
-  - Installed plugins should NOT appear in the marketplace section.
-    Check PluginsPage.tsx line ~821: installedNames matching may be wrong
-    (comparing pypi name vs dist_name vs plugin name inconsistently).
-  - Add chatwire-webhook to plugins.json so it shows in marketplace.
-  - Add a dummy/example plugin to plugins.json for testing (e.g. chatwire-stats
-    with description "Message statistics dashboard" — doesn't need real code,
-    just a marketplace entry so there's something uninstalled to test with).
-  Fix: clean up chatwire-plugins/, update plugins.json, fix the
-  installed-vs-marketplace filtering logic in PluginsPage.tsx.
-
-Chunk 2: Notification depth text overflow ("Tinfoil Hat" setting)
-  The notification_depth setting text overflows its container on the
-  Plugins page. Find where notification depth options are rendered
-  (likely in SettingsPage.tsx around line 1243-1321 per the audit) and
-  add text wrapping (break-words, overflow-hidden, or max-width).
-  Also check the Plugins page for any text that overflows its card.
-
-Chunk 3: Theme dropdown + color picker confirmed working
-  Verify the new unified theme dropdown (single dropdown with all 20
-  schemes grouped Dark/Light + Day/Night checkbox) works correctly:
-  - Switching schemes updates the color editor swatches
-  - Day/Night checkbox shows/hides night scheme picker
-  - Per-scheme overrides persist across switches
-  - "Reset to defaults" clears current scheme overrides only
-  If anything is broken, fix it. If it works, close issue #13 (task #13).
-
-After chunks, pick from §4 follow-ups.
+Pick from §4 follow-ups for the main task:
+  Priority A: #53 Hiatus mode + reminders (suppress notifications while actively chatting)
+  Priority B: #43 Downloadable theme packages (export/import .zip with Winamp-style sharing)
+  Priority C: Infrastructure — sync chatwire-dev → chatwire public repo
 
 Run: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 Run: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
@@ -181,8 +190,6 @@ DEPLOY:
   ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.web && /bin/launchctl kickstart -k gui/501/dev.chatwire.bridge"
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
-After EACH chunk — commit, push, deploy, and notify:
-  curl -s -d "Phase 32 Chunk N complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
-
 NOTE: Run pytest as: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
+NOTE: `node` is in PATH (nvm shim active). Use `npm --prefix /path run build` for frontend builds.
 ```
