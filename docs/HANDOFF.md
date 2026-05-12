@@ -208,6 +208,17 @@ Chunk 4: Dummy test plugin for marketplace testing
   This gives us an uninstalled plugin in the marketplace to test the
   install/uninstall flow.
 
+Chunk 5: Extract a built-in theme to a plugin (#10)
+  - Pick one built-in scheme (e.g. Rose Pine) and move it out of
+    schemes.css into chatwire-plugins/chatwire-theme-rosepine/
+  - pyproject.toml with TIER = "ui", entry point registers the scheme
+  - Remove Rose Pine from built-in schemes.css (19 remain)
+  - Add to plugins.json with icon "🎨"
+  - Test lifecycle: install → appears in dropdown → apply → remove →
+    falls back → reimport → works again
+  - Also create an example/template theme plugin with comments for
+    community theme authors
+
 FOLLOW-UPS (do after chunks if time):
   - Uninstall chatwire-ntfy on mbair if still pip-installed
   - Delete stale plugin registry cache: rm -f ~/.chatwire/plugin_registry_cache.json
