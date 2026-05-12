@@ -16,6 +16,7 @@ import { useQueryClient, useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ImagePlus, Send } from 'lucide-react'
 import { sendMessage, sendFile, getFuseStatus } from '../api'
+import { playSentSound } from '../hooks/useSounds'
 import { useChatStore, nextOptimisticId } from '../store'
 import { SlotRenderer } from '../plugins/SlotRenderer'
 import { useOnline } from '../hooks/useOnline'
@@ -125,6 +126,7 @@ export function ComposeBox({ handle, isGroup = false }: ComposeBoxProps) {
 
     try {
       await sendMessage(handle, trimmed, isGroup)
+      playSentSound()
       await qc.invalidateQueries({ queryKey: ['messages', handle] })
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Send failed')

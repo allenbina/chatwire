@@ -90,7 +90,7 @@ function ConversationRow({ convo }: { convo: Conversation }) {
           <div className="flex items-center justify-between gap-1">
             <span
               className={cn(
-                'text-[length:var(--font-size-sidebar)] font-medium truncate',
+                'text-base font-semibold truncate',
                 convo.is_favorite
                   ? 'text-warning'
                   : 'text-foreground',
@@ -107,7 +107,7 @@ function ConversationRow({ convo }: { convo: Conversation }) {
             </span>
           </div>
           <div className="flex items-center justify-between gap-1 mt-0.5">
-            <p className="text-xs text-muted-foreground truncate flex items-center gap-1">
+            <p className="text-sm text-muted-foreground truncate flex items-center gap-1">
               {convo.has_media && !convo.preview ? (
                 <>
                   <svg className="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth={2}

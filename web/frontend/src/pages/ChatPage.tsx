@@ -23,6 +23,7 @@ import { LockoutOverlay } from '../components/LockoutOverlay'
 import { useChatStore } from '../store'
 import { useSSE, type SSEEvent } from '../hooks/useSSE'
 import { fetchConversations, convRouteKey, resolveConvoHandle, getFuseStatus, type Conversation } from '../api'
+import { playReceivedSound } from '../hooks/useSounds'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -127,11 +128,11 @@ function ConversationHeader({ handle, isGroup, conversations, onInfoClick }: Hea
           </AvatarFallback>
         </Avatar>
         <div className="min-w-0">
-          <p className="text-sm font-semibold text-foreground truncate">
+          <p className="text-base font-semibold text-foreground truncate">
             {displayName}
           </p>
           {isGroup && (
-            <p className="text-[10px] text-muted-foreground">Group conversation</p>
+            <p className="text-xs text-muted-foreground">Group conversation</p>
           )}
         </div>
       </button>
@@ -225,6 +226,10 @@ function ActiveConversation({ slugParam }: { slugParam: string }) {
         if (event.rowid != null) {
           clearOptimistic(handle, event.rowid)
         }
+      }
+      // Play received sound for inbound messages (not our own sends)
+      if (!event.from_me) {
+        playReceivedSound()
       }
       qc.invalidateQueries({ queryKey: ['conversations'] })
     },

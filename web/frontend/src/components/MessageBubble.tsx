@@ -380,7 +380,7 @@ export function MessageBubble({ msg, pending = false, selfChatAlt = false }: Mes
       {/* Timestamp + status */}
       <div
         className={[
-          'flex items-center gap-1 text-[10px] text-muted-foreground',
+          'flex items-center gap-1 text-xs text-muted-foreground',
           isMine ? 'flex-row-reverse' : '',
         ].join(' ')}
       >
