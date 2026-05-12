@@ -411,11 +411,13 @@ export function MessageBubble({ msg, pending = false, selfChatAlt = false, onScr
       {/* Non-image / pending attachments */}
       {otherAtts.length > 0 && (
         <div
-          className={[
-            'rounded-2xl overflow-hidden flex flex-col gap-0.5',
-            isMine ? 'rounded-br-sm' : 'rounded-bl-sm',
-            'max-w-xs',
-          ].join(' ')}
+          className="overflow-hidden flex flex-col gap-0.5 max-w-xs"
+          style={{
+            borderRadius: 'var(--radius-bubble)',
+            ...(isMine
+              ? { borderBottomRightRadius: 'var(--bubble-tail)' }
+              : { borderBottomLeftRadius: 'var(--bubble-tail)' }),
+          }}
         >
           {otherAtts.map((a: Attachment, i: number) => (
             <NonImageAttachment key={i} att={a} />
