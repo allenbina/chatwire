@@ -15,6 +15,7 @@ import { Layout } from '../components/Layout'
 import {
   useTheme,
   applyDecorations,
+  applyThemeOverride,
   loadStoredDecorations,
   saveDecorations,
   applyThemePackCss,
@@ -376,6 +377,213 @@ function DecorationDropdown({ label, varName, options, overrides, setOverrides }
           <option key={o.value} value={o.value}>{o.label}</option>
         ))}
       </select>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Color variable editor
+// ---------------------------------------------------------------------------
+
+type ColorVarDef = { key: string; label: string; group: string }
+
+const COLOR_VAR_DEFS: ColorVarDef[] = [
+  { key: 'background',          label: 'Background',       group: 'Core' },
+  { key: 'foreground',          label: 'Text',             group: 'Core' },
+  { key: 'primary',             label: 'Primary/Accent',   group: 'Core' },
+  { key: 'primary-foreground',  label: 'Primary text',     group: 'Core' },
+  { key: 'secondary',           label: 'Secondary',        group: 'Core' },
+  { key: 'secondary-foreground',label: 'Secondary text',   group: 'Core' },
+  { key: 'muted',               label: 'Muted surface',    group: 'Core' },
+  { key: 'muted-foreground',    label: 'Muted text',       group: 'Core' },
+  { key: 'card',                label: 'Card',             group: 'Surfaces' },
+  { key: 'card-foreground',     label: 'Card text',        group: 'Surfaces' },
+  { key: 'accent',              label: 'Accent surface',   group: 'Surfaces' },
+  { key: 'border',              label: 'Border',           group: 'Surfaces' },
+  { key: 'input',               label: 'Input bg',         group: 'Surfaces' },
+  { key: 'destructive',         label: 'Destructive',      group: 'Semantic' },
+  { key: 'success',             label: 'Success',          group: 'Semantic' },
+  { key: 'warning',             label: 'Warning',          group: 'Semantic' },
+  { key: 'info',                label: 'Info',             group: 'Semantic' },
+  { key: 'msg-me',              label: 'My bubble',        group: 'Chat' },
+  { key: 'msg-them',            label: 'Their bubble',     group: 'Chat' },
+  { key: 'msg-sms',             label: 'SMS accent',       group: 'Chat' },
+]
+
+/** Convert "H S% L%" HSL string to #rrggbb hex. */
+function _hslStrToHex(hsl: string): string {
+  const parts = hsl.trim().split(/\s+/)
+  if (parts.length < 3) return '#808080'
+  const h = parseFloat(parts[0]) / 360
+  const s = parseFloat(parts[1]) / 100
+  const l = parseFloat(parts[2]) / 100
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s
+  const p = 2 * l - q
+  const toC = (t: number) => {
+    const n = t < 0 ? t + 1 : t > 1 ? t - 1 : t
+    if (n < 1 / 6) return p + (q - p) * 6 * n
+    if (n < 1 / 2) return q
+    if (n < 2 / 3) return p + (q - p) * (2 / 3 - n) * 6
+    return p
+  }
+  const r = Math.round(toC(h + 1 / 3) * 255)
+  const g = Math.round(toC(h) * 255)
+  const b = Math.round(toC(h - 1 / 3) * 255)
+  return '#' + [r, g, b].map((n) => n.toString(16).padStart(2, '0')).join('')
+}
+
+/** Convert #rrggbb hex to "H S% L%" HSL string. */
+function _hexToHslStr(hex: string): string {
+  const h2 = hex.replace('#', '')
+  if (h2.length !== 6) return '0 0% 50%'
+  const r = parseInt(h2.slice(0, 2), 16) / 255
+  const g = parseInt(h2.slice(2, 4), 16) / 255
+  const b = parseInt(h2.slice(4, 6), 16) / 255
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b)
+  const l = (mx + mn) / 2
+  if (mx === mn) return `0 0% ${Math.round(l * 100)}%`
+  const d = mx - mn
+  const s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn)
+  let hue: number
+  if (mx === r) hue = ((g - b) / d + (g < b ? 6 : 0)) / 6
+  else if (mx === g) hue = ((b - r) / d + 2) / 6
+  else hue = ((r - g) / d + 4) / 6
+  return `${Math.round(hue * 360)} ${Math.round(s * 100)}% ${Math.round(l * 100)}%`
+}
+
+function ColorEditorSection() {
+  const [theme, setTheme] = useState<string>('')
+  const [overrides, setOverrides] = useState<Record<string, string>>({})
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    const slug = document.documentElement.getAttribute('data-theme') || 'dracula'
+    setTheme(slug)
+    fetch(`/api/ui/theme-override?theme=${encodeURIComponent(slug)}`, { credentials: 'same-origin' })
+      .then((r) => r.json())
+      .then((data: { theme: string; colors: Record<string, string> }) => {
+        setOverrides(data.colors || {})
+      })
+      .catch(() => {})
+  }, [])
+
+  async function handleChange(key: string, hex: string) {
+    const hsl = _hexToHslStr(hex)
+    const next = { ...overrides, [key]: hsl }
+    setOverrides(next)
+    document.documentElement.style.setProperty(`--${key}`, hsl)
+    setSaving(true)
+    try {
+      await fetch('/api/ui/theme-override', {
+        method: 'PATCH',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ theme, colors: { [key]: hsl } }),
+      })
+      const r = await fetch('/api/ui/theme-override/css', { credentials: 'same-origin' })
+      if (r.ok) {
+        const data = (await r.json()) as { css: string }
+        applyThemeOverride(data.css)
+      }
+    } catch {
+      // best-effort
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function resetOverrides() {
+    if (!theme) return
+    try {
+      await fetch(`/api/ui/theme-override?theme=${encodeURIComponent(theme)}`, {
+        method: 'DELETE',
+        credentials: 'same-origin',
+      })
+    } catch {
+      // best-effort
+    }
+    setOverrides({})
+    for (const { key } of COLOR_VAR_DEFS) {
+      document.documentElement.style.removeProperty(`--${key}`)
+    }
+    applyThemeOverride('')
+    toast.success('Theme overrides cleared')
+  }
+
+  function exportJson() {
+    const blob = new Blob(
+      [JSON.stringify({ theme, colors: overrides }, null, 2)],
+      { type: 'application/json' },
+    )
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `chatwire-override-${theme}.json`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  const groups = Array.from(new Set(COLOR_VAR_DEFS.map((v) => v.group)))
+
+  return (
+    <div className="space-y-4">
+      {theme && (
+        <p className="text-xs text-muted-foreground">
+          Editing:{' '}
+          <span className="font-mono text-foreground">{theme}</span>
+          {saving && <span className="ml-2 italic">Saving…</span>}
+        </p>
+      )}
+      {groups.map((group) => (
+        <div key={group}>
+          <p className="text-xs font-semibold text-muted-foreground mb-2">{group}</p>
+          <div className="grid grid-cols-2 gap-x-4 gap-y-1">
+            {COLOR_VAR_DEFS.filter((v) => v.group === group).map(({ key, label }) => {
+              const currentHsl =
+                overrides[key] ||
+                getComputedStyle(document.documentElement).getPropertyValue(`--${key}`).trim()
+              const hex = _hslStrToHex(currentHsl)
+              const isOverridden = !!overrides[key]
+              return (
+                <div key={key} className="flex items-center gap-2 py-0.5">
+                  <input
+                    type="color"
+                    value={hex}
+                    onChange={(e) => handleChange(key, e.target.value)}
+                    className="w-6 h-6 rounded cursor-pointer border border-border bg-transparent p-0 shrink-0"
+                    title={`--${key}: ${currentHsl}`}
+                  />
+                  <span
+                    className={cn(
+                      'text-xs truncate',
+                      isOverridden ? 'text-foreground font-medium' : 'text-muted-foreground',
+                    )}
+                  >
+                    {label}
+                    {isOverridden && <span className="ml-1 text-primary">•</span>}
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      ))}
+      <div className="flex gap-3 pt-1">
+        <button
+          type="button"
+          onClick={exportJson}
+          className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+        >
+          Export JSON
+        </button>
+        <button
+          type="button"
+          onClick={resetOverrides}
+          className="text-xs text-muted-foreground hover:text-destructive transition-colors"
+        >
+          Reset overrides
+        </button>
+      </div>
     </div>
   )
 }
@@ -2357,6 +2565,12 @@ export function SettingsPage() {
                         Color Scheme
                       </p>
                       <ThemeSection />
+                    </div>
+                    <div>
+                      <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">
+                        Color Editor
+                      </p>
+                      <ColorEditorSection />
                     </div>
                     <div>
                       <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">

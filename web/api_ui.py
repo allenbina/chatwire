@@ -401,6 +401,137 @@ async def ui_theme_packages_save(body: ThemePackSaveBody):
     }
 
 
+# ---------------------------------------------------------------------------
+# Theme color overrides — per-theme CSS variable overrides
+# ---------------------------------------------------------------------------
+
+_THEME_OVERRIDES_DIR = Path.home() / ".chatwire" / "theme-overrides"
+
+
+class ThemeOverridePatchBody(BaseModel):
+    theme: str
+    colors: dict = {}
+
+
+@router.get("/theme-override/css")
+async def ui_theme_override_css():
+    """Return combined CSS for all stored theme overrides.
+
+    Generates ``[data-theme="<slug>"] { --var: value; … }`` blocks for every
+    theme that has stored overrides.  The frontend injects this into ``<head>``
+    on page load so overrides persist across reloads without baking them into
+    the built CSS files.
+    """
+    import json as _json  # noqa: PLC0415
+    from web.theme_loader import _COLOR_VARS, _safe_value, _safe_name  # noqa: PLC0415
+
+    if not _THEME_OVERRIDES_DIR.is_dir():
+        return {"css": ""}
+
+    css_blocks: list[str] = []
+    for path in sorted(_THEME_OVERRIDES_DIR.glob("*.json")):
+        slug = path.stem
+        if not _safe_name(slug):
+            continue
+        try:
+            data = _json.loads(path.read_text(encoding="utf-8"))
+        except (ValueError, OSError):
+            continue
+        colors = data.get("colors") or {}
+        if not isinstance(colors, dict) or not colors:
+            continue
+        var_lines: list[str] = []
+        for k, v in colors.items():
+            if k in _COLOR_VARS:
+                safe = _safe_value(v)
+                if safe:
+                    var_lines.append(f"  --{k}: {safe};")
+        if var_lines:
+            css_blocks.append(f'[data-theme="{slug}"] {{\n' + "\n".join(var_lines) + "\n}")
+
+    return {"css": "\n\n".join(css_blocks)}
+
+
+@router.get("/theme-override")
+async def ui_theme_override_get(theme: str = Query(...)):
+    """Return stored color overrides for a given theme slug, or empty dict."""
+    import json as _json  # noqa: PLC0415
+    from web.theme_loader import _safe_name  # noqa: PLC0415
+
+    if not _safe_name(theme):
+        raise HTTPException(400, "invalid theme name")
+
+    path = _THEME_OVERRIDES_DIR / f"{theme}.json"
+    if not path.exists():
+        return {"theme": theme, "colors": {}}
+    try:
+        data = _json.loads(path.read_text(encoding="utf-8"))
+        return {"theme": theme, "colors": data.get("colors") or {}}
+    except (ValueError, OSError):
+        return {"theme": theme, "colors": {}}
+
+
+@router.patch("/theme-override")
+async def ui_theme_override_patch(body: ThemeOverridePatchBody):
+    """Save or update color variable overrides for a theme.
+
+    Merges the supplied ``colors`` dict into any existing overrides for that
+    theme.  Entries with an empty-string value are removed (clearing a single
+    override without touching others).
+    """
+    import json as _json  # noqa: PLC0415
+    from web.theme_loader import _COLOR_VARS, _safe_value, _safe_name  # noqa: PLC0415
+
+    if not _safe_name(body.theme):
+        raise HTTPException(400, "invalid theme name")
+
+    # Sanitize incoming colors — reject unknown vars and unsafe values
+    safe_colors: dict[str, str] = {}
+    for k, v in body.colors.items():
+        if k not in _COLOR_VARS:
+            continue
+        if v == "":
+            safe_colors[k] = ""  # explicit clear
+        else:
+            safe = _safe_value(v)
+            if safe:
+                safe_colors[k] = safe
+
+    _THEME_OVERRIDES_DIR.mkdir(parents=True, exist_ok=True)
+    path = _THEME_OVERRIDES_DIR / f"{body.theme}.json"
+
+    # Load existing, merge
+    existing: dict = {}
+    if path.exists():
+        try:
+            existing = _json.loads(path.read_text(encoding="utf-8"))
+        except (ValueError, OSError):
+            existing = {}
+
+    merged = dict(existing.get("colors") or {})
+    merged.update(safe_colors)
+    # Remove entries explicitly cleared (empty string)
+    merged = {k: v for k, v in merged.items() if v}
+
+    existing["colors"] = merged
+    path.write_text(_json.dumps(existing, indent=2, ensure_ascii=False), encoding="utf-8")
+
+    return {"ok": True, "theme": body.theme, "colors": merged}
+
+
+@router.delete("/theme-override")
+async def ui_theme_override_delete(theme: str = Query(...)):
+    """Clear all stored color overrides for a theme."""
+    from web.theme_loader import _safe_name  # noqa: PLC0415
+
+    if not _safe_name(theme):
+        raise HTTPException(400, "invalid theme name")
+
+    path = _THEME_OVERRIDES_DIR / f"{theme}.json"
+    path.unlink(missing_ok=True)
+    return {"ok": True, "theme": theme}
+
+
 @router.get("/settings/accent_color")
 async def ui_settings_accent_color():
     """Return the user-configured accent color override, or empty string if unset."""
