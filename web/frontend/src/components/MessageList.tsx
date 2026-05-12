@@ -92,10 +92,12 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0 }: Mess
     if (data) setHasMore(data.has_more)
   }, [data])
 
-  // Reset older pages when the conversation changes
+  // Reset state when the conversation changes
   useEffect(() => {
     setOlderMsgs([])
     setHasMore(false)
+    // Always scroll to bottom when opening a new conversation
+    atBottomRef.current = true
   }, [handle])
 
   const recentMessages: Message[] = data?.messages ?? []
@@ -166,16 +168,20 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0 }: Mess
   })
 
   // Scroll to bottom on new messages (only when already at bottom); mark seen immediately.
-  // The virtualizer uses estimated row heights (64px) on first render — actual heights
-  // differ (images, link previews, long text), so the initial scrollToIndex undershoots.
-  // We re-scroll after a frame to let measurements settle.
+  // The virtualizer uses estimated row heights on first render — actual heights differ
+  // (images, link previews, long text), so we re-scroll twice: once after DOM render,
+  // once after ResizeObserver fires and positions recalculate.
   useEffect(() => {
     if (atBottomRef.current && allMessages.length > 0) {
       const idx = allMessages.length - 1
       virtualizer.scrollToIndex(idx, { align: 'end' })
-      // Re-scroll after measurements settle (fixes undershoot on variable-height messages)
+      // First rAF: DOM rendered, measurements queued
       requestAnimationFrame(() => {
         virtualizer.scrollToIndex(idx, { align: 'end' })
+        // Second rAF: ResizeObserver has fired, positions recalculated
+        requestAnimationFrame(() => {
+          virtualizer.scrollToIndex(idx, { align: 'end' })
+        })
       })
       const lastRowid = allMessages[allMessages.length - 1]?.rowid
       if (lastRowid) markSeen(handle, lastRowid)
