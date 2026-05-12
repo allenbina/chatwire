@@ -94,8 +94,8 @@ function ConversationHeader({ handle, isGroup, conversations, onInfoClick }: Hea
 
   return (
     <div
-      className="flex items-center gap-3 px-4 py-3 border-b border-border
-                 bg-background flex-shrink-0"
+      className="flex items-center gap-3 px-4 py-3 border-b-[var(--header-border)] border-border
+                 shadow-[var(--header-shadow)] bg-background flex-shrink-0"
     >
       {/* Clickable avatar + name → opens contact info sheet */}
       <button
@@ -108,7 +108,7 @@ function ConversationHeader({ handle, isGroup, conversations, onInfoClick }: Hea
         <Avatar
           className={[
             'flex-shrink-0 h-9 w-9 bg-card',
-            isGroup ? 'rounded-lg' : 'rounded-full',
+            isGroup ? 'rounded-lg' : 'rounded-[var(--avatar-shape)]',
           ].join(' ')}
           aria-hidden="true"
         >
@@ -121,7 +121,7 @@ function ConversationHeader({ handle, isGroup, conversations, onInfoClick }: Hea
           <AvatarFallback
             className={[
               'bg-card text-primary font-semibold text-sm',
-              isGroup ? 'rounded-lg' : 'rounded-full',
+              isGroup ? 'rounded-lg' : 'rounded-[var(--avatar-shape)]',
             ].join(' ')}
           >
             {initials}

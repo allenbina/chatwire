@@ -22,12 +22,20 @@ export function playSentSound() {
   if (document.hidden) return
   ensureLoaded()
   sentAudio!.currentTime = 0
-  sentAudio!.play().catch(() => {/* autoplay blocked — ignore */})
+  try {
+    sentAudio!.play().catch(() => {/* autoplay blocked — ignore */})
+  } catch {
+    // Not implemented in some environments (e.g., jsdom in tests)
+  }
 }
 
 export function playReceivedSound() {
   if (document.hidden) return
   ensureLoaded()
   receivedAudio!.currentTime = 0
-  receivedAudio!.play().catch(() => {/* autoplay blocked — ignore */})
+  try {
+    receivedAudio!.play().catch(() => {/* autoplay blocked — ignore */})
+  } catch {
+    // Not implemented in some environments (e.g., jsdom in tests)
+  }
 }

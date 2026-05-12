@@ -127,7 +127,7 @@ export function Layout({ children }: LayoutProps) {
 
       {/* ── Desktop sidebar (always visible on md+) ── */}
       <aside className="hidden md:flex flex-col flex-shrink-0 w-[var(--sidebar-width)] h-full
-                        bg-sidebar-bg border-r border-border">
+                        bg-sidebar-bg border-r-[var(--border-width)] border-border">
         <SidebarContent />
       </aside>
 
@@ -135,7 +135,7 @@ export function Layout({ children }: LayoutProps) {
       <Sheet open={sidebarOpen} onOpenChange={setSidebarOpen}>
         <SheetContent
           side="left"
-          className="p-0 w-[var(--sidebar-width)] border-r border-border bg-sidebar-bg
+          className="p-0 w-[var(--sidebar-width)] border-r-[var(--border-width)] border-border bg-sidebar-bg
                      [&>button]:hidden"
         >
           {/* SheetTitle is required by Radix for aria-labelledby */}

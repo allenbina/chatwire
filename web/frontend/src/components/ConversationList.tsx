@@ -51,7 +51,7 @@ function ConversationRow({ convo }: { convo: Conversation }) {
   }
 
   return (
-    <li role="listitem">
+    <li role="listitem" className="border-b-[var(--sidebar-divider)] border-border">
       <button
         onClick={handleClick}
         aria-current={isActive ? 'page' : undefined}
@@ -61,11 +61,12 @@ function ConversationRow({ convo }: { convo: Conversation }) {
           isActive && 'bg-accent',
         )}
       >
-        {/* Avatar — round for 1:1, rounded-lg for groups */}
+        {/* Avatar — groups use rounded-lg; 1:1 uses --avatar-shape variable */}
         <Avatar
           className={cn(
-            'flex-shrink-0 h-10 w-10 bg-card',
-            convo.kind === 'group' ? 'rounded-lg' : 'rounded-full',
+            'flex-shrink-0 bg-card',
+            'h-[var(--avatar-size)] w-[var(--avatar-size)]',
+            convo.kind === 'group' ? 'rounded-lg' : 'rounded-[var(--avatar-shape)]',
           )}
           aria-hidden="true"
         >
@@ -78,7 +79,7 @@ function ConversationRow({ convo }: { convo: Conversation }) {
           <AvatarFallback
             className={cn(
               'bg-card text-primary font-semibold text-sm',
-              convo.kind === 'group' ? 'rounded-lg' : 'rounded-full',
+              convo.kind === 'group' ? 'rounded-lg' : 'rounded-[var(--avatar-shape)]',
             )}
           >
             {avatarLabel(convo)}

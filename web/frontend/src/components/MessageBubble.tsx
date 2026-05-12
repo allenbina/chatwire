@@ -244,7 +244,7 @@ function PreviewCard({ preview }: { preview: LinkPreview }) {
         {preview.description && (
           <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{preview.description}</p>
         )}
-        {domain && (
+        {domain && domain !== label && (
           <p className="text-xs text-muted-foreground mt-1">{domain}</p>
         )}
       </div>
@@ -335,7 +335,7 @@ export function MessageBubble({ msg, pending = false, selfChatAlt = false }: Mes
       {msg.text && !msg.link_preview && (
         <div
           className={[
-            'rounded-2xl px-4 py-2 text-sm break-words',
+            'rounded-2xl px-4 py-2 text-sm break-words shadow-[var(--bubble-shadow)]',
             isMine && msg.service === 'SMS'
               ? 'rounded-br-sm bg-msg-sms text-msg-sms-text'
               : isMine
@@ -357,7 +357,7 @@ export function MessageBubble({ msg, pending = false, selfChatAlt = false }: Mes
           ? msg.text.replace(msg.link_preview.url, '').trim()
           : (msg.text ?? '')
         const bubbleClass = [
-          'rounded-2xl overflow-hidden text-sm break-words',
+          'rounded-2xl overflow-hidden text-sm break-words shadow-[var(--bubble-shadow)]',
           isMine && msg.service === 'SMS'
             ? 'rounded-br-sm bg-msg-sms text-msg-sms-text'
             : isMine

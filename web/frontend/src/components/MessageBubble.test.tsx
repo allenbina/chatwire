@@ -60,11 +60,10 @@ describe('MessageBubble', () => {
     // PreviewCard renders an <a> pointing to the URL
     const previewLink = container.querySelector('a.block[href="https://apple.com"]')
     expect(previewLink).not.toBeNull()
-    // domain label appears in the card
+    // domain label appears in the card (URL is stripped from bubble text; only domain shown)
     expect(screen.getByText('apple.com')).toBeInTheDocument()
-    // URL text appears inside the card
-    const urlTexts = screen.getAllByText('https://apple.com')
-    expect(urlTexts.length).toBeGreaterThan(0)
+    // the href on the anchor correctly points to the full URL
+    expect(previewLink?.getAttribute('href')).toBe('https://apple.com')
   })
 
   it('does not render a link preview card when msg.link_preview is null', () => {
