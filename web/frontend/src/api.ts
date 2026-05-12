@@ -53,6 +53,8 @@ export interface Message {
   tapbacks?: { type: string; count: number }[]
   // inline reply context (any message that is a reply)
   reply_to?: { rowid: number; text: string; sender: string }
+  // location share
+  location?: { lat: number | null; lon: number | null; maps_url: string | null }
   // set client-side when an iMessage → SMS fallback pair is collapsed into one bubble
   fell_back_to_sms?: boolean
   // group chat fields (incoming only)

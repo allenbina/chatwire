@@ -274,6 +274,37 @@ function DeliveryBadge({ status, hint }: { status: string; hint?: string }) {
 }
 
 // ---------------------------------------------------------------------------
+// Location share card
+// ---------------------------------------------------------------------------
+
+function LocationCard({ location }: { location: { lat: number | null; lon: number | null; maps_url: string | null } }) {
+  if (location.maps_url) {
+    return (
+      <a
+        href={location.maps_url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="flex items-center gap-2 rounded-xl bg-muted/60 px-3 py-2 text-sm hover:bg-muted/90 transition-colors"
+      >
+        <span className="text-lg">📍</span>
+        <span className="font-medium">Shared Location</span>
+        {location.lat !== null && location.lon !== null && (
+          <span className="text-xs text-muted-foreground ml-auto">
+            {location.lat.toFixed(4)}, {location.lon.toFixed(4)}
+          </span>
+        )}
+      </a>
+    )
+  }
+  return (
+    <div className="flex items-center gap-2 rounded-xl bg-muted/60 px-3 py-2 text-sm">
+      <span className="text-lg">📍</span>
+      <span className="font-medium">Shared Location</span>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
 // Inline reply quote
 // ---------------------------------------------------------------------------
 
@@ -435,6 +466,11 @@ export function MessageBubble({ msg, pending = false, selfChatAlt = false, onScr
           </div>
         )
       })()}
+
+      {/* Location share card */}
+      {msg.location && (
+        <LocationCard location={msg.location} />
+      )}
 
       {/* Tapback reactions */}
       {msg.tapbacks && msg.tapbacks.length > 0 && (

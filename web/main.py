@@ -395,7 +395,8 @@ SELECT
     m.payload_data AS payload_data,
     m.is_read AS is_read,
     m.date_read AS date_read,
-    m.reply_to_guid AS reply_to_guid
+    m.reply_to_guid AS reply_to_guid,
+    COALESCE(m.balloon_bundle_id, '') AS balloon_bundle_id
 FROM message m
 LEFT JOIN handle h ON m.handle_id = h.ROWID
 JOIN chat_message_join cmj ON cmj.message_id = m.ROWID
@@ -602,6 +603,36 @@ def _build_link_preview(text: str, attachments: list[dict],
     }
 
 
+import re as _re_mod
+_APPLE_MAPS_LL_RE = _re_mod.compile(
+    r"https?://(?:maps|beta\.maps)\.apple\.com/[^\s]*[?&]ll=([-\d.]+),([-\d.]+)",
+    _re_mod.IGNORECASE,
+)
+_MAP_BALLOON_BUNDLE = "com.apple.messages.MapBalloonProvider"
+
+
+def _parse_location(text: str, balloon_bundle_id: str) -> dict | None:
+    """Return a location dict {lat, lon, maps_url} if the message is a location share.
+
+    Detects via Apple Maps ?ll= URL in text, or via balloon_bundle_id for
+    MapBalloon messages where coords may be in the URL embedded in text.
+    Returns None if no location is found.
+    """
+    m = _APPLE_MAPS_LL_RE.search(text or "")
+    if m:
+        lat, lon = float(m.group(1)), float(m.group(2))
+        return {
+            "lat": lat,
+            "lon": lon,
+            "maps_url": f"https://www.google.com/maps?q={lat},{lon}",
+        }
+    # If balloon_bundle_id is the map provider but we couldn't extract coords
+    # from text, return a generic indicator without coordinates.
+    if balloon_bundle_id == _MAP_BALLOON_BUNDLE:
+        return {"lat": None, "lon": None, "maps_url": None}
+    return None
+
+
 def _sniff_image_type(p: Path) -> str:
     """Detect image MIME type from magic bytes. Returns empty string if unknown."""
     try:
@@ -642,7 +673,8 @@ SELECT
     m.payload_data AS payload_data,
     m.is_read AS is_read,
     m.date_read AS date_read,
-    m.reply_to_guid AS reply_to_guid
+    m.reply_to_guid AS reply_to_guid,
+    COALESCE(m.balloon_bundle_id, '') AS balloon_bundle_id
 FROM message m
 LEFT JOIN handle h ON m.handle_id = h.ROWID
 JOIN chat_message_join cmj ON cmj.message_id = m.ROWID
@@ -1133,6 +1165,9 @@ def history_for(
         reply_to_guid = r["reply_to_guid"] or ""
         if reply_to_guid and reply_to_guid in reply_parents:
             entry["reply_to"] = reply_parents[reply_to_guid]
+        location = _parse_location(body, r["balloon_bundle_id"] or "")
+        if location:
+            entry["location"] = location
         out.append(entry)
     return _bundle_galleries(out), has_more
 
@@ -1226,6 +1261,9 @@ def history_for_group(
         reply_to_guid = r["reply_to_guid"] or ""
         if reply_to_guid and reply_to_guid in reply_parents:
             entry["reply_to"] = reply_parents[reply_to_guid]
+        location = _parse_location(body, r["balloon_bundle_id"] or "")
+        if location:
+            entry["location"] = location
         out.append(entry)
     return _bundle_galleries(out), has_more
 
