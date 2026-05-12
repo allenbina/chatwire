@@ -158,26 +158,59 @@ None.
 - `GET /api/ui/whitelist` returns `{contacts: [{name, handles[], whitelisted}], group_chats: [...]}`
 - Frontend groups handles by contact with expand/collapse per card
 
-## §6 Next prompt
+## 6. Next prompt
 
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Phase 32 complete (commit 38a79d8).
-  898 pytest, 171 Vitest — all green. Deployed to mbair (v1.14.0).
+STATE: Phase 32 complete (commit 38a79d8). 898 pytest, 171 Vitest — all green.
 
-FOLLOW-UPS from §4:
-  - Check if chatwire-ntfy is still pip-installed on mbair and uninstall if so.
-    Test: ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -c \"import importlib.metadata; print(importlib.metadata.version('chatwire-ntfy'))\"" — if it prints a version, run pip uninstall.
-  - Delete stale plugin registry cache on mbair if 24h hasn't passed:
-    ssh mbair "rm -f ~/.chatwire/plugin_registry_cache.json"
-  - Visual QA of unified theme dropdown is pending (needs interactive session).
-    If possible, take a screenshot or note it in HANDOFF.md.
+PRIORITY: Work through these chunks in order:
 
-Pick from §4 follow-ups for the main task:
-  Priority A: #53 Hiatus mode + reminders (suppress notifications while actively chatting)
-  Priority B: #43 Downloadable theme packages (export/import .zip with Winamp-style sharing)
-  Priority C: Infrastructure — sync chatwire-dev → chatwire public repo
+Chunk 1: Hover action bar — reactions + reply + edit + unsend (#9)
+  See full spec at https://github.com/allenbina/chatwire-dev/issues/9
+  Desktop: hover over message bubble → show floating action bar
+  Mobile: long press (500ms) → show as centered popover with backdrop
+
+  Left side (reactions): ❤️ 👍 👎 😂 ‼️ ❓ + emoji picker icon
+  Right side (actions): Reply, Edit (from_me only), Unsend (from_me only)
+
+  Sending reactions:
+  - POST /api/ui/tapback with {rowid, type} → backend sends via AppleScript
+  - Edit/Unsend: Ventura 13+ only. Grey out with tooltip on older macOS.
+  - Reply: set reply_to context in ComposeBox, send with reply_to_guid
+
+  Mobile long-press:
+  - onTouchStart starts 500ms timer, onTouchEnd cancels if < 500ms
+  - Show as popover with larger touch targets + backdrop tap to dismiss
+
+Chunk 2: Tapback sender tooltips
+  Change tapback data from {type, count} to {type, senders: [{name, time}]}
+  Backend: _fetch_tapbacks needs to return per-sender data from
+  associated_message_guid join (handle → name).
+  Frontend: keep compact display (❤️ 2) but hover tooltip shows:
+    "Karila · 3:45 PM
+     Isaac · 3:47 PM"
+
+Chunk 3: "Mark all read" contextual footer icon
+  Add a checkmark icon (CheckCheck from lucide) to the sidebar footer
+  that only appears when there are unread conversations. Clicking it
+  calls markAllSeen (same as Shift+Escape). Follows the same pattern
+  as the sun/moon icon — contextual, appears only when relevant.
+  Remove the "Mark all read" text button from the top of ConversationList.
+
+Chunk 4: Dummy test plugin for marketplace testing
+  Create chatwire-plugins/chatwire-example/ with:
+  - pyproject.toml (name: chatwire-example, TIER: ui)
+  - Minimal __init__.py that does nothing (just registers as a plugin)
+  - Add to plugins.json with icon "🧪" and description "Example plugin
+    for testing install/uninstall. Does nothing."
+  This gives us an uninstalled plugin in the marketplace to test the
+  install/uninstall flow.
+
+FOLLOW-UPS (do after chunks if time):
+  - Uninstall chatwire-ntfy on mbair if still pip-installed
+  - Delete stale plugin registry cache: rm -f ~/.chatwire/plugin_registry_cache.json
 
 Run: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 Run: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
@@ -190,6 +223,8 @@ DEPLOY:
   ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.web && /bin/launchctl kickstart -k gui/501/dev.chatwire.bridge"
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
+After EACH chunk — commit, push, deploy, and notify:
+  curl -s -d "Phase 33 Chunk N complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+
 NOTE: Run pytest as: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
-NOTE: `node` is in PATH (nvm shim active). Use `npm --prefix /path run build` for frontend builds.
 ```
