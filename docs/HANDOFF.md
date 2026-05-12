@@ -146,7 +146,17 @@ Chunk 3: SMS text-pattern reactions (#5)
   - Also: move tapback badges to overlay parent bubble corner (iMessage-style)
   - Fallback: if no match, render as plain text
 
-After bugs, pick from §4 features. Prefer #79 (theme color editor UI).
+Chunk 4: Apprise notification plugin (#44) — replaces chatwire-ntfy
+  - Create chatwire-plugins/chatwire-apprise/ (same structure as chatwire-ntfy)
+  - pyproject.toml with apprise as dependency, TIER = "notify"
+  - SETTINGS_SCHEMA: textarea for Apprise URLs (one per line)
+  - on_notify(event) → format title/body → apprise.notify()
+  - Remove chatwire-plugins/chatwire-ntfy/ (Apprise covers ntfy natively
+    via ntfy:// URL scheme)
+  - Auto-migrate: if old ntfy config exists, convert to ntfy:// Apprise URL
+  - Test: verify notify event dispatches through Apprise
+
+After bugs + Apprise, pick from §4 features. Prefer #79 (theme color editor UI).
 
 Run: python3 -m pytest tests/ --tb=short -q
 Run: npm --prefix web/frontend test -- --run
