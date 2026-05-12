@@ -391,7 +391,9 @@ SELECT
     m.is_sent AS is_sent,
     m.is_delivered AS is_delivered,
     COALESCE(m.error, 0) AS error,
-    m.payload_data AS payload_data
+    m.payload_data AS payload_data,
+    m.is_read AS is_read,
+    m.date_read AS date_read
 FROM message m
 LEFT JOIN handle h ON m.handle_id = h.ROWID
 JOIN chat_message_join cmj ON cmj.message_id = m.ROWID
@@ -586,7 +588,9 @@ SELECT
     m.is_sent AS is_sent,
     m.is_delivered AS is_delivered,
     COALESCE(m.error, 0) AS error,
-    m.payload_data AS payload_data
+    m.payload_data AS payload_data,
+    m.is_read AS is_read,
+    m.date_read AS date_read
 FROM message m
 LEFT JOIN handle h ON m.handle_id = h.ROWID
 JOIN chat_message_join cmj ON cmj.message_id = m.ROWID
@@ -724,6 +728,15 @@ def _short_ts(apple_date: int) -> str:
     if msg.tm_year == now.tm_year:
         return time.strftime("%b %d", msg)
     return time.strftime("%Y-%m-%d", msg)
+
+
+def _read_ts(apple_date: int) -> str:
+    """Format a date_read Apple timestamp as a short time string (e.g. '3:45 PM')."""
+    if not apple_date:
+        return ""
+    epoch = apple_date / 1_000_000_000 + 978307200
+    fmt = "%I:%M %p" if _selected_time_format() == "12h" else "%H:%M"
+    return time.strftime(fmt, time.localtime(epoch)).lstrip("0") or "12:00 AM"
 
 
 def _name(handle: str) -> str:
@@ -1054,6 +1067,10 @@ def history_for(
         }
         if entry["from_me"]:
             entry.update(_delivery_status(r))
+            svc = r["service"] or ""
+            if svc == "iMessage" and r["is_read"] and r["date_read"]:
+                entry["read"] = True
+                entry["read_at"] = _read_ts(r["date_read"])
         out.append(entry)
     return _bundle_galleries(out), has_more
 
@@ -1133,6 +1150,10 @@ def history_for_group(
         }
         if entry["from_me"]:
             entry.update(_delivery_status(r))
+            svc = r["service"] or ""
+            if svc == "iMessage" and r["is_read"] and r["date_read"]:
+                entry["read"] = True
+                entry["read_at"] = _read_ts(r["date_read"])
         out.append(entry)
     return _bundle_galleries(out), has_more
 

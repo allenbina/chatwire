@@ -7,6 +7,7 @@
  * and /api/ui/* endpoints.
  */
 import { useState, useRef, useEffect } from 'react'
+import { LogOut } from 'lucide-react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -2273,7 +2274,9 @@ export function SettingsPage() {
             <a href="https://github.com/sponsors/allenbina" target="_blank" rel="noopener"
                className="hover:text-foreground">♥ Sponsor</a>
             <span>·</span>
-            <a href="/logout" className="hover:text-foreground">Sign out</a>
+            <a href="/logout" className="hover:text-foreground flex items-center gap-1">
+              <LogOut className="h-3 w-3" />Sign out
+            </a>
           </div>
         </div>
       </div>

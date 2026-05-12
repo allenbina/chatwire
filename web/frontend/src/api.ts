@@ -46,6 +46,9 @@ export interface Message {
   // delivery fields (from_me only)
   status?: string
   service?: string
+  // read receipt (from_me iMessage only)
+  read?: boolean
+  read_at?: string
   // set client-side when an iMessage → SMS fallback pair is collapsed into one bubble
   fell_back_to_sms?: boolean
   // group chat fields (incoming only)

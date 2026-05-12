@@ -393,6 +393,13 @@ export function MessageBubble({ msg, pending = false, selfChatAlt = false }: Mes
         <SlotRenderer slot="message.toolbar" msgRowid={msg.rowid} fromMe={isMine} />
       </div>
 
+      {/* Read receipt — shown for sent iMessage messages when recipient read it */}
+      {isMine && msg.read && msg.read_at && (
+        <p className="text-[10px] text-muted-foreground">
+          Read at {msg.read_at}
+        </p>
+      )}
+
       {/* SMS fallback note — shown when iMessage failed and SMS succeeded */}
       {msg.fell_back_to_sms && (
         <p className="text-[10px] text-muted-foreground italic">
