@@ -1,79 +1,49 @@
-# Handoff — Phase 31: Sliding highlight + Chunk 3 queued
+# Handoff — Phase 31: Chunk 3 shipped
 
-> Phase 31 Chunk 2 (custom notification sounds) shipped (2026-05-12, commit c5179ca).
-> Sliding highlight UX improvement shipped (2026-05-12, commit 7b9e829).
-> 898 pytest + 171 Vitest — all green. Chunk 3 (semantic color picker) not yet started.
+> Phase 31 Chunk 3 (semantic color picker enhancements) shipped (2026-05-12, commit e840061).
+> 898 pytest + 171 Vitest — all green. Deployed to mbair.
 
 ## §1 Current state
 
-- **mbair**: commit c5179ca deployed and healthy (`/healthz` → ok). Commit 7b9e829 not yet deployed.
+- **mbair**: commit e840061 deployed and healthy (`/healthz` → ok, v1.14.0).
 - **Tests**: 898 pytest / 171 Vitest — all green.
 - **PyPI**: v1.14.0 (no version bump — feature work, deploy from git+ssh).
 - **Deploy pipeline**: `dist/` committed to git. Deploy via pip --force-reinstall
   --no-deps from git+ssh works end-to-end.
 - **Open bugs**: 0.
 
-## §2 What shipped in Phase 31 Chunk 2 (2026-05-12)
+## §2 What shipped in Phase 31 Chunk 3 (2026-05-12)
 
-### Custom notification sounds (#73)
-
-**Backend** (`web/api_ui.py`):
-- `_SOUNDS_DIR = ~/.chatwire/sounds/`, `_VALID_SOUND_EXTS`, `_SOUND_TYPES`, `_SOUND_MODES` constants.
-- `SoundsConfigBody` pydantic model.
-- `GET /api/ui/sounds/config` — returns `{sent, received}` each one of
-  `"default"` | `"none"` | `"custom"`.
-- `POST /api/ui/sounds/config` — persists mode for sent and/or received;
-  validates against `_SOUND_MODES`.
-- `POST /api/ui/sounds/upload` — accepts FormData `sound_type` + `file`
-  (WAV/MP3/OGG/M4A/AAC, ≤5 MB). Stores to
-  `~/.chatwire/sounds/custom-{sent|received}.{ext}` (removes old file first).
-  Sets config mode to `"custom"`.
-- `GET /api/ui/sounds/custom-sent` and `custom-received` — `FileResponse`
-  serving the uploaded files; 404 if none uploaded.
-- `DELETE /api/ui/sounds/custom-sent` and `custom-received` — deletes custom
-  file, resets config to `"default"`.
-- Helper `_custom_sound_path(sound_type)` scans for any valid extension.
-
-**Frontend** (`web/frontend/src/hooks/useSounds.ts`):
-- Added `SoundMode` type, `SoundsConfig` interface, `configureSounds()` export.
-- `playSentSound` / `playReceivedSound` now respect `"none"` mode and use
-  `/api/ui/sounds/custom-*` URLs when mode is `"custom"`.
-- Audio elements are lazily re-created when `configureSounds()` is called
-  (old elements are cleared).
-
-**Frontend** (`web/frontend/src/pages/ChatPage.tsx`):
-- One-time `useEffect` on mount fetches `/api/ui/sounds/config` and calls
-  `configureSounds()` so custom settings take effect before the first sound plays.
+### Semantic color picker enhancements (#39)
 
 **Frontend** (`web/frontend/src/pages/SettingsPage.tsx`):
-- Imports `configureSounds`, `SoundsConfig`, `SoundMode` from `useSounds`.
-- `NotificationSoundsSection` component added (before Custom CSS in Appearance):
-  - Two rows: Message Sent / Message Received.
-  - Mode radio buttons: Default / None / Custom (selecting Custom requires upload).
-  - **Preview** button — plays the current sound inline.
-  - **Upload…** button — hidden `<input type="file">` for audio/*; upload
-    POSTs to `/api/ui/sounds/upload`, invalidates query, calls
-    `configureSounds()`.
-  - **Reset to default** button — visible when mode is `"custom"`; DELETEs
-    custom file, resets mode.
-  - Inline flash ("Uploaded" / "Reset") on success via `toast` / local state.
 
-**Tests** (`tests/test_sounds.py`):
-- 33 new tests in 4 classes: `TestGetSoundsConfigDefaults`,
-  `TestSetSoundsConfigValid`, `TestSetSoundsConfigInvalid`,
-  `TestUploadValidation`, `TestCustomSoundPath`.
+- `_hexToLuminance(hex)` — converts `#rrggbb` to WCAG 2.1 relative luminance.
+- `_contrastRatio(hex1, hex2)` — returns WCAG contrast ratio (1–21).
+- `CONTRAST_PAIRS` map — for each of the 20 editable color variables, defines
+  which variable it should be measured against (e.g. `foreground` vs `background`,
+  `primary-foreground` vs `primary`, `muted-foreground` vs `muted`, etc.).
+- `ContrastBadge` component — tiny 9px pill to the right of each color row:
+  - `AAA` (green, ≥7:1), `AA` (primary color, ≥4.5:1),
+    `AA⁺` (warning, ≥3:1, large-text AA), `✗` (destructive, <3:1).
+  - `title` tooltip shows the exact ratio, e.g. "Contrast ratio 8.3:1".
+- Hex display — `#rrggbb` value shown in tabular-nums monospace to the right of
+  each label, so the exact current value is always visible without hovering.
+- Import JSON — new "Import JSON" button next to "Export JSON":
+  - Hidden `<input type="file" accept=".json">` opens a file picker.
+  - Accepts the same format exported by `exportJson()`:
+    `{"theme": "…", "colors": {"background": "270 60% 10%", …}}`.
+  - Applies all colors to the DOM immediately, PATCHes the server, and
+    re-injects the CSS override via `applyThemeOverride`.
+  - Shows a toast: "Imported N color overrides".
+- Color row grid changed from `grid-cols-2` to `grid-cols-1` to accommodate
+  the hex value + contrast badge without truncation.
 
 ## §3 Open bugs
 
 None.
 
-## §4 Follow-ups (Phase 31 candidates)
-
-**Remaining Phase 31 chunk**:
-- Chunk 3: Full semantic color picker (#39)
-  - Contrast-ratio badge (WCAG AA/AAA) next to each color row
-  - Hex/HSL display next to swatch
-  - Import JSON: upload a previously exported override dict
+## §4 Follow-ups (Phase 31+ candidates)
 
 **Theme ecosystem follow-ups**:
 - #53 Hiatus mode + reminders
@@ -98,6 +68,13 @@ None.
 - Public repo sync: chatwire-dev → chatwire (Phases 13-31 not synced)
 
 ## §5 Architecture notes
+
+### Color editor — contrast pairs (added Phase 31 Chunk 3)
+- `CONTRAST_PAIRS` in `SettingsPage.tsx` maps each CSS variable to its semantic
+  background partner for WCAG contrast checking.
+- `ContrastBadge` renders a 9px pill: AAA (≥7), AA (≥4.5), AA⁺ (≥3), ✗ (<3).
+- Import JSON format: `{"theme": "<slug>", "colors": {"<var>": "<HSL>", ...}}`
+  — identical to the Export JSON format from `exportJson()`.
 
 ### Custom notification sounds (added Phase 31 Chunk 2)
 - Sound files: `~/.chatwire/sounds/custom-{sent|received}.{ext}` (ext = wav/mp3/ogg/m4a/aac)
@@ -155,18 +132,14 @@ None.
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Phase 31 — sliding highlight UX shipped (commit 7b9e829, not yet deployed).
-  898 pytest, 171 Vitest — all green.
+STATE: Phase 31 complete — Chunk 3 (semantic color picker) shipped (commit e840061).
+  Deployed to mbair. 898 pytest, 171 Vitest — all green.
 
-PRIORITY: Work through Phase 31 chunks in order:
-
-Chunk 3: Full semantic color picker (#39)
-  - Contrast-ratio badge (WCAG AA/AAA) next to each color row in ColorEditorSection
-  - Hex/HSL display next to each color swatch (show current value)
-  - Import JSON: upload a previously exported override dict (re-use the existing
-    export format from ThemeExportSection — the colors dict inside the pack JSON)
-
-After chunks, pick from §4.
+Pick from §4 follow-ups. Good next candidates:
+  - #53 Hiatus mode + reminders
+  - #43 Downloadable theme packages (Winamp sharing)
+  - #15 Per-theme custom CSS scoping (auto-prefix to [data-theme="X"])
+  - Any infra item (public repo sync, plinux test env)
 
 Run: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 Run: node /home/mediafront/git/chatwire-dev/web/frontend/node_modules/.bin/vitest run
@@ -180,7 +153,7 @@ DEPLOY:
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
 Notify when done:
-  curl -s -d "Phase 31 Chunk 3 done — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+  curl -s -d "Phase 32 done — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 
 NOTE: Run pytest as: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 NOTE: Run vitest as: node /home/mediafront/git/chatwire-dev/web/frontend/node_modules/.bin/vitest run
