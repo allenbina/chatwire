@@ -9,12 +9,12 @@
  * - "Load older" button at the top when the backend signals has_more.
  * - For group chats, shows the sender name above incoming bubbles.
  *
- * Performance: the message list is virtualised with @tanstack/react-virtual
- * so only ~30 DOM nodes are rendered regardless of conversation length.
+ * Uses a simple flex layout (not virtualised). The initial page is 150
+ * messages — trivial for the DOM. Virtualisation was removed because it
+ * caused persistent overlap bugs with variable-height rows.
  */
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useVirtualizer } from '@tanstack/react-virtual'
 import { fetchMessages, fetchOlderMessages, markSeen, type Message } from '../api'
 import { useChatStore } from '../store'
 import { MessageBubble } from './MessageBubble'
@@ -67,6 +67,7 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0 }: Mess
   const queryClient = useQueryClient()
   const optimistic = useChatStore((s) => s.optimistic[handle] ?? EMPTY_OPTIMISTIC)
   const scrollRef = useRef<HTMLDivElement>(null)
+  const bottomRef = useRef<HTMLDivElement>(null)
   const atBottomRef = useRef(true)
   const [showScrollBtn, setShowScrollBtn] = useState(false)
   // Ref so handleScroll can read the latest messages without stale closure
@@ -96,7 +97,6 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0 }: Mess
   useEffect(() => {
     setOlderMsgs([])
     setHasMore(false)
-    // Always scroll to bottom when opening a new conversation
     atBottomRef.current = true
   }, [handle])
 
@@ -150,39 +150,19 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0 }: Mess
     setShowPill(false)
     if (pillTimerRef.current) clearTimeout(pillTimerRef.current)
     if (firstNewIndex >= 0) {
-      virtualizer.scrollToIndex(firstNewIndex, { align: 'start' })
+      const el = scrollRef.current?.querySelector(`[data-index="${firstNewIndex}"]`)
+      el?.scrollIntoView?.({ block: 'start' })
     } else {
       scrollToBottom()
     }
-    // markSeen fires via handleScroll / auto-scroll effect when user reaches bottom
   }
 
   // ---------------------------------------------------------------------------
-  // Virtualiser — renders only the visible slice of allMessages
+  // Scroll to bottom on new messages
   // ---------------------------------------------------------------------------
-  const virtualizer = useVirtualizer({
-    count: allMessages.length,
-    getScrollElement: () => scrollRef.current,
-    estimateSize: () => 88, // average row height: bubble (~20px) + timestamp (~16px) + padding (2×16px) + gap
-    overscan: 10, // extra rows to pre-render above/below viewport
-  })
-
-  // Scroll to bottom on new messages (only when already at bottom); mark seen immediately.
-  // The virtualizer uses estimated row heights on first render — actual heights differ
-  // (images, link previews, long text), so we re-scroll twice: once after DOM render,
-  // once after ResizeObserver fires and positions recalculate.
   useEffect(() => {
     if (atBottomRef.current && allMessages.length > 0) {
-      const idx = allMessages.length - 1
-      virtualizer.scrollToIndex(idx, { align: 'end' })
-      // First rAF: DOM rendered, measurements queued
-      requestAnimationFrame(() => {
-        virtualizer.scrollToIndex(idx, { align: 'end' })
-        // Second rAF: ResizeObserver has fired, positions recalculated
-        requestAnimationFrame(() => {
-          virtualizer.scrollToIndex(idx, { align: 'end' })
-        })
-      })
+      bottomRef.current?.scrollIntoView?.({ block: 'end' })
       const lastRowid = allMessages[allMessages.length - 1]?.rowid
       if (lastRowid) markSeen(handle, lastRowid)
     }
@@ -203,7 +183,7 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0 }: Mess
   }, [handle])
 
   function scrollToBottom() {
-    virtualizer.scrollToIndex(allMessages.length - 1, { align: 'end' })
+    bottomRef.current?.scrollIntoView?.({ block: 'end' })
     atBottomRef.current = true
     setShowScrollBtn(false)
   }
@@ -240,8 +220,6 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0 }: Mess
     )
   }
 
-  const virtualItems = virtualizer.getVirtualItems()
-
   return (
     <div className="relative flex-1 min-h-0">
       <div
@@ -274,46 +252,39 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0 }: Mess
           </p>
         )}
 
-        {/* Virtual list container — height matches total row heights */}
-        <div
-          style={{ height: `${virtualizer.getTotalSize()}px`, position: 'relative' }}
-        >
-          {virtualItems.map((vItem) => {
-            const msg = allMessages[vItem.index]
-            return (
-              <div
-                key={msg.rowid}
-                data-index={vItem.index}
-                ref={virtualizer.measureElement}
-                style={{
-                  position: 'absolute',
-                  top: 0,
-                  left: 0,
-                  width: '100%',
-                  transform: `translateY(${vItem.start}px)`,
-                  paddingTop: 'var(--spacing-message)',
-                  paddingBottom: 'var(--spacing-message)',
+        {/* Simple flex list — no virtualisation, no overlap */}
+        <div className="flex flex-col">
+          {allMessages.map((msg, i) => (
+            <div
+              key={msg.rowid}
+              data-index={i}
+              className="px-4 flex flex-col"
+              style={{
+                paddingTop: 'var(--spacing-message)',
+                paddingBottom: 'var(--spacing-message)',
+              }}
+            >
+              {/* Sender label for incoming group messages */}
+              {isGroup && !msg.from_me && msg.sender_name && (
+                <p className="text-[10px] text-muted-foreground mb-0.5 ml-1">
+                  {msg.sender_name}
+                </p>
+              )}
+              <MessageBubble
+                msg={msg}
+                pending={'pending' in msg && (msg as Message & { pending?: boolean }).pending === true}
+                selfChatAlt={isSelfChat && msg.rowid % 2 !== 0}
+                onScrollToRowid={(rowid) => {
+                  const el = scrollRef.current?.querySelector(
+                    `[data-index="${allMessages.findIndex((m) => m.rowid === rowid)}"]`,
+                  )
+                  el?.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
                 }}
-                className="px-4 flex flex-col"
-              >
-                {/* Sender label for incoming group messages */}
-                {isGroup && !msg.from_me && msg.sender_name && (
-                  <p className="text-[10px] text-muted-foreground mb-0.5 ml-1">
-                    {msg.sender_name}
-                  </p>
-                )}
-                <MessageBubble
-                  msg={msg}
-                  pending={'pending' in msg && (msg as Message & { pending?: boolean }).pending === true}
-                  selfChatAlt={isSelfChat && msg.rowid % 2 !== 0}
-                  onScrollToRowid={(rowid) => {
-                    const idx = allMessages.findIndex((m) => m.rowid === rowid)
-                    if (idx >= 0) virtualizer.scrollToIndex(idx, { align: 'center' })
-                  }}
-                />
-              </div>
-            )
-          })}
+              />
+            </div>
+          ))}
+          {/* Scroll anchor */}
+          <div ref={bottomRef} />
         </div>
       </div>
 
