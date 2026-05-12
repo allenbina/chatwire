@@ -13,8 +13,9 @@
 import { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { LogOut, Settings, Puzzle, Palette, ScrollText } from 'lucide-react'
+import { LogOut, Settings, Puzzle, Palette, ScrollText, Sun, Moon } from 'lucide-react'
 import { useChatStore } from '../store'
+import { useTheme } from '../hooks/useTheme'
 import { SlidingHighlight } from './SlidingHighlight'
 import { ConversationList } from './ConversationList'
 import { SlotRenderer } from '../plugins/SlotRenderer'
@@ -32,6 +33,7 @@ interface LayoutProps {
 function SidebarContent() {
   const setSidebarOpen = useChatStore((s) => s.setSidebarOpen)
   const isOnline = useOnline()
+  const { themeMode, setThemeMode } = useTheme()
 
   const { data: authData } = useQuery<{ has_password: boolean }>({
     queryKey: ['auth-has-password'],
@@ -102,6 +104,36 @@ function SidebarContent() {
           >
             <ScrollText className="w-5 h-5" />
           </Link>
+          {themeMode === 'auto' && (
+            <button
+              type="button"
+              data-slide-item
+              onClick={() => {
+                // Quick toggle: if OS is dark, force light; if OS is light, force dark
+                const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches
+                setThemeMode(isDark ? 'light' : 'dark')
+              }}
+              className="p-2 rounded-lg text-muted-foreground hover:text-primary transition-colors"
+              title="Toggle day/night"
+              aria-label="Toggle day/night"
+            >
+              {window.matchMedia('(prefers-color-scheme: dark)').matches
+                ? <Sun className="w-4 h-4" />
+                : <Moon className="w-4 h-4" />}
+            </button>
+          )}
+          {themeMode !== 'auto' && (
+            <button
+              type="button"
+              data-slide-item
+              onClick={() => setThemeMode(themeMode === 'dark' ? 'light' : 'dark')}
+              className="p-2 rounded-lg text-muted-foreground hover:text-primary transition-colors"
+              title={themeMode === 'dark' ? 'Switch to light' : 'Switch to dark'}
+              aria-label={themeMode === 'dark' ? 'Switch to light' : 'Switch to dark'}
+            >
+              {themeMode === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+          )}
           {hasPassword && (
             <a
               href="/logout"
