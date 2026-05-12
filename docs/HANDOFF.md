@@ -100,7 +100,7 @@ None. All Phase 28 bugs resolved.
 - Backward search window: 50 messages.
 - Both `history_for_handle` and `history_for_group` call it.
 
-## §6 Next prompt
+## 6. Next prompt
 
 ```
 Read docs/HANDOFF.md in full. This is your state file.
