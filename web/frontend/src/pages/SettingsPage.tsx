@@ -11,7 +11,15 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Layout } from '../components/Layout'
-import { useTheme } from '../hooks/useTheme'
+import {
+  useTheme,
+  applyDecorations,
+  loadStoredDecorations,
+  saveDecorations,
+  applyThemePackCss,
+  type DecorationKey,
+  type DecorationMap,
+} from '../hooks/useTheme'
 import { SlotRenderer } from '../plugins/SlotRenderer'
 import {
   Accordion,
@@ -307,6 +315,236 @@ function ThemeSection() {
           )}
         </div>
       </div>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Decoration slots editor
+// ---------------------------------------------------------------------------
+
+interface DecorationDropdownProps {
+  label: string
+  varName: DecorationKey
+  options: { label: string; value: string }[]
+  overrides: DecorationMap
+  setOverrides: (m: DecorationMap) => void
+}
+
+function DecorationDropdown({ label, varName, options, overrides, setOverrides }: DecorationDropdownProps) {
+  const current = overrides[varName] ?? ''
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <span className="text-sm text-foreground">{label}</span>
+      <select
+        value={current}
+        onChange={(e) => {
+          const next = { ...overrides, [varName]: e.target.value }
+          setOverrides(next)
+          applyDecorations({ [varName]: e.target.value } as DecorationMap)
+          saveDecorations(next)
+        }}
+        className="rounded border border-border bg-background px-2 py-1 text-sm text-foreground focus:outline-none focus:border-primary"
+      >
+        <option value="">— style default —</option>
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>{o.label}</option>
+        ))}
+      </select>
+    </div>
+  )
+}
+
+function DecorationsSection() {
+  const [overrides, setOverrides] = useState<DecorationMap>(() => loadStoredDecorations())
+
+  function clearAll() {
+    // Remove all decoration overrides by setting each to empty (triggers removal)
+    const cleared: DecorationMap = {}
+    const keys: DecorationKey[] = [
+      'avatar-shape', 'avatar-size', 'avatar-border',
+      'bubble-shadow', 'bubble-tail', 'header-shadow', 'header-border',
+      'sidebar-divider', 'border-width', 'transition-speed',
+    ]
+    for (const k of keys) {
+      cleared[k] = ''
+    }
+    setOverrides({})
+    applyDecorations(cleared)
+    saveDecorations({})
+  }
+
+  const dropdowns: DecorationDropdownProps[] = [
+    {
+      label: 'Avatar shape',
+      varName: 'avatar-shape',
+      options: [
+        { label: 'Round', value: '9999px' },
+        { label: 'Squircle', value: '12px' },
+        { label: 'Square', value: '4px' },
+      ],
+      overrides,
+      setOverrides,
+    },
+    {
+      label: 'Avatar size',
+      varName: 'avatar-size',
+      options: [
+        { label: 'Small (36px)', value: '2.25rem' },
+        { label: 'Medium (40px)', value: '2.5rem' },
+        { label: 'Large (48px)', value: '3rem' },
+      ],
+      overrides,
+      setOverrides,
+    },
+    {
+      label: 'Bubble shadow',
+      varName: 'bubble-shadow',
+      options: [
+        { label: 'None', value: 'none' },
+        { label: 'Subtle', value: '0 1px 2px rgba(0,0,0,0.08)' },
+        { label: 'Medium', value: '0 2px 8px rgba(0,0,0,0.15)' },
+      ],
+      overrides,
+      setOverrides,
+    },
+    {
+      label: 'Header shadow',
+      varName: 'header-shadow',
+      options: [
+        { label: 'None', value: 'none' },
+        { label: 'Subtle', value: '0 1px 4px rgba(0,0,0,0.1)' },
+      ],
+      overrides,
+      setOverrides,
+    },
+    {
+      label: 'Sidebar dividers',
+      varName: 'sidebar-divider',
+      options: [
+        { label: 'None', value: '0px' },
+        { label: 'Thin', value: '1px' },
+        { label: 'Visible', value: '2px' },
+      ],
+      overrides,
+      setOverrides,
+    },
+    {
+      label: 'Border weight',
+      varName: 'border-width',
+      options: [
+        { label: 'None', value: '0px' },
+        { label: 'Thin', value: '1px' },
+        { label: 'Normal', value: '2px' },
+      ],
+      overrides,
+      setOverrides,
+    },
+  ]
+
+  return (
+    <div className="space-y-3">
+      {dropdowns.map((d) => (
+        <DecorationDropdown key={d.varName} {...d} />
+      ))}
+      <button
+        type="button"
+        onClick={clearAll}
+        className="text-xs text-muted-foreground hover:text-destructive transition-colors"
+      >
+        Reset to style defaults
+      </button>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Theme pack selector
+// ---------------------------------------------------------------------------
+
+interface ThemePackMeta {
+  name: string
+  author: string
+  version: string
+  has_colors: boolean
+  has_structure: boolean
+  has_decorations: boolean
+  has_custom_css: boolean
+}
+
+function ThemePackSection() {
+  const { data, isLoading } = useQuery<{ packages: ThemePackMeta[] }>({
+    queryKey: ['theme-packages'],
+    queryFn: () =>
+      fetch('/api/ui/theme-packages', { credentials: 'same-origin' }).then((r) => r.json()),
+    staleTime: 60_000,
+  })
+  const [active, setActive] = useState<string>(
+    () => localStorage.getItem('chatwire-theme-pack') ?? '',
+  )
+  const [applying, setApplying] = useState(false)
+
+  const packages = data?.packages ?? []
+
+  if (isLoading) return <p className="text-xs text-muted-foreground">Loading theme packs…</p>
+  if (packages.length === 0) {
+    return (
+      <p className="text-xs text-muted-foreground">
+        No theme packs installed. Drop a <code className="bg-muted px-1 rounded">.json</code> file
+        into <code className="bg-muted px-1 rounded">~/.chatwire/themes/</code> to add one.
+      </p>
+    )
+  }
+
+  async function applyPack(name: string) {
+    if (applying) return
+    if (!name) {
+      // Clear active pack
+      applyThemePackCss('', '')
+      localStorage.removeItem('chatwire-theme-pack')
+      setActive('')
+      return
+    }
+    setApplying(true)
+    try {
+      const fd = new FormData()
+      fd.append('name', name)
+      const r = await fetch('/api/ui/theme-packages/apply', {
+        method: 'POST',
+        body: fd,
+        credentials: 'same-origin',
+      })
+      if (!r.ok) throw new Error(`HTTP ${r.status}`)
+      const result = (await r.json()) as { name: string; css: string }
+      applyThemePackCss(result.name, result.css)
+      localStorage.setItem('chatwire-theme-pack', result.name)
+      setActive(result.name)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to apply theme pack')
+    } finally {
+      setApplying(false)
+    }
+  }
+
+  return (
+    <div className="space-y-2">
+      <select
+        value={active}
+        onChange={(e) => applyPack(e.target.value)}
+        disabled={applying}
+        className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary"
+        aria-label="Theme pack"
+      >
+        <option value="">— none —</option>
+        {packages.map((p) => (
+          <option key={p.name} value={p.name}>
+            {p.name}{p.author ? ` by ${p.author}` : ''}{p.version ? ` v${p.version}` : ''}
+          </option>
+        ))}
+      </select>
+      <p className="text-xs text-muted-foreground">
+        Applies all variables from the selected pack. Individual overrides below still take precedence.
+      </p>
     </div>
   )
 }
@@ -1705,6 +1943,18 @@ export function SettingsPage() {
                         Color Scheme
                       </p>
                       <ThemeSection />
+                    </div>
+                    <div>
+                      <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">
+                        Decorations
+                      </p>
+                      <DecorationsSection />
+                    </div>
+                    <div>
+                      <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">
+                        Theme Packs
+                      </p>
+                      <ThemePackSection />
                     </div>
                     <div>
                       <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">

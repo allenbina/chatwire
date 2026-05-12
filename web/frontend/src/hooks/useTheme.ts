@@ -17,12 +17,17 @@ const LS_KEY_ACCENT = 'chatwire-accent'
 const LS_KEY_CUSTOM_CSS = 'chatwire-custom-css'
 const LS_KEY_AUTO_DARK = 'chatwire-auto-dark'
 const LS_KEY_AUTO_LIGHT = 'chatwire-auto-light'
+const LS_KEY_DECORATIONS = 'chatwire-decorations'
+const LS_KEY_THEME_PACK = 'chatwire-theme-pack'
 
 /** ID of the injected <style> element that overrides --color-accent. */
 const _ACCENT_STYLE_ID = 'chatwire-accent-override'
 
 /** ID of the injected <style> element for user-defined custom CSS. */
 const _CUSTOM_CSS_STYLE_ID = 'chatwire-custom-css'
+
+/** ID of the injected <style> element for the active theme pack CSS. */
+const _THEME_PACK_STYLE_ID = 'chatwire-theme-pack'
 
 // ---------------------------------------------------------------------------
 // Scheme metadata (used by the theme picker UI)
@@ -152,6 +157,106 @@ export function applyCustomCss(css: string): void {
     document.head.appendChild(el)
   }
   el.textContent = css
+}
+
+// ---------------------------------------------------------------------------
+// Decoration slots
+// ---------------------------------------------------------------------------
+
+/** Known decoration CSS variable names (matches themes.css). */
+export type DecorationKey =
+  | 'avatar-shape'
+  | 'avatar-size'
+  | 'avatar-border'
+  | 'bubble-shadow'
+  | 'bubble-tail'
+  | 'header-shadow'
+  | 'header-border'
+  | 'sidebar-divider'
+  | 'border-width'
+  | 'transition-speed'
+
+export type DecorationMap = Partial<Record<DecorationKey, string>>
+
+/**
+ * Apply one or more decoration CSS variable overrides on :root.
+ * Pass an empty map to clear all overrides.
+ */
+export function applyDecorations(overrides: DecorationMap): void {
+  const root = document.documentElement
+  for (const [key, value] of Object.entries(overrides) as [DecorationKey, string][]) {
+    if (value) {
+      root.style.setProperty(`--${key}`, value)
+    } else {
+      root.style.removeProperty(`--${key}`)
+    }
+  }
+}
+
+/** Read stored decoration overrides from localStorage. */
+export function loadStoredDecorations(): DecorationMap {
+  try {
+    const raw = localStorage.getItem(LS_KEY_DECORATIONS)
+    if (raw) return JSON.parse(raw) as DecorationMap
+  } catch {
+    // corrupted — ignore
+  }
+  return {}
+}
+
+/** Persist decoration overrides to localStorage. */
+export function saveDecorations(overrides: DecorationMap): void {
+  localStorage.setItem(LS_KEY_DECORATIONS, JSON.stringify(overrides))
+}
+
+// ---------------------------------------------------------------------------
+// Theme pack
+// ---------------------------------------------------------------------------
+
+/**
+ * Inject theme-pack CSS into `<head>` and set data-theme-pack on <html>.
+ * Pass empty string to clear.
+ */
+export function applyThemePackCss(name: string, css: string): void {
+  // Update data attribute
+  if (name) {
+    document.documentElement.setAttribute('data-theme-pack', name)
+  } else {
+    document.documentElement.removeAttribute('data-theme-pack')
+  }
+  // Inject/remove style element
+  let el = document.getElementById(_THEME_PACK_STYLE_ID) as HTMLStyleElement | null
+  if (!css) {
+    el?.remove()
+    return
+  }
+  if (!el) {
+    el = document.createElement('style')
+    el.id = _THEME_PACK_STYLE_ID
+    document.head.appendChild(el)
+  }
+  el.textContent = css
+}
+
+/** Restore the persisted theme pack on page load. */
+export async function restoreThemePack(): Promise<void> {
+  const name = localStorage.getItem(LS_KEY_THEME_PACK)
+  if (!name) return
+  try {
+    const fd = new FormData()
+    fd.append('name', name)
+    const r = await fetch('/api/ui/theme-packages/apply', {
+      method: 'POST',
+      body: fd,
+      credentials: 'same-origin',
+    })
+    if (r.ok) {
+      const data = (await r.json()) as { name: string; css: string }
+      applyThemePackCss(data.name, data.css)
+    }
+  } catch {
+    // offline — skip
+  }
 }
 
 /** Convert a 6-digit hex color (#rrggbb) to "H S% L%" HSL string. */
