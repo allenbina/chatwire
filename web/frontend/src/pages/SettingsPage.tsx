@@ -2057,7 +2057,7 @@ function NotificationsSection() {
                     id={`depth-${plugin.name}`}
                     value={effectiveDepth(plugin.name)}
                     onChange={(e) => handleDepthChange(plugin.name, e.target.value)}
-                    className="flex-1 py-1 px-2 text-xs text-foreground bg-muted
+                    className="flex-1 min-w-0 py-1 px-2 text-xs text-foreground bg-muted
                                border border-border rounded focus:outline-none focus:border-primary"
                   >
                     {DEPTH_OPTIONS.map((o) => (
@@ -2080,7 +2080,7 @@ function NotificationsSection() {
               id="depth-default"
               value={effectiveDepth('default')}
               onChange={(e) => handleDepthChange('default', e.target.value)}
-              className="flex-1 py-1 px-2 text-xs text-foreground bg-muted
+              className="flex-1 min-w-0 py-1 px-2 text-xs text-foreground bg-muted
                          border border-border rounded focus:outline-none focus:border-primary"
             >
               {DEPTH_OPTIONS.map((o) => (

@@ -9,7 +9,7 @@ import re
 from typing import Optional
 
 _SMS_REACTION_RE = re.compile(
-    r'^(Liked|Loved|Laughed at|Emphasized|Questioned|Disliked|👍|❤️|😂|😢|‼️|❓|👎)\s+(?:to\s+)?"(.+)"$',
+    r'^(Liked|Loved|Laughed at|Emphasized|Questioned|Disliked|👍|❤️|😂|😢|‼️|❓|👎)\s+(?:to\s+)?["\u201c](.+)["\u201d]$',
     re.DOTALL,
 )
 _SMS_MEDIA_REACTION_RE = re.compile(
@@ -69,7 +69,9 @@ def apply_sms_reactions(msgs: list) -> list:
     """
     suppress: set = set()
     for i, entry in enumerate(msgs):
-        text = entry.get("text") or ""
+        raw = entry.get("text") or ""
+        # Strip zero-width spaces/hair spaces that Android wraps around emojis
+        text = re.sub(r'[\u200a\u200b\u200c\u200d\ufeff]', '', raw).strip()
 
         # --- text reaction ---
         m = _SMS_REACTION_RE.match(text)

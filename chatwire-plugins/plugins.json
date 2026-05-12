@@ -6,17 +6,8 @@
     "author": "allenbina",
     "signed": true,
     "homepage": "https://github.com/allenbina/chatwire-apprise",
-    "icon": "📣"
-  },
-  {
-    "name": "chatwire-ntfy",
-    "pypi": "chatwire-ntfy",
-    "description": "Push notifications via ntfy.sh or a self-hosted ntfy server. Instant alerts on every inbound iMessage. (Superseded by chatwire-apprise.)",
-    "author": "allenbina",
-    "signed": true,
-    "homepage": "https://github.com/allenbina/chatwire-ntfy",
-    "icon": "🔔",
-    "deprecated": true
+    "icon": "📣",
+    "tags": ["notify"]
   },
   {
     "name": "chatwire-telegram",
@@ -25,6 +16,27 @@
     "author": "allenbina",
     "signed": true,
     "homepage": "https://github.com/allenbina/chatwire-telegram",
-    "icon": "💬"
+    "icon": "💬",
+    "tags": ["bridge", "notify"]
+  },
+  {
+    "name": "chatwire-webhook",
+    "pypi": "chatwire-webhook",
+    "description": "POST every inbound iMessage to a webhook URL. Build automations with Zapier, n8n, and anything that speaks HTTP.",
+    "author": "allenbina",
+    "signed": true,
+    "homepage": "https://github.com/allenbina/chatwire-webhook",
+    "icon": "🔗",
+    "tags": ["action", "notify"]
+  },
+  {
+    "name": "chatwire-stats",
+    "pypi": "chatwire-stats",
+    "description": "Message statistics dashboard — charts for message volume, response times, and top contacts.",
+    "author": "allenbina",
+    "signed": false,
+    "homepage": "https://github.com/allenbina/chatwire-stats",
+    "icon": "📊",
+    "tags": ["ui"]
   }
 ]

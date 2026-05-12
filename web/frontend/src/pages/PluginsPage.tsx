@@ -101,6 +101,7 @@ interface RegistryPlugin {
   homepage: string
   icon: string | null
   tags?: string[]
+  deprecated?: boolean
 }
 
 // ---------------------------------------------------------------------------
@@ -288,7 +289,7 @@ function SchemaForm({
               {label}
               {isRequired && <span className="text-destructive" aria-label="required">*</span>}
             </label>
-            {hint && <p className="text-[11px] text-muted-foreground">{hint}</p>}
+            {hint && <p className="text-[11px] text-muted-foreground break-words">{hint}</p>}
 
             {def.type === 'boolean' ? (
               <button
@@ -757,6 +758,9 @@ function MarketplaceSection({ installedNames }: { installedNames: Set<string> })
   const registry = data?.plugins ?? []
 
   const filtered = registry.filter((p) => {
+    // Exclude deprecated plugins and already-installed plugins.
+    if (p.deprecated) return false
+    if (installedNames.has(p.pypi) || installedNames.has(p.name)) return false
     const matchSearch =
       !search ||
       p.name.toLowerCase().includes(search.toLowerCase()) ||
@@ -839,8 +843,8 @@ function MarketplaceSection({ installedNames }: { installedNames: Set<string> })
                       </span>
                     ))}
                   </div>
-                  <p className="text-xs text-muted-foreground mt-0.5">{pkg.description}</p>
-                  <p className="text-[10px] text-muted-foreground mt-0.5">by {pkg.author}</p>
+                  <p className="text-xs text-muted-foreground mt-0.5 break-words">{pkg.description}</p>
+                  <p className="text-[10px] text-muted-foreground mt-0.5 break-words">by {pkg.author}</p>
                 </div>
                 <div className="flex-shrink-0">
                   {isInstalled ? (
