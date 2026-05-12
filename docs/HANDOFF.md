@@ -108,7 +108,36 @@ Read docs/HANDOFF.md in full. This is your state file.
 STATE: Phase 28 complete — all 3 bugs fixed and deployed. 0 open bugs.
   800 pytest, 171 Vitest — all green. v1.14.0 on mbair.
 
-PRIORITY: Pick ONE feature from §4. Recommended: #79 (theme color editor UI plugin).
+PRIORITY: Work through these chunks in order:
+
+Chunk 1: SMS reaction edge cases (#5 refinement)
+  - Expand _SMS_REACTION_RE to also match media reactions:
+    "Loved an image", "Laughed at an image", "😢 to a photo", etc.
+  - For media reactions, search backward for nearest message with matching
+    attachment kind (image/video) instead of text matching.
+  - Add 😢 to the emoji list.
+  - Test with real data: see issue #5 comment for production examples.
+
+Chunk 2: Whitelist grouped by contact (#8)
+  - Backend: group handles by contact name (via _name() helper or address
+    book lookup). Return: {name, handles[], whitelisted}
+  - Frontend: render as contact cards with name + avatar, expandable handle
+    list, add-all/remove-all toggle per contact.
+  - Group chats (SMS;+;chat... and iMessage;+;chat...) shown separately.
+
+Chunk 3: Apprise notification plugin (#44)
+  - Create chatwire-plugins/chatwire-apprise/ (TIER="notify")
+  - SETTINGS_SCHEMA: textarea for Apprise URLs (one per line)
+  - on_notify(event) → apprise.notify() to all configured URLs
+  - Remove chatwire-plugins/chatwire-ntfy/ (Apprise covers ntfy natively)
+  - Auto-migrate old ntfy config → ntfy:// Apprise URL
+
+Chunk 4: Video attachment 1KB stub bug (#7)
+  - Investigate: check actual file at attachment path on mbair (size, type)
+  - May be iCloud stub not yet downloaded, or transfer_state indicates
+    incomplete. Check for alternate path or trigger download.
+
+After chunks, pick from §4 features. Recommended: #79 (theme color editor UI plugin).
 
 Theme color editor UI (#79):
   - A plugin panel (slot: settings.tab or a standalone /theme-editor route)
