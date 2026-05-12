@@ -633,6 +633,35 @@ def _parse_location(text: str, balloon_bundle_id: str) -> dict | None:
     return None
 
 
+_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".heic", ".heif", ".webp", ".bmp", ".tiff", ".tif"}
+_VIDEO_EXTS = {".mp4", ".mov", ".m4v", ".avi", ".mkv", ".webm"}
+_AUDIO_EXTS = {".mp3", ".m4a", ".aac", ".wav", ".flac", ".ogg", ".caf"}
+
+
+def _attachment_kind(mime_type: str, suffix: str) -> str:
+    """Derive attachment kind from MIME type, with filename extension as fallback.
+
+    Stickers and Memoji sometimes arrive with empty MIME types but have image
+    file extensions (.heic, .png). Without this fallback they'd be classified
+    as 'file' and rendered as download links instead of inline images.
+    """
+    if mime_type.startswith("image/"):
+        return "image"
+    if mime_type.startswith("video/"):
+        return "video"
+    if mime_type.startswith("audio/"):
+        return "audio"
+    # MIME type absent — fall back to extension
+    ext = suffix.lower()
+    if ext in _IMAGE_EXTS:
+        return "image"
+    if ext in _VIDEO_EXTS:
+        return "video"
+    if ext in _AUDIO_EXTS:
+        return "audio"
+    return "file"
+
+
 def _sniff_image_type(p: Path) -> str:
     """Detect image MIME type from magic bytes. Returns empty string if unknown."""
     try:
@@ -1115,9 +1144,7 @@ def history_for(
                 mt = a["mime_type"] or ""
                 tn = a["transfer_name"] or ""
                 is_plugin = tn.endswith(".pluginPayloadAttachment")
-                kind = "image" if mt.startswith("image/") else \
-                       "video" if mt.startswith("video/") else \
-                       "audio" if mt.startswith("audio/") else "file"
+                kind = _attachment_kind(mt, p.suffix)
                 atts_by_msg[r["rowid"]].append({
                     "path": str(p),
                     "name": p.name,
@@ -1212,9 +1239,7 @@ def history_for_group(
                 mt = a["mime_type"] or ""
                 tn = a["transfer_name"] or ""
                 is_plugin = tn.endswith(".pluginPayloadAttachment")
-                kind = "image" if mt.startswith("image/") else \
-                       "video" if mt.startswith("video/") else \
-                       "audio" if mt.startswith("audio/") else "file"
+                kind = _attachment_kind(mt, p.suffix)
                 atts_by_msg[r["rowid"]].append({
                     "path": str(p),
                     "name": p.name,
