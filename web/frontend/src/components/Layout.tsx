@@ -13,7 +13,7 @@
 import { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { LogOut } from 'lucide-react'
+import { LogOut, Settings, Puzzle, Palette, ScrollText } from 'lucide-react'
 import { useChatStore } from '../store'
 import { ConversationList } from './ConversationList'
 import { SlotRenderer } from '../plugins/SlotRenderer'
@@ -63,40 +63,44 @@ function SidebarContent() {
         </div>
       )}
       {/* Sidebar footer */}
-      <div className="px-4 py-2 border-t border-border flex items-center gap-2 flex-wrap">
+      <div className="px-4 py-3 flex items-center justify-center gap-6 bg-card">
         <Link
           to="/settings"
-          className="text-xs text-muted-foreground hover:text-primary transition-colors"
+          className="p-2 rounded-lg text-muted-foreground hover:text-primary hover:bg-accent transition-colors"
+          title="Settings"
+          aria-label="Settings"
         >
-          Settings
+          <Settings className="w-5 h-5" />
         </Link>
-        <span className="text-border">|</span>
         <Link
           to="/plugins"
-          className="text-xs text-muted-foreground hover:text-primary transition-colors"
+          className="p-2 rounded-lg text-muted-foreground hover:text-primary hover:bg-accent transition-colors"
+          title="Plugins"
+          aria-label="Plugins"
         >
-          Plugins
+          <Puzzle className="w-5 h-5" />
         </Link>
-        <span className="text-border">|</span>
         <Link
           to="/settings#appearance"
-          className="text-xs text-muted-foreground hover:text-primary transition-colors"
+          className="p-2 rounded-lg text-muted-foreground hover:text-primary hover:bg-accent transition-colors"
+          title="Appearance"
+          aria-label="Appearance"
         >
-          Appearance
+          <Palette className="w-5 h-5" />
         </Link>
-        <span className="text-border">|</span>
         <Link
           to="/logs"
-          className="text-xs text-muted-foreground hover:text-primary transition-colors"
+          className="p-2 rounded-lg text-muted-foreground hover:text-primary hover:bg-accent transition-colors"
+          title="Logs"
+          aria-label="Logs"
         >
-          Logs
+          <ScrollText className="w-5 h-5" />
         </Link>
         {hasPassword && (
           <>
-            <span className="text-border">|</span>
             <a
               href="/logout"
-              className="text-muted-foreground hover:text-destructive transition-colors"
+              className="p-2 rounded-lg text-muted-foreground hover:text-destructive hover:bg-accent transition-colors"
               title="Sign out"
               aria-label="Sign out"
             >
