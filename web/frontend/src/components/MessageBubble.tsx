@@ -320,7 +320,7 @@ function ReplyQuote({
   onScrollTo?: (rowid: number) => void
 }) {
   const senderLabel = reply.sender || 'You'
-  const preview = reply.text.length > 60 ? reply.text.slice(0, 57) + '…' : reply.text || '📎 Attachment'
+  const preview = reply.text.length > 60 ? reply.text.slice(0, 57) + '…' : reply.text || '🖼️ Photo'
   return (
     <button
       type="button"
@@ -522,12 +522,7 @@ export function MessageBubble({ msg, pending = false, selfChatAlt = false, onScr
         </p>
       )}
 
-      {/* SMS fallback note — shown when iMessage failed and SMS succeeded */}
-      {msg.fell_back_to_sms && (
-        <p className="text-[10px] text-muted-foreground italic">
-          iMessage unavailable — sent via SMS
-        </p>
-      )}
+      {/* SMS fallback: green bubble color is sufficient — no text note needed */}
     </div>
   )
 }
