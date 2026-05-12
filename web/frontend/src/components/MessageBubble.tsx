@@ -274,6 +274,27 @@ function DeliveryBadge({ status, hint }: { status: string; hint?: string }) {
 }
 
 // ---------------------------------------------------------------------------
+// Tapback reactions bar
+// ---------------------------------------------------------------------------
+
+function TapbackBar({ tapbacks, fromMe }: { tapbacks: { type: string; count: number }[]; fromMe: boolean }) {
+  if (!tapbacks || tapbacks.length === 0) return null
+  return (
+    <div className={['flex flex-wrap gap-1', fromMe ? 'justify-end' : 'justify-start'].join(' ')}>
+      {tapbacks.map((tb) => (
+        <span
+          key={tb.type}
+          className="inline-flex items-center gap-0.5 rounded-full bg-muted/70 px-1.5 py-0.5 text-xs leading-none"
+          aria-label={`${tb.type} ${tb.count}`}
+        >
+          {tb.type}{tb.count > 1 && <span className="text-muted-foreground">{tb.count}</span>}
+        </span>
+      ))}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
 // Main bubble
 // ---------------------------------------------------------------------------
 
@@ -376,6 +397,11 @@ export function MessageBubble({ msg, pending = false, selfChatAlt = false }: Mes
           </div>
         )
       })()}
+
+      {/* Tapback reactions */}
+      {msg.tapbacks && msg.tapbacks.length > 0 && (
+        <TapbackBar tapbacks={msg.tapbacks} fromMe={isMine} />
+      )}
 
       {/* Timestamp + status */}
       <div

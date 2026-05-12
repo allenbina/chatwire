@@ -383,6 +383,7 @@ ORDER BY last_dt DESC
 HISTORY_SQL_TEMPLATE = """
 SELECT
     m.ROWID AS rowid,
+    m.guid AS guid,
     m.is_from_me AS is_from_me,
     m.date AS date,
     COALESCE(m.text, '') AS text,
@@ -409,6 +410,40 @@ SELECT a.filename, a.mime_type, a.transfer_state, a.transfer_name, a.total_bytes
 FROM message_attachment_join maj
 JOIN attachment a ON a.ROWID = maj.attachment_id
 WHERE maj.message_id = ?
+"""
+
+# Tapback (reaction) type → emoji. Types 2000-2006 are additions; 3000+ are removals.
+TAPBACK_EMOJI: dict[int, str] = {
+    2000: "❤️",
+    2001: "👍",
+    2002: "👎",
+    2003: "😂",
+    2004: "‼️",
+    2005: "❓",
+    2006: "🎉",
+}
+
+# Fetches active tapbacks for a batch of messages identified by their GUIDs.
+# For each (message_guid, sender), the most-recent reaction wins — if a sender
+# last sent a removal (≥3000) that tapback is excluded.
+TAPBACK_SQL = """
+SELECT associated_message_guid, associated_message_type, COUNT(*) AS cnt
+FROM (
+    SELECT
+        associated_message_guid,
+        COALESCE(handle_id, -1) AS sender_id,
+        is_from_me,
+        associated_message_type,
+        ROW_NUMBER() OVER (
+            PARTITION BY associated_message_guid, COALESCE(handle_id, -1), is_from_me
+            ORDER BY date DESC
+        ) AS rn
+    FROM message
+    WHERE associated_message_guid IN ({placeholders})
+      AND associated_message_type >= 2000
+)
+WHERE rn = 1 AND associated_message_type < 3000
+GROUP BY associated_message_guid, associated_message_type
 """
 
 # ---------------------------------------------------------------------------
@@ -579,6 +614,7 @@ def _sniff_image_type(p: Path) -> str:
 HISTORY_GROUP_SQL_TEMPLATE = """
 SELECT
     m.ROWID AS rowid,
+    m.guid AS guid,
     m.is_from_me AS is_from_me,
     m.date AS date,
     COALESCE(m.text, '') AS text,
@@ -1045,6 +1081,8 @@ def history_for(
                     "is_plugin": is_plugin,
                     "total_bytes": a["total_bytes"] or 0,
                 })
+        guids = [r["guid"] for r in rows if r["guid"]]
+        tapbacks_by_guid = _fetch_tapbacks(conn, guids)
     finally:
         conn.close()
     out = []
@@ -1071,6 +1109,9 @@ def history_for(
             if svc == "iMessage" and r["is_read"] and r["date_read"]:
                 entry["read"] = True
                 entry["read_at"] = _read_ts(r["date_read"])
+        tapbacks = tapbacks_by_guid.get(r["guid"] or "", [])
+        if tapbacks:
+            entry["tapbacks"] = tapbacks
         out.append(entry)
     return _bundle_galleries(out), has_more
 
@@ -1127,6 +1168,8 @@ def history_for_group(
                     "is_plugin": is_plugin,
                     "total_bytes": a["total_bytes"] or 0,
                 })
+        guids = [r["guid"] for r in rows if r["guid"]]
+        tapbacks_by_guid = _fetch_tapbacks(conn, guids)
     finally:
         conn.close()
     out: list[dict] = []
@@ -1154,6 +1197,9 @@ def history_for_group(
             if svc == "iMessage" and r["is_read"] and r["date_read"]:
                 entry["read"] = True
                 entry["read_at"] = _read_ts(r["date_read"])
+        tapbacks = tapbacks_by_guid.get(r["guid"] or "", [])
+        if tapbacks:
+            entry["tapbacks"] = tapbacks
         out.append(entry)
     return _bundle_galleries(out), has_more
 
@@ -1311,6 +1357,27 @@ def contact_for_group(guid: str) -> dict:
         "members": member_rows,
         "media": _media_rows_to_entries(rows),
     }
+
+
+def _fetch_tapbacks(conn, guids: list[str]) -> dict[str, list[dict]]:
+    """Return a mapping of message_guid → list of {type, count} tapback dicts.
+
+    Only includes active tapbacks (additions, not removals). Empty if no guids.
+    """
+    if not guids:
+        return {}
+    placeholders = ",".join("?" * len(guids))
+    sql = TAPBACK_SQL.format(placeholders=placeholders)
+    rows = conn.execute(sql, guids).fetchall()
+    result: dict[str, list[dict]] = {}
+    for row in rows:
+        guid = row["associated_message_guid"]
+        ttype = int(row["associated_message_type"])
+        emoji = TAPBACK_EMOJI.get(ttype)
+        if emoji is None:
+            continue
+        result.setdefault(guid, []).append({"type": emoji, "count": int(row["cnt"])})
+    return result
 
 
 def _delivery_status(r) -> dict:

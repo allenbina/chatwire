@@ -49,6 +49,8 @@ export interface Message {
   // read receipt (from_me iMessage only)
   read?: boolean
   read_at?: string
+  // tapback reactions (any message)
+  tapbacks?: { type: string; count: number }[]
   // set client-side when an iMessage → SMS fallback pair is collapsed into one bubble
   fell_back_to_sms?: boolean
   // group chat fields (incoming only)
