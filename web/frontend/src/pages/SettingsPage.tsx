@@ -14,15 +14,11 @@ import { toast } from 'sonner'
 import { Layout } from '../components/Layout'
 import {
   useTheme,
-  applyDecorations,
   applyThemeOverride,
-  loadStoredDecorations,
-  saveDecorations,
   applyThemePackCss,
   restoreThemeOverride,
-  type DecorationKey,
-  type DecorationMap,
 } from '../hooks/useTheme'
+import { configureSounds, type SoundsConfig, type SoundMode } from '../hooks/useSounds'
 import { SlotRenderer } from '../plugins/SlotRenderer'
 import {
   Accordion,
@@ -187,6 +183,189 @@ export function AccentColorPicker({ value, onChange }: AccentColorPickerProps) {
 }
 
 // ---------------------------------------------------------------------------
+// Notification sounds section
+// ---------------------------------------------------------------------------
+
+const SOUND_LABELS: Record<string, string> = {
+  sent: 'Message Sent',
+  received: 'Message Received',
+}
+const SOUND_DEFAULT_VOLUMES: Record<string, number> = { sent: 0.4, received: 0.5 }
+
+function NotificationSoundsSection() {
+  const queryClient = useQueryClient()
+  const [uploading, setUploading] = useState<Record<string, boolean>>({})
+  const [msg, setMsg] = useState<Record<string, string>>({})
+
+  const { data, isLoading } = useQuery<SoundsConfig>({
+    queryKey: ['sounds-config'],
+    queryFn: () =>
+      fetch('/api/ui/sounds/config', { credentials: 'same-origin' }).then((r) => r.json()),
+    staleTime: 30_000,
+  })
+
+  const sentMode: SoundMode = data?.sent ?? 'default'
+  const receivedMode: SoundMode = data?.received ?? 'default'
+
+  function modeFor(type: 'sent' | 'received'): SoundMode {
+    return type === 'sent' ? sentMode : receivedMode
+  }
+
+  function flashMsg(type: string, text: string) {
+    setMsg((prev) => ({ ...prev, [type]: text }))
+    setTimeout(() => setMsg((prev) => ({ ...prev, [type]: '' })), 2000)
+  }
+
+  async function setMode(type: 'sent' | 'received', mode: SoundMode) {
+    const body: Partial<SoundsConfig> = { [type]: mode }
+    await fetch('/api/ui/sounds/config', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    queryClient.invalidateQueries({ queryKey: ['sounds-config'] })
+    const newCfg: SoundsConfig = {
+      sent: type === 'sent' ? mode : sentMode,
+      received: type === 'received' ? mode : receivedMode,
+    }
+    configureSounds(newCfg)
+  }
+
+  async function uploadSound(type: 'sent' | 'received', file: File) {
+    setUploading((prev) => ({ ...prev, [type]: true }))
+    try {
+      const fd = new FormData()
+      fd.append('sound_type', type)
+      fd.append('file', file)
+      const r = await fetch('/api/ui/sounds/upload', {
+        method: 'POST', body: fd, credentials: 'same-origin',
+      })
+      if (!r.ok) {
+        const err = await r.json().catch(() => ({}))
+        toast.error(String((err as { detail?: string }).detail ?? 'Upload failed'))
+        return
+      }
+      queryClient.invalidateQueries({ queryKey: ['sounds-config'] })
+      const newCfg: SoundsConfig = {
+        sent: type === 'sent' ? 'custom' : sentMode,
+        received: type === 'received' ? 'custom' : receivedMode,
+      }
+      configureSounds(newCfg)
+      flashMsg(type, 'Uploaded')
+    } finally {
+      setUploading((prev) => ({ ...prev, [type]: false }))
+    }
+  }
+
+  async function resetSound(type: 'sent' | 'received') {
+    await fetch(`/api/ui/sounds/custom-${type}`, {
+      method: 'DELETE', credentials: 'same-origin',
+    })
+    queryClient.invalidateQueries({ queryKey: ['sounds-config'] })
+    const newCfg: SoundsConfig = {
+      sent: type === 'sent' ? 'default' : sentMode,
+      received: type === 'received' ? 'default' : receivedMode,
+    }
+    configureSounds(newCfg)
+    flashMsg(type, 'Reset')
+  }
+
+  function previewSound(type: 'sent' | 'received') {
+    const mode = modeFor(type)
+    if (mode === 'none') return
+    const url = mode === 'custom' ? `/api/ui/sounds/custom-${type}` : `/static/sounds/${type}.wav`
+    const audio = new Audio(url)
+    audio.volume = SOUND_DEFAULT_VOLUMES[type]
+    audio.play().catch(() => {/* autoplay blocked */})
+  }
+
+  if (isLoading) return <p className="text-xs text-muted-foreground">Loading…</p>
+
+  return (
+    <div className="space-y-5">
+      {(['sent', 'received'] as const).map((type) => {
+        const mode = modeFor(type)
+        const label = SOUND_LABELS[type]
+        return (
+          <div key={type} className="space-y-2">
+            <p className="text-xs font-medium text-foreground">{label}</p>
+
+            {/* Mode radio group */}
+            <div className="flex flex-wrap gap-4">
+              {(['default', 'none', 'custom'] as const).map((m) => (
+                <label key={m} className="flex items-center gap-1.5 text-xs cursor-pointer select-none">
+                  <input
+                    type="radio"
+                    name={`sound-mode-${type}`}
+                    checked={mode === m}
+                    onChange={() => {
+                      if (m === 'custom') return  // custom is set via upload
+                      setMode(type, m)
+                    }}
+                    disabled={m === 'custom'}
+                  />
+                  {m === 'default' ? 'Default' : m === 'none' ? 'None' : 'Custom'}
+                </label>
+              ))}
+            </div>
+
+            {/* Action buttons */}
+            <div className="flex gap-2 items-center flex-wrap">
+              <Button
+                size="sm"
+                variant="outline"
+                type="button"
+                onClick={() => previewSound(type)}
+                disabled={mode === 'none'}
+              >
+                ▶ Preview
+              </Button>
+
+              {/* Upload button — wraps a hidden file input */}
+              <label className="cursor-pointer">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  type="button"
+                  disabled={uploading[type]}
+                  asChild
+                >
+                  <span>{uploading[type] ? 'Uploading…' : 'Upload…'}</span>
+                </Button>
+                <input
+                  type="file"
+                  accept="audio/wav,audio/mpeg,audio/ogg,audio/mp4,audio/aac,.wav,.mp3,.ogg,.m4a,.aac"
+                  className="sr-only"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0]
+                    if (f) uploadSound(type, f)
+                    e.target.value = ''
+                  }}
+                />
+              </label>
+
+              {mode === 'custom' && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  type="button"
+                  onClick={() => resetSound(type)}
+                >
+                  Reset to default
+                </Button>
+              )}
+
+              {msg[type] && <span className="text-xs text-success">{msg[type]}</span>}
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
 
 function CustomCssSection() {
   const { customCss, setCustomCss } = useTheme()
@@ -327,37 +506,7 @@ function ThemeSection() {
 // Decoration slots editor
 // ---------------------------------------------------------------------------
 
-interface DecorationDropdownProps {
-  label: string
-  varName: DecorationKey
-  options: { label: string; value: string }[]
-  overrides: DecorationMap
-  setOverrides: (m: DecorationMap) => void
-}
-
-function DecorationDropdown({ label, varName, options, overrides, setOverrides }: DecorationDropdownProps) {
-  const current = overrides[varName] ?? ''
-  return (
-    <div className="flex items-center justify-between gap-3">
-      <span className="text-sm text-foreground">{label}</span>
-      <select
-        value={current}
-        onChange={(e) => {
-          const next = { ...overrides, [varName]: e.target.value }
-          setOverrides(next)
-          applyDecorations({ [varName]: e.target.value } as DecorationMap)
-          saveDecorations(next)
-        }}
-        className="rounded border border-border bg-background px-2 py-1 text-sm text-foreground focus:outline-none focus:border-primary"
-      >
-        <option value="">— style default —</option>
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>{o.label}</option>
-        ))}
-      </select>
-    </div>
-  )
-}
+// DecorationDropdown removed — decorations are theme-pack controlled only.
 
 // ---------------------------------------------------------------------------
 // Color variable editor
@@ -435,14 +584,25 @@ function ColorEditorSection() {
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
-    const slug = document.documentElement.getAttribute('data-theme') || 'dracula'
-    setTheme(slug)
-    fetch(`/api/ui/theme-override?theme=${encodeURIComponent(slug)}`, { credentials: 'same-origin' })
-      .then((r) => r.json())
-      .then((data: { theme: string; colors: Record<string, string> }) => {
-        setOverrides(data.colors || {})
-      })
-      .catch(() => {})
+    function loadForScheme() {
+      const slug = document.documentElement.getAttribute('data-theme') || 'dracula'
+      setTheme(slug)
+      fetch(`/api/ui/theme-override?theme=${encodeURIComponent(slug)}`, { credentials: 'same-origin' })
+        .then((r) => r.json())
+        .then((data: { theme: string; colors: Record<string, string> }) => {
+          setOverrides(data.colors || {})
+        })
+        .catch(() => {})
+    }
+    loadForScheme()
+    // Re-load when user switches color scheme
+    const observer = new MutationObserver((mutations) => {
+      for (const m of mutations) {
+        if (m.attributeName === 'data-theme') loadForScheme()
+      }
+    })
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+    return () => observer.disconnect()
   }, [])
 
   async function handleChange(key: string, hex: string) {
@@ -566,108 +726,8 @@ function ColorEditorSection() {
   )
 }
 
-function DecorationsSection() {
-  const [overrides, setOverrides] = useState<DecorationMap>(() => loadStoredDecorations())
-
-  function clearAll() {
-    // Remove all decoration overrides by setting each to empty (triggers removal)
-    const cleared: DecorationMap = {}
-    const keys: DecorationKey[] = [
-      'avatar-shape', 'avatar-size', 'avatar-border',
-      'bubble-shadow', 'bubble-tail', 'header-shadow', 'header-border',
-      'sidebar-divider', 'border-width', 'transition-speed',
-    ]
-    for (const k of keys) {
-      cleared[k] = ''
-    }
-    setOverrides({})
-    applyDecorations(cleared)
-    saveDecorations({})
-  }
-
-  const dropdowns: DecorationDropdownProps[] = [
-    {
-      label: 'Avatar shape',
-      varName: 'avatar-shape',
-      options: [
-        { label: 'Round', value: '9999px' },
-        { label: 'Squircle', value: '12px' },
-        { label: 'Square', value: '4px' },
-      ],
-      overrides,
-      setOverrides,
-    },
-    {
-      label: 'Avatar size',
-      varName: 'avatar-size',
-      options: [
-        { label: 'Small (36px)', value: '2.25rem' },
-        { label: 'Medium (40px)', value: '2.5rem' },
-        { label: 'Large (48px)', value: '3rem' },
-      ],
-      overrides,
-      setOverrides,
-    },
-    {
-      label: 'Bubble shadow',
-      varName: 'bubble-shadow',
-      options: [
-        { label: 'None', value: 'none' },
-        { label: 'Subtle', value: '0 1px 2px rgba(0,0,0,0.08)' },
-        { label: 'Medium', value: '0 2px 8px rgba(0,0,0,0.15)' },
-      ],
-      overrides,
-      setOverrides,
-    },
-    {
-      label: 'Header shadow',
-      varName: 'header-shadow',
-      options: [
-        { label: 'None', value: 'none' },
-        { label: 'Subtle', value: '0 1px 4px rgba(0,0,0,0.1)' },
-      ],
-      overrides,
-      setOverrides,
-    },
-    {
-      label: 'Sidebar dividers',
-      varName: 'sidebar-divider',
-      options: [
-        { label: 'None', value: '0px' },
-        { label: 'Thin', value: '1px' },
-        { label: 'Visible', value: '2px' },
-      ],
-      overrides,
-      setOverrides,
-    },
-    {
-      label: 'Border weight',
-      varName: 'border-width',
-      options: [
-        { label: 'None', value: '0px' },
-        { label: 'Thin', value: '1px' },
-        { label: 'Normal', value: '2px' },
-      ],
-      overrides,
-      setOverrides,
-    },
-  ]
-
-  return (
-    <div className="space-y-3">
-      {dropdowns.map((d) => (
-        <DecorationDropdown key={d.varName} {...d} />
-      ))}
-      <button
-        type="button"
-        onClick={clearAll}
-        className="text-xs text-muted-foreground hover:text-destructive transition-colors"
-      >
-        Reset to style defaults
-      </button>
-    </div>
-  )
-}
+// DecorationsSection removed — decorations are theme-pack controlled only.
+// Users edit colors; structural properties come from the theme.
 
 // ---------------------------------------------------------------------------
 // Theme pack selector
@@ -2600,12 +2660,7 @@ export function SettingsPage() {
                       </p>
                       <ColorEditorSection />
                     </div>
-                    <div>
-                      <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">
-                        Decorations
-                      </p>
-                      <DecorationsSection />
-                    </div>
+                    {/* Decorations removed from UI — controlled by theme packs only */}
                     <div>
                       <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">
                         Theme Packs
@@ -2617,6 +2672,12 @@ export function SettingsPage() {
                         Export / Import
                       </p>
                       <ThemeExportSection />
+                    </div>
+                    <div>
+                      <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">
+                        Notification Sounds
+                      </p>
+                      <NotificationSoundsSection />
                     </div>
                     <div>
                       <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">

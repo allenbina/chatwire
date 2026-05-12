@@ -36,6 +36,12 @@ router = APIRouter()
 # Temp dir for uploaded attachments; created on first use.
 _UPLOAD_DIR = Path.home() / ".chatwire" / "uploads"
 
+# Custom notification sounds directory.
+_SOUNDS_DIR = Path.home() / ".chatwire" / "sounds"
+_VALID_SOUND_EXTS = frozenset({".wav", ".mp3", ".ogg", ".m4a", ".aac"})
+_SOUND_TYPES = frozenset({"sent", "received"})
+_SOUND_MODES = frozenset({"default", "none", "custom"})
+
 
 # ---------------------------------------------------------------------------
 # Lazy imports — mirror the pattern in api_v1.py to avoid circular imports
@@ -84,6 +90,11 @@ class PasswordBody(BaseModel):
 
 class UiSettingsPatchBody(BaseModel):
     theme_mode: Optional[str] = None
+
+
+class SoundsConfigBody(BaseModel):
+    sent: Optional[str] = None
+    received: Optional[str] = None
 
 
 class LoginBody(BaseModel):
@@ -607,6 +618,147 @@ async def ui_settings_patch(body: UiSettingsPatchBody):
         web["theme_mode"] = body.theme_mode
     _cfg.save_config(cfg)
     return {"ok": True, "theme_mode": web.get("theme_mode", "auto")}
+
+
+# ---------------------------------------------------------------------------
+# Custom notification sounds
+# ---------------------------------------------------------------------------
+
+def _custom_sound_path(sound_type: str) -> "Path | None":
+    """Return the path to the custom sound file for *sound_type*, or None."""
+    for ext in _VALID_SOUND_EXTS:
+        p = _SOUNDS_DIR / f"custom-{sound_type}{ext}"
+        if p.exists():
+            return p
+    return None
+
+
+@router.get("/sounds/config")
+async def ui_sounds_config_get():
+    """Return the current notification sound configuration.
+
+    Each key is ``"default"`` (built-in wav), ``"none"`` (silent), or
+    ``"custom"`` (user-uploaded file served from ``/api/ui/sounds/custom-*``).
+    """
+    import config as _cfg  # noqa: PLC0415
+    cfg = _cfg.load_config()
+    web = cfg.get("web") or {}
+    sounds = web.get("sounds") or {}
+    return {
+        "sent": sounds.get("sent", "default"),
+        "received": sounds.get("received", "default"),
+    }
+
+
+@router.post("/sounds/config")
+async def ui_sounds_config_set(body: SoundsConfigBody):
+    """Persist the notification sound mode for sent / received events."""
+    import config as _cfg  # noqa: PLC0415
+    if body.sent is not None and body.sent not in _SOUND_MODES:
+        raise HTTPException(400, f"sent must be one of {sorted(_SOUND_MODES)}")
+    if body.received is not None and body.received not in _SOUND_MODES:
+        raise HTTPException(400, f"received must be one of {sorted(_SOUND_MODES)}")
+    cfg = _cfg.load_config()
+    web = cfg.setdefault("web", {})
+    sounds = web.setdefault("sounds", {})
+    if body.sent is not None:
+        sounds["sent"] = body.sent
+    if body.received is not None:
+        sounds["received"] = body.received
+    _cfg.save_config(cfg)
+    return {"ok": True, "sent": sounds.get("sent", "default"), "received": sounds.get("received", "default")}
+
+
+@router.post("/sounds/upload")
+async def ui_sounds_upload(
+    sound_type: str = Form(...),
+    file: UploadFile = File(...),
+):
+    """Upload a custom notification sound (WAV/MP3/OGG/M4A/AAC, max 5 MB).
+
+    Stores the file as ``~/.chatwire/sounds/custom-{sent|received}.{ext}``,
+    replacing any previous custom file for that type, and sets the mode to
+    ``"custom"`` in config.
+    """
+    import config as _cfg  # noqa: PLC0415
+    if sound_type not in _SOUND_TYPES:
+        raise HTTPException(400, "sound_type must be 'sent' or 'received'")
+
+    filename = file.filename or ""
+    ext = Path(filename).suffix.lower()
+    if not ext:
+        raise HTTPException(400, "file must have an audio extension (.wav, .mp3, .ogg, .m4a, .aac)")
+    if ext not in _VALID_SOUND_EXTS:
+        raise HTTPException(400, f"unsupported extension {ext!r}")
+
+    MAX_BYTES = 5 * 1024 * 1024
+    data = await file.read(MAX_BYTES + 1)
+    if len(data) > MAX_BYTES:
+        raise HTTPException(413, "File exceeds 5 MB limit")
+
+    _SOUNDS_DIR.mkdir(parents=True, exist_ok=True)
+    # Remove any previous custom file for this type before writing the new one.
+    for old_ext in _VALID_SOUND_EXTS:
+        (_SOUNDS_DIR / f"custom-{sound_type}{old_ext}").unlink(missing_ok=True)
+
+    dest = _SOUNDS_DIR / f"custom-{sound_type}{ext}"
+    dest.write_bytes(data)
+
+    cfg = _cfg.load_config()
+    web = cfg.setdefault("web", {})
+    sounds = web.setdefault("sounds", {})
+    sounds[sound_type] = "custom"
+    _cfg.save_config(cfg)
+
+    return {"ok": True, "sound_type": sound_type, "filename": dest.name}
+
+
+@router.get("/sounds/custom-sent")
+async def ui_sounds_custom_sent():
+    """Serve the user-uploaded sent sound file."""
+    from fastapi.responses import FileResponse  # noqa: PLC0415
+    path = _custom_sound_path("sent")
+    if path is None:
+        raise HTTPException(404, "no custom sent sound uploaded")
+    return FileResponse(str(path))
+
+
+@router.get("/sounds/custom-received")
+async def ui_sounds_custom_received():
+    """Serve the user-uploaded received sound file."""
+    from fastapi.responses import FileResponse  # noqa: PLC0415
+    path = _custom_sound_path("received")
+    if path is None:
+        raise HTTPException(404, "no custom received sound uploaded")
+    return FileResponse(str(path))
+
+
+@router.delete("/sounds/custom-sent")
+async def ui_sounds_custom_sent_delete():
+    """Delete the custom sent sound and reset mode to 'default'."""
+    import config as _cfg  # noqa: PLC0415
+    for ext in _VALID_SOUND_EXTS:
+        (_SOUNDS_DIR / f"custom-sent{ext}").unlink(missing_ok=True)
+    cfg = _cfg.load_config()
+    web = cfg.setdefault("web", {})
+    sounds = web.setdefault("sounds", {})
+    sounds["sent"] = "default"
+    _cfg.save_config(cfg)
+    return {"ok": True, "sent": "default"}
+
+
+@router.delete("/sounds/custom-received")
+async def ui_sounds_custom_received_delete():
+    """Delete the custom received sound and reset mode to 'default'."""
+    import config as _cfg  # noqa: PLC0415
+    for ext in _VALID_SOUND_EXTS:
+        (_SOUNDS_DIR / f"custom-received{ext}").unlink(missing_ok=True)
+    cfg = _cfg.load_config()
+    web = cfg.setdefault("web", {})
+    sounds = web.setdefault("sounds", {})
+    sounds["received"] = "default"
+    _cfg.save_config(cfg)
+    return {"ok": True, "received": "default"}
 
 
 # ---------------------------------------------------------------------------

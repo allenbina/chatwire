@@ -23,7 +23,7 @@ import { LockoutOverlay } from '../components/LockoutOverlay'
 import { useChatStore } from '../store'
 import { useSSE, type SSEEvent } from '../hooks/useSSE'
 import { fetchConversations, convRouteKey, resolveConvoHandle, getFuseStatus, type Conversation } from '../api'
-import { playReceivedSound } from '../hooks/useSounds'
+import { playReceivedSound, configureSounds, type SoundsConfig } from '../hooks/useSounds'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -291,6 +291,14 @@ function ActiveConversation({ slugParam }: { slugParam: string }) {
 
 export function ChatPage() {
   const { handle: encodedHandle } = useParams<{ handle: string }>()
+
+  // Load custom sound config once so useSounds respects user preferences.
+  useEffect(() => {
+    fetch('/api/ui/sounds/config', { credentials: 'same-origin' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((cfg: SoundsConfig | null) => { if (cfg) configureSounds(cfg) })
+      .catch(() => {/* non-critical — falls back to defaults */})
+  }, [])
 
   // URL param may be a slug (sarah-chen) or a raw handle (+14695551234).
   // Resolution to the real handle happens inside ActiveConversation once
