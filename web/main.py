@@ -403,6 +403,7 @@ JOIN chat_message_join cmj ON cmj.message_id = m.ROWID
 JOIN chat c ON c.ROWID = cmj.chat_id
 WHERE h.id IN ({placeholders}) AND c.style = 45
   {cursor_clause}
+GROUP BY m.ROWID
 ORDER BY m.date DESC, m.ROWID DESC
 LIMIT ?
 """
