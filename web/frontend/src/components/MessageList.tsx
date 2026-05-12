@@ -68,6 +68,7 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0 }: Mess
   const optimistic = useChatStore((s) => s.optimistic[handle] ?? EMPTY_OPTIMISTIC)
   const scrollRef = useRef<HTMLDivElement>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
+  const contentRef = useRef<HTMLDivElement>(null)
   const atBottomRef = useRef(true)
   const [showScrollBtn, setShowScrollBtn] = useState(false)
   // Ref so handleScroll can read the latest messages without stale closure
@@ -169,6 +170,22 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0 }: Mess
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allMessages.length])
 
+  // Re-scroll when images load and cause layout height changes. Images are
+  // fetched asynchronously so the first scrollIntoView fires before the
+  // container has reached its final height. A ResizeObserver on the inner
+  // content div catches those expansions and re-scrolls if atBottomRef is set.
+  useEffect(() => {
+    const el = contentRef.current
+    if (!el) return
+    const observer = new ResizeObserver(() => {
+      if (atBottomRef.current) {
+        bottomRef.current?.scrollIntoView?.({ block: 'end' })
+      }
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+
   const handleScroll = useCallback(() => {
     const el = scrollRef.current
     if (!el) return
@@ -253,7 +270,7 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0 }: Mess
         )}
 
         {/* Simple flex list — no virtualisation, no overlap */}
-        <div className="flex flex-col">
+        <div ref={contentRef} className="flex flex-col">
           {allMessages.map((msg, i) => (
             <div
               key={msg.rowid}
