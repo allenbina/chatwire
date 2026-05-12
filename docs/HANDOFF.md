@@ -177,34 +177,33 @@ CSS variables for visual extras that go beyond colors and spacing:
 Read docs/HANDOFF.md in full. This is your state file.
 
 STATE: Phase 24 — Complete Theme System + Decoration Slots.
-  v1.13.0 on mbair. 163 Vitest, 757 pytest — all green.
+  Chunks 1–4 all committed. v1.13.0 on mbair.
 
-PRIORITY: Chunk 1 — Add decoration CSS variables + wire into components.
+PRIORITY: CONTINUE Chunk 4 — run tests, push, and deploy.
 
-STEP 1: Add decoration variables to web/frontend/src/styles/themes.css
-  Under each structural style (default, compact, flat), add:
-  --avatar-shape, --avatar-size, --avatar-border,
-  --bubble-shadow, --bubble-tail,
-  --header-shadow, --header-border,
-  --sidebar-divider, --border-width, --transition-speed
-  See §Architecture for default values per style.
+The Chunk 4 code (theme export/import + save-as-new-theme) was committed by
+the doctor but tests were NOT run yet. Do this now:
 
-STEP 2: Wire components to use the new variables
-  ConversationList.tsx — avatar shape + size
-  MessageBubble.tsx — bubble shadow
-  ChatPage.tsx — header shadow + border
-  Layout.tsx — sidebar dividers
-  Use Tailwind arbitrary value syntax: rounded-[var(--avatar-shape)]
+STEP 1: cd web/frontend && npm run build
+  Fix any TypeScript/build errors before proceeding.
 
-STEP 3: npm run build && npm test -- --run
-  Fix failures. Commit when green. Push.
+STEP 2: npm test -- --run
+  Fix any Vitest failures.
 
-Then continue to Chunks 2-4 in order. Read each spec before starting.
+STEP 3: python3 -m pytest tests/ --tb=short -q
+  Fix any pytest failures.
+
+STEP 4: If all green, push:
+  git push
+
+STEP 5: Notify:
+  curl -s -d "Phase 24 Chunk 4 complete — theme export/import/save-as-new" ntfy.sh/p9SKpYzY70LlyK1N
+
+STEP 6: Phase 24 is now complete. Update docs/HANDOFF.md:
+  - §1 State: bump to v1.14.0, note Phase 24 complete
+  - §2 Task list: mark all 4 chunks done
+  - §6 Next prompt: write Phase 25 kickoff prompt
 
 NOTE: Run pytest as: python3 -m pytest tests/ --tb=short -q
-
-After EACH chunk — commit, push, and notify:
-  curl -s -d "Phase 24 Chunk N complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
-
 The loop script auto-deploys via pip install from git after each session.
 ```
