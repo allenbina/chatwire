@@ -1,82 +1,58 @@
-# Handoff — Phase 28: QA & Polish
+# Handoff — Phase 28: QA & Polish (complete)
 
 > Phase 27 shipped (10 chunks). Interactive QA session 2026-05-12 fixed
-> multiple visual bugs. 800 pytest + 171 Vitest — all passing.
+> multiple visual bugs. Headless session 2026-05-12 fixed all 3 open bugs.
+> 800 pytest + 171 Vitest — all passing.
 
 ## §1 Current state
 
-- **mbair**: v1.14.0 deployed via pip-from-git + scp'd frontend dist.
-  All Phase 27 features + Phase 28 QA fixes live.
+- **mbair**: v1.14.0 deployed via pip-from-git (commit 263d16d).
+  All 3 Phase 28 bugs fixed + tapback overlay shipped.
 - **Tests**: 800 pytest / 171 Vitest — all green.
-- **PyPI**: OIDC trusted publisher configured. v1.14.0 published successfully.
-- **Deploy pipeline**: `dist/` now committed to git (removed from .gitignore).
-  `pip install --force-reinstall --no-deps` from git works end-to-end.
-- **Frontend**: Virtualizer removed — simple flex layout, no more overlap.
+- **PyPI**: v1.14.0 (no version bump this session — bug fixes only,
+  no public API changes).
+- **Deploy pipeline**: `dist/` committed to git. Deploy via pip --force-reinstall
+  --no-deps from git+ssh works end-to-end.
+- **Open bugs**: 0 — all §3 bugs resolved.
 
-## §2 What shipped in Phase 28 QA (2026-05-12 interactive session)
+## §2 What shipped in Phase 28 headless session (2026-05-12)
 
-1. **Theme CSS variables wired** — Components now consume --spacing-message,
-   --font-size-message, --radius-bubble, --bubble-shadow, --bubble-tail,
-   --spacing-sidebar, --font-size-sidebar, --sidebar-active-radius.
-   Default/compact/flat are now visually distinct.
+### Chunk 1 — Bug #4: Self-chat duplicate messages
+- Added `GROUP BY m.ROWID` to `HISTORY_SQL_TEMPLATE` in `web/main.py`.
+- Root cause: `chat_message_join` can have multiple rows per message (one
+  per chat the message appears in). The GROUP BY deduplicates before LIMIT.
+- Affects only conversations where a message exists in multiple chats;
+  most visible in the Allen Bina → Allen Bina self-chat.
 
-2. **Font sizes bumped to Flowbite** — Default message text 1rem (was 0.875rem).
+### Chunk 2 — Bug #6: Scroll-to-bottom unreliable with images
+- Added `contentRef` on the inner flex-column div in `MessageList.tsx`.
+- Added a `ResizeObserver` effect: whenever the content div grows (images
+  loading), re-scrolls to `bottomRef` if `atBottomRef.current` is true.
+- No user-visible change for text-only convos; fixes landing at bottom
+  in image-heavy conversations.
 
-3. **SMS "Sent" badge hidden** — "sent" is normal terminal state for SMS.
+### Chunk 3 — Bug #5: SMS text-pattern reactions + tapback overlay
+- **Backend** (`web/main.py`):
+  - Added `_SMS_REACTION_RE` regex and `_apply_sms_reactions(out)` helper.
+  - Detects messages like `Liked "original text"` or `👍 to "hi"`.
+  - Searches backward ≤50 messages for one whose text contains the quoted
+    string; merges the reaction as a synthetic tapback on that message and
+    suppresses the raw SMS reaction from the feed.
+  - Fallback: if no match, message renders as plain text (no suppression).
+  - Applied to both `history_for_handle` and `history_for_group`.
+- **Frontend** (`web/frontend/src/components/MessageBubble.tsx`):
+  - `TapbackBar` redesigned from inline pill row to iMessage-style corner
+    overlay: `absolute -bottom-3 right-1` (or `left-1` for incoming).
+  - Main content wrapped in `relative` div; `mb-3` added when tapbacks
+    are present to prevent the timestamp row from being occluded.
 
-4. **Virtualizer removed** — Replaced @tanstack/react-virtual with simple
-   flex layout. Eliminates all overlap bugs. 150 messages per page is trivial
-   for the DOM.
+## §3 Open bugs
 
-5. **Reply chaining filtered** — iMessage sets reply_to_guid on every message
-   (thread chaining). Now only shows reply quotes when parent is not the
-   immediately preceding message.
+None. All Phase 28 bugs resolved.
 
-6. **SMS fallback note removed** — "iMessage unavailable — sent via SMS" gone.
-   Green bubble is sufficient signal.
+## §4 Follow-ups (Phase 29 candidates)
 
-7. **Contact info media clickable** — Images open in lightbox, videos in new tab.
-
-8. **Reply quote icon** — Changed from 📎 to 🖼️ Photo.
-
-9. **Scroll-to-bottom fix** — atBottomRef now resets on conversation switch.
-
-10. **dist/ committed** — Removed from .gitignore, added .gitattributes for
-    binary diff suppression. Deploy from git includes frontend.
-
-11. **Sidebar active highlight** — New --sidebar-active-radius CSS variable.
-    Compact theme has 0.5rem rounded highlight.
-
-12. **8 new regression tests** — CSS variable consumption, SMS badge, theme
-    variable references verified.
-
-## §3 Open bugs (GitHub issues)
-
-### #4 — Self-chat duplicate messages
-- Self-chat (Allen Bina → Allen Bina) shows each message 2-4x
-- Root cause: SQL joins both email + phone handle for same person
-- Fix: GROUP BY m.ROWID or Python-side dedup
-- Affects only the self-chat conversation
-
-### #5 — SMS text-pattern reactions + tapback overlay
-- Android SMS reactions arrive as plain text: `👍 to "original text"`
-- Detect via regex, render as tapback badge on the matched message
-- Also: move all tapbacks to overlay the parent bubble corner (iMessage-style)
-  instead of below the bubble as pills
-
-### #6 — Scroll-to-bottom unreliable with images
-- Conversations with images sometimes don't scroll to bottom on open
-- Images load async after scrollIntoView fires
-- Fix: re-scroll on image load or ResizeObserver on container
-
-## §4 Follow-ups (Phase 28+ candidates)
-
-**High priority (bugs/polish)**:
-- #4 Self-chat dedup
-- #6 Scroll-to-bottom with images
-- #5 SMS reaction detection + tapback overlay positioning
-
-**Features from Phase 27 follow-ups**:
+**Features from Phase 27/28 follow-ups**:
 - #79 Theme color editor UI plugin (theme ecosystem now done)
 - #39 Full semantic color picker (20 swatches with live editing)
 - #73 Audio alerts — editable sounds, sound packs
@@ -109,68 +85,56 @@
 - Health: `/usr/bin/curl -sf localhost:8723/healthz`
 
 ### Frontend build
-- After any frontend code change: `cd web/frontend && npm run build`
+- After any frontend code change: `npm --prefix /home/mediafront/git/chatwire-dev/web/frontend run build`
 - Commit the updated `dist/` with the source changes
 - `.gitattributes` treats JS/CSS in dist/ as binary (no line-level diffs)
 
-### Virtualizer removed
-- MessageList now uses simple flex layout, not @tanstack/react-virtual
-- Scroll-to-bottom via `bottomRef.scrollIntoView()` instead of `virtualizer.scrollToIndex()`
-- No absolute positioning, no estimated heights — layout just works
+### Tapback overlay
+- `TapbackBar` in `MessageBubble.tsx` is now `absolute -bottom-3`.
+- Bubble's main content wrapper gets `relative mb-3` when tapbacks exist.
+- isMine → `right-1`; incoming → `left-1`.
 
-## 6. Next prompt
+### SMS reaction detection
+- `_apply_sms_reactions(out)` in `web/main.py`, called before `_bundle_galleries`.
+- Regex: `^(Liked|Loved|Laughed at|Emphasized|Questioned|Disliked|👍|❤️|😂|‼️|❓|👎)\s+(?:to\s+)?"(.+)"$`
+- Backward search window: 50 messages.
+- Both `history_for_handle` and `history_for_group` call it.
+
+## §6 Next prompt
 
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Phase 28 — QA & Polish. 3 open bugs, multiple features queued.
-  800 pytest, 171 Vitest — all green.
+STATE: Phase 28 complete — all 3 bugs fixed and deployed. 0 open bugs.
+  800 pytest, 171 Vitest — all green. v1.14.0 on mbair.
 
-PRIORITY: Fix the 3 open bugs in order:
+PRIORITY: Pick ONE feature from §4. Recommended: #79 (theme color editor UI plugin).
 
-Chunk 1: Self-chat duplicate messages (#4)
-  - Add GROUP BY m.ROWID to HISTORY_SQL_TEMPLATE (or dedup in Python)
-  - Test: open Allen Bina self-chat, verify no duplicate bubbles
-  - Verify other conversations still work correctly
+Theme color editor UI (#79):
+  - A plugin panel (slot: settings.tab or a standalone /theme-editor route)
+    that lets the user live-edit the 20 CSS custom properties from the
+    current theme (--primary, --background, --bubble-shadow, etc.).
+  - On change: PATCH /api/theme/override with {variable: value} pairs;
+    backend writes to a per-theme override file in ~/.chatwire/theme-overrides/.
+  - On page reload the overrides are merged into the <style> block.
+  - Export button: download the override dict as a .json snippet.
+  - Reset button: clear overrides and reload.
 
-Chunk 2: Scroll-to-bottom with images (#6)
-  - Images load async after scrollIntoView fires
-  - Add onLoad callback on images that re-scrolls if atBottomRef is true
-  - Or: ResizeObserver on the message container
-  - Test: open a conversation with images, verify it lands at bottom
+Alternatively, pick a smaller feature from §4 if #79 is too large for one session.
 
-Chunk 3: SMS text-pattern reactions (#5)
-  - Detect regex: ^(Liked|Loved|Laughed at|Emphasized|Questioned|Disliked|👍|❤️|😂|‼️|❓|👎)\s+(to\s+)?"(.+)"$
-  - Match quoted text to a recent message in the conversation
-  - Render as tapback badge on the matched message
-  - Also: move tapback badges to overlay parent bubble corner (iMessage-style)
-  - Fallback: if no match, render as plain text
-
-Chunk 4: Apprise notification plugin (#44) — replaces chatwire-ntfy
-  - Create chatwire-plugins/chatwire-apprise/ (same structure as chatwire-ntfy)
-  - pyproject.toml with apprise as dependency, TIER = "notify"
-  - SETTINGS_SCHEMA: textarea for Apprise URLs (one per line)
-  - on_notify(event) → format title/body → apprise.notify()
-  - Remove chatwire-plugins/chatwire-ntfy/ (Apprise covers ntfy natively
-    via ntfy:// URL scheme)
-  - Auto-migrate: if old ntfy config exists, convert to ntfy:// Apprise URL
-  - Test: verify notify event dispatches through Apprise
-
-After bugs + Apprise, pick from §4 features. Prefer #79 (theme color editor UI).
-
-Run: python3 -m pytest tests/ --tb=short -q
-Run: npm --prefix web/frontend test -- --run
-After frontend changes: cd web/frontend && npm run build
+Run: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
+Run: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
+After frontend changes: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend run build
 Commit dist/ with source changes.
 All tests must pass before committing.
 
-DEPLOY: pip install --no-cache-dir --force-reinstall --no-deps from git.
+DEPLOY:
   ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install --no-cache-dir --force-reinstall --no-deps 'chatwire @ git+ssh://git@github.com-chatwire/allenbina/chatwire-dev.git@main'"
   ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.web && /bin/launchctl kickstart -k gui/501/dev.chatwire.bridge"
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
-After EACH chunk — commit, push, deploy, and notify:
-  curl -s -d "Phase 28 Chunk N complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+Notify when done:
+  curl -s -d "Phase 29 done — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 
-NOTE: Run pytest as: python3 -m pytest tests/ --tb=short -q
+NOTE: Run pytest as: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 ```
