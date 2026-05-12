@@ -308,6 +308,45 @@ async def ui_themes_set(theme: str = Form(...)):
     return {"ok": True, "theme": theme}
 
 
+@router.get("/theme-packages")
+async def ui_theme_packages_list():
+    """List all user-installed theme packages from ~/.chatwire/themes/*.json."""
+    from web.theme_loader import load_packages  # noqa: PLC0415
+    packages = load_packages()
+    # Return metadata only (no CSS in list response)
+    return {
+        "packages": [
+            {
+                "name": p["name"],
+                "author": p["author"],
+                "version": p["version"],
+                "has_colors": bool(p["colors"]),
+                "has_structure": bool(p["structure"]),
+                "has_decorations": bool(p["decorations"]),
+                "has_custom_css": bool(p["custom_css"]),
+            }
+            for p in packages
+        ]
+    }
+
+
+@router.post("/theme-packages/apply")
+async def ui_theme_packages_apply(name: str = Form(...)):
+    """Generate and return the CSS for a named theme package.
+
+    The frontend injects the returned CSS into the document head and sets
+    ``data-theme-pack="<name>"`` on ``<html>`` to activate the variables.
+    Returns 404 if no package with that name is installed.
+    """
+    from web.theme_loader import load_packages, css_for_package  # noqa: PLC0415
+    packages = load_packages()
+    pkg = next((p for p in packages if p["name"] == name), None)
+    if pkg is None:
+        raise HTTPException(404, f"theme package not found: {name!r}")
+    css = css_for_package(pkg)
+    return {"name": name, "css": css}
+
+
 @router.get("/settings/accent_color")
 async def ui_settings_accent_color():
     """Return the user-configured accent color override, or empty string if unset."""
