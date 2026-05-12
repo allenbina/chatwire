@@ -17,6 +17,7 @@ const LS_KEY_ACCENT = 'chatwire-accent'
 const LS_KEY_CUSTOM_CSS = 'chatwire-custom-css'
 const LS_KEY_AUTO_DARK = 'chatwire-auto-dark'
 const LS_KEY_AUTO_LIGHT = 'chatwire-auto-light'
+const LS_KEY_THEME_MODE = 'chatwire-theme-mode'
 const LS_KEY_DECORATIONS = 'chatwire-decorations'
 const LS_KEY_THEME_PACK = 'chatwire-theme-pack'
 
@@ -62,7 +63,6 @@ export const allSchemes: SchemeInfo[] = [
   { name: 'solarized-dark',       label: 'Solarized Dark',       isLight: false, swatch: '#268bd2' },
   { name: 'solarized-light',      label: 'Solarized Light',      isLight: true,  swatch: '#268bd2' },
   { name: 'tokyo-night',          label: 'Tokyo Night',          isLight: false, swatch: '#7aa2f7' },
-  { name: 'auto',                  label: 'Auto',                 isLight: false, swatch: '#888888' },
 ]
 
 // ---------------------------------------------------------------------------
@@ -88,19 +88,6 @@ export const allStyles: StyleInfo[] = [
 /** Apply a color scheme by setting data-theme on <html>. */
 export function applyTheme(name: string): void {
   document.documentElement.setAttribute('data-theme', name)
-}
-
-/**
- * Apply the effective color scheme, resolving 'auto' to the correct
- * dark or light sub-scheme based on the system preference.
- */
-function _applyEffectiveTheme(scheme: string, darkSub: string, lightSub: string): void {
-  if (scheme === 'auto') {
-    const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches
-    applyTheme(isDark ? darkSub : lightSub)
-  } else {
-    applyTheme(scheme)
-  }
 }
 
 /** Apply a structural style by setting data-style on <html>. */
@@ -277,18 +264,6 @@ function _hexToHsl(hex: string): string {
   return `${Math.round(hue * 360)} ${Math.round(s * 100)}% ${Math.round(l * 100)}%`
 }
 
-/** Persist the scheme choice in localStorage and on the server. */
-async function persistTheme(name: string): Promise<void> {
-  localStorage.setItem(LS_KEY_THEME, name)
-  try {
-    const fd = new FormData()
-    fd.append('theme', name)
-    await fetch('/api/ui/themes', { method: 'POST', body: fd, credentials: 'same-origin' })
-  } catch {
-    // Best-effort — the local theme is already applied; server sync is non-blocking.
-  }
-}
-
 /** Persist the style choice in localStorage. */
 function persistStyle(name: string): void {
   localStorage.setItem(LS_KEY_STYLE, name)
@@ -325,10 +300,22 @@ async function persistCustomCss(css: string): Promise<void> {
 // Hook
 // ---------------------------------------------------------------------------
 
+/** Persist the theme_mode setting to localStorage and server. */
+async function persistThemeMode(mode: string): Promise<void> {
+  localStorage.setItem(LS_KEY_THEME_MODE, mode)
+  try {
+    await fetch('/api/ui/settings', {
+      method: 'PATCH',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ theme_mode: mode }),
+    })
+  } catch {
+    // Best-effort — local state is already updated.
+  }
+}
+
 export function useTheme() {
-  const [current, setCurrent] = useState<string>(
-    () => localStorage.getItem(LS_KEY_THEME) ?? 'dracula',
-  )
   const [currentStyle, setCurrentStyle] = useState<string>(
     () => localStorage.getItem(LS_KEY_STYLE) ?? 'default',
   )
@@ -344,34 +331,54 @@ export function useTheme() {
   const [autoLight, setAutoLightState] = useState<string>(
     () => localStorage.getItem(LS_KEY_AUTO_LIGHT) ?? 'github-light',
   )
+  const [themeMode, setThemeModeState] = useState<'auto' | 'light' | 'dark'>(() => {
+    const stored = localStorage.getItem(LS_KEY_THEME_MODE)
+    if (stored === 'light' || stored === 'dark') return stored
+    return 'auto'
+  })
   const [loading, setLoading] = useState(true)
 
-  // When in auto mode: apply the right sub-scheme and re-apply when system pref changes.
+  // Apply the correct scheme based on themeMode, reacting to autoDark/autoLight changes
+  // and OS preference changes when in auto mode.
   useEffect(() => {
-    if (current !== 'auto') return
-    const mq = window.matchMedia('(prefers-color-scheme: dark)')
-    const apply = () => applyTheme(mq.matches ? autoDark : autoLight)
-    apply()
-    mq.addEventListener('change', apply)
-    return () => mq.removeEventListener('change', apply)
-  }, [current, autoDark, autoLight])
+    if (themeMode === 'auto') {
+      const mq = window.matchMedia('(prefers-color-scheme: dark)')
+      const apply = () => {
+        const scheme = mq.matches ? autoDark : autoLight
+        applyTheme(scheme)
+        localStorage.setItem(LS_KEY_THEME, scheme)
+      }
+      apply()
+      mq.addEventListener('change', apply)
+      return () => mq.removeEventListener('change', apply)
+    } else if (themeMode === 'light') {
+      applyTheme(autoLight)
+      localStorage.setItem(LS_KEY_THEME, autoLight)
+    } else {
+      applyTheme(autoDark)
+      localStorage.setItem(LS_KEY_THEME, autoDark)
+    }
+  }, [themeMode, autoDark, autoLight])
 
-  // Apply scheme/style/accent/customCss from localStorage immediately; reconcile with server on mount.
+  // Apply style/accent/customCss from localStorage immediately; reconcile with server on mount.
   useEffect(() => {
-    _applyEffectiveTheme(current, autoDark, autoLight)
     applyStyle(currentStyle)
     applyAccentColor(currentAccent)
     applyCustomCss(customCss)
 
-    const themeP = fetch('/api/ui/themes', { credentials: 'same-origin' })
+    const themeModeP = fetch('/api/ui/settings', { credentials: 'same-origin' })
       .then((r) => r.json())
-      .then((data: { themes: string[]; current: string }) => {
-        const fromServer = data.current
-        const fromLocal = localStorage.getItem(LS_KEY_THEME)
-        const effective = fromLocal ?? fromServer
-        if (effective !== current) {
-          setCurrent(effective)
-          applyTheme(effective)
+      .then((data: { theme_mode: string }) => {
+        const fromServer = (data.theme_mode === 'light' || data.theme_mode === 'dark')
+          ? data.theme_mode as 'light' | 'dark'
+          : 'auto'
+        const fromLocal = localStorage.getItem(LS_KEY_THEME_MODE)
+        const effective: 'auto' | 'light' | 'dark' =
+          (fromLocal === 'light' || fromLocal === 'dark' || fromLocal === 'auto')
+            ? fromLocal
+            : fromServer
+        if (effective !== themeMode) {
+          setThemeModeState(effective)
         }
       })
       .catch(() => {/* offline or unauthenticated — keep current */})
@@ -381,7 +388,6 @@ export function useTheme() {
       .then((data: { accent_color: string }) => {
         const fromServer = data.accent_color
         const fromLocal = localStorage.getItem(LS_KEY_ACCENT)
-        // localStorage takes priority (user changed it in this browser)
         const effective = fromLocal !== null ? fromLocal : fromServer
         if (effective !== currentAccent) {
           setCurrentAccent(effective)
@@ -395,7 +401,6 @@ export function useTheme() {
       .then((data: { custom_css: string }) => {
         const fromServer = data.custom_css ?? ''
         const fromLocal = localStorage.getItem(LS_KEY_CUSTOM_CSS)
-        // localStorage takes priority (user changed it in this browser)
         const effective = fromLocal !== null ? fromLocal : fromServer
         if (effective !== customCss) {
           setCustomCssState(effective)
@@ -404,15 +409,14 @@ export function useTheme() {
       })
       .catch(() => {/* best-effort */})
 
-    Promise.all([themeP, accentP, customCssP]).finally(() => setLoading(false))
+    Promise.all([themeModeP, accentP, customCssP]).finally(() => setLoading(false))
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const setTheme = useCallback(async (name: string) => {
-    setCurrent(name)
-    _applyEffectiveTheme(name, autoDark, autoLight)
-    await persistTheme(name)
-  }, [autoDark, autoLight])
+  const setThemeMode = useCallback(async (mode: 'auto' | 'light' | 'dark') => {
+    setThemeModeState(mode)
+    await persistThemeMode(mode)
+  }, [])
 
   const setAutoDark = useCallback((name: string) => {
     setAutoDarkState(name)
@@ -442,5 +446,14 @@ export function useTheme() {
     await persistCustomCss(css)
   }, [])
 
-  return { current, currentStyle, currentAccent, customCss, autoDark, autoLight, setTheme, setStyle, setAccentColor, setCustomCss, setAutoDark, setAutoLight, allSchemes, allStyles, loading }
+  return {
+    themeMode, setThemeMode,
+    currentStyle, setStyle,
+    currentAccent, setAccentColor,
+    customCss, setCustomCss,
+    autoDark, setAutoDark,
+    autoLight, setAutoLight,
+    allSchemes, allStyles,
+    loading,
+  }
 }

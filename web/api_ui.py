@@ -80,6 +80,10 @@ class PasswordBody(BaseModel):
     clear: bool = False
 
 
+class UiSettingsPatchBody(BaseModel):
+    theme_mode: str | None = None
+
+
 class LoginBody(BaseModel):
     password: str = ""
     next: str = "/"
@@ -431,6 +435,33 @@ async def ui_settings_custom_css_get():
     cfg = _cfg.load_config()
     web = cfg.get("web") or {}
     return {"custom_css": web.get("custom_css", "")}
+
+
+@router.get("/settings")
+async def ui_settings_get():
+    """Return general UI settings (theme_mode, etc.)."""
+    import config as _cfg  # noqa: PLC0415
+    cfg = _cfg.load_config()
+    web = cfg.get("web") or {}
+    return {"theme_mode": web.get("theme_mode", "auto")}
+
+
+@router.patch("/settings")
+async def ui_settings_patch(body: UiSettingsPatchBody):
+    """Persist general UI settings.
+
+    Currently supports:
+      - ``theme_mode``: "auto" | "light" | "dark"
+    """
+    import config as _cfg  # noqa: PLC0415
+    if body.theme_mode is not None and body.theme_mode not in ("auto", "light", "dark"):
+        raise HTTPException(400, "theme_mode must be 'auto', 'light', or 'dark'")
+    cfg = _cfg.load_config()
+    web = cfg.setdefault("web", {})
+    if body.theme_mode is not None:
+        web["theme_mode"] = body.theme_mode
+    _cfg.save_config(cfg)
+    return {"ok": True, "theme_mode": web.get("theme_mode", "auto")}
 
 
 # ---------------------------------------------------------------------------

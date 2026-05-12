@@ -2,12 +2,12 @@
  * Vitest tests for the useTheme hook and CSS-native theme system.
  *
  * Covers:
- *   - allSchemes has 21 entries with required fields
+ *   - allSchemes has 20 entries with required fields
  *   - allStyles has 3 entries (default / compact / flat)
  *   - applyTheme() sets data-theme attribute on <html>
  *   - applyStyle() sets data-style attribute on <html>
  *   - Switching schemes/styles changes the attribute
- *   - useTheme().setTheme() applies data-theme
+ *   - useTheme().setThemeMode() applies data-theme
  *   - useTheme().setStyle() applies data-style
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
@@ -19,8 +19,8 @@ import { applyTheme, applyStyle, applyAccentColor, applyCustomCss, allSchemes, a
 // ---------------------------------------------------------------------------
 
 describe('allSchemes', () => {
-  it('has 21 entries', () => {
-    expect(allSchemes).toHaveLength(21)
+  it('has 20 entries', () => {
+    expect(allSchemes).toHaveLength(20)
   })
 
   it('each entry has name, label, isLight, swatch', () => {
@@ -173,7 +173,7 @@ describe('applyCustomCss', () => {
 })
 
 // ---------------------------------------------------------------------------
-// useTheme hook — setTheme / setStyle / setAccentColor / setCustomCss
+// useTheme hook — setThemeMode / setStyle / setAccentColor / setCustomCss
 // ---------------------------------------------------------------------------
 
 describe('useTheme hook', () => {
@@ -183,7 +183,7 @@ describe('useTheme hook', () => {
     document.getElementById('chatwire-custom-css')?.remove()
     vi.spyOn(global, 'fetch').mockResolvedValue({
       ok: true,
-      json: async () => ({ themes: [], current: 'dracula', accent_color: '', custom_css: '' }),
+      json: async () => ({ theme_mode: 'auto', accent_color: '', custom_css: '' }),
     } as Response)
   })
 
@@ -193,10 +193,11 @@ describe('useTheme hook', () => {
     document.getElementById('chatwire-custom-css')?.remove()
   })
 
-  it('setTheme applies data-theme attribute', async () => {
+  it('setThemeMode("dark") applies the autoDark scheme to data-theme', async () => {
+    localStorage.setItem('chatwire-auto-dark', 'github-dark')
     const { result } = renderHook(() => useTheme())
     await act(async () => {
-      await result.current.setTheme('github-dark')
+      await result.current.setThemeMode('dark')
     })
     expect(document.documentElement.getAttribute('data-theme')).toBe('github-dark')
   })

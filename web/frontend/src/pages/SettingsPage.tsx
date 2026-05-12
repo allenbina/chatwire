@@ -238,28 +238,50 @@ function CustomCssSection() {
 }
 
 function ThemeSection() {
-  const { current, currentAccent, setTheme, setAccentColor, allSchemes, autoDark, autoLight, setAutoDark, setAutoLight } = useTheme()
+  const { themeMode, setThemeMode, currentAccent, setAccentColor, allSchemes, autoDark, autoLight, setAutoDark, setAutoLight } = useTheme()
 
-  const darkSchemes = allSchemes.filter((s) => s.name !== 'auto' && !s.isLight)
-  const lightSchemes = allSchemes.filter((s) => s.name !== 'auto' && s.isLight)
+  const darkSchemes = allSchemes.filter((s) => !s.isLight)
+  const lightSchemes = allSchemes.filter((s) => s.isLight)
 
   return (
     <div className="space-y-4">
-      {/* Color scheme dropdown */}
-      <select
-        value={current}
-        onChange={(e) => setTheme(e.target.value)}
-        className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary"
-        aria-label="Color scheme"
-      >
-        {allSchemes.map((s) => (
-          <option key={s.name} value={s.name}>{s.label}</option>
-        ))}
-      </select>
+      {/* 3-way color mode segmented control */}
+      <div>
+        <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">
+          Color mode
+        </p>
+        <div className="flex rounded-md overflow-hidden border border-border">
+          {(['auto', 'light', 'dark'] as const).map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              onClick={() => setThemeMode(mode)}
+              className={cn(
+                'flex-1 px-3 py-1.5 text-sm font-medium transition-colors capitalize',
+                themeMode === mode
+                  ? 'bg-primary text-primary-foreground'
+                  : 'bg-background text-foreground hover:bg-accent',
+              )}
+            >
+              {mode === 'auto' ? 'Auto' : mode === 'light' ? 'Light' : 'Dark'}
+            </button>
+          ))}
+        </div>
+        <p className="text-xs text-muted-foreground mt-1.5">
+          {themeMode === 'auto'
+            ? 'Follows your OS dark/light preference.'
+            : themeMode === 'light'
+              ? 'Always uses the light scheme.'
+              : 'Always uses the dark scheme.'}
+        </p>
+      </div>
 
-      {/* Auto sub-scheme pickers (shown only when Auto is selected) */}
-      {current === 'auto' && (
-        <div className="grid grid-cols-2 gap-4 p-3 border border-border rounded-lg bg-muted/30">
+      {/* Sub-scheme pickers */}
+      <div className={cn(
+        'grid gap-4 p-3 border border-border rounded-lg bg-muted/30',
+        themeMode === 'auto' ? 'grid-cols-2' : 'grid-cols-1',
+      )}>
+        {(themeMode === 'auto' || themeMode === 'dark') && (
           <div>
             <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">
               Dark scheme
@@ -274,6 +296,8 @@ function ThemeSection() {
               ))}
             </select>
           </div>
+        )}
+        {(themeMode === 'auto' || themeMode === 'light') && (
           <div>
             <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">
               Light scheme
@@ -288,8 +312,8 @@ function ThemeSection() {
               ))}
             </select>
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {/* Accent color override */}
       <div>
