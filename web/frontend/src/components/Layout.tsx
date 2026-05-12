@@ -122,18 +122,7 @@ function SidebarContent() {
                 : <Moon className="w-4 h-4" />}
             </button>
           )}
-          {themeMode !== 'auto' && (
-            <button
-              type="button"
-              data-slide-item
-              onClick={() => setThemeMode(themeMode === 'dark' ? 'light' : 'dark')}
-              className="p-2 rounded-lg text-muted-foreground hover:text-primary transition-colors"
-              title={themeMode === 'dark' ? 'Switch to light' : 'Switch to dark'}
-              aria-label={themeMode === 'dark' ? 'Switch to light' : 'Switch to dark'}
-            >
-              {themeMode === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-            </button>
-          )}
+          {/* Sun/Moon toggle only visible when Day/Night is enabled */}
           {hasPassword && (
             <a
               href="/logout"

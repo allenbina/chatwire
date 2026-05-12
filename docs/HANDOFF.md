@@ -127,23 +127,52 @@ None.
 - `GET /api/ui/whitelist` returns `{contacts: [{name, handles[], whitelisted}], group_chats: [...]}`
 - Frontend groups handles by contact with expand/collapse per card
 
-## §6 Next prompt
+## 6. Next prompt
 
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Phase 31 complete — Chunk 3 (semantic color picker) shipped (commit e840061).
-  Deployed to mbair. 898 pytest, 171 Vitest — all green.
+STATE: Phase 31 complete + interactive QA fixes shipped (commit 6e1b26c).
+  898 pytest, 171 Vitest — all green.
 
-Pick from §4 follow-ups. Good next candidates:
-  - #53 Hiatus mode + reminders
-  - #43 Downloadable theme packages (Winamp sharing)
-  - #15 Per-theme custom CSS scoping (auto-prefix to [data-theme="X"])
-  - Any infra item (public repo sync, plinux test env)
+PRIORITY: Work through these chunks in order:
+
+Chunk 1: Plugin system cleanup
+  Problems:
+  - chatwire-ntfy still shows as installed even though Apprise replaced it.
+    The ntfy plugin directory still exists at chatwire-plugins/chatwire-ntfy/.
+    Delete it. Remove from plugins.json (already marked deprecated).
+  - Installed plugins should NOT appear in the marketplace section.
+    Check PluginsPage.tsx line ~821: installedNames matching may be wrong
+    (comparing pypi name vs dist_name vs plugin name inconsistently).
+  - Add chatwire-webhook to plugins.json so it shows in marketplace.
+  - Add a dummy/example plugin to plugins.json for testing (e.g. chatwire-stats
+    with description "Message statistics dashboard" — doesn't need real code,
+    just a marketplace entry so there's something uninstalled to test with).
+  Fix: clean up chatwire-plugins/, update plugins.json, fix the
+  installed-vs-marketplace filtering logic in PluginsPage.tsx.
+
+Chunk 2: Notification depth text overflow ("Tinfoil Hat" setting)
+  The notification_depth setting text overflows its container on the
+  Plugins page. Find where notification depth options are rendered
+  (likely in SettingsPage.tsx around line 1243-1321 per the audit) and
+  add text wrapping (break-words, overflow-hidden, or max-width).
+  Also check the Plugins page for any text that overflows its card.
+
+Chunk 3: Theme dropdown + color picker confirmed working
+  Verify the new unified theme dropdown (single dropdown with all 20
+  schemes grouped Dark/Light + Day/Night checkbox) works correctly:
+  - Switching schemes updates the color editor swatches
+  - Day/Night checkbox shows/hides night scheme picker
+  - Per-scheme overrides persist across switches
+  - "Reset to defaults" clears current scheme overrides only
+  If anything is broken, fix it. If it works, close issue #13 (task #13).
+
+After chunks, pick from §4 follow-ups.
 
 Run: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
-Run: node /home/mediafront/git/chatwire-dev/web/frontend/node_modules/.bin/vitest run
-After frontend changes: node /home/mediafront/git/chatwire-dev/web/frontend/node_modules/.bin/vite build --outDir /home/mediafront/git/chatwire-dev/web/frontend/dist
+Run: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
+After frontend changes: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend run build
 Commit dist/ with source changes.
 All tests must pass before committing.
 
@@ -152,10 +181,8 @@ DEPLOY:
   ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.web && /bin/launchctl kickstart -k gui/501/dev.chatwire.bridge"
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
-Notify when done:
-  curl -s -d "Phase 32 done — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+After EACH chunk — commit, push, deploy, and notify:
+  curl -s -d "Phase 32 Chunk N complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 
 NOTE: Run pytest as: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
-NOTE: Run vitest as: node /home/mediafront/git/chatwire-dev/web/frontend/node_modules/.bin/vitest run
-NOTE: Run build as: node /home/mediafront/git/chatwire-dev/web/frontend/node_modules/.bin/vite build --outDir /home/mediafront/git/chatwire-dev/web/frontend/dist
 ```
