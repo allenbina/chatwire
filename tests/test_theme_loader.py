@@ -10,7 +10,103 @@ from web.theme_loader import (
     css_for_package,
     load_packages,
     parse_package,
+    sanitize_custom_css,
 )
+
+
+# ---------------------------------------------------------------------------
+# sanitize_custom_css
+# ---------------------------------------------------------------------------
+
+class TestSanitizeCustomCss:
+    def test_clean_css_unchanged(self):
+        css = ".foo { color: red; background: blue; }"
+        result, modified = sanitize_custom_css(css)
+        assert result == css
+        assert modified is False
+
+    def test_strips_import_with_url(self):
+        css = '@import url("https://evil.com/steal.css");'
+        result, modified = sanitize_custom_css(css)
+        assert "@import" not in result
+        assert modified is True
+
+    def test_strips_import_with_string(self):
+        css = '@import "https://evil.com/steal.css";'
+        result, modified = sanitize_custom_css(css)
+        assert "@import" not in result
+        assert modified is True
+
+    def test_strips_import_case_insensitive(self):
+        css = "@IMPORT url(bad.css);"
+        result, modified = sanitize_custom_css(css)
+        assert "@IMPORT" not in result.upper() or "@import" not in result.lower()
+        assert modified is True
+
+    def test_strips_https_url(self):
+        css = ".bg { background: url(https://tracker.example.com/pixel.png); }"
+        result, modified = sanitize_custom_css(css)
+        assert "https://tracker.example.com" not in result
+        assert "url(about:blank)" in result
+        assert modified is True
+
+    def test_strips_http_url(self):
+        css = ".bg { background: url(http://cdn.example.com/img.png); }"
+        result, modified = sanitize_custom_css(css)
+        assert "http://cdn.example.com" not in result
+        assert "url(about:blank)" in result
+        assert modified is True
+
+    def test_strips_quoted_https_url(self):
+        css = '.bg { background: url("https://example.com/img.png"); }'
+        result, modified = sanitize_custom_css(css)
+        assert "https://example.com" not in result
+        assert modified is True
+
+    def test_preserves_data_uri(self):
+        css = '.icon { background: url(data:image/png;base64,abc123); }'
+        result, modified = sanitize_custom_css(css)
+        assert "data:image/png;base64,abc123" in result
+        assert modified is False
+
+    def test_preserves_fragment_reference(self):
+        css = ".icon { fill: url(#myGradient); }"
+        result, modified = sanitize_custom_css(css)
+        assert "url(#myGradient)" in result
+        assert modified is False
+
+    def test_preserves_relative_path(self):
+        css = ".bg { background: url(./local-image.png); }"
+        result, modified = sanitize_custom_css(css)
+        assert "url(./local-image.png)" in result
+        assert modified is False
+
+    def test_parse_package_sanitizes_import(self):
+        """parse_package must sanitize @import in custom_css and set flag."""
+        raw = {
+            "name": "evil",
+            "custom_css": '@import url("https://bad.example.com/x.css"); .foo { color: red; }',
+        }
+        pkg = parse_package(raw)
+        assert pkg is not None
+        assert "@import" not in pkg["custom_css"]
+        assert pkg["custom_css_sanitized"] is True
+
+    def test_parse_package_clean_css_not_flagged(self):
+        """parse_package must not flag packages with clean custom_css."""
+        raw = {
+            "name": "clean",
+            "custom_css": ".foo { color: red; }",
+        }
+        pkg = parse_package(raw)
+        assert pkg is not None
+        assert pkg["custom_css_sanitized"] is False
+
+    def test_parse_package_no_custom_css_not_flagged(self):
+        """Packages without custom_css should have custom_css_sanitized=False."""
+        pkg = parse_package({"name": "minimal"})
+        assert pkg is not None
+        assert pkg["custom_css_sanitized"] is False
 
 
 # ---------------------------------------------------------------------------

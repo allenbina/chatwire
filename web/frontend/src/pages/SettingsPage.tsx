@@ -495,6 +495,7 @@ interface ThemePackMeta {
   has_structure: boolean
   has_decorations: boolean
   has_custom_css: boolean
+  custom_css_sanitized: boolean
 }
 
 function ThemePackSection() {
@@ -551,6 +552,8 @@ function ThemePackSection() {
     }
   }
 
+  const activePack = packages.find((p) => p.name === active)
+
   return (
     <div className="space-y-2">
       <select
@@ -567,6 +570,12 @@ function ThemePackSection() {
           </option>
         ))}
       </select>
+      {activePack?.has_custom_css && (
+        <p className="text-xs text-warning">
+          ⚠ This theme includes custom CSS.
+          {activePack.custom_css_sanitized && ' Some external references were sanitized.'}
+        </p>
+      )}
       <p className="text-xs text-muted-foreground">
         Applies all variables from the selected pack. Individual overrides below still take precedence.
       </p>

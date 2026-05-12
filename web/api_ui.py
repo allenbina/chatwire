@@ -328,6 +328,7 @@ async def ui_theme_packages_list():
                 "has_structure": bool(p["structure"]),
                 "has_decorations": bool(p["decorations"]),
                 "has_custom_css": bool(p["custom_css"]),
+                "custom_css_sanitized": bool(p.get("custom_css_sanitized")),
             }
             for p in packages
         ]

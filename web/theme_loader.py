@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from pathlib import Path
 from typing import Any
 
@@ -95,6 +96,33 @@ def _safe_value(value: Any) -> str | None:
     return value
 
 
+def sanitize_custom_css(css: str) -> tuple[str, bool]:
+    """Strip dangerous constructs from user-provided custom CSS.
+
+    Removes:
+    - ``@import`` rules (any form — prevents loading external stylesheets)
+    - ``url()`` references that point to http/https URLs (prevents external
+      network requests and privacy leakage)
+
+    Everything else is preserved verbatim so theme authors have full
+    expressive power.  Returns ``(sanitized_css, was_modified)`` where
+    ``was_modified`` is True if anything was removed/replaced.
+    """
+    # Strip @import statements (matches @import "url"; and @import url(...);)
+    result = re.sub(r'@import\b[^;]*;?', '', css, flags=re.IGNORECASE)
+
+    # Replace external url() references (http/https) with url(about:blank)
+    def _url_filter(m: re.Match) -> str:
+        inner = m.group(1).strip().strip('"\'')
+        if re.match(r'https?://', inner, re.IGNORECASE):
+            return 'url(about:blank)'
+        return m.group(0)
+
+    result = re.sub(r'url\(\s*([^)]*?)\s*\)', _url_filter, result, flags=re.IGNORECASE)
+
+    return result, result != css
+
+
 def parse_package(data: dict) -> dict | None:
     """Validate and normalize a raw theme package dict.
 
@@ -113,6 +141,7 @@ def parse_package(data: dict) -> dict | None:
         "structure": {},
         "decorations": {},
         "custom_css": "",
+        "custom_css_sanitized": False,
     }
 
     # Colors
@@ -142,10 +171,12 @@ def parse_package(data: dict) -> dict | None:
                 if safe is not None:
                     pkg["decorations"][k] = safe
 
-    # Custom CSS
+    # Custom CSS — sanitize before storing
     custom = data.get("custom_css")
     if isinstance(custom, str) and len(custom) <= _MAX_CUSTOM_CSS:
-        pkg["custom_css"] = custom
+        sanitized, was_modified = sanitize_custom_css(custom)
+        pkg["custom_css"] = sanitized
+        pkg["custom_css_sanitized"] = was_modified
 
     return pkg
 
