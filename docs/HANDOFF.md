@@ -1,82 +1,83 @@
-# Handoff — Phase 27: The Big One — COMPLETE
+# Handoff — Phase 28: QA & Polish
 
-> Phase 27 all 10 chunks shipped. 800 pytest + 163 Vitest — all passing.
+> Phase 27 shipped (10 chunks). Interactive QA session 2026-05-12 fixed
+> multiple visual bugs. 800 pytest + 171 Vitest — all passing.
 
 ## §1 Current state
 
-- **chatwire-dev main**: v1.14.0 tagged and pushed. GH Actions workflow triggered.
-- **PyPI**: 1.14.0 publish FAILED — see §5 blocker below.
-- **mbair**: Still running v1.13.0 (deploy blocked by PyPI issue).
-- **Brew tap**: Updated to v1.14.0 tarball from chatwire-dev.
-- **Tests**: 800 pytest / 163 Vitest — all green.
+- **mbair**: v1.14.0 deployed via pip-from-git + scp'd frontend dist.
+  All Phase 27 features + Phase 28 QA fixes live.
+- **Tests**: 800 pytest / 171 Vitest — all green.
+- **PyPI**: OIDC trusted publisher configured. v1.14.0 published successfully.
+- **Deploy pipeline**: `dist/` now committed to git (removed from .gitignore).
+  `pip install --force-reinstall --no-deps` from git works end-to-end.
+- **Frontend**: Virtualizer removed — simple flex layout, no more overlap.
 
-## §2 What shipped in Phase 27
+## §2 What shipped in Phase 28 QA (2026-05-12 interactive session)
 
-### Chunk 1 — Logout icon + read receipts
-- SettingsPage.tsx: `LogOut` icon added to sign-out link
-- `web/main.py`: `is_read`, `date_read` added to HISTORY_SQL_TEMPLATE and
-  HISTORY_GROUP_SQL_TEMPLATE. API returns `read: bool`, `read_at: str`.
-- Frontend: shows "Read at H:MM AM/PM" below sent iMessage bubbles.
+1. **Theme CSS variables wired** — Components now consume --spacing-message,
+   --font-size-message, --radius-bubble, --bubble-shadow, --bubble-tail,
+   --spacing-sidebar, --font-size-sidebar, --sidebar-active-radius.
+   Default/compact/flat are now visually distinct.
 
-### Chunk 2 — Tapbacks / reactions
-- Backend: aggregate tapbacks via `associated_message_guid` / `associated_message_type`
-- API: `tapbacks: [{type, count}]` in message response
-- Frontend: small emoji pills anchored to bottom-right of bubble
+2. **Font sizes bumped to Flowbite** — Default message text 1rem (was 0.875rem).
 
-### Chunk 3 — Inline replies
-- Backend: `reply_to_guid` joined to get parent text + sender
-- API: `reply_to: {text, sender, rowid}` in message response
-- Frontend: quoted block above bubble; click to scroll to original
+3. **SMS "Sent" badge hidden** — "sent" is normal terminal state for SMS.
 
-### Chunk 4 — Location share cards
-- Detect `balloon_bundle_id = com.apple.messages.MapBalloonProvider`
-- Render 📍 Shared Location card with Google Maps link
+4. **Virtualizer removed** — Replaced @tanstack/react-virtual with simple
+   flex layout. Eliminates all overlap bugs. 150 messages per page is trivial
+   for the DOM.
 
-### Chunk 5 — Stickers / Memoji
-- Verified display works as inline images
-- Fixed attachment `kind` field for sticker MIME types
+5. **Reply chaining filtered** — iMessage sets reply_to_guid on every message
+   (thread chaining). Now only shows reply quotes when parent is not the
+   immediately preceding message.
 
-### Chunk 6 — chatwire-ntfy standalone plugin (#78)
-- `chatwire-plugins/chatwire-ntfy/` created with pyproject.toml + entry point
-- `TIER = "notify"`. ntfy code removed from core.
+6. **SMS fallback note removed** — "iMessage unavailable — sent via SMS" gone.
+   Green bubble is sufficient signal.
 
-### Chunk 7 — chatwire-telegram standalone plugin (#81)
-- `chatwire-plugins/chatwire-telegram/` created
-- Telegram code removed from core `integrations/`
+7. **Contact info media clickable** — Images open in lightbox, videos in new tab.
 
-### Chunk 8 — chatwire-webhook standalone plugin (#80)
-- `chatwire-plugins/chatwire-webhook/` created
-- Webhook code removed from core `integrations/`
+8. **Reply quote icon** — Changed from 📎 to 🖼️ Photo.
 
-### Chunk 9 — Theme ecosystem foundation (#76)
-- `web/theme_loader.py`: `sanitize_custom_css()` strips `@import` and external
-  `url(http/https)` references; `parse_package()` sets `custom_css_sanitized` flag.
-- `web/api_ui.py`: expose `custom_css_sanitized` in list response.
-- `SettingsPage.tsx`: warning when active pack has custom CSS.
-- `docs/wiki/theme-format.md`: full JSON schema reference.
-- `docs/examples/`: 3 example themes (github-dark, compact-mono, bubbly-pink).
-- 13 new sanitizer tests (800 total).
+9. **Scroll-to-bottom fix** — atBottomRef now resets on conversation switch.
 
-### Chunk 10 — Compatibility matrix + v1.14.0 (#86)
-- `docs/wiki/compatibility.md`: macOS 12-15 feature matrix, Python versions,
-  hardware, chat.db schema notes, known issues.
-- `README.md`: linked to compatibility matrix.
-- `_version.py`: bumped to 1.14.0.
-- `CHANGELOG.md`: documented all Phase 27 changes.
-- Tag `v1.14.0` pushed. GH Actions triggered (see §5 for blocker).
+10. **dist/ committed** — Removed from .gitignore, added .gitattributes for
+    binary diff suppression. Deploy from git includes frontend.
 
-## §3 Follow-ups (Phase 28 candidates)
+11. **Sidebar active highlight** — New --sidebar-active-radius CSS variable.
+    Compact theme has 0.5rem rounded highlight.
 
-**IMMEDIATE** — fix PyPI publish (see §5 blocker):
-- Allen needs to add OIDC trusted publisher on PyPI for chatwire-dev,
-  OR add `PYPI_API_TOKEN` secret to repo settings.
-- After fixed: `gh workflow run publish.yml --repo allenbina/chatwire-dev --ref v1.14.0`
-- Then deploy to mbair: `ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install --no-cache-dir --index-url https://pypi.org/simple/ chatwire==1.14.0"`
-- Then restart: `ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.bridge && /bin/launchctl kickstart -k gui/501/dev.chatwire.web && /bin/launchctl kickstart -k gui/501/dev.chatwire.keepawake"`
-- Then health check: `ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"`
+12. **8 new regression tests** — CSS variable consumption, SMS badge, theme
+    variable references verified.
 
-**Next features**:
-- #79 Theme color editor UI plugin (needs theme ecosystem — now done)
+## §3 Open bugs (GitHub issues)
+
+### #4 — Self-chat duplicate messages
+- Self-chat (Allen Bina → Allen Bina) shows each message 2-4x
+- Root cause: SQL joins both email + phone handle for same person
+- Fix: GROUP BY m.ROWID or Python-side dedup
+- Affects only the self-chat conversation
+
+### #5 — SMS text-pattern reactions + tapback overlay
+- Android SMS reactions arrive as plain text: `👍 to "original text"`
+- Detect via regex, render as tapback badge on the matched message
+- Also: move all tapbacks to overlay the parent bubble corner (iMessage-style)
+  instead of below the bubble as pills
+
+### #6 — Scroll-to-bottom unreliable with images
+- Conversations with images sometimes don't scroll to bottom on open
+- Images load async after scrollIntoView fires
+- Fix: re-scroll on image load or ResizeObserver on container
+
+## §4 Follow-ups (Phase 28+ candidates)
+
+**High priority (bugs/polish)**:
+- #4 Self-chat dedup
+- #6 Scroll-to-bottom with images
+- #5 SMS reaction detection + tapback overlay positioning
+
+**Features from Phase 27 follow-ups**:
+- #79 Theme color editor UI plugin (theme ecosystem now done)
 - #39 Full semantic color picker (20 swatches with live editing)
 - #73 Audio alerts — editable sounds, sound packs
 - #53 Hiatus mode + reminders
@@ -95,74 +96,71 @@
 - #25 Uninstaller testing
 - #1 Mac DMG, #2 Custom marketplaces
 
-## §4 Architecture notes
+**Infrastructure**:
+- Set up plinux-local test env (chat.db snapshot, separate port)
+- Public repo sync: chatwire-dev → chatwire (Phases 13-28 not synced)
 
-### CSS sanitizer (new in v1.14.0)
-`web/theme_loader.py::sanitize_custom_css()` — strips `@import` and `http/https`
-`url()` from custom CSS in theme packages. Called by `parse_package()`.
-`custom_css_sanitized: bool` added to parsed package dict.
+## §5 Architecture notes
 
-### Theme package format
-Full schema at `docs/wiki/theme-format.md`. Example packs in `docs/examples/`.
-Drop JSON in `~/.chatwire/themes/` → appears in Settings → Theme Packages dropdown.
+### Deploy pipeline (updated 2026-05-12)
+- `dist/` is committed to git — no more separate scp step
+- Deploy: `pip install --no-cache-dir --force-reinstall --no-deps 'chatwire @ git+ssh://git@github.com-chatwire/allenbina/chatwire-dev.git@main'`
+- Restart: `/bin/launchctl kickstart -k gui/501/dev.chatwire.web && /bin/launchctl kickstart -k gui/501/dev.chatwire.bridge`
+- Health: `/usr/bin/curl -sf localhost:8723/healthz`
 
-### Standalone plugins
-Three official plugins now live outside core:
-- `chatwire-plugins/chatwire-ntfy/`
-- `chatwire-plugins/chatwire-telegram/`
-- `chatwire-plugins/chatwire-webhook/`
-Install via `pipx inject chatwire <package-name>`.
+### Frontend build
+- After any frontend code change: `cd web/frontend && npm run build`
+- Commit the updated `dist/` with the source changes
+- `.gitattributes` treats JS/CSS in dist/ as binary (no line-level diffs)
 
-## §5 Blockers
+### Virtualizer removed
+- MessageList now uses simple flex layout, not @tanstack/react-virtual
+- Scroll-to-bottom via `bottomRef.scrollIntoView()` instead of `virtualizer.scrollToIndex()`
+- No absolute positioning, no estimated heights — layout just works
 
-### PyPI publish blocked (CRITICAL — mbair can't upgrade)
-
-**Symptom**: GH Actions run 25710413179 failed at "Publish to PyPI" step.
-```
-invalid-publisher: valid token, but no corresponding publisher
-(Publisher with matching claims was not found)
-```
-
-**Root cause**: The `publish.yml` workflow uses OIDC trusted publishing, but
-the trusted publisher entry on PyPI is not configured for the `chatwire-dev` repo.
-The `PYPI_API_TOKEN` secret is also not set in repo secrets.
-
-**Fix (choose one)**:
-1. **OIDC (preferred)**: Go to https://pypi.org/manage/project/chatwire/settings/publishing/
-   Add a new trusted publisher:
-   - Owner: `allenbina`
-   - Repository: `chatwire-dev`
-   - Workflow: `publish.yml`
-   - Environment: `pypi`
-   Then re-run: `gh workflow run publish.yml --repo allenbina/chatwire-dev --ref v1.14.0`
-
-2. **API token**: Create a PyPI token at https://pypi.org/manage/account/token/
-   (scope: project "chatwire"), then add it as `PYPI_API_TOKEN` in the repo's
-   GitHub Actions secrets. Then re-run the workflow.
-
-**Ntfy sent**: Yes — Allen notified at 2026-05-12.
-
-## §6 Next prompt
+## 6. Next prompt
 
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Phase 27 complete — v1.14.0 tagged, all 10 chunks done.
-  800 pytest + 163 Vitest — all green.
+STATE: Phase 28 — QA & Polish. 3 open bugs, multiple features queued.
+  800 pytest, 171 Vitest — all green.
 
-IMMEDIATE TASK: The PyPI publish for v1.14.0 failed (see §5 for details).
-Check if Allen has fixed the PyPI publisher issue:
-  curl -s https://pypi.org/pypi/chatwire/1.14.0/json | python3 -c "import sys,json; d=json.load(sys.stdin); print(d['info']['version'])"
+PRIORITY: Fix the 3 open bugs in order:
 
-If 1.14.0 IS on PyPI: deploy to mbair:
-  ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install --no-cache-dir --index-url https://pypi.org/simple/ chatwire==1.14.0"
-  ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.bridge && /bin/launchctl kickstart -k gui/501/dev.chatwire.web && /bin/launchctl kickstart -k gui/501/dev.chatwire.keepawake"
+Chunk 1: Self-chat duplicate messages (#4)
+  - Add GROUP BY m.ROWID to HISTORY_SQL_TEMPLATE (or dedup in Python)
+  - Test: open Allen Bina self-chat, verify no duplicate bubbles
+  - Verify other conversations still work correctly
+
+Chunk 2: Scroll-to-bottom with images (#6)
+  - Images load async after scrollIntoView fires
+  - Add onLoad callback on images that re-scrolls if atBottomRef is true
+  - Or: ResizeObserver on the message container
+  - Test: open a conversation with images, verify it lands at bottom
+
+Chunk 3: SMS text-pattern reactions (#5)
+  - Detect regex: ^(Liked|Loved|Laughed at|Emphasized|Questioned|Disliked|👍|❤️|😂|‼️|❓|👎)\s+(to\s+)?"(.+)"$
+  - Match quoted text to a recent message in the conversation
+  - Render as tapback badge on the matched message
+  - Also: move tapback badges to overlay parent bubble corner (iMessage-style)
+  - Fallback: if no match, render as plain text
+
+After bugs, pick from §4 features. Prefer #79 (theme color editor UI).
+
+Run: python3 -m pytest tests/ --tb=short -q
+Run: npm --prefix web/frontend test -- --run
+After frontend changes: cd web/frontend && npm run build
+Commit dist/ with source changes.
+All tests must pass before committing.
+
+DEPLOY: pip install --no-cache-dir --force-reinstall --no-deps from git.
+  ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install --no-cache-dir --force-reinstall --no-deps 'chatwire @ git+ssh://git@github.com-chatwire/allenbina/chatwire-dev.git@main'"
+  ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.web && /bin/launchctl kickstart -k gui/501/dev.chatwire.bridge"
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
-  curl -s -d "v1.14.0 deployed to mbair — Phase 27 fully shipped" ntfy.sh/p9SKpYzY70LlyK1N
 
-If 1.14.0 NOT on PyPI yet: send ntfy reminder and pick ONE feature from §3
-  to start Phase 28. Prefer #79 (theme color editor UI) as it builds on the
-  new theme ecosystem from Phase 27 Chunk 9.
+After EACH chunk — commit, push, deploy, and notify:
+  curl -s -d "Phase 28 Chunk N complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 
 NOTE: Run pytest as: python3 -m pytest tests/ --tb=short -q
 ```
