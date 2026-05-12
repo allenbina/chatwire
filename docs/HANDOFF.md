@@ -1,7 +1,6 @@
 # Handoff — Phase 25: Auto Dark/Light Theme + Semantic Color Picker
 
-> Phase 24 complete. Complete theme system — decoration slots, theme packages,
-> export/import, save-as-new-theme — all shipped.
+> Phase 25 Chunk 1 complete. Auto dark/light theme mode shipped.
 > v1.14.0. 163 Vitest, 787 pytest.
 
 ## Overview
@@ -10,7 +9,7 @@ Two complementary features that round out the theme system:
 
 1. **Auto dark/light theme** (#62) — detect the OS `prefers-color-scheme`
    media query and automatically switch between light and dark color schemes.
-   Expose a setting: Auto / Light / Dark.
+   Expose a setting: Auto / Light / Dark. ✅ **DONE (Chunk 1)**
 
 2. **Semantic color picker** (#39) — live per-token color editing in
    Settings > Appearance. Each of the 20 color tokens gets a color swatch
@@ -20,19 +19,27 @@ Two complementary features that round out the theme system:
 
 ## Architecture
 
-### Auto dark/light (#62)
+### Auto dark/light (#62) — SHIPPED
 
-- New config key: `theme_auto` (bool, default true) + `theme_mode`
-  ("auto" | "light" | "dark", default "auto").
-- Frontend: `useTheme.ts` already manages `data-theme` on `<html>`.
-  Add a `window.matchMedia('(prefers-color-scheme: dark)')` listener.
-  When mode is "auto", mirror the OS preference. When "light" or "dark",
-  force that scheme regardless.
-- Settings UI: replace the existing Light/Dark toggle with a 3-way segmented
-  control (Auto / Light / Dark).
-- Persist via `PATCH /api/ui/settings` (existing endpoint).
+- New config key `theme_mode` ("auto" | "light" | "dark", default "auto")
+  stored in `config.json` under the `web` key.
+- Backend: `GET /api/ui/settings` returns `{theme_mode}`;
+  `PATCH /api/ui/settings` accepts `{theme_mode}` and persists to config.
+- Frontend: `useTheme.ts` now manages `themeMode` state with a single
+  `useEffect` that:
+  - "auto" → adds `window.matchMedia('(prefers-color-scheme: dark)')` listener,
+    applies `autoDark` or `autoLight` sub-scheme dynamically.
+  - "light" → forces `autoLight` scheme.
+  - "dark" → forces `autoDark` scheme.
+  - Always writes effective scheme name to `chatwire-theme` localStorage key
+    (so `sonner.tsx` continues to work unchanged).
+- Settings UI: `ThemeSection` replaced the old dropdown (which had 'auto' as
+  an option) with a 3-way segmented control [Auto] [Light] [Dark], followed
+  by mode-appropriate sub-scheme pickers.
+- `allSchemes` reduced from 21 → 20 (removed the now-redundant 'auto' entry).
+- `test-setup.ts` got a `window.matchMedia` stub for jsdom compatibility.
 
-### Semantic color picker (#39)
+### Semantic color picker (#39) — NEXT
 
 - In Settings > Appearance > Colors section, below the scheme selector,
   add a grid of 20 color swatches — one per CSS variable.
@@ -47,18 +54,12 @@ Two complementary features that round out the theme system:
 
 ## Chunks
 
-### Chunk 1: Auto dark/light theme
+### Chunk 1: Auto dark/light theme ✅
 
-1. Add `theme_mode` to config schema + `ConfigModel` (default "auto").
-2. Update `useTheme.ts`:
-   - Accept `themeMode: "auto" | "light" | "dark"` from settings.
-   - On "auto": add `matchMedia` listener, set scheme from OS.
-   - On "light"/"dark": force that scheme.
-3. Update Settings UI: replace Light/Dark toggle with Auto/Light/Dark
-   segmented control.
-4. `PATCH /api/ui/settings` already handles arbitrary config keys — no
-   backend change needed beyond schema.
-5. Run build + tests. Commit. Push.
+1. Added `theme_mode` to config via `GET`/`PATCH /api/ui/settings`.
+2. Updated `useTheme.ts`: themeMode state, matchMedia listener, setThemeMode.
+3. Updated ThemeSection: 3-way segmented control replaces dropdown.
+4. Tests updated: 21→20 scheme count, setTheme→setThemeMode, matchMedia stub.
 
 ### Chunk 2: Semantic color picker
 
@@ -78,7 +79,7 @@ Two complementary features that round out the theme system:
 
 - **mbair**: v1.14.0. Loop script auto-deploys from git after each session.
 - **Tests**: 163 Vitest, 787 pytest.
-- **Phase 24**: All 4 chunks complete and pushed.
+- **Phase 25 Chunk 1**: Complete and pushed (commit 8d95a91).
 
 ## 2. Task list
 
@@ -86,7 +87,7 @@ Two complementary features that round out the theme system:
 - [x] Phase 24 Chunk 2: Theme package loading from ~/.chatwire/themes/
 - [x] Phase 24 Chunk 3: Settings UI — decoration editor + theme pack selector
 - [x] Phase 24 Chunk 4: Theme export/import + "Save as New Theme"
-- [ ] Phase 25 Chunk 1: Auto dark/light theme (3-way mode setting)
+- [x] Phase 25 Chunk 1: Auto dark/light theme (3-way mode setting)
 - [ ] Phase 25 Chunk 2: Semantic color picker (20-token live editor)
 
 ## 3. Follow-ups (not in this phase)
@@ -111,25 +112,43 @@ Two complementary features that round out the theme system:
 Read docs/HANDOFF.md in full. This is your state file.
 
 STATE: Phase 25 — Auto Dark/Light Theme + Semantic Color Picker.
-  Phase 24 complete. v1.14.0. 163 Vitest, 787 pytest.
+  Phase 25 Chunk 1 complete. v1.14.0. 163 Vitest, 787 pytest.
 
-PRIORITY: Phase 25 Chunk 1 — Auto dark/light theme.
+PRIORITY: Phase 25 Chunk 2 — Semantic color picker (20-token live editor).
 
-STEP 1: Read web/chatwire/config.py and find the config schema / ConfigModel.
-  Add `theme_mode: str = "auto"` (values: "auto" | "light" | "dark").
+BACKGROUND: The existing theme system stores CSS variables in themes.css.
+  The 20 color tokens are the semantic vars (--background, --foreground,
+  --primary, --secondary, etc.) used across all components.
+  The ThemeExportSection in SettingsPage.tsx already serializes these tokens
+  for export. Use the same list of token names for the color picker grid.
 
-STEP 2: Read web/frontend/src/hooks/useTheme.ts.
-  Extend it:
-  - If themeMode == "auto": listen to window.matchMedia('(prefers-color-scheme: dark)')
-    and set data-theme="dark" or data-theme="light" on <html> accordingly.
-    Update when OS preference changes.
-  - If themeMode == "light": force data-theme="light".
-  - If themeMode == "dark": force data-theme="dark".
+STEP 1: Read web/frontend/src/pages/SettingsPage.tsx around the
+  ThemeExportSection (search for "Export current theme") to find the
+  list of 20 CSS variable names used there.
 
-STEP 3: Read web/frontend/src/pages/SettingsPage.tsx (Appearance tab).
-  Replace the existing Light/Dark 2-way toggle with a 3-way segmented control:
-    [ Auto ]  [ Light ]  [ Dark ]
-  Wire it to theme_mode in settings. Use PATCH /api/ui/settings to persist.
+STEP 2: Create a new component `ColorTokenEditor` in SettingsPage.tsx
+  (or a separate file if large):
+    interface ColorTokenEditorProps {
+      token: string    // e.g. "--background"
+      label: string    // e.g. "Background"
+    }
+  - Reads current computed value via getComputedStyle(document.documentElement)
+    .getPropertyValue(token).trim()
+  - Shows: colored swatch square (16×16) + label + hidden <input type="color">
+    + "×" reset button
+  - Clicking swatch opens the hidden input (via useRef + .click())
+  - input onChange: document.documentElement.style.setProperty(token, color)
+  - Reset button onClick: document.documentElement.style.removeProperty(token)
+  - Track dirty state (whether this token has an inline override) so the
+    reset button is shown only when there is one
+
+STEP 3: Add `ColorTokenGrid` section in the Appearance accordion:
+  - A grid (grid-cols-2 or grid-cols-3) of ColorTokenEditor components
+  - A "Save overrides as theme" button at the bottom that opens the existing
+    save-as-new-theme dialog (or calls the existing ThemeExportSection's
+    save-as-new logic) with the current inline overrides pre-populated.
+  - Place this section between "Color Scheme" and "Decorations" in the
+    Appearance accordion.
 
 STEP 4: npm --prefix web/frontend run build && npm --prefix web/frontend test -- --run
   Fix any errors.
@@ -137,11 +156,10 @@ STEP 4: npm --prefix web/frontend run build && npm --prefix web/frontend test --
 STEP 5: python3 -m pytest tests/ --tb=short -q
   Fix any failures.
 
-STEP 6: git -C /home/mediafront/git/chatwire-dev add -p  # stage changes
-  git -C /home/mediafront/git/chatwire-dev commit -m "feat: Phase 25 Chunk 1 — auto dark/light theme mode"
-  git -C /home/mediafront/git/chatwire-dev push
+STEP 6: git add + commit "feat: Phase 25 Chunk 2 — semantic color token editor"
+  git push
 
-STEP 7: Update docs/HANDOFF.md: mark Chunk 1 done, write Chunk 2 as next prompt.
+STEP 7: Update docs/HANDOFF.md: mark Chunk 2 done, write Phase 26 as next.
   Commit + push the HANDOFF update.
 
 NOTE: Run pytest as: python3 -m pytest tests/ --tb=short -q
