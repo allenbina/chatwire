@@ -390,7 +390,8 @@ SELECT
     h.service AS service,
     m.is_sent AS is_sent,
     m.is_delivered AS is_delivered,
-    COALESCE(m.error, 0) AS error
+    COALESCE(m.error, 0) AS error,
+    m.payload_data AS payload_data
 FROM message m
 LEFT JOIN handle h ON m.handle_id = h.ROWID
 JOIN chat_message_join cmj ON cmj.message_id = m.ROWID
@@ -490,12 +491,45 @@ def _domain_from_url(url: str) -> str:
         return ""
 
 
-def _build_link_preview(text: str, attachments: list[dict]) -> dict | None:
+def _extract_rich_link_meta(payload_data: bytes | None) -> dict:
+    """Extract title and summary from NSKeyedArchiver payload_data blob.
+
+    Returns dict with 'title' and 'description' keys (may be empty strings).
+    """
+    if not payload_data:
+        return {"title": "", "description": ""}
+    try:
+        import plistlib
+        data = plistlib.loads(payload_data)
+        objects = data.get("$objects", [])
+
+        def _resolve_uid(uid) -> str:
+            """Resolve a plistlib.UID or int to the string at that index."""
+            idx = getattr(uid, "data", uid) if uid is not None else None
+            if idx is not None and isinstance(idx, int) and 0 < idx < len(objects):
+                val = objects[idx]
+                return val if isinstance(val, str) else ""
+            return ""
+
+        # The richLinkMetadata object is at index 2; title and summary are UIDs
+        if len(objects) > 2 and isinstance(objects[2], dict):
+            meta = objects[2]
+            title = _resolve_uid(meta.get("title"))
+            description = _resolve_uid(meta.get("summary"))
+            return {"title": title, "description": description}
+    except Exception:
+        pass
+    return {"title": "", "description": ""}
+
+
+def _build_link_preview(text: str, attachments: list[dict],
+                        payload_data: bytes | None = None) -> dict | None:
     """If a message has URL text + pluginPayloadAttachment images, return a
     link preview dict; otherwise None.
 
     Picks the largest plugin attachment as the preview image (the smaller one
-    is usually a favicon). Returns dict with keys: url, domain, image_path.
+    is usually a favicon). Returns dict with keys: url, domain, image_path,
+    title, description.
     """
     plugin_atts = [a for a in attachments if a.get("is_plugin")]
     if not plugin_atts:
@@ -506,10 +540,13 @@ def _build_link_preview(text: str, attachments: list[dict]) -> dict | None:
     # Pick the largest plugin attachment as the preview image.
     best = max(plugin_atts, key=lambda a: a.get("total_bytes", 0))
     url = urls[0]
+    meta = _extract_rich_link_meta(payload_data)
     return {
         "url": url,
         "domain": _domain_from_url(url),
         "image_path": best["path"],
+        "title": meta.get("title", ""),
+        "description": meta.get("description", ""),
     }
 
 
@@ -548,7 +585,8 @@ SELECT
     COALESCE(h.service, '') AS service,
     m.is_sent AS is_sent,
     m.is_delivered AS is_delivered,
-    COALESCE(m.error, 0) AS error
+    COALESCE(m.error, 0) AS error,
+    m.payload_data AS payload_data
 FROM message m
 LEFT JOIN handle h ON m.handle_id = h.ROWID
 JOIN chat_message_join cmj ON cmj.message_id = m.ROWID
@@ -1000,7 +1038,7 @@ def history_for(
     for r in reversed(rows):
         body = (r["text"] or "").replace("\ufffc", "").replace("\ufffd", "").strip()
         atts = atts_by_msg.get(r["rowid"], [])
-        preview = _build_link_preview(body, atts)
+        preview = _build_link_preview(body, atts, r["payload_data"] if "payload_data" in r.keys() else None)
         # Hide plugin attachments from the normal attachment list when
         # they've been folded into a link preview card.
         if preview:
@@ -1079,7 +1117,7 @@ def history_for_group(
         body = (r["text"] or "").replace("￼", "").replace("\ufffd", "").strip()
         sender = r["sender_handle"] or ""
         atts = atts_by_msg.get(r["rowid"], [])
-        preview = _build_link_preview(body, atts)
+        preview = _build_link_preview(body, atts, r["payload_data"] if "payload_data" in r.keys() else None)
         if preview:
             atts = [a for a in atts if not a.get("is_plugin")]
         entry = {
