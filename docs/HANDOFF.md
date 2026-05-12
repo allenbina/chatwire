@@ -1,73 +1,82 @@
-# Handoff — Phase 32: Plugin cleanup, text overflow, SMS unicode
+# Handoff — Phase 33: Hover action bar, tapback tooltips, mark-all-read, dummy plugin
 
-> Phase 32 shipped (2026-05-12, commit 38a79d8).
-> 898 pytest + 171 Vitest — all green. Deployed to mbair.
+> Phase 33 shipped (2026-05-12, commit 4e35360).
+> 900 pytest + 169 Vitest — all green. Deployed to mbair.
 
 ## §1 Current state
 
-- **mbair**: commit 38a79d8 deployed and healthy (`/healthz` → ok, v1.14.0).
-- **Tests**: 898 pytest / 171 Vitest — all green.
-- **PyPI**: v1.14.0 (no version bump — feature/fix work, deploy from git+ssh).
+- **mbair**: commit 4e35360 deployed and healthy (`/healthz` → ok, v1.14.0).
+- **Tests**: 900 pytest / 169 Vitest — all green.
+- **PyPI**: v1.14.0 (no version bump — feature work, deploy from git+ssh).
 - **Deploy pipeline**: `dist/` committed to git. Deploy via pip --force-reinstall
   --no-deps from git+ssh works end-to-end.
 - **Open bugs**: 0.
 
-## §2 What shipped in Phase 32 (2026-05-12)
+## §2 What shipped in Phase 33 (2026-05-12)
 
-### Chunk 1 — Plugin system cleanup
+### Chunk 1 — Hover action bar (reactions + reply + edit + unsend)
 
-- **Deleted** `chatwire-plugins/chatwire-ntfy/` directory and `chatwire-ntfy.md`
-  (replaced by chatwire-apprise; package already uninstalled on mbair).
-- **Updated** `chatwire-plugins/plugins.json`:
-  - Removed deprecated `chatwire-ntfy` entry.
-  - Added `chatwire-webhook` (action/notify tags, pypi: chatwire-webhook).
-  - Added `chatwire-stats` (ui tag, unsigned, dummy marketplace entry for testing).
-  - Added `tags` arrays to all existing entries.
-- **Fixed** `MarketplaceSection` in `PluginsPage.tsx`:
-  - Added `deprecated?: boolean` to `RegistryPlugin` interface.
-  - `filtered` now excludes `p.deprecated` entries AND already-installed plugins
-    (`installedNames.has(p.pypi) || installedNames.has(p.name)`).
-  - Previously, installed plugins showed an "Installed ✓" badge in the browse
-    list; now they are hidden from the list entirely.
+- **MessageBubble.tsx**: onMouseEnter/onMouseLeave → shows `HoverActionBar` floating
+  above the bubble; 500ms onTouchStart/End long-press on mobile does the same.
+- **HoverActionBar** (MessageBubble.tsx):
+  - Left side: ❤️ 👍 👎 😂 ‼️ ❓ quick-reaction buttons → `POST /api/ui/tapback`
+  - Right side: Reply (fires `onReply`), Edit (inline textarea), Unsend (confirm dialog)
+  - Edit/Unsend buttons disabled + tooltip when macOS < 13 (Ventura)
+  - Edit mode: inline `<input>` with Save/Cancel; Enter submits, Escape cancels
+- **api_ui.py**: added `/tapback`, `/edit`, `/unsend` (all via AppleScript osascript)
+  and `/macos-version` → `{major, minor}` for frontend Ventura gating.
+- **ChatPage.tsx**: fetches `macosVersion` (staleTime: Infinity), wires `ventura` and
+  `onReply` into `MessageList` → `MessageBubble`; holds `replyTo: Message | null` state.
+- **ComposeBox.tsx**: new props `replyToGuid`, `replyToText`, `onClearReply`; shows
+  dismissible "Replying to: …" banner; sends `reply_to_guid` in the POST body.
+- **api.ts**: `sendTapback`, `unsendMessage`, `editMessage`, `getMacosVersion`;
+  `sendMessage` gains optional `replyToGuid` param.
 
-### Chunk 2 — Text overflow fixes
+### Chunk 2 — Tapback sender tooltips
 
-- **SettingsPage.tsx** — notification depth `<select>` elements: added `min-w-0`
-  to force the flex-1 select to respect its container width (prevents long option
-  labels like `'Minimal — "New message" (no sender, no content)'` from overflowing).
-- **PluginsPage.tsx** — marketplace card descriptions: added `break-words`.
-- **PluginsPage.tsx** — SchemaForm hint text: added `break-words`.
+- **main.py `TAPBACK_SQL`**: replaced `COUNT(*)/GROUP BY` with per-row join on
+  `handle` table to get `sender_handle` + `date` per tapback.
+- **`_fetch_tapbacks`**: now returns `{type, senders: [{name, time}]}` instead of
+  `{type, count}`.  `is_from_me → "You"`, otherwise `_name(handle_str)`.
+- **TapbackBar** (MessageBubble.tsx): `title` tooltip = `"Name · time\nName · time"`;
+  compact display still shows `❤️ 2` for multiple senders.
+- **api.ts**: `Message.tapbacks` type updated to `{type, senders: {name, time}[]}[]`.
+- **main.py**: `guid` field now included in `history_for` and `history_for_group`
+  response entries (needed for reply-to wiring).
 
-### Chunk 3 — Theme dropdown verified (code inspection, no fixes needed)
+### Chunk 3 — Mark-all-read contextual footer icon
 
-The unified theme dropdown shipped in 6e1b26c is correct:
-- Scheme switch → `handleMainSchemeChange` updates `autoDark`/`autoLight`;
-  `ColorEditorSection` MutationObserver on `data-theme` reloads per-scheme
-  overrides from server automatically.
-- Day/Night checkbox → `toggleDayNight` sets mode to `'auto'`; night scheme
-  picker shown conditionally via `{isDayNight && ...}`.
-- "Reset to defaults" → `DELETE /api/ui/theme-override?theme=<slug>` scoped
-  to current scheme only.
-- Visual QA skipped (headless) — note for next interactive session.
+- **Layout.tsx**: shares `['conversations']` query cache (no extra network request);
+  `hasUnseen` drives conditional render of `CheckCheck` icon in sidebar footer.
+  Clicking calls `markAllSeen` mutation; clears app badge on success.
+- **ConversationList.tsx**: removed old `hasUnseen` check and "Mark all read" text
+  button from the top of the list.
+- Tests: 2 old ConversationList "Mark all read" button tests removed; 1 updated
+  to assert the button is absent from ConversationList.
 
-### Bonus — SMS reaction unicode fix (`web/sms_reactions.py`)
+### Chunk 4 — Dummy test plugin for marketplace testing
 
-- Pre-existing uncommitted fix included in this commit.
-- `_SMS_REACTION_RE` now accepts curly/unicode left+right double quotes
-  (`\u201c`/`\u201d`) in addition to straight `"`.
-- Strip Android zero-width spaces (hair space, ZWNJ, ZWJ, BOM) before matching.
+- **`chatwire-plugins/chatwire-example/`**: minimal `pyproject.toml` (TIER=ui) +
+  `chatwire_example/__init__.py` (no-op). For testing the install/uninstall flow.
+- **plugins.json**: added `chatwire-example` entry with icon `🧪`.
+
+### Follow-ups (done)
+
+- Uninstalled `chatwire-ntfy` from mbair (was still pip-installed).
+- Deleted `~/.chatwire/plugin_registry_cache.json` on mbair to force refresh.
 
 ## §3 Open bugs
 
 None.
 
-## §4 Follow-ups (Phase 33+ candidates)
+## §4 Follow-ups (Phase 34+ candidates)
+
+**Phase 33 Chunk 5** (queued, not yet started):
+- Extract Rose Pine built-in theme to a plugin (`chatwire-theme-rosepine`).
+  See original spec in §6 below.
 
 **Plugin system**:
-- On mbair, `chatwire-ntfy` may still be pip-installed — run
-  `pip uninstall chatwire-ntfy` if it shows in the installed plugins list.
-- Registry cache on mbair may still have the old `plugins.json` for up to 24h;
-  delete `~/.chatwire/plugin_registry_cache.json` to force refresh.
+- Registry cache was cleared on mbair; next startup will re-fetch `plugins.json`.
 
 **Theme ecosystem**:
 - Visual QA of unified theme dropdown — needs interactive session on mbair.
@@ -90,14 +99,31 @@ None.
 
 **Infrastructure**:
 - Set up plinux-local test env (chat.db snapshot, separate port)
-- Public repo sync: chatwire-dev → chatwire (Phases 13-32 not synced)
+- Public repo sync: chatwire-dev → chatwire (Phases 13-33 not synced)
 
 ## §5 Architecture notes
+
+### Hover action bar (added Phase 33)
+- Triggered by `group/bubble` hover (desktop) or 500ms long-press (mobile).
+- `HoverActionBar` renders as `absolute bottom-full` above the bubble content div.
+- Quick reactions → `POST /api/ui/tapback {rowid, type}` → AppleScript `react with reaction`.
+- Edit/Unsend require Ventura (macOS 13+); `GET /api/ui/macos-version` returns
+  `{major, minor}`, fetched once at stale:Infinity in ChatPage.
+- Reply → sets `replyTo: Message | null` in ChatPage; ComposeBox shows banner and
+  passes `reply_to_guid` to `/api/ui/send`. (AppleScript doesn't wire threading in
+  Messages.app, but the guid is sent informally for future backend support.)
+
+### Tapback senders (updated Phase 33)
+- `_fetch_tapbacks` returns `{type, senders: [{name, time}]}[]` per guid.
+- `TapbackBar` title tooltip shows "Name · HH:MM AM/PM" per sender.
+
+### Mark-all-read footer icon (added Phase 33)
+- `CheckCheck` from lucide, sidebar footer, appears only when `hasUnseen`.
+- Shares `['conversations']` query — no extra network request vs. ConversationList.
 
 ### Plugin marketplace filtering (updated Phase 32)
 - `plugins.json` now has `tags` on all entries; no deprecated entries remain.
 - Frontend `MarketplaceSection` filters: `p.deprecated || installedNames.has(p.pypi) || installedNames.has(p.name)` → exclude.
-- `installedNames = new Set(plugins.flatMap((p) => [p.name, p.dist_name ?? '']))` — covers both Python module name and PyPI dist name.
 
 ### Color editor — contrast pairs (added Phase 31 Chunk 3)
 - `CONTRAST_PAIRS` in `SettingsPage.tsx` maps each CSS variable to its semantic
@@ -158,55 +184,14 @@ None.
 - `GET /api/ui/whitelist` returns `{contacts: [{name, handles[], whitelisted}], group_chats: [...]}`
 - Frontend groups handles by contact with expand/collapse per card
 
-## 6. Next prompt
+## §6 Next prompt
 
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Phase 32 complete (commit 38a79d8). 898 pytest, 171 Vitest — all green.
+STATE: Phase 33 complete (commit 4e35360). 900 pytest, 169 Vitest — all green.
 
-PRIORITY: Work through these chunks in order:
-
-Chunk 1: Hover action bar — reactions + reply + edit + unsend (#9)
-  See full spec at https://github.com/allenbina/chatwire-dev/issues/9
-  Desktop: hover over message bubble → show floating action bar
-  Mobile: long press (500ms) → show as centered popover with backdrop
-
-  Left side (reactions): ❤️ 👍 👎 😂 ‼️ ❓ + emoji picker icon
-  Right side (actions): Reply, Edit (from_me only), Unsend (from_me only)
-
-  Sending reactions:
-  - POST /api/ui/tapback with {rowid, type} → backend sends via AppleScript
-  - Edit/Unsend: Ventura 13+ only. Grey out with tooltip on older macOS.
-  - Reply: set reply_to context in ComposeBox, send with reply_to_guid
-
-  Mobile long-press:
-  - onTouchStart starts 500ms timer, onTouchEnd cancels if < 500ms
-  - Show as popover with larger touch targets + backdrop tap to dismiss
-
-Chunk 2: Tapback sender tooltips
-  Change tapback data from {type, count} to {type, senders: [{name, time}]}
-  Backend: _fetch_tapbacks needs to return per-sender data from
-  associated_message_guid join (handle → name).
-  Frontend: keep compact display (❤️ 2) but hover tooltip shows:
-    "Karila · 3:45 PM
-     Isaac · 3:47 PM"
-
-Chunk 3: "Mark all read" contextual footer icon
-  Add a checkmark icon (CheckCheck from lucide) to the sidebar footer
-  that only appears when there are unread conversations. Clicking it
-  calls markAllSeen (same as Shift+Escape). Follows the same pattern
-  as the sun/moon icon — contextual, appears only when relevant.
-  Remove the "Mark all read" text button from the top of ConversationList.
-
-Chunk 4: Dummy test plugin for marketplace testing
-  Create chatwire-plugins/chatwire-example/ with:
-  - pyproject.toml (name: chatwire-example, TIER: ui)
-  - Minimal __init__.py that does nothing (just registers as a plugin)
-  - Add to plugins.json with icon "🧪" and description "Example plugin
-    for testing install/uninstall. Does nothing."
-  This gives us an uninstalled plugin in the marketplace to test the
-  install/uninstall flow.
+PRIORITY: Phase 33 Chunk 5 (queued from last session):
 
 Chunk 5: Extract a built-in theme to a plugin (#10)
   - Pick one built-in scheme (e.g. Rose Pine) and move it out of
@@ -219,9 +204,10 @@ Chunk 5: Extract a built-in theme to a plugin (#10)
   - Also create an example/template theme plugin with comments for
     community theme authors
 
-FOLLOW-UPS (do after chunks if time):
-  - Uninstall chatwire-ntfy on mbair if still pip-installed
-  - Delete stale plugin registry cache: rm -f ~/.chatwire/plugin_registry_cache.json
+FOLLOW-UPS (after Chunk 5 if time):
+  - Visual QA note: hover action bar, tapback tooltips, mark-all-read
+    icon require interactive session on mbair — skip and note if headless.
+  - Public repo sync: chatwire-dev → chatwire (Phases 13-33 not synced)
 
 Run: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 Run: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
@@ -234,8 +220,8 @@ DEPLOY:
   ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.web && /bin/launchctl kickstart -k gui/501/dev.chatwire.bridge"
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
-After EACH chunk — commit, push, deploy, and notify:
-  curl -s -d "Phase 33 Chunk N complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+After work — commit, push, deploy, and notify:
+  curl -s -d "Phase 33 Chunk 5 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 
 NOTE: Run pytest as: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 ```
