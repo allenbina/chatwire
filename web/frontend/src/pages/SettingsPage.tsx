@@ -420,84 +420,95 @@ function CustomCssSection() {
 }
 
 function ThemeSection() {
-  const { themeMode, setThemeMode, setAccentColor, allSchemes, autoDark, autoLight, setAutoDark, setAutoLight } = useTheme()
+  const { themeMode, setThemeMode, setAccentColor, allSchemes, autoDark, setAutoDark, setAutoLight } = useTheme()
 
+  const isDayNight = themeMode === 'auto'
   const darkSchemes = allSchemes.filter((s) => !s.isLight)
   const lightSchemes = allSchemes.filter((s) => s.isLight)
+  const currentScheme = document.documentElement.getAttribute('data-theme') || autoDark
+
+  function handleMainSchemeChange(name: string) {
+    const scheme = allSchemes.find((s) => s.name === name)
+    if (!scheme) return
+    setAccentColor('')
+    applyThemeOverride('')
+    if (scheme.isLight) {
+      setAutoLight(name)
+      if (!isDayNight) setThemeMode('light')
+    } else {
+      setAutoDark(name)
+      if (!isDayNight) setThemeMode('dark')
+    }
+  }
+
+  function toggleDayNight(checked: boolean) {
+    if (checked) {
+      setThemeMode('auto')
+    } else {
+      const scheme = allSchemes.find((s) => s.name === currentScheme)
+      setThemeMode(scheme?.isLight ? 'light' : 'dark')
+    }
+  }
 
   return (
     <div className="space-y-4">
-      {/* 3-way color mode segmented control */}
+      {/* Main theme picker — all schemes */}
       <div>
-        <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">
-          Color mode
-        </p>
-        <div className="flex rounded-md overflow-hidden border border-border">
-          {(['auto', 'light', 'dark'] as const).map((mode) => (
-            <button
-              key={mode}
-              type="button"
-              onClick={() => setThemeMode(mode)}
-              className={cn(
-                'flex-1 px-3 py-1.5 text-sm font-medium transition-colors capitalize',
-                themeMode === mode
-                  ? 'bg-primary text-primary-foreground'
-                  : 'bg-background text-foreground hover:bg-accent',
-              )}
-            >
-              {mode === 'auto' ? 'Auto' : mode === 'light' ? 'Light' : 'Dark'}
-            </button>
-          ))}
+        <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">
+          Theme
+        </label>
+        <select
+          value={currentScheme}
+          onChange={(e) => handleMainSchemeChange(e.target.value)}
+          className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-sm"
+        >
+          <optgroup label="Dark">
+            {darkSchemes.map((s) => (
+              <option key={s.name} value={s.name}>{s.label}</option>
+            ))}
+          </optgroup>
+          <optgroup label="Light">
+            {lightSchemes.map((s) => (
+              <option key={s.name} value={s.name}>{s.label}</option>
+            ))}
+          </optgroup>
+        </select>
+      </div>
+
+      {/* Day / Night toggle */}
+      <label className="flex items-center gap-2 cursor-pointer select-none">
+        <input
+          type="checkbox"
+          checked={isDayNight}
+          onChange={(e) => toggleDayNight(e.target.checked)}
+          className="rounded border-border"
+        />
+        <span className="text-sm text-foreground">Day / Night</span>
+        <span className="text-xs text-muted-foreground">
+          (auto-switch with OS dark mode)
+        </span>
+      </label>
+
+      {/* Night scheme picker — only when day/night is on */}
+      {isDayNight && (
+        <div className="p-3 border border-border rounded-lg bg-muted/30">
+          <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">
+            Night scheme
+          </label>
+          <select
+            value={autoDark}
+            onChange={(e) => { setAutoDark(e.target.value); setAccentColor(''); applyThemeOverride('') }}
+            className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-sm"
+          >
+            {darkSchemes.map((s) => (
+              <option key={s.name} value={s.name}>{s.label}</option>
+            ))}
+          </select>
+          <p className="text-xs text-muted-foreground mt-1.5">
+            The main theme is used during the day. This one activates when your OS switches to dark mode.
+          </p>
         </div>
-        <p className="text-xs text-muted-foreground mt-1.5">
-          {themeMode === 'auto'
-            ? 'Follows your OS dark/light preference.'
-            : themeMode === 'light'
-              ? 'Always uses the light scheme.'
-              : 'Always uses the dark scheme.'}
-        </p>
-      </div>
-
-      {/* Sub-scheme pickers */}
-      <div className={cn(
-        'grid gap-4 p-3 border border-border rounded-lg bg-muted/30',
-        themeMode === 'auto' ? 'grid-cols-2' : 'grid-cols-1',
-      )}>
-        {(themeMode === 'auto' || themeMode === 'dark') && (
-          <div>
-            <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">
-              Dark scheme
-            </label>
-            <select
-              value={autoDark}
-              onChange={(e) => { setAutoDark(e.target.value); setAccentColor(''); applyThemeOverride('') }}
-              className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-sm"
-            >
-              {darkSchemes.map((s) => (
-                <option key={s.name} value={s.name}>{s.label}</option>
-              ))}
-            </select>
-          </div>
-        )}
-        {(themeMode === 'auto' || themeMode === 'light') && (
-          <div>
-            <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">
-              Light scheme
-            </label>
-            <select
-              value={autoLight}
-              onChange={(e) => { setAutoLight(e.target.value); setAccentColor(''); applyThemeOverride('') }}
-              className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-sm"
-            >
-              {lightSchemes.map((s) => (
-                <option key={s.name} value={s.name}>{s.label}</option>
-              ))}
-            </select>
-          </div>
-        )}
-      </div>
-
-      {/* Accent color picker removed — full color editor below covers all variables */}
+      )}
     </div>
   )
 }
@@ -578,10 +589,83 @@ function _hexToHslStr(hex: string): string {
   return `${Math.round(hue * 360)} ${Math.round(s * 100)}% ${Math.round(l * 100)}%`
 }
 
+/** Convert #rrggbb hex to WCAG relative luminance. */
+function _hexToLuminance(hex: string): number {
+  const h2 = hex.replace('#', '')
+  if (h2.length !== 6) return 0
+  const toLinear = (c: number) => {
+    const v = c / 255
+    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)
+  }
+  const r = toLinear(parseInt(h2.slice(0, 2), 16))
+  const g = toLinear(parseInt(h2.slice(2, 4), 16))
+  const b = toLinear(parseInt(h2.slice(4, 6), 16))
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+/** WCAG contrast ratio between two hex colors (range 1–21). */
+function _contrastRatio(hex1: string, hex2: string): number {
+  const l1 = _hexToLuminance(hex1)
+  const l2 = _hexToLuminance(hex2)
+  const lighter = Math.max(l1, l2)
+  const darker = Math.min(l1, l2)
+  return (lighter + 0.05) / (darker + 0.05)
+}
+
+/**
+ * For each editable color variable, the variable it should be contrasted
+ * against for the WCAG badge (typically its semantic background partner).
+ */
+const CONTRAST_PAIRS: Record<string, string> = {
+  'foreground':           'background',
+  'primary':              'background',
+  'primary-foreground':   'primary',
+  'secondary':            'background',
+  'secondary-foreground': 'secondary',
+  'muted':                'background',
+  'muted-foreground':     'muted',
+  'card':                 'background',
+  'card-foreground':      'card',
+  'accent':               'background',
+  'border':               'background',
+  'input':                'background',
+  'destructive':          'background',
+  'success':              'background',
+  'warning':              'background',
+  'info':                 'background',
+  'msg-me':               'background',
+  'msg-them':             'background',
+  'msg-sms':              'background',
+}
+
+/** Small WCAG AA / AAA compliance pill. */
+function ContrastBadge({ ratio }: { ratio: number }) {
+  let label: string
+  let cls: string
+  if (ratio >= 7) {
+    label = 'AAA'; cls = 'text-success'
+  } else if (ratio >= 4.5) {
+    label = 'AA'; cls = 'text-primary'
+  } else if (ratio >= 3) {
+    label = 'AA⁺'; cls = 'text-warning'
+  } else {
+    label = '✗'; cls = 'text-destructive'
+  }
+  return (
+    <span
+      className={cn('text-[9px] font-bold shrink-0 w-7 text-right', cls)}
+      title={`Contrast ratio ${ratio.toFixed(1)}:1 (paired background)`}
+    >
+      {label}
+    </span>
+  )
+}
+
 function ColorEditorSection() {
   const [theme, setTheme] = useState<string>('')
   const [overrides, setOverrides] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState(false)
+  const importRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     function loadForScheme() {
@@ -661,6 +745,46 @@ function ColorEditorSection() {
     URL.revokeObjectURL(url)
   }
 
+  async function handleImportJson(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    if (!file) return
+    try {
+      const text = await file.text()
+      const data = JSON.parse(text) as { theme?: string; colors?: Record<string, string> }
+      const colors = data.colors
+      if (!colors || typeof colors !== 'object') {
+        toast.error('Invalid format: missing "colors" field')
+        return
+      }
+      // Apply overrides locally
+      const next = { ...overrides }
+      for (const [k, v] of Object.entries(colors)) {
+        if (typeof v === 'string' && v.trim()) {
+          next[k] = v
+          document.documentElement.style.setProperty(`--${k}`, v)
+        }
+      }
+      setOverrides(next)
+      // Persist to server
+      await fetch('/api/ui/theme-override', {
+        method: 'PATCH',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ theme, colors }),
+      })
+      const r = await fetch('/api/ui/theme-override/css', { credentials: 'same-origin' })
+      if (r.ok) {
+        const cssData = (await r.json()) as { css: string }
+        applyThemeOverride(cssData.css)
+      }
+      toast.success(`Imported ${Object.keys(colors).length} color overrides`)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Import failed')
+    } finally {
+      if (importRef.current) importRef.current.value = ''
+    }
+  }
+
   const groups = Array.from(new Set(COLOR_VAR_DEFS.map((v) => v.group)))
 
   return (
@@ -675,13 +799,21 @@ function ColorEditorSection() {
       {groups.map((group) => (
         <div key={group}>
           <p className="text-xs font-semibold text-muted-foreground mb-2">{group}</p>
-          <div className="grid grid-cols-2 gap-x-4 gap-y-1">
+          <div className="grid grid-cols-1 gap-y-0.5">
             {COLOR_VAR_DEFS.filter((v) => v.group === group).map(({ key, label }) => {
               const currentHsl =
                 overrides[key] ||
                 getComputedStyle(document.documentElement).getPropertyValue(`--${key}`).trim()
               const hex = _hslStrToHex(currentHsl)
               const isOverridden = !!overrides[key]
+              const pairKey = CONTRAST_PAIRS[key]
+              let ratio = 0
+              if (pairKey) {
+                const pairHsl =
+                  overrides[pairKey] ||
+                  getComputedStyle(document.documentElement).getPropertyValue(`--${pairKey}`).trim()
+                ratio = _contrastRatio(hex, _hslStrToHex(pairHsl))
+              }
               return (
                 <div key={key} className="flex items-center gap-2 py-0.5">
                   <input
@@ -693,20 +825,24 @@ function ColorEditorSection() {
                   />
                   <span
                     className={cn(
-                      'text-xs truncate',
+                      'text-xs flex-1 truncate min-w-0',
                       isOverridden ? 'text-foreground font-medium' : 'text-muted-foreground',
                     )}
                   >
                     {label}
                     {isOverridden && <span className="ml-1 text-primary">•</span>}
                   </span>
+                  <span className="text-[10px] font-mono text-muted-foreground/60 shrink-0 tabular-nums">
+                    {hex}
+                  </span>
+                  {pairKey && <ContrastBadge ratio={ratio} />}
                 </div>
               )
             })}
           </div>
         </div>
       ))}
-      <div className="flex gap-3 pt-1">
+      <div className="flex gap-3 pt-1 flex-wrap">
         <button
           type="button"
           onClick={exportJson}
@@ -716,11 +852,26 @@ function ColorEditorSection() {
         </button>
         <button
           type="button"
+          onClick={() => importRef.current?.click()}
+          className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+        >
+          Import JSON
+        </button>
+        <button
+          type="button"
           onClick={resetOverrides}
           className="text-xs text-muted-foreground hover:text-destructive transition-colors"
         >
           Reset to defaults
         </button>
+        <input
+          ref={importRef}
+          type="file"
+          accept=".json"
+          className="hidden"
+          onChange={handleImportJson}
+          aria-label="Import color overrides JSON"
+        />
       </div>
     </div>
   )
