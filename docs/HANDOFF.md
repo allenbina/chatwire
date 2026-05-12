@@ -178,7 +178,7 @@
 - #25 Uninstaller testing
 - #1 Mac DMG, #2 Custom marketplaces
 
-## §6 Next prompt
+## 6. Next prompt
 
 ```
 Read docs/HANDOFF.md in full. This is your state file.
