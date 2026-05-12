@@ -37,6 +37,7 @@ export interface LinkPreview {
 
 export interface Message {
   rowid: number
+  guid?: string
   date: number
   from_me: boolean
   ts: string
@@ -49,8 +50,8 @@ export interface Message {
   // read receipt (from_me iMessage only)
   read?: boolean
   read_at?: string
-  // tapback reactions (any message)
-  tapbacks?: { type: string; count: number }[]
+  // tapback reactions (any message) — {type, senders: [{name, time}]}
+  tapbacks?: { type: string; senders: { name: string; time: string }[] }[]
   // inline reply context (any message that is a reply)
   reply_to?: { rowid: number; text: string; sender: string }
   // location share
@@ -225,12 +226,48 @@ export async function sendMessage(
   id: string,
   text: string,
   isGroup = false,
+  replyToGuid = '',
 ): Promise<{ status: string; hint: string; service: string }> {
+  const payload = isGroup
+    ? { handle: '', guid: id, text, reply_to_guid: replyToGuid }
+    : { handle: id, text, reply_to_guid: replyToGuid }
   return fetchJson('/api/ui/send', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(isGroup ? { handle: '', guid: id, text } : { handle: id, text }),
+    body: JSON.stringify(payload),
   })
+}
+
+// ---------------------------------------------------------------------------
+// Tapback / Edit / Unsend
+// ---------------------------------------------------------------------------
+
+export async function sendTapback(rowid: number, type: string): Promise<void> {
+  await fetchJson('/api/ui/tapback', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ rowid, type }),
+  })
+}
+
+export async function unsendMessage(rowid: number): Promise<void> {
+  await fetchJson('/api/ui/unsend', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ rowid }),
+  })
+}
+
+export async function editMessage(rowid: number, text: string): Promise<void> {
+  await fetchJson('/api/ui/edit', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ rowid, text }),
+  })
+}
+
+export async function getMacosVersion(): Promise<{ major: number; minor: number }> {
+  return fetchJson('/api/ui/macos-version')
 }
 
 export async function sendFile(

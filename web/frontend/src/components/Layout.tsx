@@ -12,14 +12,15 @@
  */
 import { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
-import { LogOut, Settings, Puzzle, Palette, ScrollText, Sun, Moon } from 'lucide-react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { LogOut, Settings, Puzzle, Palette, ScrollText, Sun, Moon, CheckCheck } from 'lucide-react'
 import { useChatStore } from '../store'
 import { useTheme } from '../hooks/useTheme'
 import { SlidingHighlight } from './SlidingHighlight'
 import { ConversationList } from './ConversationList'
 import { SlotRenderer } from '../plugins/SlotRenderer'
 import { useOnline } from '../hooks/useOnline'
+import { fetchConversations, markAllSeen } from '../api'
 import {
   Sheet,
   SheetContent,
@@ -34,6 +35,7 @@ function SidebarContent() {
   const setSidebarOpen = useChatStore((s) => s.setSidebarOpen)
   const isOnline = useOnline()
   const { themeMode, setThemeMode } = useTheme()
+  const qc = useQueryClient()
 
   const { data: authData } = useQuery<{ has_password: boolean }>({
     queryKey: ['auth-has-password'],
@@ -42,6 +44,26 @@ function SidebarContent() {
     staleTime: 60_000,
   })
   const hasPassword = authData?.has_password ?? false
+
+  // Share the cached conversations query (no extra network request)
+  const { data: convos } = useQuery({
+    queryKey: ['conversations'],
+    queryFn: fetchConversations,
+    staleTime: 10_000,
+  })
+  const hasUnseen = convos?.some((c) => c.unseen) ?? false
+
+  const markAllMutation = useMutation({
+    mutationFn: markAllSeen,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['conversations'] })
+      if ('clearAppBadge' in navigator) {
+        ;(navigator as Navigator & { clearAppBadge: () => Promise<void> })
+          .clearAppBadge()
+          .catch(() => {})
+      }
+    },
+  })
 
   return (
     <div className="flex flex-col h-full bg-sidebar-bg">
@@ -104,6 +126,19 @@ function SidebarContent() {
           >
             <ScrollText className="w-5 h-5" />
           </Link>
+          {hasUnseen && (
+            <button
+              type="button"
+              data-slide-item
+              onClick={() => markAllMutation.mutate()}
+              disabled={markAllMutation.isPending}
+              className="p-2 rounded-lg text-muted-foreground hover:text-primary transition-colors"
+              title="Mark all read"
+              aria-label="Mark all read"
+            >
+              <CheckCheck className="w-4 h-4" />
+            </button>
+          )}
           {themeMode === 'auto' && (
             <button
               type="button"

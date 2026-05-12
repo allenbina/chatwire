@@ -175,8 +175,6 @@ export function ConversationList() {
     },
   })
 
-  const hasUnseen = data?.some((c) => c.unseen) ?? false
-
   // Shift+Escape — mark all read from anywhere in the app
   useEffect(() => {
     function handleKey(e: KeyboardEvent) {
@@ -214,18 +212,6 @@ export function ConversationList() {
 
   return (
     <nav aria-label="Conversations">
-      {hasUnseen && (
-        <div className="flex justify-end px-3 py-1 border-b border-border">
-          <button
-            type="button"
-            onClick={() => markAllMutation.mutate()}
-            disabled={markAllMutation.isPending}
-            className="text-[10px] text-muted-foreground hover:text-primary transition-colors"
-          >
-            Mark all read
-          </button>
-        </div>
-      )}
       <SlidingHighlight highlightClass="bg-accent rounded-[var(--sidebar-active-radius)]">
         <ul role="list" className="py-1">
           {data.map((c) => (

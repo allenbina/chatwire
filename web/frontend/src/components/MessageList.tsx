@@ -23,6 +23,8 @@ interface MessageListProps {
   handle: string
   isGroup?: boolean
   lastSeenRowid?: number
+  ventura?: boolean
+  onReply?: (msg: Message) => void
 }
 
 // Stable empty array — avoids returning a new [] on every render when there
@@ -63,7 +65,7 @@ function collapseSmsFallback(messages: Message[]): Message[] {
   return result
 }
 
-export function MessageList({ handle, isGroup = false, lastSeenRowid = 0 }: MessageListProps) {
+export function MessageList({ handle, isGroup = false, lastSeenRowid = 0, ventura = false, onReply }: MessageListProps) {
   const queryClient = useQueryClient()
   const optimistic = useChatStore((s) => s.optimistic[handle] ?? EMPTY_OPTIMISTIC)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -297,6 +299,8 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0 }: Mess
                   )
                   el?.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
                 }}
+                ventura={ventura}
+                onReply={onReply}
               />
             </div>
           ))}

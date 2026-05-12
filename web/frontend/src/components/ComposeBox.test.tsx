@@ -124,7 +124,7 @@ describe('ComposeBox', () => {
     await user.type(screen.getByRole('textbox', { name: /type a message/i }), 'hello{Enter}')
 
     expect(mockedSendMessage).toHaveBeenCalledOnce()
-    expect(mockedSendMessage).toHaveBeenCalledWith(HANDLE, 'hello', false)
+    expect(mockedSendMessage).toHaveBeenCalledWith(HANDLE, 'hello', false, '')
   })
 
   it('pressing Enter clears the textarea after send', async () => {
@@ -150,7 +150,7 @@ describe('ComposeBox', () => {
     await user.click(screen.getByRole('button', { name: /send message/i }))
 
     expect(mockedSendMessage).toHaveBeenCalledOnce()
-    expect(mockedSendMessage).toHaveBeenCalledWith(HANDLE, 'world', false)
+    expect(mockedSendMessage).toHaveBeenCalledWith(HANDLE, 'world', false, '')
     await waitFor(() => {
       expect(textarea).toHaveValue('')
     })
@@ -263,7 +263,7 @@ describe('ComposeBox', () => {
       'group message{Enter}',
     )
 
-    expect(mockedSendMessage).toHaveBeenCalledWith('group-guid-abc', 'group message', true)
+    expect(mockedSendMessage).toHaveBeenCalledWith('group-guid-abc', 'group message', true, '')
   })
 })
 

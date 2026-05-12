@@ -26,6 +26,12 @@ import { Textarea } from '@/components/ui/textarea'
 interface ComposeBoxProps {
   handle: string
   isGroup?: boolean
+  /** If set, show a "Replying to…" banner and include this guid on send. */
+  replyToGuid?: string
+  /** Text excerpt shown in the reply banner. */
+  replyToText?: string
+  /** Called when the user dismisses the reply context. */
+  onClearReply?: () => void
 }
 
 function formatCountdown(seconds: number): string {
@@ -45,7 +51,7 @@ function CooldownBanner({ countdown }: { countdown: number | null }) {
   )
 }
 
-export function ComposeBox({ handle, isGroup = false }: ComposeBoxProps) {
+export function ComposeBox({ handle, isGroup = false, replyToGuid = '', replyToText = '', onClearReply }: ComposeBoxProps) {
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
   const [countdown, setCountdown] = useState<number | null>(null)
@@ -125,7 +131,8 @@ export function ComposeBox({ handle, isGroup = false }: ComposeBoxProps) {
     }
 
     try {
-      await sendMessage(handle, trimmed, isGroup)
+      await sendMessage(handle, trimmed, isGroup, replyToGuid)
+      onClearReply?.()
       playSentSound()
       await qc.invalidateQueries({ queryKey: ['messages', handle] })
     } catch (err) {
@@ -209,6 +216,24 @@ export function ComposeBox({ handle, isGroup = false }: ComposeBoxProps) {
           <span className="text-xs text-destructive">
             No connection — messages will send when back online
           </span>
+        </div>
+      )}
+
+      {/* Reply context banner */}
+      {replyToGuid && (
+        <div className="mb-2 flex items-center justify-between gap-2 rounded-md border border-border bg-muted px-3 py-1.5 text-xs text-muted-foreground">
+          <span className="truncate">
+            <span className="font-medium text-foreground">Replying to: </span>
+            {replyToText ? replyToText.slice(0, 80) : '…'}
+          </span>
+          <button
+            type="button"
+            onClick={onClearReply}
+            className="flex-shrink-0 hover:text-foreground transition-colors"
+            aria-label="Cancel reply"
+          >
+            ✕
+          </button>
         </div>
       )}
 

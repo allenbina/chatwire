@@ -38,5 +38,15 @@
     "homepage": "https://github.com/allenbina/chatwire-stats",
     "icon": "📊",
     "tags": ["ui"]
+  },
+  {
+    "name": "chatwire-example",
+    "pypi": "chatwire-example",
+    "description": "Example plugin for testing install/uninstall. Does nothing.",
+    "author": "allenbina",
+    "signed": false,
+    "homepage": "https://github.com/allenbina/chatwire-example",
+    "icon": "🧪",
+    "tags": ["ui"]
   }
 ]

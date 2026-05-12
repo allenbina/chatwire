@@ -12,8 +12,10 @@
  * Accessibility: each bubble has role="article" and an aria-label with
  * sender name + timestamp, matching the Jinja2 _messages.html template.
  */
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
+import { toast } from 'sonner'
 import type { Message, Attachment, LinkPreview } from '../api'
+import { sendTapback, unsendMessage, editMessage } from '../api'
 import { MediaGallery, PendingAttachment } from './MediaGallery'
 import { SlotRenderer } from '../plugins/SlotRenderer'
 import { Badge } from '@/components/ui/badge'
@@ -338,10 +340,169 @@ function ReplyQuote({
 }
 
 // ---------------------------------------------------------------------------
+// Hover action bar — reactions + reply + edit + unsend
+// ---------------------------------------------------------------------------
+
+const QUICK_REACTIONS = ['❤️', '👍', '👎', '😂', '‼️', '❓'] as const
+
+interface HoverActionBarProps {
+  msg: Message
+  fromMe: boolean
+  ventura: boolean
+  onReply: () => void
+  onClose: () => void
+}
+
+function HoverActionBar({ msg, fromMe, ventura, onReply, onClose }: HoverActionBarProps) {
+  const [editMode, setEditMode] = useState(false)
+  const [editText, setEditText] = useState(msg.text || '')
+
+  async function handleTapback(emoji: string) {
+    try {
+      await sendTapback(msg.rowid, emoji)
+    } catch {
+      toast.error('Tapback failed — check macOS version and Messages.app access.')
+    }
+    onClose()
+  }
+
+  async function handleUnsend() {
+    if (!confirm('Unsend this message? It will be retracted for everyone.')) return
+    try {
+      await unsendMessage(msg.rowid)
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Unsend failed')
+    }
+    onClose()
+  }
+
+  async function handleEdit() {
+    if (!editMode) {
+      setEditMode(true)
+      return
+    }
+    const trimmed = editText.trim()
+    if (!trimmed || trimmed === msg.text) {
+      setEditMode(false)
+      return
+    }
+    try {
+      await editMessage(msg.rowid, trimmed)
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Edit failed')
+    }
+    setEditMode(false)
+    onClose()
+  }
+
+  function handleReply() {
+    onReply()
+    onClose()
+  }
+
+  const barClass = [
+    'flex items-center gap-0.5 rounded-xl px-1.5 py-1',
+    'bg-popover border border-border shadow-lg text-sm',
+  ].join(' ')
+
+  if (editMode) {
+    return (
+      <div className={['absolute bottom-full mb-1 z-30 flex gap-1', fromMe ? 'right-0' : 'left-0'].join(' ')}>
+        <input
+          autoFocus
+          className="rounded-lg border border-border bg-input px-2 py-1 text-sm text-foreground min-w-[200px]"
+          value={editText}
+          onChange={(e) => setEditText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') { e.preventDefault(); handleEdit() }
+            if (e.key === 'Escape') { setEditMode(false); onClose() }
+          }}
+        />
+        <button
+          type="button"
+          onClick={handleEdit}
+          className="px-2 py-1 rounded-lg bg-primary text-primary-foreground text-xs hover:opacity-90"
+        >
+          Save
+        </button>
+        <button
+          type="button"
+          onClick={() => { setEditMode(false); onClose() }}
+          className="px-2 py-1 rounded-lg bg-muted text-muted-foreground text-xs hover:text-foreground"
+        >
+          Cancel
+        </button>
+      </div>
+    )
+  }
+
+  return (
+    <div
+      className={['absolute bottom-full mb-1 z-30 flex items-center gap-1', fromMe ? 'right-0' : 'left-0'].join(' ')}
+    >
+      {/* Reaction pills */}
+      <div className={barClass}>
+        {QUICK_REACTIONS.map((emoji) => (
+          <button
+            key={emoji}
+            type="button"
+            onClick={() => handleTapback(emoji)}
+            className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-accent transition-colors leading-none"
+            title={emoji}
+            aria-label={`React with ${emoji}`}
+          >
+            {emoji}
+          </button>
+        ))}
+      </div>
+      {/* Action pills */}
+      <div className={barClass}>
+        <button
+          type="button"
+          onClick={handleReply}
+          className="px-2 py-1 rounded-lg text-xs text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
+          title="Reply"
+        >
+          Reply
+        </button>
+        {fromMe && (
+          <button
+            type="button"
+            onClick={handleEdit}
+            disabled={!ventura}
+            className="px-2 py-1 rounded-lg text-xs text-muted-foreground hover:text-foreground hover:bg-accent transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            title={ventura ? 'Edit message' : 'Requires macOS 13 (Ventura)'}
+          >
+            Edit
+          </button>
+        )}
+        {fromMe && (
+          <button
+            type="button"
+            onClick={handleUnsend}
+            disabled={!ventura}
+            className="px-2 py-1 rounded-lg text-xs text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            title={ventura ? 'Unsend message' : 'Requires macOS 13 (Ventura)'}
+          >
+            Unsend
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
 // Tapback reactions — iMessage-style corner overlay
 // ---------------------------------------------------------------------------
 
-function TapbackBar({ tapbacks, fromMe }: { tapbacks: { type: string; count: number }[]; fromMe: boolean }) {
+function TapbackBar({
+  tapbacks,
+  fromMe,
+}: {
+  tapbacks: { type: string; senders: { name: string; time: string }[] }[]
+  fromMe: boolean
+}) {
   if (!tapbacks || tapbacks.length === 0) return null
   return (
     <div
@@ -352,16 +513,21 @@ function TapbackBar({ tapbacks, fromMe }: { tapbacks: { type: string; count: num
         fromMe ? 'right-1' : 'left-1',
       ].join(' ')}
     >
-      {tapbacks.map((tb) => (
-        <span
-          key={tb.type}
-          className="inline-flex items-center gap-[2px]"
-          aria-label={`${tb.type} ${tb.count}`}
-        >
-          {tb.type}
-          {tb.count > 1 && <span className="text-[10px] text-muted-foreground">{tb.count}</span>}
-        </span>
-      ))}
+      {tapbacks.map((tb) => {
+        const count = tb.senders.length
+        const tooltip = tb.senders.map((s) => (s.time ? `${s.name} · ${s.time}` : s.name)).join('\n')
+        return (
+          <span
+            key={tb.type}
+            className="inline-flex items-center gap-[2px] cursor-default"
+            title={tooltip}
+            aria-label={`${tb.type} ${count}`}
+          >
+            {tb.type}
+            {count > 1 && <span className="text-[10px] text-muted-foreground">{count}</span>}
+          </span>
+        )
+      })}
     </div>
   )
 }
@@ -377,9 +543,40 @@ interface MessageBubbleProps {
   selfChatAlt?: boolean
   /** Called when user clicks a reply quote to scroll to the original message. */
   onScrollToRowid?: (rowid: number) => void
+  /** Called when user triggers a reply from the hover action bar. */
+  onReply?: (msg: Message) => void
+  /** Whether the host is running macOS 13+ (enables Edit/Unsend). */
+  ventura?: boolean
 }
 
-export function MessageBubble({ msg, pending = false, selfChatAlt = false, onScrollToRowid }: MessageBubbleProps) {
+export function MessageBubble({
+  msg,
+  pending = false,
+  selfChatAlt = false,
+  onScrollToRowid,
+  onReply,
+  ventura = false,
+}: MessageBubbleProps) {
+  const [showBar, setShowBar] = useState(false)
+  const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const handleClose = useCallback(() => setShowBar(false), [])
+
+  // Desktop: show bar on hover. Hide when mouse leaves the entire bubble group.
+  function handleMouseEnter() { setShowBar(true) }
+  function handleMouseLeave() { setShowBar(false) }
+
+  // Mobile: 500 ms long-press
+  function handleTouchStart() {
+    longPressTimer.current = setTimeout(() => setShowBar(true), 500)
+  }
+  function handleTouchEnd() {
+    if (longPressTimer.current) {
+      clearTimeout(longPressTimer.current)
+      longPressTimer.current = null
+    }
+  }
+
   // In a self-chat every message is from_me, but we alternate alignment by
   // rowid parity so odd-rowid bubbles appear on the left as if from another "you".
   const isMine = msg.from_me && !selfChatAlt
@@ -397,10 +594,15 @@ export function MessageBubble({ msg, pending = false, selfChatAlt = false, onScr
       role="article"
       aria-label={`${senderLabel}, ${msg.ts}`}
       className={[
-        'flex flex-col max-w-[75%] gap-0.5',
+        'flex flex-col max-w-[75%] gap-0.5 group/bubble',
         isMine ? 'self-end items-end' : 'self-start items-start',
         pending ? 'opacity-60' : '',
       ].join(' ')}
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
+      onTouchMove={handleTouchEnd}
     >
       {/* Inline reply quote */}
       {msg.reply_to && (
@@ -503,6 +705,17 @@ export function MessageBubble({ msg, pending = false, selfChatAlt = false, onScr
         {/* Location share card */}
         {msg.location && (
           <LocationCard location={msg.location} />
+        )}
+
+        {/* Hover action bar — reactions + reply + edit + unsend */}
+        {showBar && !pending && (
+          <HoverActionBar
+            msg={msg}
+            fromMe={isMine}
+            ventura={ventura}
+            onReply={() => onReply?.(msg)}
+            onClose={handleClose}
+          />
         )}
 
         {/* Tapback reactions — iMessage-style corner overlay */}

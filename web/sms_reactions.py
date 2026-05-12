@@ -43,6 +43,16 @@ _SMS_MEDIA_KIND_MAP: dict = {
 }
 
 
+def _sender_of(msg: dict) -> dict:
+    """Build a tapback sender entry from a reaction message dict."""
+    if msg.get("from_me"):
+        name = "You"
+    else:
+        name = msg.get("sender_name") or msg.get("sender_handle") or "Unknown"
+    time_val = msg.get("ts") or ""
+    return {"name": name, "time": str(time_val) if time_val else ""}
+
+
 def apply_sms_reactions(msgs: list) -> list:
     """Detect Android SMS text-pattern reactions and convert them to tapbacks.
 
@@ -88,10 +98,11 @@ def apply_sms_reactions(msgs: list) -> list:
                         (tb for tb in target.setdefault("tapbacks", []) if tb["type"] == emoji),
                         None,
                     )
+                    sender = _sender_of(entry)
                     if existing:
-                        existing["count"] += 1
+                        existing["senders"].append(sender)
                     else:
-                        target["tapbacks"].append({"type": emoji, "count": 1})
+                        target["tapbacks"].append({"type": emoji, "senders": [sender]})
                     suppress.add(i)
                     break
             continue
@@ -120,10 +131,11 @@ def apply_sms_reactions(msgs: list) -> list:
                         (tb for tb in target.setdefault("tapbacks", []) if tb["type"] == emoji),
                         None,
                     )
+                    sender = _sender_of(entry)
                     if existing:
-                        existing["count"] += 1
+                        existing["senders"].append(sender)
                     else:
-                        target["tapbacks"].append({"type": emoji, "count": 1})
+                        target["tapbacks"].append({"type": emoji, "senders": [sender]})
                     suppress.add(i)
                     break
 

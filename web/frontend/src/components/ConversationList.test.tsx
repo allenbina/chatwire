@@ -13,8 +13,7 @@
  *   - group conversation renders [G] prefix
  *   - unread badge renders when n > 0
  *   - favourite star renders when is_favorite is true
- *   - "Mark all read" button appears when there are unseen conversations
- *   - "Mark all read" button calls markAllSeen on click
+ *   - "Mark all read" CheckCheck icon is in Layout footer (not ConversationList)
  *   - Shift+Escape triggers markAllSeen
  */
 import { render, screen, waitFor } from '@testing-library/react'
@@ -272,28 +271,14 @@ describe('ConversationList', () => {
     expect(screen.getByText('Alice').closest('button')).toHaveTextContent('★')
   })
 
-  it('"Mark all read" button appears when there are unseen conversations', async () => {
-    mockedFetch.mockResolvedValue([makeHandleConvo({ name: 'Alice', unseen: true, n: 2 })])
-    renderList()
-    await waitFor(() => expect(screen.getByText('Alice')).toBeInTheDocument())
-    expect(screen.getByRole('button', { name: /mark all read/i })).toBeInTheDocument()
-  })
+  // NOTE: "Mark all read" CheckCheck icon lives in Layout.tsx sidebar footer (moved Phase 33 Chunk 3).
+  // ConversationList no longer renders it — Layout tests cover that behaviour.
 
-  it('"Mark all read" button is absent when no conversations are unseen', async () => {
+  it('"Mark all read" icon is absent from ConversationList regardless of unseen state', async () => {
     mockedFetch.mockResolvedValue([makeHandleConvo({ name: 'Alice', unseen: false, n: 0 })])
     renderList()
     await waitFor(() => expect(screen.getByText('Alice')).toBeInTheDocument())
     expect(screen.queryByRole('button', { name: /mark all read/i })).not.toBeInTheDocument()
-  })
-
-  it('"Mark all read" button calls markAllSeen on click', async () => {
-    const user = userEvent.setup()
-    mockedFetch.mockResolvedValue([makeHandleConvo({ name: 'Alice', unseen: true, n: 3 })])
-    renderList()
-    await waitFor(() => expect(screen.getByText('Alice')).toBeInTheDocument())
-    const btn = screen.getByRole('button', { name: /mark all read/i })
-    await user.click(btn)
-    await waitFor(() => expect(mockedMarkAllSeen).toHaveBeenCalledOnce())
   })
 
   it('Shift+Escape triggers markAllSeen', async () => {

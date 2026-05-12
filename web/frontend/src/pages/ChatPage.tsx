@@ -22,7 +22,7 @@ import { ContactInfoSheet } from '../components/ContactInfoSheet'
 import { LockoutOverlay } from '../components/LockoutOverlay'
 import { useChatStore } from '../store'
 import { useSSE, type SSEEvent } from '../hooks/useSSE'
-import { fetchConversations, convRouteKey, resolveConvoHandle, getFuseStatus, type Conversation } from '../api'
+import { fetchConversations, convRouteKey, resolveConvoHandle, getFuseStatus, getMacosVersion, type Conversation, type Message } from '../api'
 import { playReceivedSound, configureSounds, type SoundsConfig } from '../hooks/useSounds'
 
 // ---------------------------------------------------------------------------
@@ -241,6 +241,18 @@ function ActiveConversation({ slugParam }: { slugParam: string }) {
     if (el) el.focus()
   }, [handle])
 
+  // macOS version — fetched once; used to gate Edit/Unsend (Ventura 13+)
+  const { data: macosVer } = useQuery({
+    queryKey: ['macos-version'],
+    queryFn: getMacosVersion,
+    staleTime: Infinity,
+    gcTime: Infinity,
+  })
+  const ventura = (macosVer?.major ?? 0) >= 13
+
+  // Reply-to context — set from the hover action bar, cleared on send
+  const [replyTo, setReplyTo] = useState<Message | null>(null)
+
   // Check fuse status for full lockout (steps 4+)
   const { data: fuseStatus } = useQuery({
     queryKey: ['fuse-status'],
@@ -272,8 +284,20 @@ function ActiveConversation({ slugParam }: { slugParam: string }) {
         conversations={conversations}
         onInfoClick={() => setInfoOpen(true)}
       />
-      <MessageList handle={handle} isGroup={isGroup} lastSeenRowid={lastSeenRowid} />
-      <ComposeBox handle={handle} isGroup={isGroup} />
+      <MessageList
+        handle={handle}
+        isGroup={isGroup}
+        lastSeenRowid={lastSeenRowid}
+        ventura={ventura}
+        onReply={setReplyTo}
+      />
+      <ComposeBox
+        handle={handle}
+        isGroup={isGroup}
+        replyToGuid={replyTo?.guid ?? ''}
+        replyToText={replyTo?.text ?? ''}
+        onClearReply={() => setReplyTo(null)}
+      />
       <ContactInfoSheet
         open={infoOpen}
         onClose={() => setInfoOpen(false)}

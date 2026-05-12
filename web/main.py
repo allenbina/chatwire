@@ -431,13 +431,19 @@ TAPBACK_EMOJI: dict[int, str] = {
 # For each (message_guid, sender), the most-recent reaction wins — if a sender
 # last sent a removal (≥3000) that tapback is excluded.
 TAPBACK_SQL = """
-SELECT associated_message_guid, associated_message_type, COUNT(*) AS cnt
+SELECT
+    inner.associated_message_guid,
+    inner.associated_message_type,
+    inner.is_from_me,
+    inner.date,
+    h.id AS sender_handle
 FROM (
     SELECT
         associated_message_guid,
-        COALESCE(handle_id, -1) AS sender_id,
+        handle_id,
         is_from_me,
         associated_message_type,
+        date,
         ROW_NUMBER() OVER (
             PARTITION BY associated_message_guid, COALESCE(handle_id, -1), is_from_me
             ORDER BY date DESC
@@ -445,9 +451,10 @@ FROM (
     FROM message
     WHERE associated_message_guid IN ({placeholders})
       AND associated_message_type >= 2000
-)
-WHERE rn = 1 AND associated_message_type < 3000
-GROUP BY associated_message_guid, associated_message_type
+) inner
+LEFT JOIN handle h ON h.ROWID = inner.handle_id
+WHERE inner.rn = 1 AND inner.associated_message_type < 3000
+ORDER BY inner.associated_message_guid, inner.date
 """
 
 # Fetches parent message data for inline-reply context. Keyed by guid so
@@ -1190,6 +1197,7 @@ def history_for(
             atts = [a for a in atts if not a.get("is_plugin")]
         entry = {
             "rowid": r["rowid"],
+            "guid": r["guid"] or "",
             "date": int(r["date"] or 0),
             "from_me": bool(r["is_from_me"]),
             "ts": _ts(r["date"]),
@@ -1296,6 +1304,7 @@ def history_for_group(
             atts = [a for a in atts if not a.get("is_plugin")]
         entry = {
             "rowid": r["rowid"],
+            "guid": r["guid"] or "",
             "date": int(r["date"] or 0),
             "from_me": bool(r["is_from_me"]),
             "ts": _ts(r["date"]),
@@ -1511,8 +1520,9 @@ from web.sms_reactions import apply_sms_reactions as _apply_sms_reactions  # noq
 
 
 def _fetch_tapbacks(conn, guids: list[str]) -> dict[str, list[dict]]:
-    """Return a mapping of message_guid → list of {type, count} tapback dicts.
+    """Return a mapping of message_guid → list of {type, senders} tapback dicts.
 
+    Each entry is {type: <emoji>, senders: [{name: <str>, time: <str>}]}.
     Only includes active tapbacks (additions, not removals). Empty if no guids.
     """
     if not guids:
@@ -1520,14 +1530,27 @@ def _fetch_tapbacks(conn, guids: list[str]) -> dict[str, list[dict]]:
     placeholders = ",".join("?" * len(guids))
     sql = TAPBACK_SQL.format(placeholders=placeholders)
     rows = conn.execute(sql, guids).fetchall()
-    result: dict[str, list[dict]] = {}
+
+    # Collect senders per (guid, emoji) preserving insertion order
+    type_senders: dict[tuple, list[dict]] = {}
     for row in rows:
         guid = row["associated_message_guid"]
         ttype = int(row["associated_message_type"])
         emoji = TAPBACK_EMOJI.get(ttype)
         if emoji is None:
             continue
-        result.setdefault(guid, []).append({"type": emoji, "count": int(row["cnt"])})
+        key = (guid, emoji)
+        if row["is_from_me"]:
+            name = "You"
+        else:
+            handle_str = row["sender_handle"] or ""
+            name = _name(handle_str) if handle_str else "Unknown"
+        time_str = _read_ts(int(row["date"] or 0))
+        type_senders.setdefault(key, []).append({"name": name, "time": time_str})
+
+    result: dict[str, list[dict]] = {}
+    for (guid, emoji), senders in type_senders.items():
+        result.setdefault(guid, []).append({"type": emoji, "senders": senders})
     return result
 
 

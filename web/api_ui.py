@@ -80,6 +80,7 @@ class SendBody(BaseModel):
     handle: str
     text: str
     guid: str = ""  # non-empty → send to group chat
+    reply_to_guid: str = ""  # non-empty → threaded reply (informational; AppleScript doesn't wire threading)
 
 
 class PasswordBody(BaseModel):
@@ -298,6 +299,120 @@ async def ui_upload(
         tmp.unlink(missing_ok=True)
 
     return {"status": result.status, "hint": result.hint, "service": result.service}
+
+
+# ---------------------------------------------------------------------------
+# Tapback reactions, edit, unsend
+# ---------------------------------------------------------------------------
+
+_TAPBACK_EMOJI_TO_APPLE: dict[str, str] = {
+    "❤️": "heartTapback",
+    "👍": "thumbsUpTapback",
+    "👎": "thumbsDownTapback",
+    "😂": "hahaTapback",
+    "‼️": "emphasisTapback",
+    "❓": "questionTapback",
+}
+
+
+def _run_osascript(script: str) -> None:
+    from chat_send import _run_osascript as _cs_run  # noqa: PLC0415
+    _cs_run(script)
+
+
+class TapbackBody(BaseModel):
+    rowid: int
+    type: str  # emoji, e.g. "❤️"
+
+
+@router.post("/tapback")
+async def ui_tapback(body: TapbackBody):
+    """Send a tapback reaction to a message via Messages.app AppleScript.
+
+    Requires macOS 13 (Ventura) or later for AppleScript tapback support.
+    Returns 422 for unknown type, 500 if osascript fails.
+    """
+    apple_type = _TAPBACK_EMOJI_TO_APPLE.get(body.type)
+    if apple_type is None:
+        raise HTTPException(422, f"unknown tapback type: {body.type!r}")
+    script = f"""
+tell application "Messages"
+    set theMsg to message id {body.rowid}
+    react with reaction {apple_type} for theMsg
+end tell
+"""
+    try:
+        await asyncio.to_thread(_run_osascript, script)
+    except Exception as exc:
+        raise HTTPException(500, f"tapback failed: {exc}") from exc
+    return {"ok": True}
+
+
+@router.get("/macos-version")
+async def ui_macos_version():
+    """Return the running macOS major/minor version for feature gating.
+
+    Used by the frontend to disable Edit/Unsend on macOS < 13 (Ventura).
+    Returns {major: 0, minor: 0} on non-macOS platforms.
+    """
+    import platform  # noqa: PLC0415
+    ver = platform.mac_ver()[0]  # e.g. "13.5.1" or "" on non-Mac
+    parts = ver.split(".") if ver else []
+    try:
+        major = int(parts[0]) if parts else 0
+        minor = int(parts[1]) if len(parts) > 1 else 0
+    except (ValueError, IndexError):
+        major, minor = 0, 0
+    return {"major": major, "minor": minor}
+
+
+class UnsendBody(BaseModel):
+    rowid: int
+
+
+@router.post("/unsend")
+async def ui_unsend(body: UnsendBody):
+    """Unsend (retract) a sent iMessage.
+
+    Requires macOS 13 (Ventura) or later. Returns 500 if the AppleScript
+    command fails (e.g. older macOS or message not eligible for retraction).
+    """
+    script = f"""
+tell application "Messages"
+    unsend message id {body.rowid}
+end tell
+"""
+    try:
+        await asyncio.to_thread(_run_osascript, script)
+    except Exception as exc:
+        raise HTTPException(500, f"unsend failed: {exc}") from exc
+    return {"ok": True}
+
+
+class EditBody(BaseModel):
+    rowid: int
+    text: str
+
+
+@router.post("/edit")
+async def ui_edit(body: EditBody):
+    """Edit the text of a sent iMessage.
+
+    Requires macOS 13 (Ventura) or later. Returns 500 if the AppleScript
+    command fails (e.g. older macOS or message not eligible for editing).
+    """
+    # Escape the text for safe embedding in an AppleScript string literal.
+    escaped = body.text.replace("\\", "\\\\").replace('"', '\\"')
+    script = f"""
+tell application "Messages"
+    edit message id {body.rowid} to "{escaped}"
+end tell
+"""
+    try:
+        await asyncio.to_thread(_run_osascript, script)
+    except Exception as exc:
+        raise HTTPException(500, f"edit failed: {exc}") from exc
+    return {"ok": True}
 
 
 @router.get("/themes")
