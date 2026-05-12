@@ -15,6 +15,7 @@ import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { LogOut, Settings, Puzzle, Palette, ScrollText } from 'lucide-react'
 import { useChatStore } from '../store'
+import { SlidingHighlight } from './SlidingHighlight'
 import { ConversationList } from './ConversationList'
 import { SlotRenderer } from '../plugins/SlotRenderer'
 import { useOnline } from '../hooks/useOnline'
@@ -63,51 +64,56 @@ function SidebarContent() {
         </div>
       )}
       {/* Sidebar footer */}
-      <div className="px-4 py-3 flex items-center justify-center gap-6 bg-card">
-        <Link
-          to="/settings"
-          className="p-2 rounded-lg text-muted-foreground hover:text-primary hover:bg-accent transition-colors"
-          title="Settings"
-          aria-label="Settings"
-        >
-          <Settings className="w-5 h-5" />
-        </Link>
-        <Link
-          to="/plugins"
-          className="p-2 rounded-lg text-muted-foreground hover:text-primary hover:bg-accent transition-colors"
-          title="Plugins"
-          aria-label="Plugins"
-        >
-          <Puzzle className="w-5 h-5" />
-        </Link>
-        <Link
-          to="/settings#appearance"
-          className="p-2 rounded-lg text-muted-foreground hover:text-primary hover:bg-accent transition-colors"
-          title="Appearance"
-          aria-label="Appearance"
-        >
-          <Palette className="w-5 h-5" />
-        </Link>
-        <Link
-          to="/logs"
-          className="p-2 rounded-lg text-muted-foreground hover:text-primary hover:bg-accent transition-colors"
-          title="Logs"
-          aria-label="Logs"
-        >
-          <ScrollText className="w-5 h-5" />
-        </Link>
-        {hasPassword && (
-          <>
+      <div className="px-4 py-3 bg-card">
+        <SlidingHighlight direction="horizontal" highlightClass="bg-accent rounded-lg" className="flex items-center justify-center gap-2">
+          <Link
+            to="/settings"
+            data-slide-item
+            className="p-2 rounded-lg text-muted-foreground hover:text-primary transition-colors"
+            title="Settings"
+            aria-label="Settings"
+          >
+            <Settings className="w-5 h-5" />
+          </Link>
+          <Link
+            to="/plugins"
+            data-slide-item
+            className="p-2 rounded-lg text-muted-foreground hover:text-primary transition-colors"
+            title="Plugins"
+            aria-label="Plugins"
+          >
+            <Puzzle className="w-5 h-5" />
+          </Link>
+          <Link
+            to="/settings#appearance"
+            data-slide-item
+            className="p-2 rounded-lg text-muted-foreground hover:text-primary transition-colors"
+            title="Appearance"
+            aria-label="Appearance"
+          >
+            <Palette className="w-5 h-5" />
+          </Link>
+          <Link
+            to="/logs"
+            data-slide-item
+            className="p-2 rounded-lg text-muted-foreground hover:text-primary transition-colors"
+            title="Logs"
+            aria-label="Logs"
+          >
+            <ScrollText className="w-5 h-5" />
+          </Link>
+          {hasPassword && (
             <a
               href="/logout"
-              className="p-2 rounded-lg text-muted-foreground hover:text-destructive hover:bg-accent transition-colors"
+              data-slide-item
+              className="p-2 rounded-lg text-muted-foreground hover:text-destructive transition-colors"
               title="Sign out"
               aria-label="Sign out"
             >
               <LogOut className="w-3.5 h-3.5" />
             </a>
-          </>
-        )}
+          )}
+        </SlidingHighlight>
       </div>
     </div>
   )

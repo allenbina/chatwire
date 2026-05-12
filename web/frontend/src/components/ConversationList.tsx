@@ -19,6 +19,7 @@ import { useChatStore } from '../store'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
+import { SlidingHighlight } from './SlidingHighlight'
 
 function avatarLabel(convo: Conversation): string {
   if (convo.kind === 'group') return '##'
@@ -51,13 +52,13 @@ function ConversationRow({ convo }: { convo: Conversation }) {
   }
 
   return (
-    <li role="listitem" className="border-b-[var(--sidebar-divider)] border-border">
+    <li role="listitem" data-slide-item className="border-b-[var(--sidebar-divider)] border-border">
       <button
         onClick={handleClick}
         aria-current={isActive ? 'page' : undefined}
         className={cn(
           'w-full text-left flex items-center gap-3 px-4',
-          'hover:bg-accent transition-colors',
+          'transition-colors',
           isActive && 'bg-accent',
         )}
         style={{
@@ -225,11 +226,13 @@ export function ConversationList() {
           </button>
         </div>
       )}
-      <ul role="list" className="py-1">
-        {data.map((c) => (
-          <ConversationRow key={convRouteKey(c)} convo={c} />
-        ))}
-      </ul>
+      <SlidingHighlight highlightClass="bg-accent rounded-[var(--sidebar-active-radius)]">
+        <ul role="list" className="py-1">
+          {data.map((c) => (
+            <ConversationRow key={convRouteKey(c)} convo={c} />
+          ))}
+        </ul>
+      </SlidingHighlight>
     </nav>
   )
 }
