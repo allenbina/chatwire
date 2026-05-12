@@ -1,11 +1,12 @@
-# Handoff — Phase 31: Custom notification sounds (Chunk 2)
+# Handoff — Phase 31: Sliding highlight + Chunk 3 queued
 
 > Phase 31 Chunk 2 (custom notification sounds) shipped (2026-05-12, commit c5179ca).
-> 898 pytest + 171 Vitest — all green. Deployed to mbair.
+> Sliding highlight UX improvement shipped (2026-05-12, commit 7b9e829).
+> 898 pytest + 171 Vitest — all green. Chunk 3 (semantic color picker) not yet started.
 
 ## §1 Current state
 
-- **mbair**: commit c5179ca deployed and healthy (`/healthz` → ok).
+- **mbair**: commit c5179ca deployed and healthy (`/healthz` → ok). Commit 7b9e829 not yet deployed.
 - **Tests**: 898 pytest / 171 Vitest — all green.
 - **PyPI**: v1.14.0 (no version bump — feature work, deploy from git+ssh).
 - **Deploy pipeline**: `dist/` committed to git. Deploy via pip --force-reinstall
@@ -154,8 +155,8 @@ None.
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Phase 31 Chunk 2 complete — custom notification sounds shipped (commit c5179ca).
-  898 pytest, 171 Vitest — all green. Deployed to mbair.
+STATE: Phase 31 — sliding highlight UX shipped (commit 7b9e829, not yet deployed).
+  898 pytest, 171 Vitest — all green.
 
 PRIORITY: Work through Phase 31 chunks in order:
 
