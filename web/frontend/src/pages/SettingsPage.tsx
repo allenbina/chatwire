@@ -550,6 +550,204 @@ function ThemePackSection() {
 }
 
 // ---------------------------------------------------------------------------
+// Theme export / import / save-as-new
+// ---------------------------------------------------------------------------
+
+/** Collect all active CSS variable values for a given set of var names. */
+function collectVarValues(names: string[]): Record<string, string> {
+  const style = getComputedStyle(document.documentElement)
+  const result: Record<string, string> = {}
+  for (const name of names) {
+    const val = style.getPropertyValue(`--${name}`).trim()
+    if (val) result[name] = val
+  }
+  return result
+}
+
+const COLOR_VARS = [
+  'background', 'foreground', 'card', 'card-foreground', 'primary', 'primary-foreground',
+  'secondary', 'secondary-foreground', 'muted', 'muted-foreground', 'accent', 'accent-foreground',
+  'destructive', 'destructive-foreground', 'border', 'input', 'ring', 'sidebar-bg',
+  'msg-me', 'msg-me-text', 'msg-them', 'msg-them-text', 'msg-sms', 'msg-sms-text',
+]
+const STRUCTURE_VARS = [
+  'radius', 'radius-bubble', 'radius-input', 'spacing-message', 'spacing-sidebar',
+  'font-size-message', 'font-size-sidebar', 'shadow-card', 'sidebar-width',
+]
+const DECORATION_VARS = [
+  'avatar-shape', 'avatar-size', 'avatar-border', 'bubble-shadow', 'bubble-tail',
+  'header-shadow', 'header-border', 'sidebar-divider', 'border-width', 'transition-speed',
+]
+
+interface ThemePackPayload {
+  name: string
+  author: string
+  version: string
+  colors: Record<string, string>
+  structure: Record<string, string>
+  decorations: Record<string, string>
+  custom_css: string
+}
+
+function ThemeExportSection() {
+  const qc = useQueryClient()
+  const importRef = useRef<HTMLInputElement>(null)
+  const [saving, setSaving] = useState(false)
+  const [namePrompt, setNamePrompt] = useState(false)
+  const [newName, setNewName] = useState('')
+  const [newAuthor, setNewAuthor] = useState('')
+
+  function buildCurrentPackage(name: string, author: string): ThemePackPayload {
+    return {
+      name,
+      author,
+      version: '1.0.0',
+      colors: collectVarValues(COLOR_VARS),
+      structure: collectVarValues(STRUCTURE_VARS),
+      decorations: collectVarValues(DECORATION_VARS),
+      custom_css: localStorage.getItem('chatwire-custom-css') ?? '',
+    }
+  }
+
+  function handleExport() {
+    const pkg = buildCurrentPackage('my-theme', '')
+    const blob = new Blob([JSON.stringify(pkg, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `chatwire-theme-${Date.now()}.json`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  async function handleImport(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    if (!file) return
+    try {
+      const text = await file.text()
+      const data = JSON.parse(text) as ThemePackPayload
+      if (!data.name || typeof data.name !== 'string') {
+        toast.error('Invalid theme pack: missing name')
+        return
+      }
+      await savePackage(data)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to import theme pack')
+    } finally {
+      if (importRef.current) importRef.current.value = ''
+    }
+  }
+
+  async function savePackage(pkg: ThemePackPayload) {
+    setSaving(true)
+    try {
+      const r = await fetch('/api/ui/theme-packages/save', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(pkg),
+      })
+      if (!r.ok) {
+        const detail = await r.text()
+        throw new Error(detail || `HTTP ${r.status}`)
+      }
+      const result = (await r.json()) as { name: string }
+      toast.success(`Theme pack "${result.name}" saved`)
+      qc.invalidateQueries({ queryKey: ['theme-packages'] })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleSaveAsNew(e: React.FormEvent) {
+    e.preventDefault()
+    if (!newName.trim()) return
+    const pkg = buildCurrentPackage(newName.trim(), newAuthor.trim())
+    await savePackage(pkg)
+    setNamePrompt(false)
+    setNewName('')
+    setNewAuthor('')
+  }
+
+  return (
+    <div className="space-y-2">
+      <div className="flex gap-2 flex-wrap">
+        <Button type="button" variant="outline" size="sm" onClick={handleExport}>
+          Export current theme
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => importRef.current?.click()}
+          disabled={saving}
+        >
+          Import .json
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => setNamePrompt(true)}
+          disabled={saving}
+        >
+          Save as new theme pack
+        </Button>
+        <input
+          ref={importRef}
+          type="file"
+          accept=".json"
+          className="hidden"
+          onChange={handleImport}
+          aria-label="Import theme pack file"
+        />
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Export collects all active CSS variables. Import/Save writes to{' '}
+        <code className="bg-muted px-1 rounded">~/.chatwire/themes/</code>.
+      </p>
+
+      {namePrompt && (
+        <form onSubmit={handleSaveAsNew} className="space-y-2 pt-2 border-t border-border">
+          <p className="text-xs font-medium text-foreground">Save current state as a theme pack</p>
+          <div className="flex gap-2">
+            <Input
+              type="text"
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              placeholder="pack-name (kebab-case)"
+              pattern="[a-z0-9][a-z0-9\-]*"
+              required
+              className="flex-1 h-8 text-sm"
+            />
+            <Input
+              type="text"
+              value={newAuthor}
+              onChange={(e) => setNewAuthor(e.target.value)}
+              placeholder="Author (optional)"
+              className="flex-1 h-8 text-sm"
+            />
+          </div>
+          <div className="flex gap-2">
+            <Button type="submit" size="sm" disabled={saving || !newName.trim()}>
+              {saving ? 'Saving…' : 'Save'}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => { setNamePrompt(false); setNewName(''); setNewAuthor('') }}
+            >
+              Cancel
+            </Button>
+          </div>
+        </form>
+      )}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
 // Style (structural theme) section
 // ---------------------------------------------------------------------------
 
@@ -1955,6 +2153,12 @@ export function SettingsPage() {
                         Theme Packs
                       </p>
                       <ThemePackSection />
+                    </div>
+                    <div>
+                      <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">
+                        Export / Import
+                      </p>
+                      <ThemeExportSection />
                     </div>
                     <div>
                       <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">

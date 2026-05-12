@@ -347,6 +347,53 @@ async def ui_theme_packages_apply(name: str = Form(...)):
     return {"name": name, "css": css}
 
 
+class ThemePackSaveBody(BaseModel):
+    name: str
+    author: str = ""
+    version: str = ""
+    colors: dict = {}
+    structure: dict = {}
+    decorations: dict = {}
+    custom_css: str = ""
+
+
+@router.post("/theme-packages/save")
+async def ui_theme_packages_save(body: ThemePackSaveBody):
+    """Validate and save a theme package to ~/.chatwire/themes/<name>.json.
+
+    The frontend sends a full package dict (from export or "Save as New Theme").
+    The package is validated via ``parse_package`` before writing to disk.
+    Returns the saved package metadata.
+    """
+    import json as _json  # noqa: PLC0415
+    from web.theme_loader import THEME_PACKS_DIR, parse_package  # noqa: PLC0415
+
+    raw = {
+        "name": body.name,
+        "author": body.author,
+        "version": body.version,
+        "colors": body.colors,
+        "structure": body.structure,
+        "decorations": body.decorations,
+        "custom_css": body.custom_css,
+    }
+    pkg = parse_package(raw)
+    if pkg is None:
+        raise HTTPException(400, "invalid package name (must be lowercase kebab-case)")
+
+    # Write to ~/.chatwire/themes/<name>.json
+    THEME_PACKS_DIR.mkdir(parents=True, exist_ok=True)
+    dest = THEME_PACKS_DIR / f"{pkg['name']}.json"
+    dest.write_text(_json.dumps(raw, indent=2, ensure_ascii=False), encoding="utf-8")
+
+    return {
+        "name": pkg["name"],
+        "author": pkg["author"],
+        "version": pkg["version"],
+        "saved_to": str(dest),
+    }
+
+
 @router.get("/settings/accent_color")
 async def ui_settings_accent_color():
     """Return the user-configured accent color override, or empty string if unset."""
