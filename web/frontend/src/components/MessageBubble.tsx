@@ -274,6 +274,37 @@ function DeliveryBadge({ status, hint }: { status: string; hint?: string }) {
 }
 
 // ---------------------------------------------------------------------------
+// Inline reply quote
+// ---------------------------------------------------------------------------
+
+function ReplyQuote({
+  reply,
+  fromMe,
+  onScrollTo,
+}: {
+  reply: { rowid: number; text: string; sender: string }
+  fromMe: boolean
+  onScrollTo?: (rowid: number) => void
+}) {
+  const senderLabel = reply.sender || 'You'
+  const preview = reply.text.length > 60 ? reply.text.slice(0, 57) + '…' : reply.text || '📎 Attachment'
+  return (
+    <button
+      type="button"
+      onClick={() => onScrollTo?.(reply.rowid)}
+      className={[
+        'text-left rounded-xl px-3 py-1.5 text-xs border-l-2 max-w-[90%]',
+        'bg-muted/50 border-muted-foreground/40 hover:bg-muted/80 transition-colors',
+        fromMe ? 'self-end' : 'self-start',
+      ].join(' ')}
+    >
+      <p className="font-medium text-muted-foreground truncate">{senderLabel}</p>
+      <p className="text-foreground/70 line-clamp-2 whitespace-pre-wrap">{preview}</p>
+    </button>
+  )
+}
+
+// ---------------------------------------------------------------------------
 // Tapback reactions bar
 // ---------------------------------------------------------------------------
 
@@ -303,9 +334,11 @@ interface MessageBubbleProps {
   pending?: boolean
   /** In a self-chat, alternate messages are rendered on the opposite side. */
   selfChatAlt?: boolean
+  /** Called when user clicks a reply quote to scroll to the original message. */
+  onScrollToRowid?: (rowid: number) => void
 }
 
-export function MessageBubble({ msg, pending = false, selfChatAlt = false }: MessageBubbleProps) {
+export function MessageBubble({ msg, pending = false, selfChatAlt = false, onScrollToRowid }: MessageBubbleProps) {
   // In a self-chat every message is from_me, but we alternate alignment by
   // rowid parity so odd-rowid bubbles appear on the left as if from another "you".
   const isMine = msg.from_me && !selfChatAlt
@@ -328,6 +361,11 @@ export function MessageBubble({ msg, pending = false, selfChatAlt = false }: Mes
         pending ? 'opacity-60' : '',
       ].join(' ')}
     >
+      {/* Inline reply quote */}
+      {msg.reply_to && (
+        <ReplyQuote reply={msg.reply_to} fromMe={isMine} onScrollTo={onScrollToRowid} />
+      )}
+
       {/* Gallery grid for ready images */}
       {readyImages.length > 0 && (
         <MediaGallery

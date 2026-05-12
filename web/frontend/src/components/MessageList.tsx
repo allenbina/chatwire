@@ -290,6 +290,10 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0 }: Mess
                   msg={msg}
                   pending={'pending' in msg && (msg as Message & { pending?: boolean }).pending === true}
                   selfChatAlt={isSelfChat && msg.rowid % 2 !== 0}
+                  onScrollToRowid={(rowid) => {
+                    const idx = allMessages.findIndex((m) => m.rowid === rowid)
+                    if (idx >= 0) virtualizer.scrollToIndex(idx, { align: 'center' })
+                  }}
                 />
               </div>
             )

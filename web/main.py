@@ -394,7 +394,8 @@ SELECT
     COALESCE(m.error, 0) AS error,
     m.payload_data AS payload_data,
     m.is_read AS is_read,
-    m.date_read AS date_read
+    m.date_read AS date_read,
+    m.reply_to_guid AS reply_to_guid
 FROM message m
 LEFT JOIN handle h ON m.handle_id = h.ROWID
 JOIN chat_message_join cmj ON cmj.message_id = m.ROWID
@@ -444,6 +445,20 @@ FROM (
 )
 WHERE rn = 1 AND associated_message_type < 3000
 GROUP BY associated_message_guid, associated_message_type
+"""
+
+# Fetches parent message data for inline-reply context. Keyed by guid so
+# replies can be resolved in a single round-trip for the whole page.
+REPLY_PARENT_SQL = """
+SELECT
+    m.ROWID AS rowid,
+    m.guid AS guid,
+    COALESCE(m.text, '') AS text,
+    COALESCE(h.id, '') AS sender_handle,
+    m.is_from_me AS is_from_me
+FROM message m
+LEFT JOIN handle h ON m.handle_id = h.ROWID
+WHERE m.guid IN ({placeholders})
 """
 
 # ---------------------------------------------------------------------------
@@ -626,7 +641,8 @@ SELECT
     COALESCE(m.error, 0) AS error,
     m.payload_data AS payload_data,
     m.is_read AS is_read,
-    m.date_read AS date_read
+    m.date_read AS date_read,
+    m.reply_to_guid AS reply_to_guid
 FROM message m
 LEFT JOIN handle h ON m.handle_id = h.ROWID
 JOIN chat_message_join cmj ON cmj.message_id = m.ROWID
@@ -1083,6 +1099,8 @@ def history_for(
                 })
         guids = [r["guid"] for r in rows if r["guid"]]
         tapbacks_by_guid = _fetch_tapbacks(conn, guids)
+        reply_guids = [r["reply_to_guid"] for r in rows if r["reply_to_guid"]]
+        reply_parents = _fetch_reply_parents(conn, list(set(reply_guids)))
     finally:
         conn.close()
     out = []
@@ -1112,6 +1130,9 @@ def history_for(
         tapbacks = tapbacks_by_guid.get(r["guid"] or "", [])
         if tapbacks:
             entry["tapbacks"] = tapbacks
+        reply_to_guid = r["reply_to_guid"] or ""
+        if reply_to_guid and reply_to_guid in reply_parents:
+            entry["reply_to"] = reply_parents[reply_to_guid]
         out.append(entry)
     return _bundle_galleries(out), has_more
 
@@ -1170,6 +1191,8 @@ def history_for_group(
                 })
         guids = [r["guid"] for r in rows if r["guid"]]
         tapbacks_by_guid = _fetch_tapbacks(conn, guids)
+        reply_guids = [r["reply_to_guid"] for r in rows if r["reply_to_guid"]]
+        reply_parents = _fetch_reply_parents(conn, list(set(reply_guids)))
     finally:
         conn.close()
     out: list[dict] = []
@@ -1200,6 +1223,9 @@ def history_for_group(
         tapbacks = tapbacks_by_guid.get(r["guid"] or "", [])
         if tapbacks:
             entry["tapbacks"] = tapbacks
+        reply_to_guid = r["reply_to_guid"] or ""
+        if reply_to_guid and reply_to_guid in reply_parents:
+            entry["reply_to"] = reply_parents[reply_to_guid]
         out.append(entry)
     return _bundle_galleries(out), has_more
 
@@ -1357,6 +1383,31 @@ def contact_for_group(guid: str) -> dict:
         "members": member_rows,
         "media": _media_rows_to_entries(rows),
     }
+
+
+def _fetch_reply_parents(conn, reply_guids: list[str]) -> dict[str, dict]:
+    """Return a mapping of parent_guid → {text, sender, rowid} for inline reply context.
+
+    Empty dict if no reply_guids. 'sender' is '' when is_from_me, otherwise the
+    handle id (caller should run through _name() for display).
+    """
+    if not reply_guids:
+        return {}
+    placeholders = ",".join("?" * len(reply_guids))
+    sql = REPLY_PARENT_SQL.format(placeholders=placeholders)
+    rows = conn.execute(sql, reply_guids).fetchall()
+    result: dict[str, dict] = {}
+    for row in rows:
+        text = (row["text"] or "").replace("\ufffc", "").replace("\ufffd", "").strip()
+        sender_handle = row["sender_handle"] or ""
+        result[row["guid"]] = {
+            "rowid": int(row["rowid"]),
+            "text": text,
+            "sender": "" if row["is_from_me"] else (
+                _name(sender_handle) if sender_handle else sender_handle
+            ),
+        }
+    return result
 
 
 def _fetch_tapbacks(conn, guids: list[str]) -> dict[str, list[dict]]:
