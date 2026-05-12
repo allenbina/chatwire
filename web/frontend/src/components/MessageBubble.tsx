@@ -338,20 +338,28 @@ function ReplyQuote({
 }
 
 // ---------------------------------------------------------------------------
-// Tapback reactions bar
+// Tapback reactions — iMessage-style corner overlay
 // ---------------------------------------------------------------------------
 
 function TapbackBar({ tapbacks, fromMe }: { tapbacks: { type: string; count: number }[]; fromMe: boolean }) {
   if (!tapbacks || tapbacks.length === 0) return null
   return (
-    <div className={['flex flex-wrap gap-1', fromMe ? 'justify-end' : 'justify-start'].join(' ')}>
+    <div
+      className={[
+        'absolute -bottom-3 z-10',
+        'flex items-center gap-0.5 rounded-full px-1.5 py-0.5',
+        'bg-card shadow-sm border border-border/60 text-sm leading-none',
+        fromMe ? 'right-1' : 'left-1',
+      ].join(' ')}
+    >
       {tapbacks.map((tb) => (
         <span
           key={tb.type}
-          className="inline-flex items-center gap-0.5 rounded-full bg-muted/70 px-1.5 py-0.5 text-xs leading-none"
+          className="inline-flex items-center gap-[2px]"
           aria-label={`${tb.type} ${tb.count}`}
         >
-          {tb.type}{tb.count > 1 && <span className="text-muted-foreground">{tb.count}</span>}
+          {tb.type}
+          {tb.count > 1 && <span className="text-[10px] text-muted-foreground">{tb.count}</span>}
         </span>
       ))}
     </div>
@@ -399,76 +407,46 @@ export function MessageBubble({ msg, pending = false, selfChatAlt = false, onScr
         <ReplyQuote reply={msg.reply_to} fromMe={isMine} onScrollTo={onScrollToRowid} />
       )}
 
-      {/* Gallery grid for ready images */}
-      {readyImages.length > 0 && (
-        <MediaGallery
-          images={readyImages}
-          senderName={senderLabel}
-          fromMe={isMine}
-        />
-      )}
+      {/* Main content area — wrapped in relative so tapbacks can overlay the corner */}
+      <div className={['relative', msg.tapbacks && msg.tapbacks.length > 0 ? 'mb-3' : ''].join(' ')}>
 
-      {/* Non-image / pending attachments */}
-      {otherAtts.length > 0 && (
-        <div
-          className="overflow-hidden flex flex-col gap-0.5 max-w-xs"
-          style={{
-            borderRadius: 'var(--radius-bubble)',
-            ...(isMine
-              ? { borderBottomRightRadius: 'var(--bubble-tail)' }
-              : { borderBottomLeftRadius: 'var(--bubble-tail)' }),
-          }}
-        >
-          {otherAtts.map((a: Attachment, i: number) => (
-            <NonImageAttachment key={i} att={a} />
-          ))}
-        </div>
-      )}
-
-      {/* Text bubble */}
-      {msg.text && !msg.link_preview && (
-        <div
-          className={[
-            'px-4 py-2 break-words',
-            isMine && msg.service === 'SMS'
-              ? 'bg-msg-sms text-msg-sms-text'
-              : isMine
-                ? 'bg-primary text-primary-foreground'
-                : 'bg-msg-them text-foreground',
-          ].join(' ')}
-          style={{
-            fontSize: 'var(--font-size-message)',
-            borderRadius: 'var(--radius-bubble)',
-            boxShadow: 'var(--bubble-shadow)',
-            ...(isMine
-              ? { borderBottomRightRadius: 'var(--bubble-tail)' }
-              : { borderBottomLeftRadius: 'var(--bubble-tail)' }),
-          }}
-        >
-          <p
-            className="whitespace-pre-wrap"
-            dangerouslySetInnerHTML={{ __html: linkify(msg.text) }}
+        {/* Gallery grid for ready images */}
+        {readyImages.length > 0 && (
+          <MediaGallery
+            images={readyImages}
+            senderName={senderLabel}
+            fromMe={isMine}
           />
-        </div>
-      )}
+        )}
 
-      {/* Link preview — strip the URL from text since the card shows it */}
-      {msg.link_preview && (() => {
-        // Remove the preview URL from message text to avoid showing it twice
-        const strippedText = msg.text && msg.link_preview.url
-          ? msg.text.replace(msg.link_preview.url, '').trim()
-          : (msg.text ?? '')
-        const bubbleClass = [
-          'overflow-hidden break-words',
-          isMine && msg.service === 'SMS'
-            ? 'bg-msg-sms text-msg-sms-text'
-            : isMine
-              ? 'bg-primary text-primary-foreground'
-              : 'bg-msg-them text-foreground',
-        ].join(' ')
-        return (
+        {/* Non-image / pending attachments */}
+        {otherAtts.length > 0 && (
           <div
-            className={bubbleClass}
+            className="overflow-hidden flex flex-col gap-0.5 max-w-xs"
+            style={{
+              borderRadius: 'var(--radius-bubble)',
+              ...(isMine
+                ? { borderBottomRightRadius: 'var(--bubble-tail)' }
+                : { borderBottomLeftRadius: 'var(--bubble-tail)' }),
+            }}
+          >
+            {otherAtts.map((a: Attachment, i: number) => (
+              <NonImageAttachment key={i} att={a} />
+            ))}
+          </div>
+        )}
+
+        {/* Text bubble */}
+        {msg.text && !msg.link_preview && (
+          <div
+            className={[
+              'px-4 py-2 break-words',
+              isMine && msg.service === 'SMS'
+                ? 'bg-msg-sms text-msg-sms-text'
+                : isMine
+                  ? 'bg-primary text-primary-foreground'
+                  : 'bg-msg-them text-foreground',
+            ].join(' ')}
             style={{
               fontSize: 'var(--font-size-message)',
               borderRadius: 'var(--radius-bubble)',
@@ -478,26 +456,60 @@ export function MessageBubble({ msg, pending = false, selfChatAlt = false, onScr
                 : { borderBottomLeftRadius: 'var(--bubble-tail)' }),
             }}
           >
-            {strippedText && (
-              <p
-                className="whitespace-pre-wrap px-4 py-2"
-                dangerouslySetInnerHTML={{ __html: linkify(strippedText) }}
-              />
-            )}
-            <PreviewCard preview={msg.link_preview} />
+            <p
+              className="whitespace-pre-wrap"
+              dangerouslySetInnerHTML={{ __html: linkify(msg.text) }}
+            />
           </div>
-        )
-      })()}
+        )}
 
-      {/* Location share card */}
-      {msg.location && (
-        <LocationCard location={msg.location} />
-      )}
+        {/* Link preview — strip the URL from text since the card shows it */}
+        {msg.link_preview && (() => {
+          // Remove the preview URL from message text to avoid showing it twice
+          const strippedText = msg.text && msg.link_preview.url
+            ? msg.text.replace(msg.link_preview.url, '').trim()
+            : (msg.text ?? '')
+          const bubbleClass = [
+            'overflow-hidden break-words',
+            isMine && msg.service === 'SMS'
+              ? 'bg-msg-sms text-msg-sms-text'
+              : isMine
+                ? 'bg-primary text-primary-foreground'
+                : 'bg-msg-them text-foreground',
+          ].join(' ')
+          return (
+            <div
+              className={bubbleClass}
+              style={{
+                fontSize: 'var(--font-size-message)',
+                borderRadius: 'var(--radius-bubble)',
+                boxShadow: 'var(--bubble-shadow)',
+                ...(isMine
+                  ? { borderBottomRightRadius: 'var(--bubble-tail)' }
+                  : { borderBottomLeftRadius: 'var(--bubble-tail)' }),
+              }}
+            >
+              {strippedText && (
+                <p
+                  className="whitespace-pre-wrap px-4 py-2"
+                  dangerouslySetInnerHTML={{ __html: linkify(strippedText) }}
+                />
+              )}
+              <PreviewCard preview={msg.link_preview} />
+            </div>
+          )
+        })()}
 
-      {/* Tapback reactions */}
-      {msg.tapbacks && msg.tapbacks.length > 0 && (
-        <TapbackBar tapbacks={msg.tapbacks} fromMe={isMine} />
-      )}
+        {/* Location share card */}
+        {msg.location && (
+          <LocationCard location={msg.location} />
+        )}
+
+        {/* Tapback reactions — iMessage-style corner overlay */}
+        {msg.tapbacks && msg.tapbacks.length > 0 && (
+          <TapbackBar tapbacks={msg.tapbacks} fromMe={isMine} />
+        )}
+      </div>
 
       {/* Timestamp + status */}
       <div

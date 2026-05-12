@@ -15,6 +15,7 @@ import asyncio
 import hashlib
 import json
 import os
+import re
 import secrets
 import sqlite3
 import subprocess
@@ -1212,6 +1213,7 @@ def history_for(
         if location:
             entry["location"] = location
         out.append(entry)
+    out = _apply_sms_reactions(out)
     return _bundle_galleries(out), has_more
 
 
@@ -1314,6 +1316,7 @@ def history_for_group(
         if location:
             entry["location"] = location
         out.append(entry)
+    out = _apply_sms_reactions(out)
     return _bundle_galleries(out), has_more
 
 
@@ -1495,6 +1498,58 @@ def _fetch_reply_parents(conn, reply_guids: list[str]) -> dict[str, dict]:
             ),
         }
     return result
+
+
+_SMS_REACTION_RE = re.compile(
+    r'^(Liked|Loved|Laughed at|Emphasized|Questioned|Disliked|👍|❤️|😂|‼️|❓|👎)\s+(?:to\s+)?"(.+)"$',
+    re.DOTALL,
+)
+_SMS_REACTION_EMOJI: dict[str, str] = {
+    "Liked": "👍",
+    "Loved": "❤️",
+    "Laughed at": "😂",
+    "Emphasized": "‼️",
+    "Questioned": "❓",
+    "Disliked": "👎",
+}
+
+
+def _apply_sms_reactions(msgs: list[dict]) -> list[dict]:
+    """Detect Android SMS text-pattern reactions and convert them to tapbacks.
+
+    Android contacts react to messages by sending a plain-text message like:
+      👍 "original message text"
+      Liked "some text"
+      Loved to "some text"
+
+    We scan each message for this pattern, search backward for the first
+    message whose text contains the quoted string, merge the reaction as a
+    synthetic tapback on that message, and suppress the reaction message
+    itself.  If no match is found, the message is left as-is (plain text).
+    """
+    suppress: set[int] = set()
+    for i, entry in enumerate(msgs):
+        m = _SMS_REACTION_RE.match(entry.get("text") or "")
+        if not m:
+            continue
+        verb, quoted = m.group(1), m.group(2)
+        emoji = _SMS_REACTION_EMOJI.get(verb, verb)
+        # Search backward through up to 50 earlier messages for the target
+        for j in range(i - 1, max(i - 51, -1), -1):
+            target = msgs[j]
+            t_text = target.get("text") or ""
+            if quoted in t_text or t_text in quoted:
+                existing = next(
+                    (tb for tb in target.setdefault("tapbacks", []) if tb["type"] == emoji),
+                    None,
+                )
+                if existing:
+                    existing["count"] += 1
+                else:
+                    target["tapbacks"].append({"type": emoji, "count": 1})
+                suppress.add(i)
+                break
+    return [entry for i, entry in enumerate(msgs) if i not in suppress]
 
 
 def _fetch_tapbacks(conn, guids: list[str]) -> dict[str, list[dict]]:
