@@ -98,17 +98,74 @@ describe('MessageBubble', () => {
     expect(link!.getAttribute('href')).toContain('/attachment?path=')
   })
 
-  it('sent bubble (from_me=true) has rounded-br-sm class', () => {
+  it('sent bubble uses theme CSS variables for radius (tail on bottom-right)', () => {
     const msg = makeMessage({ rowid: 5, text: 'Sent by me', from_me: true })
     const { container } = render(<MessageBubble msg={msg} />)
-    expect(container.querySelector('.rounded-br-sm')).not.toBeNull()
-    expect(container.querySelector('.rounded-bl-sm')).toBeNull()
+    // The text bubble div gets inline styles referencing CSS variables
+    const bubble = container.querySelector('[style]')
+    expect(bubble).not.toBeNull()
+    const style = bubble!.getAttribute('style')!
+    expect(style).toContain('--radius-bubble')
+    expect(style).toContain('--font-size-message')
+    expect(style).toContain('border-bottom-right-radius')
+    expect(style).toContain('--bubble-tail')
   })
 
-  it('received bubble (from_me=false) has rounded-bl-sm class', () => {
+  it('received bubble uses theme CSS variables for radius (tail on bottom-left)', () => {
     const msg = makeMessage({ rowid: 6, text: 'Received message', from_me: false })
     const { container } = render(<MessageBubble msg={msg} />)
-    expect(container.querySelector('.rounded-bl-sm')).not.toBeNull()
-    expect(container.querySelector('.rounded-br-sm')).toBeNull()
+    const bubble = container.querySelector('[style]')
+    expect(bubble).not.toBeNull()
+    const style = bubble!.getAttribute('style')!
+    expect(style).toContain('--radius-bubble')
+    expect(style).toContain('border-bottom-left-radius')
+    expect(style).toContain('--bubble-tail')
+  })
+
+  // ---------------------------------------------------------------------------
+  // Theme variable consumption — ensures components actually use CSS vars
+  // ---------------------------------------------------------------------------
+
+  it('bubble font size references --font-size-message (not hardcoded text-sm)', () => {
+    const msg = makeMessage({ rowid: 7, text: 'Variable-driven', from_me: true })
+    const { container } = render(<MessageBubble msg={msg} />)
+    const bubble = container.querySelector('[style]')
+    expect(bubble).not.toBeNull()
+    const style = bubble!.getAttribute('style')!
+    expect(style).toContain('font-size: var(--font-size-message)')
+    // Must NOT have the hardcoded text-sm class on the bubble
+    expect(bubble!.classList.contains('text-sm')).toBe(false)
+  })
+
+  it('bubble shadow references --bubble-shadow (not hardcoded)', () => {
+    const msg = makeMessage({ rowid: 8, text: 'Shadow test', from_me: false })
+    const { container } = render(<MessageBubble msg={msg} />)
+    const bubble = container.querySelector('[style]')
+    const style = bubble!.getAttribute('style')!
+    expect(style).toContain('--bubble-shadow')
+  })
+
+  // ---------------------------------------------------------------------------
+  // DeliveryBadge — SMS "sent" should be hidden
+  // ---------------------------------------------------------------------------
+
+  it('hides "sent" delivery badge on SMS messages', () => {
+    const msg = makeMessage({ rowid: 9, text: 'SMS sent', from_me: true, service: 'SMS', status: 'sent' })
+    const { container } = render(<MessageBubble msg={msg} />)
+    // Should NOT render any badge with "sent" text
+    expect(container.querySelector('[class*="badge"]')).toBeNull()
+    expect(screen.queryByText('sent')).toBeNull()
+  })
+
+  it('shows "sent" delivery badge on iMessage (not yet delivered)', () => {
+    const msg = makeMessage({ rowid: 10, text: 'iMessage sent', from_me: true, service: 'iMessage', status: 'sent' })
+    render(<MessageBubble msg={msg} />)
+    expect(screen.getByText('sent')).toBeInTheDocument()
+  })
+
+  it('shows "failed" delivery badge regardless of service', () => {
+    const msg = makeMessage({ rowid: 11, text: 'Failed', from_me: true, service: 'SMS', status: 'failed' })
+    render(<MessageBubble msg={msg} />)
+    expect(screen.getByText('failed')).toBeInTheDocument()
   })
 })

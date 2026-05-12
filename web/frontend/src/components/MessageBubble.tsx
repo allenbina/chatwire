@@ -256,8 +256,10 @@ function PreviewCard({ preview }: { preview: LinkPreview }) {
 // Delivery status
 // ---------------------------------------------------------------------------
 
-function DeliveryBadge({ status, hint }: { status: string; hint?: string }) {
+function DeliveryBadge({ status, service, hint }: { status: string; service?: string; hint?: string }) {
   if (!status || status === 'delivered') return null
+  // SMS "sent" is the normal terminal state — not worth showing a badge for
+  if (status === 'sent' && service === 'SMS') return null
   if (status === 'failed') {
     return (
       <Badge variant="destructive" className="text-[10px] px-1.5 py-0.5" title={hint}>
@@ -425,13 +427,21 @@ export function MessageBubble({ msg, pending = false, selfChatAlt = false, onScr
       {msg.text && !msg.link_preview && (
         <div
           className={[
-            'rounded-2xl px-4 py-2 text-sm break-words shadow-[var(--bubble-shadow)]',
+            'px-4 py-2 break-words',
             isMine && msg.service === 'SMS'
-              ? 'rounded-br-sm bg-msg-sms text-msg-sms-text'
+              ? 'bg-msg-sms text-msg-sms-text'
               : isMine
-                ? 'rounded-br-sm bg-primary text-primary-foreground'
-                : 'rounded-bl-sm bg-msg-them text-foreground',
+                ? 'bg-primary text-primary-foreground'
+                : 'bg-msg-them text-foreground',
           ].join(' ')}
+          style={{
+            fontSize: 'var(--font-size-message)',
+            borderRadius: 'var(--radius-bubble)',
+            boxShadow: 'var(--bubble-shadow)',
+            ...(isMine
+              ? { borderBottomRightRadius: 'var(--bubble-tail)' }
+              : { borderBottomLeftRadius: 'var(--bubble-tail)' }),
+          }}
         >
           <p
             className="whitespace-pre-wrap"
@@ -447,15 +457,25 @@ export function MessageBubble({ msg, pending = false, selfChatAlt = false, onScr
           ? msg.text.replace(msg.link_preview.url, '').trim()
           : (msg.text ?? '')
         const bubbleClass = [
-          'rounded-2xl overflow-hidden text-sm break-words shadow-[var(--bubble-shadow)]',
+          'overflow-hidden break-words',
           isMine && msg.service === 'SMS'
-            ? 'rounded-br-sm bg-msg-sms text-msg-sms-text'
+            ? 'bg-msg-sms text-msg-sms-text'
             : isMine
-              ? 'rounded-br-sm bg-primary text-primary-foreground'
-              : 'rounded-bl-sm bg-msg-them text-foreground',
+              ? 'bg-primary text-primary-foreground'
+              : 'bg-msg-them text-foreground',
         ].join(' ')
         return (
-          <div className={bubbleClass}>
+          <div
+            className={bubbleClass}
+            style={{
+              fontSize: 'var(--font-size-message)',
+              borderRadius: 'var(--radius-bubble)',
+              boxShadow: 'var(--bubble-shadow)',
+              ...(isMine
+                ? { borderBottomRightRadius: 'var(--bubble-tail)' }
+                : { borderBottomLeftRadius: 'var(--bubble-tail)' }),
+            }}
+          >
             {strippedText && (
               <p
                 className="whitespace-pre-wrap px-4 py-2"
@@ -486,7 +506,7 @@ export function MessageBubble({ msg, pending = false, selfChatAlt = false, onScr
       >
         <span>{msg.ts}</span>
         {isMine && msg.status && (
-          <DeliveryBadge status={msg.status} hint={(msg as Message & { hint?: string }).hint} />
+          <DeliveryBadge status={msg.status} service={msg.service} hint={(msg as Message & { hint?: string }).hint} />
         )}
         {pending && <span className="italic">sending&hellip;</span>}
         {/* Plugin slot: extra toolbar items per message */}

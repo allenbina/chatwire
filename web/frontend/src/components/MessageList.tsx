@@ -161,14 +161,22 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0 }: Mess
   const virtualizer = useVirtualizer({
     count: allMessages.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => 64, // rough average row height (px)
+    estimateSize: () => 88, // average row height: bubble (~20px) + timestamp (~16px) + padding (2×16px) + gap
     overscan: 10, // extra rows to pre-render above/below viewport
   })
 
-  // Scroll to bottom on new messages (only when already at bottom); mark seen immediately
+  // Scroll to bottom on new messages (only when already at bottom); mark seen immediately.
+  // The virtualizer uses estimated row heights (64px) on first render — actual heights
+  // differ (images, link previews, long text), so the initial scrollToIndex undershoots.
+  // We re-scroll after a frame to let measurements settle.
   useEffect(() => {
     if (atBottomRef.current && allMessages.length > 0) {
-      virtualizer.scrollToIndex(allMessages.length - 1, { align: 'end' })
+      const idx = allMessages.length - 1
+      virtualizer.scrollToIndex(idx, { align: 'end' })
+      // Re-scroll after measurements settle (fixes undershoot on variable-height messages)
+      requestAnimationFrame(() => {
+        virtualizer.scrollToIndex(idx, { align: 'end' })
+      })
       const lastRowid = allMessages[allMessages.length - 1]?.rowid
       if (lastRowid) markSeen(handle, lastRowid)
     }
@@ -277,8 +285,10 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0 }: Mess
                   left: 0,
                   width: '100%',
                   transform: `translateY(${vItem.start}px)`,
+                  paddingTop: 'var(--spacing-message)',
+                  paddingBottom: 'var(--spacing-message)',
                 }}
-                className="px-4 py-1.5 flex flex-col"
+                className="px-4 flex flex-col"
               >
                 {/* Sender label for incoming group messages */}
                 {isGroup && !msg.from_me && msg.sender_name && (

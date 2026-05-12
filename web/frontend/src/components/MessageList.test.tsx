@@ -180,6 +180,24 @@ describe('MessageList', () => {
     expect(screen.getByText('Optimistic message')).toBeInTheDocument()
   })
 
+  it('message rows use --spacing-message CSS variable for vertical padding', async () => {
+    const messages = [
+      makeMessage({ rowid: 1, text: 'Check spacing', from_me: false }),
+    ]
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(messagesResponse(messages)))
+    const { container } = renderMessageList('+15550001111')
+
+    await waitFor(() => {
+      expect(screen.getByText('Check spacing')).toBeInTheDocument()
+    })
+
+    // The virtualizer row div should have inline style referencing --spacing-message
+    const rowDiv = container.querySelector('[data-index="0"]')
+    expect(rowDiv).not.toBeNull()
+    const style = rowDiv!.getAttribute('style')!
+    expect(style).toContain('--spacing-message')
+  })
+
   it('uses stable EMPTY_OPTIMISTIC reference for handles absent from store', async () => {
     // Captures the exact scenario the fix addresses: a handle that has never
     // had optimistic messages.  The store returns undefined for that key, so

@@ -56,10 +56,15 @@ function ConversationRow({ convo }: { convo: Conversation }) {
         onClick={handleClick}
         aria-current={isActive ? 'page' : undefined}
         className={cn(
-          'w-full text-left flex items-center gap-3 px-4 py-2.5',
+          'w-full text-left flex items-center gap-3 px-4',
           'hover:bg-accent transition-colors',
           isActive && 'bg-accent',
         )}
+        style={{
+          paddingTop: 'var(--spacing-sidebar)',
+          paddingBottom: 'var(--spacing-sidebar)',
+          borderRadius: 'var(--sidebar-active-radius)',
+        }}
       >
         {/* Avatar — groups use rounded-lg; 1:1 uses --avatar-shape variable */}
         <Avatar
@@ -108,7 +113,7 @@ function ConversationRow({ convo }: { convo: Conversation }) {
             </span>
           </div>
           <div className="flex items-center justify-between gap-1 mt-0.5">
-            <p className="text-sm text-muted-foreground truncate flex items-center gap-1">
+            <p className="text-muted-foreground truncate flex items-center gap-1" style={{ fontSize: 'var(--font-size-sidebar)' }}>
               {convo.has_media && !convo.preview ? (
                 <>
                   <svg className="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth={2}

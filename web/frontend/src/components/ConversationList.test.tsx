@@ -320,4 +320,27 @@ describe('ConversationList', () => {
     await waitFor(() => expect(screen.getByText('Team Chat')).toBeInTheDocument())
     expect(container.querySelector('img[src*="/avatar"]')).toBeNull()
   })
+
+  // ---------------------------------------------------------------------------
+  // Theme variable consumption — ensures sidebar uses CSS vars, not hardcoded
+  // ---------------------------------------------------------------------------
+
+  it('conversation row buttons use --spacing-sidebar CSS variable for padding', async () => {
+    mockedFetch.mockResolvedValue([makeHandleConvo({ name: 'Alice' })])
+    renderList()
+    await waitFor(() => expect(screen.getByText('Alice')).toBeInTheDocument())
+
+    const btn = screen.getByRole('button', { name: /alice/i })
+    const style = btn.getAttribute('style')
+    expect(style).toContain('--spacing-sidebar')
+  })
+
+  it('preview text uses --font-size-sidebar CSS variable for font size', async () => {
+    mockedFetch.mockResolvedValue([makeHandleConvo({ name: 'Alice', preview: 'Hello there' })])
+    const { container } = renderList()
+    await waitFor(() => expect(screen.getByText('Alice')).toBeInTheDocument())
+
+    const preview = container.querySelector('[style*="--font-size-sidebar"]')
+    expect(preview).not.toBeNull()
+  })
 })
