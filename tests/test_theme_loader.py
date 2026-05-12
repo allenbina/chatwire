@@ -339,3 +339,76 @@ class TestLoadPackages:
             assert pkgs[0]["name"] == "theme"
         finally:
             loader_mod.THEME_PACKS_DIR = original
+
+
+# ---------------------------------------------------------------------------
+# scheme_dark / scheme_light — theme import preference cascade fields
+# ---------------------------------------------------------------------------
+
+class TestSchemeFields:
+    def test_valid_scheme_dark_accepted(self):
+        pkg = parse_package({"name": "t", "scheme_dark": "dracula"})
+        assert pkg is not None
+        assert pkg["scheme_dark"] == "dracula"
+        assert pkg["scheme_light"] is None
+
+    def test_valid_scheme_light_accepted(self):
+        pkg = parse_package({"name": "t", "scheme_light": "default"})
+        assert pkg is not None
+        assert pkg["scheme_light"] == "default"
+        assert pkg["scheme_dark"] is None
+
+    def test_both_schemes_accepted(self):
+        pkg = parse_package({"name": "t", "scheme_dark": "nord", "scheme_light": "github-light"})
+        assert pkg is not None
+        assert pkg["scheme_dark"] == "nord"
+        assert pkg["scheme_light"] == "github-light"
+
+    def test_unknown_scheme_dark_rejected(self):
+        pkg = parse_package({"name": "t", "scheme_dark": "not-a-real-scheme"})
+        assert pkg is not None
+        assert pkg["scheme_dark"] is None
+
+    def test_unknown_scheme_light_rejected(self):
+        pkg = parse_package({"name": "t", "scheme_light": "also-fake"})
+        assert pkg is not None
+        assert pkg["scheme_light"] is None
+
+    def test_non_string_scheme_rejected(self):
+        pkg = parse_package({"name": "t", "scheme_dark": 42, "scheme_light": None})
+        assert pkg is not None
+        assert pkg["scheme_dark"] is None
+        assert pkg["scheme_light"] is None
+
+    def test_scheme_injection_attempt_rejected(self):
+        # CSS-injection attempts in scheme values must be rejected (not in _KNOWN_SCHEMES)
+        pkg = parse_package({"name": "t", "scheme_dark": "dracula; color: red"})
+        assert pkg is not None
+        assert pkg["scheme_dark"] is None
+
+    def test_all_known_dark_schemes_accepted(self):
+        dark_schemes = [
+            "dracula", "catppuccin-frappe", "catppuccin-macchiato", "catppuccin-mocha",
+            "github-dark", "gruvbox", "night-owl", "nord", "one-dark",
+            "rose-pine", "rose-pine-moon", "solarized-dark", "tokyo-night",
+        ]
+        for slug in dark_schemes:
+            pkg = parse_package({"name": "t", "scheme_dark": slug})
+            assert pkg is not None
+            assert pkg["scheme_dark"] == slug, f"expected scheme_dark={slug!r} to be accepted"
+
+    def test_all_known_light_schemes_accepted(self):
+        light_schemes = [
+            "default", "catppuccin-latte", "github-light", "gruvbox-light",
+            "one-light", "rose-pine-dawn", "solarized-light",
+        ]
+        for slug in light_schemes:
+            pkg = parse_package({"name": "t", "scheme_light": slug})
+            assert pkg is not None
+            assert pkg["scheme_light"] == slug, f"expected scheme_light={slug!r} to be accepted"
+
+    def test_missing_scheme_fields_default_to_none(self):
+        pkg = parse_package({"name": "t"})
+        assert pkg is not None
+        assert pkg["scheme_dark"] is None
+        assert pkg["scheme_light"] is None

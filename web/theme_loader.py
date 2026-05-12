@@ -69,6 +69,20 @@ _DECORATION_VARS = {
     "sidebar-divider", "border-width", "transition-speed",
 }
 
+# Built-in color scheme slugs (matches allSchemes in useTheme.ts).
+# scheme_dark / scheme_light fields in a theme pack must be one of these.
+_KNOWN_SCHEMES = {
+    "dracula", "default",
+    "catppuccin-frappe", "catppuccin-latte", "catppuccin-macchiato", "catppuccin-mocha",
+    "github-dark", "github-light",
+    "gruvbox", "gruvbox-light",
+    "night-owl", "nord",
+    "one-dark", "one-light",
+    "rose-pine", "rose-pine-dawn", "rose-pine-moon",
+    "solarized-dark", "solarized-light",
+    "tokyo-night",
+}
+
 # Maximum sizes to prevent absurdly large packages
 _MAX_FILE_SIZE = 64 * 1024  # 64 KB
 _MAX_CUSTOM_CSS = 32 * 1024  # 32 KB
@@ -142,7 +156,15 @@ def parse_package(data: dict) -> dict | None:
         "decorations": {},
         "custom_css": "",
         "custom_css_sanitized": False,
+        "scheme_dark": None,
+        "scheme_light": None,
     }
+
+    # Scheme preferences — validated against known built-in scheme slugs
+    for field in ("scheme_dark", "scheme_light"):
+        raw = data.get(field)
+        if isinstance(raw, str) and raw in _KNOWN_SCHEMES:
+            pkg[field] = raw
 
     # Colors
     raw_colors = data.get("colors") or {}

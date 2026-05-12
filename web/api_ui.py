@@ -331,6 +331,8 @@ async def ui_theme_packages_list():
                 "has_decorations": bool(p["decorations"]),
                 "has_custom_css": bool(p["custom_css"]),
                 "custom_css_sanitized": bool(p.get("custom_css_sanitized")),
+                "scheme_dark": p.get("scheme_dark"),
+                "scheme_light": p.get("scheme_light"),
             }
             for p in packages
         ]
@@ -351,7 +353,12 @@ async def ui_theme_packages_apply(name: str = Form(...)):
     if pkg is None:
         raise HTTPException(404, f"theme package not found: {name!r}")
     css = css_for_package(pkg)
-    return {"name": name, "css": css}
+    return {
+        "name": name,
+        "css": css,
+        "scheme_dark": pkg.get("scheme_dark"),
+        "scheme_light": pkg.get("scheme_light"),
+    }
 
 
 class ThemePackSaveBody(BaseModel):
@@ -362,6 +369,8 @@ class ThemePackSaveBody(BaseModel):
     structure: dict = {}
     decorations: dict = {}
     custom_css: str = ""
+    scheme_dark: str | None = None
+    scheme_light: str | None = None
 
 
 @router.post("/theme-packages/save")
@@ -383,6 +392,8 @@ async def ui_theme_packages_save(body: ThemePackSaveBody):
         "structure": body.structure,
         "decorations": body.decorations,
         "custom_css": body.custom_css,
+        "scheme_dark": body.scheme_dark,
+        "scheme_light": body.scheme_light,
     }
     pkg = parse_package(raw)
     if pkg is None:

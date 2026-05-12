@@ -19,6 +19,7 @@ import {
   loadStoredDecorations,
   saveDecorations,
   applyThemePackCss,
+  restoreThemeOverride,
   type DecorationKey,
   type DecorationMap,
 } from '../hooks/useTheme'
@@ -240,7 +241,7 @@ function CustomCssSection() {
 }
 
 function ThemeSection() {
-  const { themeMode, setThemeMode, currentAccent, setAccentColor, allSchemes, autoDark, autoLight, setAutoDark, setAutoLight } = useTheme()
+  const { themeMode, setThemeMode, setAccentColor, allSchemes, autoDark, autoLight, setAutoDark, setAutoLight } = useTheme()
 
   const darkSchemes = allSchemes.filter((s) => !s.isLight)
   const lightSchemes = allSchemes.filter((s) => s.isLight)
@@ -290,7 +291,7 @@ function ThemeSection() {
             </label>
             <select
               value={autoDark}
-              onChange={(e) => setAutoDark(e.target.value)}
+              onChange={(e) => { setAutoDark(e.target.value); setAccentColor(''); applyThemeOverride('') }}
               className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-sm"
             >
               {darkSchemes.map((s) => (
@@ -306,7 +307,7 @@ function ThemeSection() {
             </label>
             <select
               value={autoLight}
-              onChange={(e) => setAutoLight(e.target.value)}
+              onChange={(e) => { setAutoLight(e.target.value); setAccentColor(''); applyThemeOverride('') }}
               className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-sm"
             >
               {lightSchemes.map((s) => (
@@ -317,30 +318,7 @@ function ThemeSection() {
         )}
       </div>
 
-      {/* Accent color override */}
-      <div>
-        <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">
-          Accent color
-        </label>
-        <p className="text-xs text-muted-foreground mb-2">
-          Override the theme&apos;s accent color. Leave blank to use the theme default.
-        </p>
-        <div className="flex items-center gap-3">
-          <AccentColorPicker
-            value={currentAccent}
-            onChange={(color) => setAccentColor(color)}
-          />
-          {currentAccent && (
-            <button
-              type="button"
-              onClick={() => setAccentColor('')}
-              className="text-xs text-muted-foreground hover:text-destructive transition-colors"
-            >
-              Reset
-            </button>
-          )}
-        </div>
-      </div>
+      {/* Accent color picker removed — full color editor below covers all variables */}
     </div>
   )
 }
@@ -581,7 +559,7 @@ function ColorEditorSection() {
           onClick={resetOverrides}
           className="text-xs text-muted-foreground hover:text-destructive transition-colors"
         >
-          Reset overrides
+          Reset to defaults
         </button>
       </div>
     </div>
@@ -699,6 +677,8 @@ interface ThemePackMeta {
   name: string
   author: string
   version: string
+  scheme_dark?: string | null
+  scheme_light?: string | null
   has_colors: boolean
   has_structure: boolean
   has_decorations: boolean
@@ -717,6 +697,7 @@ function ThemePackSection() {
     () => localStorage.getItem('chatwire-theme-pack') ?? '',
   )
   const [applying, setApplying] = useState(false)
+  const { themeMode, setThemeMode, setAutoDark, setAutoLight } = useTheme()
 
   const packages = data?.packages ?? []
 
@@ -749,10 +730,52 @@ function ThemePackSection() {
         credentials: 'same-origin',
       })
       if (!r.ok) throw new Error(`HTTP ${r.status}`)
-      const result = (await r.json()) as { name: string; css: string }
+      const result = (await r.json()) as {
+        name: string
+        css: string
+        scheme_dark?: string | null
+        scheme_light?: string | null
+      }
       applyThemePackCss(result.name, result.css)
       localStorage.setItem('chatwire-theme-pack', result.name)
       setActive(result.name)
+
+      // --- Theme import preference cascade ---
+      // Determine which scheme(s) the pack prefers and apply cascade rules.
+      const hasDark = !!result.scheme_dark
+      const hasLight = !!result.scheme_light
+      const schemesToClear: string[] = []
+
+      if (hasDark && hasLight) {
+        // Pack ships both schemes: update both, respect user's current mode.
+        setAutoDark(result.scheme_dark!)
+        setAutoLight(result.scheme_light!)
+        schemesToClear.push(result.scheme_dark!, result.scheme_light!)
+      } else if (hasDark && !hasLight) {
+        // Dark-only pack: switch to dark mode.
+        setAutoDark(result.scheme_dark!)
+        if (themeMode !== 'dark') await setThemeMode('dark')
+        schemesToClear.push(result.scheme_dark!)
+      } else if (!hasDark && hasLight) {
+        // Light-only pack: switch to light mode.
+        setAutoLight(result.scheme_light!)
+        if (themeMode !== 'light') await setThemeMode('light')
+        schemesToClear.push(result.scheme_light!)
+      }
+      // else: no scheme info → keep user's current scheme untouched.
+
+      // Clear per-scheme color overrides for affected schemes so the pack's
+      // colors are not masked by the user's previously-saved tweaks.
+      for (const slug of schemesToClear) {
+        await fetch(`/api/ui/theme-override?theme=${encodeURIComponent(slug)}`, {
+          method: 'DELETE',
+          credentials: 'same-origin',
+        }).catch(() => {/* best-effort */})
+      }
+      // Re-inject the remaining override CSS (other themes still have their overrides).
+      if (schemesToClear.length > 0) {
+        await restoreThemeOverride().catch(() => {/* best-effort */})
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to apply theme pack')
     } finally {
@@ -829,6 +852,8 @@ interface ThemePackPayload {
   structure: Record<string, string>
   decorations: Record<string, string>
   custom_css: string
+  scheme_dark?: string
+  scheme_light?: string
 }
 
 function ThemeExportSection() {
@@ -838,6 +863,7 @@ function ThemeExportSection() {
   const [namePrompt, setNamePrompt] = useState(false)
   const [newName, setNewName] = useState('')
   const [newAuthor, setNewAuthor] = useState('')
+  const { autoDark, autoLight } = useTheme()
 
   function buildCurrentPackage(name: string, author: string): ThemePackPayload {
     return {
@@ -848,6 +874,8 @@ function ThemeExportSection() {
       structure: collectVarValues(STRUCTURE_VARS),
       decorations: collectVarValues(DECORATION_VARS),
       custom_css: localStorage.getItem('chatwire-custom-css') ?? '',
+      scheme_dark: autoDark,
+      scheme_light: autoLight,
     }
   }
 
