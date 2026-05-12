@@ -341,6 +341,8 @@ to pick up.
 
 The [developer wiki](docs/wiki/) covers architecture, disk layout, macOS
 permissions, plugin development, and install/uninstall in detail.
+See the [macOS compatibility matrix](docs/wiki/compatibility.md) for a
+feature-by-feature breakdown across macOS 12–15 and hardware configurations.
 
 **Looking for beta testers.** If you have a Mac with iMessage and want to
 try chatwire, [open an issue](https://github.com/allenbina/chatwire/issues)
