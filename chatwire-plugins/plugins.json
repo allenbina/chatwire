@@ -1,12 +1,22 @@
 [
   {
+    "name": "chatwire-apprise",
+    "pypi": "chatwire-apprise",
+    "description": "Push notifications to ntfy, Slack, Discord, Pushover, and 80+ services via Apprise. Replaces chatwire-ntfy.",
+    "author": "allenbina",
+    "signed": true,
+    "homepage": "https://github.com/allenbina/chatwire-apprise",
+    "icon": "📣"
+  },
+  {
     "name": "chatwire-ntfy",
     "pypi": "chatwire-ntfy",
-    "description": "Push notifications via ntfy.sh or a self-hosted ntfy server. Instant alerts on every inbound iMessage.",
+    "description": "Push notifications via ntfy.sh or a self-hosted ntfy server. Instant alerts on every inbound iMessage. (Superseded by chatwire-apprise.)",
     "author": "allenbina",
     "signed": true,
     "homepage": "https://github.com/allenbina/chatwire-ntfy",
-    "icon": "🔔"
+    "icon": "🔔",
+    "deprecated": true
   },
   {
     "name": "chatwire-telegram",

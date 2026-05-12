@@ -806,27 +806,167 @@ function StyleSection() {
 // Whitelist section
 // ---------------------------------------------------------------------------
 
+interface WlContact {
+  name: string
+  all_handles: string[]
+  whitelisted_handles: string[]
+  whitelisted: boolean
+}
+interface WlGroup {
+  guid: string
+  name: string
+  members: number
+  whitelisted: boolean
+}
+interface WlGroupedData {
+  contacts: WlContact[]
+  unknown: string[]
+  groups: WlGroup[]
+}
+interface WlFlatData {
+  rows: { label: string; value: string }[]
+  contact_names: string[]
+}
+
+function ContactCard({ contact, onAddHandle, onRemoveHandle }: {
+  contact: WlContact
+  onAddHandle: (h: string) => void
+  onRemoveHandle: (h: string) => void
+}) {
+  const [expanded, setExpanded] = useState(false)
+  const initials = contact.name.split(' ').map((w) => w[0]).join('').toUpperCase().slice(0, 2)
+  const allWl = contact.all_handles.every((h) => contact.whitelisted_handles.includes(h))
+
+  return (
+    <div className="border border-border rounded-md p-2 space-y-1">
+      <div className="flex items-center gap-2">
+        {/* avatar */}
+        <div className="w-8 h-8 rounded-full bg-primary/20 text-primary flex items-center justify-center
+                        text-xs font-semibold shrink-0 select-none">
+          {initials || '?'}
+        </div>
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-medium leading-tight truncate">{contact.name}</p>
+          <p className="text-xs text-muted-foreground">
+            {contact.whitelisted_handles.length}/{contact.all_handles.length} handle
+            {contact.all_handles.length !== 1 ? 's' : ''} allowed
+          </p>
+        </div>
+        {/* add-all / remove-all */}
+        {allWl ? (
+          <Button type="button" variant="ghost" size="sm"
+            className="text-destructive hover:text-destructive text-xs h-auto py-0.5 px-2 shrink-0"
+            onClick={() => contact.all_handles.forEach((h) => onRemoveHandle(h))}>
+            Remove all
+          </Button>
+        ) : (
+          <Button type="button" variant="ghost" size="sm"
+            className="text-primary hover:text-primary text-xs h-auto py-0.5 px-2 shrink-0"
+            onClick={() => contact.all_handles.forEach((h) => onAddHandle(h))}>
+            Add all
+          </Button>
+        )}
+        {/* expand toggle */}
+        <button type="button"
+          className="text-muted-foreground hover:text-foreground text-xs px-1"
+          onClick={() => setExpanded((v) => !v)}
+          aria-label={expanded ? 'Collapse' : 'Expand'}>
+          {expanded ? '▲' : '▼'}
+        </button>
+      </div>
+      {expanded && (
+        <ul className="pl-10 space-y-0.5">
+          {contact.all_handles.map((h) => {
+            const wl = contact.whitelisted_handles.includes(h)
+            return (
+              <li key={h} className="flex items-center gap-2 text-xs">
+                <span className={cn('font-mono flex-1 truncate', wl ? 'text-foreground' : 'text-muted-foreground')}>
+                  {h}
+                </span>
+                {wl ? (
+                  <Button type="button" variant="ghost" size="sm"
+                    className="text-destructive hover:text-destructive h-auto py-0 px-1"
+                    onClick={() => onRemoveHandle(h)}>
+                    ✕
+                  </Button>
+                ) : (
+                  <Button type="button" variant="ghost" size="sm"
+                    className="text-primary hover:text-primary h-auto py-0 px-1"
+                    onClick={() => onAddHandle(h)}>
+                    +
+                  </Button>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </div>
+  )
+}
+
 function WhitelistSection() {
   const qc = useQueryClient()
-  const { data } = useQuery<{ rows: { label: string; value: string }[]; contact_names: string[] }>({
+
+  const { data: grouped } = useQuery<WlGroupedData>({
+    queryKey: ['settings-whitelist-grouped'],
+    queryFn: () =>
+      fetch('/api/ui/settings/whitelist/grouped', { credentials: 'same-origin' }).then((r) => r.json()),
+    staleTime: 30_000,
+  })
+  const { data: flat } = useQuery<WlFlatData>({
     queryKey: ['settings-whitelist'],
     queryFn: () =>
       fetch('/api/ui/settings/whitelist', { credentials: 'same-origin' }).then((r) => r.json()),
     staleTime: 30_000,
   })
+
   const [input, setInput] = useState('')
-  const [showList, setShowList] = useState(false)
   const [syncMsg, setSyncMsg] = useState('')
+  const [showGroups, setShowGroups] = useState(false)
+
+  function invalidate() {
+    qc.invalidateQueries({ queryKey: ['settings-whitelist'] })
+    qc.invalidateQueries({ queryKey: ['settings-whitelist-grouped'] })
+  }
+
+  async function addHandle(h: string) {
+    await fetch(`/api/ui/whitelist?handle=${encodeURIComponent(h)}`, {
+      method: 'POST', credentials: 'same-origin',
+    })
+    invalidate()
+  }
+
+  async function removeHandle(h: string) {
+    await fetch(`/api/ui/whitelist?handle=${encodeURIComponent(h)}`, {
+      method: 'DELETE', credentials: 'same-origin',
+    })
+    invalidate()
+  }
+
+  async function toggleGroup(guid: string, wl: boolean) {
+    if (wl) {
+      await fetch(`/api/ui/whitelist?guid=${encodeURIComponent(guid)}`, {
+        method: 'DELETE', credentials: 'same-origin',
+      })
+    } else {
+      await fetch(`/api/ui/whitelist?guid=${encodeURIComponent(guid)}`, {
+        method: 'POST', credentials: 'same-origin',
+      })
+    }
+    invalidate()
+  }
 
   async function handleAdd(e: React.FormEvent) {
     e.preventDefault()
-    if (!input.trim()) return
+    const v = input.trim()
+    if (!v) return
     const fd = new FormData()
-    fd.append('input', input.trim())
+    fd.append('input', v)
     const r = await fetch('/whitelist/add', { method: 'POST', body: fd, credentials: 'same-origin' })
     if (r.ok) {
       setInput('')
-      qc.invalidateQueries({ queryKey: ['settings-whitelist'] })
+      invalidate()
     }
   }
 
@@ -834,20 +974,18 @@ function WhitelistSection() {
     const r = await fetch('/refresh_contacts', { method: 'POST', credentials: 'same-origin' })
     setSyncMsg(r.ok ? 'Synced' : 'Failed')
     setTimeout(() => setSyncMsg(''), 2000)
+    invalidate()
   }
 
-  async function handleRemove(value: string) {
-    const fd = new FormData()
-    fd.append('input', value)
-    await fetch('/whitelist/remove', { method: 'POST', body: fd, credentials: 'same-origin' })
-    qc.invalidateQueries({ queryKey: ['settings-whitelist'] })
-  }
-
-  const rows = data?.rows ?? []
-  const contactNames = data?.contact_names ?? []
+  const contactNames = flat?.contact_names ?? []
+  const contacts = grouped?.contacts ?? []
+  const unknown = grouped?.unknown ?? []
+  const groups = grouped?.groups ?? []
+  const totalWl = contacts.length + unknown.length + groups.filter((g) => g.whitelisted).length
 
   return (
     <div className="space-y-3">
+      {/* Add input */}
       <form onSubmit={handleAdd} className="flex gap-2">
         <Input
           list="wl-contact-names"
@@ -867,43 +1005,87 @@ function WhitelistSection() {
         Phone (<code className="bg-muted px-1 rounded">+15551234567</code>), email, a
         Contacts name, or a named group chat.
       </p>
-      <div className="flex items-center gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={handleSync}
-        >
+
+      {/* Sync + summary */}
+      <div className="flex items-center gap-2 flex-wrap">
+        <Button type="button" variant="outline" size="sm" onClick={handleSync}>
           ↻ Sync contacts
         </Button>
         {syncMsg && <span className="text-xs text-success">{syncMsg}</span>}
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => setShowList((v) => !v)}
-        >
-          {showList ? 'Hide contacts' : `Show contacts${rows.length ? ` (${rows.length})` : ''}`}
-        </Button>
+        {totalWl > 0 && (
+          <span className="text-xs text-muted-foreground">{totalWl} contact{totalWl !== 1 ? 's' : ''} allowed</span>
+        )}
       </div>
-      {showList && rows.length > 0 && (
-        <ul className="space-y-1 max-h-48 overflow-y-auto">
-          {rows.map((r) => (
-            <li key={r.value} className="flex items-center justify-between text-xs py-1
-                                         border-b border-border last:border-0">
-              <span className="text-foreground font-mono">{r.label || r.value}</span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => handleRemove(r.value)}
-                className="text-destructive hover:text-destructive ml-2 h-auto py-0"
-              >
-                Remove
-              </Button>
-            </li>
+
+      {/* Contact cards */}
+      {contacts.length > 0 && (
+        <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+          {contacts.map((c) => (
+            <ContactCard
+              key={c.name}
+              contact={c}
+              onAddHandle={addHandle}
+              onRemoveHandle={removeHandle}
+            />
           ))}
-        </ul>
+        </div>
+      )}
+
+      {/* Unknown handles (no contact name) */}
+      {unknown.length > 0 && (
+        <div className="space-y-1">
+          <p className="text-xs text-muted-foreground font-medium">Unknown handles</p>
+          <ul className="space-y-0.5">
+            {unknown.map((h) => (
+              <li key={h} className="flex items-center gap-2 text-xs">
+                <span className="font-mono flex-1 truncate text-foreground">{h}</span>
+                <Button type="button" variant="ghost" size="sm"
+                  className="text-destructive hover:text-destructive h-auto py-0 px-1"
+                  onClick={() => removeHandle(h)}>
+                  Remove
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* Groups (collapsible) */}
+      {groups.length > 0 && (
+        <div className="space-y-1">
+          <button
+            type="button"
+            className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1"
+            onClick={() => setShowGroups((v) => !v)}
+          >
+            {showGroups ? '▲' : '▼'} Group chats ({groups.filter((g) => g.whitelisted).length}/{groups.length} allowed)
+          </button>
+          {showGroups && (
+            <ul className="space-y-1 max-h-48 overflow-y-auto">
+              {groups.map((g) => (
+                <li key={g.guid}
+                  className="flex items-center gap-2 text-xs py-1 border-b border-border last:border-0">
+                  <span className={cn('flex-1 truncate', g.whitelisted ? 'text-foreground' : 'text-muted-foreground')}>
+                    {g.name !== g.guid ? g.name : g.guid}
+                    {g.members > 0 && (
+                      <span className="text-muted-foreground ml-1">({g.members})</span>
+                    )}
+                  </span>
+                  <Button type="button" variant="ghost" size="sm"
+                    className={cn(
+                      'h-auto py-0.5 px-2',
+                      g.whitelisted
+                        ? 'text-destructive hover:text-destructive'
+                        : 'text-primary hover:text-primary',
+                    )}
+                    onClick={() => toggleGroup(g.guid, g.whitelisted)}>
+                    {g.whitelisted ? 'Remove' : 'Add'}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
     </div>
   )

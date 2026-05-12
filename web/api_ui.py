@@ -25,6 +25,8 @@ if not hasattr(asyncio, "to_thread"):
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from typing import Optional
+
 from fastapi import APIRouter, File, Form, HTTPException, Query, Request, Response, UploadFile
 from pydantic import BaseModel
 from web import log_stream as _ls
@@ -81,7 +83,7 @@ class PasswordBody(BaseModel):
 
 
 class UiSettingsPatchBody(BaseModel):
-    theme_mode: str | None = None
+    theme_mode: Optional[str] = None
 
 
 class LoginBody(BaseModel):
@@ -597,6 +599,25 @@ async def ui_settings_whitelist():
         return {"rows": [], "contact_names": []}
 
 
+@router.get("/settings/whitelist/grouped")
+async def ui_settings_whitelist_grouped():
+    """Return whitelist entries grouped by contact name.
+
+    Response shape:
+      contacts  — [{name, all_handles, whitelisted_handles, whitelisted}]
+      unknown   — [handle, ...]  (whitelisted handles with no contact name)
+      groups    — [{guid, name, members, whitelisted}]
+    """
+    def _get():
+        from web.whitelist import grouped_entries  # noqa: PLC0415
+        return grouped_entries()
+
+    try:
+        return await asyncio.to_thread(_get)
+    except Exception:
+        return {"contacts": [], "unknown": [], "groups": []}
+
+
 @router.get("/settings/api_key")
 async def ui_settings_api_key():
     """Return the API key hint (masked) for display."""
@@ -1013,6 +1034,29 @@ async def ui_contact_info(
 
     try:
         return await asyncio.to_thread(_get)
+    except Exception as exc:
+        raise HTTPException(500, str(exc)) from exc
+
+
+@router.post("/whitelist")
+async def ui_whitelist_add(
+    handle: str | None = Query(None),
+    guid: str | None = Query(None),
+):
+    """Add one handle or group GUID to the whitelist."""
+    if not handle and not guid:
+        raise HTTPException(400, "handle or guid required")
+
+    def _add():
+        import whitelist as wl  # noqa: PLC0415
+        if guid:
+            wl.add_group(guid)
+            return {"ok": True, "added": guid}
+        wl.add(handle)
+        return {"ok": True, "added": handle}
+
+    try:
+        return await asyncio.to_thread(_add)
     except Exception as exc:
         raise HTTPException(500, str(exc)) from exc
 
