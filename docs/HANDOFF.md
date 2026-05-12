@@ -1,63 +1,59 @@
-# Handoff — Phase 28: QA & Polish (complete)
+# Handoff — Phase 29: SMS reactions, whitelist UI, Apprise, video fix (complete)
 
-> Phase 27 shipped (10 chunks). Interactive QA session 2026-05-12 fixed
-> multiple visual bugs. Headless session 2026-05-12 fixed all 3 open bugs.
-> 800 pytest + 171 Vitest — all passing.
+> Phase 28 shipped all 3 bugs. Phase 29 headless session 2026-05-12 completed
+> all 4 planned chunks. 827 pytest + 171 Vitest — all passing.
 
 ## §1 Current state
 
-- **mbair**: v1.14.0 deployed via pip-from-git (commit 263d16d).
-  All 3 Phase 28 bugs fixed + tapback overlay shipped.
-- **Tests**: 800 pytest / 171 Vitest — all green.
-- **PyPI**: v1.14.0 (no version bump this session — bug fixes only,
-  no public API changes).
+- **mbair**: v1.14.0 deployed (last deployed commit 263d16d — Phase 29 not yet deployed).
+  Phase 29 committed at 280d174.
+- **Tests**: 827 pytest / 171 Vitest — all green.
+- **PyPI**: v1.14.0 (no version bump — feature work, pending deploy).
 - **Deploy pipeline**: `dist/` committed to git. Deploy via pip --force-reinstall
   --no-deps from git+ssh works end-to-end.
-- **Open bugs**: 0 — all §3 bugs resolved.
+- **Open bugs**: 0.
 
-## §2 What shipped in Phase 28 headless session (2026-05-12)
+## §2 What shipped in Phase 29 (2026-05-12)
 
-### Chunk 1 — Bug #4: Self-chat duplicate messages
-- Added `GROUP BY m.ROWID` to `HISTORY_SQL_TEMPLATE` in `web/main.py`.
-- Root cause: `chat_message_join` can have multiple rows per message (one
-  per chat the message appears in). The GROUP BY deduplicates before LIMIT.
-- Affects only conversations where a message exists in multiple chats;
-  most visible in the Allen Bina → Allen Bina self-chat.
+### Chunk 1 — SMS reaction edge cases (#5 refinement)
+- Extracted `_apply_sms_reactions` to `web/sms_reactions.py` (imported by main.py).
+- Added media reaction patterns: "Loved an image", "Laughed at a photo",
+  "😢 to a video", etc. Media reactions match by attachment kind rather than text.
+- Added 😢 to the emoji set.
+- 27 new pytest tests in `tests/test_sms_reactions.py`.
 
-### Chunk 2 — Bug #6: Scroll-to-bottom unreliable with images
-- Added `contentRef` on the inner flex-column div in `MessageList.tsx`.
-- Added a `ResizeObserver` effect: whenever the content div grows (images
-  loading), re-scrolls to `bottomRef` if `atBottomRef.current` is true.
-- No user-visible change for text-only convos; fixes landing at bottom
-  in image-heavy conversations.
+### Chunk 2 — Whitelist grouped by contact (#8)
+- **Backend** (`web/whitelist.py`): groups handles by contact name via address
+  book lookup. Returns `{name, handles[], whitelisted}` contact card objects.
+- **API** (`web/api_ui.py`): `/api/ui/whitelist` returns contact cards.
+- **Frontend** (`web/frontend/src/pages/SettingsPage.tsx`): contact cards with
+  avatar, name, expandable handle list, add-all/remove-all toggle per contact.
+  Group chats shown separately.
 
-### Chunk 3 — Bug #5: SMS text-pattern reactions + tapback overlay
-- **Backend** (`web/main.py`):
-  - Added `_SMS_REACTION_RE` regex and `_apply_sms_reactions(out)` helper.
-  - Detects messages like `Liked "original text"` or `👍 to "hi"`.
-  - Searches backward ≤50 messages for one whose text contains the quoted
-    string; merges the reaction as a synthetic tapback on that message and
-    suppresses the raw SMS reaction from the feed.
-  - Fallback: if no match, message renders as plain text (no suppression).
-  - Applied to both `history_for_handle` and `history_for_group`.
-- **Frontend** (`web/frontend/src/components/MessageBubble.tsx`):
-  - `TapbackBar` redesigned from inline pill row to iMessage-style corner
-    overlay: `absolute -bottom-3 right-1` (or `left-1` for incoming).
-  - Main content wrapped in `relative` div; `mb-3` added when tapbacks
-    are present to prevent the timestamp row from being occluded.
+### Chunk 3 — Apprise notification plugin (#44)
+- `chatwire-plugins/chatwire-apprise/` (TIER="notify").
+- `SETTINGS_SCHEMA`: textarea for Apprise URLs (one per line).
+- `on_notify(event)` → `apprise.notify()` to all configured URLs.
+- `chatwire-plugins/chatwire-apprise/chatwire_apprise/migrate.py` auto-migrates
+  old ntfy config → `ntfy://` Apprise URL.
+- `plugins.json` updated; ntfy plugin superseded by Apprise.
+
+### Chunk 4 — Video attachment 1KB stub fix (#7)
+- `web/main.py`: use `p.stat().st_size` when file exists on disk instead of
+  `total_bytes` from chat.db (which can lag iCloud downloads by recording the
+  stub size rather than the final file size).
 
 ## §3 Open bugs
 
-None. All Phase 28 bugs resolved.
+None.
 
-## §4 Follow-ups (Phase 29 candidates)
+## §4 Follow-ups (Phase 30 candidates)
 
-**Features from Phase 27/28 follow-ups**:
+**Features from Phase 27/28/29 follow-ups**:
 - #79 Theme color editor UI plugin (theme ecosystem now done)
 - #39 Full semantic color picker (20 swatches with live editing)
 - #73 Audio alerts — editable sounds, sound packs
 - #53 Hiatus mode + reminders
-- #44 Apprise notification plugin
 - #43 Downloadable theme packages (Winamp sharing)
 - #41 Demo app on chatwire.app
 - #38 Photo CDN
@@ -73,8 +69,9 @@ None. All Phase 28 bugs resolved.
 - #1 Mac DMG, #2 Custom marketplaces
 
 **Infrastructure**:
+- Deploy Phase 29 to mbair (commit 280d174)
 - Set up plinux-local test env (chat.db snapshot, separate port)
-- Public repo sync: chatwire-dev → chatwire (Phases 13-28 not synced)
+- Public repo sync: chatwire-dev → chatwire (Phases 13-29 not synced)
 
 ## §5 Architecture notes
 
@@ -89,57 +86,38 @@ None. All Phase 28 bugs resolved.
 - Commit the updated `dist/` with the source changes
 - `.gitattributes` treats JS/CSS in dist/ as binary (no line-level diffs)
 
+### SMS reaction detection (updated Phase 29)
+- Module: `web/sms_reactions.py` — imported by `web/main.py`
+- Text reactions: `^(Liked|Loved|...|😢)\s+(?:to\s+)?"(.+)"$` — backward match by text
+- Media reactions: `^(Liked|Loved|...|😢)\s+(?:to\s+)?a[n]?\s+(image|photo|video|GIF|sticker|attachment)$`
+  — backward match by attachment kind
+- Backward search window: 50 messages
+
 ### Tapback overlay
-- `TapbackBar` in `MessageBubble.tsx` is now `absolute -bottom-3`.
+- `TapbackBar` in `MessageBubble.tsx` is `absolute -bottom-3`.
 - Bubble's main content wrapper gets `relative mb-3` when tapbacks exist.
 - isMine → `right-1`; incoming → `left-1`.
 
-### SMS reaction detection
-- `_apply_sms_reactions(out)` in `web/main.py`, called before `_bundle_galleries`.
-- Regex: `^(Liked|Loved|Laughed at|Emphasized|Questioned|Disliked|👍|❤️|😂|‼️|❓|👎)\s+(?:to\s+)?"(.+)"$`
-- Backward search window: 50 messages.
-- Both `history_for_handle` and `history_for_group` call it.
+### Whitelist contact cards
+- `GET /api/ui/whitelist` returns `{contacts: [{name, handles[], whitelisted}], group_chats: [...]}`
+- Frontend groups handles by contact with expand/collapse per card
 
 ## 6. Next prompt
 
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Phase 28 complete — all 3 bugs fixed and deployed. 0 open bugs.
-  800 pytest, 171 Vitest — all green. v1.14.0 on mbair.
+STATE: Phase 29 complete — all 4 chunks done and committed (280d174).
+  827 pytest, 171 Vitest — all green. Phase 29 NOT YET deployed to mbair.
 
-PRIORITY: Work through these chunks in order:
+PRIORITY: Deploy Phase 29, then work through Phase 30 chunks in order:
 
-Chunk 1: SMS reaction edge cases (#5 refinement)
-  - Expand _SMS_REACTION_RE to also match media reactions:
-    "Loved an image", "Laughed at an image", "😢 to a photo", etc.
-  - For media reactions, search backward for nearest message with matching
-    attachment kind (image/video) instead of text matching.
-  - Add 😢 to the emoji list.
-  - Test with real data: see issue #5 comment for production examples.
+Deploy first:
+  ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install --no-cache-dir --force-reinstall --no-deps 'chatwire @ git+ssh://git@github.com-chatwire/allenbina/chatwire-dev.git@main'"
+  ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.web && /bin/launchctl kickstart -k gui/501/dev.chatwire.bridge"
+  ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
-Chunk 2: Whitelist grouped by contact (#8)
-  - Backend: group handles by contact name (via _name() helper or address
-    book lookup). Return: {name, handles[], whitelisted}
-  - Frontend: render as contact cards with name + avatar, expandable handle
-    list, add-all/remove-all toggle per contact.
-  - Group chats (SMS;+;chat... and iMessage;+;chat...) shown separately.
-
-Chunk 3: Apprise notification plugin (#44)
-  - Create chatwire-plugins/chatwire-apprise/ (TIER="notify")
-  - SETTINGS_SCHEMA: textarea for Apprise URLs (one per line)
-  - on_notify(event) → apprise.notify() to all configured URLs
-  - Remove chatwire-plugins/chatwire-ntfy/ (Apprise covers ntfy natively)
-  - Auto-migrate old ntfy config → ntfy:// Apprise URL
-
-Chunk 4: Video attachment 1KB stub bug (#7)
-  - Investigate: check actual file at attachment path on mbair (size, type)
-  - May be iCloud stub not yet downloaded, or transfer_state indicates
-    incomplete. Check for alternate path or trigger download.
-
-After chunks, pick from §4 features. Recommended: #79 (theme color editor UI plugin).
-
-Theme color editor UI (#79):
+Chunk 1: Theme color editor UI plugin (#79)
   - A plugin panel (slot: settings.tab or a standalone /theme-editor route)
     that lets the user live-edit the 20 CSS custom properties from the
     current theme (--primary, --background, --bubble-shadow, etc.).
@@ -149,7 +127,11 @@ Theme color editor UI (#79):
   - Export button: download the override dict as a .json snippet.
   - Reset button: clear overrides and reload.
 
-Alternatively, pick a smaller feature from §4 if #79 is too large for one session.
+Chunk 2: Full semantic color picker (#39)
+  - 20 swatches with live editing, matching the CSS custom properties.
+  - Can build on top of Chunk 1 infrastructure.
+
+Alternatively, pick a smaller feature from §4 if Chunk 1 is too large.
 
 Run: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 Run: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
@@ -163,7 +145,7 @@ DEPLOY:
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
 Notify when done:
-  curl -s -d "Phase 29 done — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+  curl -s -d "Phase 30 done — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 
 NOTE: Run pytest as: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 ```
