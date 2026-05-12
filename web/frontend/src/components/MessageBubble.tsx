@@ -216,31 +216,37 @@ function PreviewCard({ preview }: { preview: LinkPreview }) {
   // Prefer explicit title; fall back to domain label.
   const label = preview.title ?? preview.domain ?? null
 
+  // Extract just the domain for display
+  const domain = preview.domain ?? (() => {
+    try { return new URL(preview.url).hostname; } catch { return ''; }
+  })()
+
   return (
     <a
       href={preview.url}
       target="_blank"
       rel="noopener noreferrer"
-      className="block mt-1 rounded border border-border overflow-hidden
-                 hover:border-primary transition-colors max-w-xs"
+      className="block rounded-lg overflow-hidden hover:opacity-90 transition-opacity"
     >
       {imgSrc && (
         <img
           src={imgSrc}
-          alt=""
+          alt={label ?? ''}
           className="w-full object-cover"
-          style={{ maxHeight: 200 }}
+          style={{ maxHeight: 300 }}
           loading="lazy"
         />
       )}
-      <div className="px-3 py-2 bg-muted">
+      <div className="px-3 py-2 bg-muted/80">
         {label && (
-          <p className="text-xs text-muted-foreground truncate">{label}</p>
+          <p className="text-sm font-medium text-foreground line-clamp-2">{label}</p>
         )}
         {preview.description && (
           <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{preview.description}</p>
         )}
-        <p className="text-xs text-info mt-0.5 truncate">{preview.url}</p>
+        {domain && (
+          <p className="text-xs text-muted-foreground mt-1">{domain}</p>
+        )}
       </div>
     </a>
   )
@@ -344,27 +350,32 @@ export function MessageBubble({ msg, pending = false, selfChatAlt = false }: Mes
         </div>
       )}
 
-      {/* Text + link preview together */}
-      {msg.link_preview && (
-        <div
-          className={[
-            'rounded-2xl px-4 py-2 text-sm break-words',
-            isMine && msg.service === 'SMS'
-              ? 'rounded-br-sm bg-msg-sms text-msg-sms-text'
-              : isMine
-                ? 'rounded-br-sm bg-primary text-primary-foreground'
-                : 'rounded-bl-sm bg-msg-them text-foreground',
-          ].join(' ')}
-        >
-          {msg.text && (
-            <p
-              className="whitespace-pre-wrap mb-1"
-              dangerouslySetInnerHTML={{ __html: linkify(msg.text) }}
-            />
-          )}
-          <PreviewCard preview={msg.link_preview} />
-        </div>
-      )}
+      {/* Link preview — strip the URL from text since the card shows it */}
+      {msg.link_preview && (() => {
+        // Remove the preview URL from message text to avoid showing it twice
+        const strippedText = msg.text && msg.link_preview.url
+          ? msg.text.replace(msg.link_preview.url, '').trim()
+          : (msg.text ?? '')
+        const bubbleClass = [
+          'rounded-2xl overflow-hidden text-sm break-words',
+          isMine && msg.service === 'SMS'
+            ? 'rounded-br-sm bg-msg-sms text-msg-sms-text'
+            : isMine
+              ? 'rounded-br-sm bg-primary text-primary-foreground'
+              : 'rounded-bl-sm bg-msg-them text-foreground',
+        ].join(' ')
+        return (
+          <div className={bubbleClass}>
+            {strippedText && (
+              <p
+                className="whitespace-pre-wrap px-4 py-2"
+                dangerouslySetInnerHTML={{ __html: linkify(strippedText) }}
+              />
+            )}
+            <PreviewCard preview={msg.link_preview} />
+          </div>
+        )
+      })()}
 
       {/* Timestamp + status */}
       <div
