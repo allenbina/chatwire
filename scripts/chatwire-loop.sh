@@ -408,16 +408,38 @@ $prompt_body"
 
 Working directory: $REPO_DIR
 
-Your job:
-1. Run 'git status' and 'git diff' to check for partial uncommitted work.
+CRITICAL RULES — read carefully:
+- NEVER mark a chunk as DONE without verifying tests pass.
+- NEVER skip work. If it's incomplete, it must be RETRIED.
+- Your job is to VERIFY, then DIAGNOSE, then set up the next attempt.
+
+Steps:
+1. Run 'git status' and 'git diff' to check for uncommitted work.
 2. Read docs/HANDOFF.md to understand what chunk was being worked on.
 3. Read the last 50 lines of the session log at $LOG.
-4. If there is partial work that can be committed, commit it. Then rewrite HANDOFF.md §6 with a prompt to RETRY or CONTINUE the failed chunk (inside a fenced code block).
-5. If the work is unrecoverable or you cannot diagnose the issue, write 'NEEDS_INTERVENTION' in §6 (inside a fenced code block) and stop.
-6. Be concise. Do not start implementing — just diagnose and set up the next attempt."
+
+4. VERIFY the work (this is mandatory):
+   a. Run: cd web/frontend && npm run build
+   b. Run: npm test -- --run
+   c. Run: cd ../.. && python3 -m pytest tests/ --tb=short -q
+   Note the results of each — pass count, fail count, errors.
+
+5. Based on verification:
+   - If build FAILS: do NOT commit. Write RETRY in §6 with the build error.
+   - If tests FAIL: do NOT commit. Write RETRY in §6 with failing test names.
+   - If build + tests PASS and there is uncommitted work: commit it, then write
+     CONTINUE in §6 to advance to the next chunk.
+   - If build + tests PASS and work is already committed: write CONTINUE in §6.
+   - If you cannot determine the state: write NEEDS_VERIFICATION in §6 (do NOT
+     write DONE or CONTINUE — force the next session to verify).
+
+6. NEVER mark chunks as done in the task list unless you personally verified
+   tests pass. If unsure, leave the task list unchanged.
+
+7. Be concise. Do not implement anything — only verify, diagnose, and set up retry."
 
             doctor_exit=0
-            timeout 5m claude -p "$doctor_prompt" \
+            timeout 10m claude -p "$doctor_prompt" \
                 --model "$MODEL" \
                 --fallback-model "$FALLBACK_MODEL" \
                 --permission-mode acceptEdits \
@@ -443,6 +465,11 @@ Your job:
                 break 2
             fi
 
+            if echo "$new_s6" | grep -qi 'NEEDS_VERIFICATION'; then
+                echo "Doctor says: needs verification — work may be incomplete. Retrying with verification." | tee -a "$LOG"
+                ntfy_send "chatwire-loop needs verification" "high" "Doctor couldn't verify work. Next session will re-check."
+            fi
+
             echo "Doctor recovered — continuing loop with updated §6" | tee -a "$LOG"
             ntfy_send "chatwire-loop doctor recovered" "default" "Self-healed after timeout. Continuing."
             section6_hash_before="invalid-force-chain"
@@ -458,16 +485,38 @@ Your job:
 
 Working directory: $REPO_DIR
 
-Your job:
-1. Run 'git status' and 'git diff' to check for partial uncommitted work.
+CRITICAL RULES — read carefully:
+- NEVER mark a chunk as DONE without verifying tests pass.
+- NEVER skip work. If it's incomplete, it must be RETRIED.
+- Your job is to VERIFY, then DIAGNOSE, then set up the next attempt.
+
+Steps:
+1. Run 'git status' and 'git diff' to check for uncommitted work.
 2. Read docs/HANDOFF.md to understand what chunk was being worked on.
 3. Read the last 50 lines of the session log at $LOG.
-4. If there is partial work that can be committed, commit it. Then rewrite HANDOFF.md §6 with a prompt to RETRY the failed chunk (inside a fenced code block).
-5. If the work is unrecoverable, write 'NEEDS_INTERVENTION' in §6 (inside a fenced code block).
-6. Be concise. Diagnose only — do not implement."
+
+4. VERIFY the work (this is mandatory):
+   a. Run: cd web/frontend && npm run build
+   b. Run: npm test -- --run
+   c. Run: cd ../.. && python3 -m pytest tests/ --tb=short -q
+   Note the results of each — pass count, fail count, errors.
+
+5. Based on verification:
+   - If build FAILS: do NOT commit. Write RETRY in §6 with the build error.
+   - If tests FAIL: do NOT commit. Write RETRY in §6 with failing test names.
+   - If build + tests PASS and there is uncommitted work: commit it, then write
+     CONTINUE in §6 to advance to the next chunk.
+   - If build + tests PASS and work is already committed: write CONTINUE in §6.
+   - If you cannot determine the state: write NEEDS_VERIFICATION in §6 (do NOT
+     write DONE or CONTINUE — force the next session to verify).
+
+6. NEVER mark chunks as done in the task list unless you personally verified
+   tests pass. If unsure, leave the task list unchanged.
+
+7. Be concise. Do not implement anything — only verify, diagnose, and set up retry."
 
             doctor_exit=0
-            timeout 5m claude -p "$doctor_prompt" \
+            timeout 10m claude -p "$doctor_prompt" \
                 --model "$MODEL" \
                 --fallback-model "$FALLBACK_MODEL" \
                 --permission-mode acceptEdits \
@@ -491,6 +540,11 @@ Your job:
                 ntfy_send "chatwire-loop NEEDS INTERVENTION" "max" "Doctor diagnosed but cannot self-heal."
                 NTFY_SENT=1
                 break 2
+            fi
+
+            if echo "$new_s6" | grep -qi 'NEEDS_VERIFICATION'; then
+                echo "Doctor says: needs verification — work may be incomplete. Retrying with verification." | tee -a "$LOG"
+                ntfy_send "chatwire-loop needs verification" "high" "Doctor couldn't verify work. Next session will re-check."
             fi
 
             echo "Doctor recovered — continuing loop" | tee -a "$LOG"
