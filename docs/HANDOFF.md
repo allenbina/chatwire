@@ -1,160 +1,99 @@
-# Handoff — Phase 26: Doctor-Passed Task Audit
+# Handoff — Phase 27: Fix MEDIUM + Ship Issue #85
 
-> Phase 24-25 complete. This is a SPECIAL AUDIT phase.
-> 163 Vitest, 787+ pytest — all passing.
+> Phase 26 audit complete. 787 pytest + 163 Vitest — all passing.
 
-## PURPOSE
+## §1 Current state
 
-The loop doctor previously committed partial work and marked chunks as
-"done" without verifying tests or completeness. 17 doctor interventions
-found across all loop runs. This audit verifies each doctor-passed chunk.
+- Branch: `main`
+- Version: 1.11.0 (deployed on mbair)
+- All doctor-passed chunks audited — see `docs/AUDIT-REPORT.md`
+- 1 MEDIUM item needs fixing; 0 LOW items
+- Next feature: issue #85 (tapbacks + inline replies + read receipts)
 
-DO NOT implement new features. Only VERIFY existing work.
+## §2 What shipped in Phase 26
 
-## Instructions
+Ran a full audit of every doctor-passed chunk from Phases 1–20.
+Results written to `docs/AUDIT-REPORT.md`.
 
-For each chunk below:
-1. Read what the chunk was supposed to do
-2. Check if the code actually exists and is complete
-3. Run relevant tests or manual verification
-4. Assign a confidence level:
-   - **HIGH** — code exists, tests pass, feature works as spec'd
-   - **MEDIUM** — code exists but incomplete, or untested edge cases
-   - **LOW** — code is missing, broken, or was never implemented
-   - **DEPRECATED** — feature was superseded by later work, skip it
-5. If LOW: note what's missing in the report
-6. Do NOT fix anything — just audit and report
+**Findings:**
+- 16 of 17 doctor-passed chunks → HIGH confidence (code exists, tests pass)
+- 1 chunk → MEDIUM: Phase 17 logout icon is a plain text `<a>` link,
+  no `<LogOut />` icon from lucide-react is rendered.
+- 0 LOW, 0 DEPRECATED items.
 
-## Chunks to audit
+## §3 Follow-ups / next tasks
 
-### Group 1: React Migration (Phases 1-8, early doctors)
+1. **[MEDIUM fix]** Add `LogOut` icon to the sign-out link in `SettingsPage.tsx:2276`
+   - Import `LogOut` from `lucide-react`
+   - Wrap: `<LogOut className="inline-block w-4 h-4 mr-1" /> Sign out`
+   - Run Vitest to confirm no regressions
 
-Chunk 15-18 (CI, secrets docs, mobile preview, legacy UI removal):
-- Check: does ci.yml exist with vitest + pytest jobs?
-- Check: does docs/secrets-setup.md exist?
+2. **[Feature #85]** Tapbacks + inline replies + read receipts
+   - Tapback reactions on messages (emoji picker anchored to bubble)
+   - Inline reply threading (quoted message preview in ComposeBox)
+   - Read receipt indicators in MessageBubble (distinct from delivery status)
+   - API: `POST /api/ui/messages/{id}/tapback`, `GET /api/ui/messages/{id}/tapbacks`
+   - Backend: new `tapbacks` table in chat_db.py
+   - Tests: Vitest for new components; pytest for new endpoints
 
-Chunk 19 (legacy Jinja2 UI removal):
-- Check: are old templates deleted from web/templates/?
-- Check: only wizard/ templates remain?
+## §4 Architecture notes
 
-Chunk 20-22 (React password, login, sign out):
-- Check: PasswordSection component exists and renders?
-- Check: LoginPage component exists with POST /api/ui/auth/login?
-- Check: Sign out link in settings footer?
+- Sandbox tiers: ui < notify < official < core (all verified in bridge.py)
+- Read state: cross-interface, persisted to `~/.chatwire/read_state.db`
+- Anti-spam: token bucket (20/60s) + 6-step escalating fuse in chat_send.py
+- Plugin management: install/uninstall via pip subprocess in api_ui.py
+- CSS themes: HSL-native in `web/frontend/src/styles/schemes.css`
 
-Chunk 23-31 (tests, CI, a11y, E2E):
-- Check: Vitest test files exist for major components?
-- Check: Playwright E2E specs exist?
-- Check: CI workflow runs on push?
+## §5 Deployment notes
 
-### Group 2: Phase 9 — shadcn/ui migration
+- No version bump needed for the MEDIUM fix (icon only, no API change)
+- Issue #85 will require a version bump (new DB table + new API endpoints)
+- Visual QA requires mbair GUI — cannot be done headless; note in HANDOFF
 
-Chunk 2 (component migration — doctor partial ca60525):
-- Check: ComposeBox uses shadcn Button/Textarea?
-- Check: ConversationList uses shadcn Avatar/Badge?
-- Check: SettingsPage uses shadcn Accordion?
-- Check: LoginPage uses shadcn Input/Button?
-- Check: MessageBubble uses shadcn Badge for delivery status?
-- Check: Layout uses shadcn Sheet for mobile drawer?
-
-### Group 3: Phase 10 — CSS-native theme system
-
-Chunk 1 (schemes.css + themes.css):
-- Check: schemes.css exists with HSL values?
-- Check: themes.css exists with structural styles?
-- Verify: grep -c 'data-theme' in built CSS (should be 20+)
-
-Chunk 2 (component updates):
-- Check: no remaining bg-[--color-*] arbitrary syntax?
-
-### Group 4: Phase 11 — Plugin sandbox
-
-Chunk 1 (SandboxedContext):
-- Check: integrations/sandbox.py exists?
-- Check: bridge.py has tier-gated fan-out?
-
-Chunk 2 (frontend sandbox):
-- Check: PluginFrame.tsx exists?
-- Check: CSP headers in main.py?
-
-Chunk 3 (consent UI):
-- Check: tier badges in settings?
-
-Chunks 4-5 (read state — doctor b7f5140):
-- Check: read_state.py with mark_seen?
-- Check: POST /api/ui/read-state endpoint?
-- Check: unread pill in MessageList?
-- Check: Mark all read button?
-
-Chunk 6 (notification depth — doctor 96027e9):
-- Check: SanitizedEvent preview field?
-- Check: depth config in settings?
-
-### Group 5: Phase 17 — Ready features
-
-Chunks 4-6 (doctor 2524852):
-- Check: plugin update checking?
-- Check: LogsPage.tsx + GET /api/ui/logs?
-- Check: logout icon?
-
-### Group 6: Phase 19 — Plugin management
-
-- Check: plugin_state.py?
-- Check: PluginsPage.tsx?
-- Check: install/uninstall endpoints?
-
-### Group 7: Phase 20 — Anti-spam
-
-Chunks 1-2 (fuse — doctor 071fb78):
-- Check: fuse logic in chat_send.py?
-- Check: cooldown banner in ComposeBox?
-
-Chunk 4 (blocking — doctor 47cc529):
-- Check: 429 on send endpoints?
-
-Chunk 5 (Google Form):
-- Check: docs/admin/ files exist?
-
-## Output
-
-Write results to `docs/AUDIT-REPORT.md`:
-
-```markdown
-# Doctor-Passed Task Audit Report
-
-| Phase | Chunk | Doctor Commit | Confidence | Notes |
-|-------|-------|---------------|------------|-------|
-
-## LOW confidence items (need fixing)
-
-## DEPRECATED items (superseded)
-```
-
-## 6. Next prompt
+## §6 Next prompt
 
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Phase 26 — Doctor-Passed Task Audit.
-  This is a VERIFICATION phase, not an implementation phase.
-  163 Vitest, 787+ pytest — all passing.
+STATE: Phase 27 — Fix MEDIUM item, then begin issue #85.
+  787 pytest, 163 Vitest — all passing.
+  See docs/AUDIT-REPORT.md for full audit results.
 
-YOUR JOB: Audit every doctor-passed chunk listed in §Chunks.
+YOUR JOBS (in order):
 
-For EACH chunk:
-1. Check that the described code/feature exists (grep, ls, read files)
-2. Run relevant tests if applicable
-3. Assign confidence: HIGH / MEDIUM / LOW / DEPRECATED
-4. If LOW: note exactly what's missing
+1. Fix the MEDIUM item from the audit:
+   File: web/frontend/src/pages/SettingsPage.tsx
+   Line: 2276
+   What: Add a LogOut icon from lucide-react to the sign-out link.
+   How: Import LogOut from 'lucide-react'. Change:
+     <a href="/logout" className="hover:text-foreground">Sign out</a>
+   To:
+     <a href="/logout" className="flex items-center gap-1 hover:text-foreground">
+       <LogOut className="w-4 h-4" />Sign out
+     </a>
+   Run: npm --prefix web/frontend test -- --run  (163 must still pass)
+   Commit: "fix: add LogOut icon to sign-out link in settings footer"
 
-DO NOT fix anything. Only audit and report.
-Write results to docs/AUDIT-REPORT.md in the format shown in §Output.
-Commit and push when done.
+2. Implement issue #85 — Tapbacks + inline replies + read receipts.
+   Break into commits:
+   a. Backend: add tapbacks table to chat_db.py + CRUD in new tapbacks.py
+   b. API: POST /api/ui/messages/{id}/tapback + GET tapbacks endpoint in api_ui.py
+   c. React: TapbackPicker component + tapback display on MessageBubble
+   d. React: InlineReplyBar in ComposeBox (quoted message preview)
+   e. React: read receipt dots/ticks in MessageBubble (distinct from delivery status)
+   f. Tests: Vitest + pytest for all new code
+   Run full test suite after each commit. All 787+ pytest + 163+ Vitest must pass.
 
-After the audit, rewrite §6 with a prompt for Phase 27 that:
-- Fixes all LOW confidence items
-- Re-verifies all MEDIUM items
-- Then continues with #85 (tapbacks + inline replies + read receipts)
+3. Bump version to 1.12.0:
+   - Edit _version.py
+   - Update CHANGELOG.md
+   - Commit, tag v1.12.0, push
+
+4. Ship to mbair (follow the release pipeline in memory/feedback_headless.md).
+
+5. Rewrite HANDOFF.md §1–§6 when done.
 
 NOTE: Run pytest as: python3 -m pytest tests/ --tb=short -q
+NOTE: Run vitest as: npm --prefix web/frontend test -- --run
+NOTE: Visual QA (screenshots) not possible headless — note in HANDOFF.
 ```
