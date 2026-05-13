@@ -1,7 +1,7 @@
-# Handoff — Phase 85: PopoutPage Vitest tests
+# Handoff — Phase 86: SettingsPage Vitest tests
 
-> Phase 85 session shipped (2026-05-13, commit d0e2847).
-> 1409 pytest / 466 Vitest / 29 mobile jest — all green.
+> Phase 86 session shipped (2026-05-13, commit 153e48c).
+> 1409 pytest / 511 Vitest / 29 mobile jest — all green.
 > mbair running v1.14.0 (git+ssh, Phase 73 code, healthy). No code change — no redeploy needed.
 
 ## §1 Current state
@@ -10,31 +10,54 @@
 - **chatwire-theme-rosepine**: installed on mbair from git+ssh;
   `GET /api/ui/plugin-themes` returns all 3 variants.
 - **chatwire-plugins registry**: 9 plugins live on GitHub (`allenbina/chatwire-plugins`).
-- **Tests**: 1409 pytest / 466 Vitest / 29 mobile jest — all green.
+- **Tests**: 1409 pytest / 511 Vitest / 29 mobile jest — all green.
 - **PyPI**: v1.14.0 (plugins not yet on PyPI).
 - **Public repo (allenbina/chatwire)**: synced through Phase 77 (commit 21e947a, 2026-05-13).
-  Phases 78–85 are test-only — public sync deferred (no user-facing change).
+  Phases 78–86 are test-only — public sync deferred (no user-facing change).
+
+## §2 What shipped in Phase 86 (2026-05-13)
+
+### test: SettingsPage — 45 Vitest tests for automation rules + AccentColorPicker + PasswordSection (#86)
+
+Adds `web/frontend/src/pages/SettingsPage.test.tsx`. No production code changed.
+
+**Tests cover:**
+- `_formToApiRule` (17 tests): all action types (reply/webhook/log), all trigger types
+  (text_contains/always/schedule/on_send/dsl), conditions (fromHandles, notFromHandles,
+  toHandles, notToHandles, inGroup, groupGuid), stopOnMatch, webhook method/headers
+  optional-field omission, invalid JSON headers silenced
+- `_apiRuleToForm` (10 tests): all trigger types, on_send vs non-on_send handle fields,
+  in_group → inGroup mapping, stopOnMatch, webhook headers round-trip, and a full
+  `_formToApiRule → _apiRuleToForm` round-trip
+- `AccentColorPicker` (9 tests): hex text input renders/updates, onChange called on
+  valid hex only, blur reverts invalid draft, native picker proxies onChange,
+  swatch aria-label, parent prop-reset syncs draft via useEffect
+- `PasswordSection` (9 tests): auth-disabled vs auth-enabled UI, mismatch-password
+  toast.error, successful set/change toast.success + field clear, API error detail in
+  toast, Remove password button conditional render, confirm=false guards fetch,
+  confirm=true POSTs with clear:true
+
+Vitest: 466 → 511 (+45). All 1409 pytest + 29 mobile jest still green.
+
+**Key mock pattern (SettingsPage module-level mocks):**
+```typescript
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
+vi.mock('../components/Layout', ...)
+vi.mock('../hooks/usePinnedSettings', ...)
+vi.mock('../hooks/useTheme', ...)
+vi.mock('../hooks/useSounds', ...)
+vi.mock('../plugins/SlotRenderer', ...)
+vi.mock('react-router-dom', ...)
+```
+The pure exported functions (`_formToApiRule`, `_apiRuleToForm`) need no mocking —
+the module-level mocks just allow the module to be imported cleanly.
 
 ## §2 What shipped in Phase 85 (2026-05-13)
 
 ### test: PopoutPage — 19 Vitest tests for popout chat view (#85)
 
 Adds `web/frontend/src/pages/PopoutPage.test.tsx`. No production code changed.
-
-**Tests cover:**
-- No handle: shows "No conversation specified" message, no MessageList/ComposeBox rendered
-- `?handle=X`: header shows handle, MessageList + ComposeBox receive correct handle; isGroup=false
-- `?chat=X`: isGroup=true, header shows chat value
-- Group handle (semicolons in `?handle`): isGroup=true, header shows last segment after split
-- `?chat=X` with semicolons: header shows last segment
-- Theme: applyTheme called with stored localStorage theme on mount
-- Theme: falls back to `'dracula'` when no theme saved in localStorage
-- SSE matching handle: invalidates queries + clears optimistic when rowid present
-- SSE different handle: no query invalidation, no clearOptimistic
-- SSE no rowid: invalidates queries but no clearOptimistic call
-- SSE URL-encoded handle: `decodeURIComponent` comparison works
-
-Vitest: 447 → 466 (+19). All 1409 pytest + 29 mobile jest still green.
+Vitest: 447 → 466 (+19). All tests green.
 
 ## §2 What shipped in Phase 84 (2026-05-13)
 
@@ -51,22 +74,15 @@ Adds `web/frontend/src/plugins/SlotRenderer.test.tsx` and
 `web/frontend/src/plugins/PluginFrame.test.tsx`. No production code changed.
 Vitest: 391 → 426 (+35). All tests green.
 
-## §2 What shipped in Phase 82 (2026-05-13)
-
-### test: useSounds — 19 Vitest tests for audio playback utilities (#82)
-
-Adds `web/frontend/src/hooks/useSounds.test.ts`. No production code changed.
-Vitest: 372 → 391 (+19). All tests green.
-
 ## §2 What shipped in earlier phases
 
-(See git history for Phases 62–81 details.)
+(See git history for Phases 62–82 details.)
 
 ## §3 Open bugs
 
 None.
 
-## §4 Follow-ups (Phase 85+ candidates)
+## §4 Follow-ups (Phase 87+ candidates)
 
 **Edited messages — history popover** (research needed):
 - Blocker: mbair is macOS 12 — no `date_edited` column. Needs macOS 13+ hardware
@@ -79,12 +95,13 @@ None.
   Upload: `TWINE_TOKEN=<token> python3 -m twine upload --non-interactive <dist>/*`
 
 **Untested web frontend components**:
-- `SettingsPage.tsx` — complex; skip or mock heavily
 - `ChatPage.tsx` — complex; skip or mock heavily
 - `AutomationsDslMode.test.tsx` already exists — check coverage gaps
+- `SettingsPage.tsx` remaining sections: ThemeSection, ColorEditorSection,
+  NotificationsSection, AutomationsSection UI (the complex dialog/form), etc.
 
-**Public repo sync** (deferred from Phases 78–85 — test-only changes):
-- When next code change ships, sync allenbina/chatwire including Phase 78–85 commits.
+**Public repo sync** (deferred from Phases 78–86 — test-only changes):
+- When next code change ships, sync allenbina/chatwire including Phase 78–86 commits.
 
 **Other features**:
 - #41 Demo app on chatwire.app
@@ -124,6 +141,37 @@ None.
 - ChatPage header visibility during lockout (Phase 73) — verify header stays visible.
 
 ## §5 Architecture notes
+
+### SettingsPage test patterns (added Phase 86)
+
+**Module-level mocks** — SettingsPage.tsx imports many things (Layout, usePinnedSettings,
+useTheme, useSounds, SlotRenderer, react-router-dom, sonner). All must be mocked at the
+top of the test file so the module loads cleanly.
+
+**Pure function tests** (`_formToApiRule`, `_apiRuleToForm`):
+- No React rendering needed — import and call directly.
+- `_formToApiRule`: trigger omits `pattern` for `always` and `on_send`; omits `conditions`
+  when all condition fields are empty; `stop_on_match` key is absent when false.
+- Webhook action: `method` key omitted when `'POST'` (default); `headers` key omitted
+  when empty or invalid JSON.
+- Log action: `level` key omitted when `'info'` (default).
+- `_apiRuleToForm`: `dsl` and `schedule` trigger types have early-return paths;
+  `on_send` maps `to_handles`/`not_to_handles`, not `from_handles`/`not_from_handles`.
+
+**AccentColorPicker**:
+- No custom hooks; uses only React state + DOM refs. No wrapping needed.
+- `getByLabelText('Accent color hex value')` for the text input.
+- `document.querySelector('input[type="color"]')` for the native picker.
+- `fireEvent.change(input, { target: { value } })` → onChange called only for valid hex.
+- Blur reverts if `isDraftInvalid` (non-empty, non-hex); does not revert valid drafts.
+
+**PasswordSection**:
+- Wrap in `QueryClientProvider` with `retry: false`.
+- `vi.stubGlobal('fetch', vi.fn())` first call = GET (query), subsequent = POST (mutation).
+- CRITICAL: Use exact label strings `'New password'` and `'Confirm new password'` —
+  regex `/new password/i` matches both and throws "Found multiple elements".
+- `handleClear` uses `window.confirm()` — spy with `vi.spyOn(window, 'confirm')`.
+- `toast.success` / `toast.error` spied via `vi.spyOn(toast, 'error').mockImplementation(...)`.
 
 ### PopoutPage test patterns (added Phase 85)
 
@@ -289,11 +337,12 @@ Read docs/HANDOFF.md in full. This is your state file.
 
 git pull first — there may be commits from an interactive session.
 
-STATE: Phase 85 shipped (PopoutPage — 19 Vitest tests for popout chat view).
-1409 pytest / 466 Vitest / 29 mobile jest — all green.
+STATE: Phase 86 shipped (SettingsPage — 45 Vitest tests for automation rules +
+AccentColorPicker + PasswordSection).
+1409 pytest / 511 Vitest / 29 mobile jest — all green.
 mbair running v1.14.0 (git+ssh, Phase 73 code, healthy). No redeploy needed.
 Public repo allenbina/chatwire: synced through Phase 77 (commit 21e947a).
-Phases 78–85 were test-only — sync public repo when next code change ships.
+Phases 78–86 were test-only — sync public repo when next code change ships.
 
 Key blockers:
   - Edit history popover (#59 follow-up): mbair is macOS 12 — no date_edited column.
@@ -303,7 +352,8 @@ Key blockers:
     Marketplace Install button will fail at pip until published.
 
 Good next candidates (no blockers):
-  - SettingsPage.tsx or ChatPage.tsx tests (complex — mock heavily or pick sub-sections)
+  - ChatPage.tsx tests (complex — mock heavily or pick sub-sections)
+  - SettingsPage remaining sections (AutomationsSection dialog/form UI, ThemeSection, etc.)
   - Any §4 item that fits in one session.
 
 VISUAL QA NOTE: LockoutTopBanner, CooldownBanner icon, LockoutFooterNote,
@@ -322,7 +372,7 @@ DEPLOY (only needed if code changed):
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
 After work — commit, push, deploy (if code changed), sync public repo, and notify:
-  curl -s -d "Phase 85 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+  curl -s -d "Phase 86 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 
 Public repo sync (when next code change ships):
   rsync -a --checksum --exclude='dist/' --exclude='node_modules/' --exclude='__pycache__/' --exclude='.git/' --exclude='*.pyc' --exclude='*.egg-info/' /home/mediafront/git/chatwire-dev/ /tmp/chatwire-public/
@@ -332,7 +382,7 @@ Public repo sync (when next code change ships):
 NOTE: Run pytest as: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 NOTE: npm test command works — use: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
 NOTE: Mobile jest: npm --prefix /home/mediafront/git/chatwire-dev/packages/mobile test
-NOTE: All 1409 pytest tests pass. 466 Vitest tests pass. 29 mobile jest pass.
+NOTE: All 1409 pytest tests pass. 511 Vitest tests pass. 29 mobile jest pass.
 NOTE: Tests mirror web/main.py helpers locally (never import web.main directly —
   module-level side-effects and Python-3.10+ annotation syntax breaks on Python 3.8).
 NOTE: mbair is macOS 12.7.6 — date_edited column does not exist in chat.db there.
@@ -391,4 +441,11 @@ NOTE: PopoutPage test patterns — mock MessageList/ComposeBox with data-handle/
   Wrap MemoryRouter initialEntries + QueryClientProvider. Capture onEvent from
   mockedUseSSE.mock.calls[last][0].onEvent; call inside act(). Spy qc.invalidateQueries
   before renderPage() to assert cache invalidation.
+NOTE: SettingsPage test patterns — mock sonner/Layout/usePinnedSettings/useTheme/useSounds/
+  SlotRenderer/react-router-dom at module level. Pure functions (_formToApiRule,
+  _apiRuleToForm) need no React wrapping. AccentColorPicker: use getByLabelText exact
+  strings — 'Accent color hex value', 'Open color picker'. PasswordSection: use exact label
+  strings 'New password' and 'Confirm new password' (regex /new password/i matches both).
+  vi.spyOn(window, 'confirm') for handleClear guard. PasswordSection fetch: first call=GET
+  (query), second call=POST (mutation).
 ```
