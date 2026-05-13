@@ -30,8 +30,9 @@ def grouped_entries() -> dict:
                   Only contacts with ≥1 whitelisted handle are included.
       unknown   — list of whitelisted handles that have no Contacts entry.
       groups    — list of {guid, name, members, whitelisted} for all known
-                  named group chats; whitelisted=True when the GUID is in
-                  whitelist.json. Unnamed whitelisted GUIDs appear at the end.
+                  group chats; whitelisted=True when the GUID is in
+                  whitelist.json. Unnamed groups use a synthetic name
+                  built from participant contact names.
     """
     import whitelist as _wl  # noqa: PLC0415
     from web.main import CONTACTS, _list_named_groups  # noqa: PLC0415

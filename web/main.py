@@ -2198,18 +2198,19 @@ GROUP_LABEL_PREFIX = "[Group] "
 
 
 def _list_named_groups() -> list[dict]:
-    """Return named group chats from chat.db, most-recent first.
+    """Return group chats from chat.db, most-recent first.
 
     Mirrors chat_db.ChatDBReader.list_groups but uses this process's
     _snapshot() (each process keeps its own persistent source conn to avoid
-    TCC re-open issues). Only named groups appear in the web UI; unnamed
-    groups can still be added by pasting a GUID.
+    TCC re-open issues). Unnamed groups get a synthetic name built from
+    participant contact names.
     """
     conn = _snapshot()
     try:
         rows = conn.execute(
             """
-            SELECT c.guid AS guid,
+            SELECT c.ROWID AS rowid,
+                   c.guid AS guid,
                    c.chat_identifier AS chat_identifier,
                    COALESCE(c.display_name, '') AS name,
                    MAX(cmj.message_id) AS last_rowid,
@@ -2217,22 +2218,40 @@ def _list_named_groups() -> list[dict]:
             FROM chat c
             JOIN chat_message_join cmj ON cmj.chat_id = c.ROWID
             LEFT JOIN chat_handle_join chj ON chj.chat_id = c.ROWID
-            WHERE c.style = 43 AND c.display_name != ''
+            WHERE c.style = 43
             GROUP BY c.ROWID
             ORDER BY last_rowid DESC
             """
         ).fetchall()
+        out = []
+        for r in rows:
+            name = r["name"]
+            if not name:
+                # Build synthetic name from participant contact names
+                participants = [
+                    row["id"] for row in conn.execute(
+                        """
+                        SELECT h.id AS id FROM chat_handle_join chj
+                        JOIN handle h ON h.ROWID = chj.handle_id
+                        WHERE chj.chat_id = ?
+                        """,
+                        (r["rowid"],),
+                    ).fetchall()
+                ]
+                names = []
+                for h in participants:
+                    cname = CONTACTS.get(h.lower()) or CONTACTS.get(h)
+                    names.append(cname.split()[0] if cname else h)
+                name = ", ".join(names) if names else r["guid"]
+            out.append({
+                "guid": r["guid"],
+                "chat_identifier": r["chat_identifier"],
+                "name": name,
+                "members": int(r["member_count"] or 0),
+            })
+        return out
     finally:
         conn.close()
-    return [
-        {
-            "guid": r["guid"],
-            "chat_identifier": r["chat_identifier"],
-            "name": r["name"],
-            "members": int(r["member_count"] or 0),
-        }
-        for r in rows
-    ]
 
 
 def _looks_like_group_guid(s: str) -> bool:
