@@ -1,7 +1,7 @@
-# Handoff — Phase 82: useSounds Vitest tests
+# Handoff — Phase 83: SlotRenderer + PluginFrame Vitest tests
 
-> Phase 82 session shipped (2026-05-13, commit ad289b4).
-> 1409 pytest / 391 Vitest / 29 mobile jest — all green.
+> Phase 83 session shipped (2026-05-13, commit ebc29d7).
+> 1409 pytest / 426 Vitest / 29 mobile jest — all green.
 > mbair running v1.14.0 (git+ssh, Phase 73 code, healthy). No code change — no redeploy needed.
 
 ## §1 Current state
@@ -10,52 +10,61 @@
 - **chatwire-theme-rosepine**: installed on mbair from git+ssh;
   `GET /api/ui/plugin-themes` returns all 3 variants.
 - **chatwire-plugins registry**: 9 plugins live on GitHub (`allenbina/chatwire-plugins`).
-- **Tests**: 1409 pytest / 391 Vitest / 29 mobile jest — all green.
+- **Tests**: 1409 pytest / 426 Vitest / 29 mobile jest — all green.
 - **PyPI**: v1.14.0 (plugins not yet on PyPI).
 - **Public repo (allenbina/chatwire)**: synced through Phase 77 (commit 21e947a, 2026-05-13).
-  Phases 78–82 are test-only — public sync deferred (no user-facing change).
+  Phases 78–83 are test-only — public sync deferred (no user-facing change).
+
+## §2 What shipped in Phase 83 (2026-05-13)
+
+### test: SlotRenderer + PluginFrame — 35 Vitest tests for plugin slot rendering (#83)
+
+Adds `web/frontend/src/plugins/SlotRenderer.test.tsx` and
+`web/frontend/src/plugins/PluginFrame.test.tsx`. No production code changed.
+
+**SlotRenderer.test.tsx (16 tests):**
+- Returns null for empty slot (no DOM footprint)
+- Renders core/official/default-tier components directly in the React tree
+- Forwards extra SlotRenderer props; merges registration props
+- Routes ui/notify-tier plugins with a src URL to PluginFrame (sandboxed)
+- Falls back to direct render for ui/notify without a src URL
+- PluginFrame receives correct pluginKey, src, slot, and slotProps
+- Multiple registrations rendered in registration order
+- PluginErrorBoundary catches crashes, shows "Plugin error: key" alert
+- Crashing plugin does not prevent sibling registrations from rendering
+
+**PluginFrame.test.tsx (19 tests):**
+- Renders iframe with sandbox="allow-scripts", correct title and aria-label
+- srcDoc embeds the plugin script src URL
+- onLoad sends slot-render (with slot + slotProps) and theme-changed messages
+- Handles default empty slotProps
+- get-theme message triggers a theme-changed reply
+- register-css injects `<style>` into document.head with data attributes
+- register-css same key replaces textContent (no duplicate elements)
+- Ignores register-css with non-string key or css values
+- Unknown message type silently ignored; message from wrong source ignored
+- Message with no type field ignored
+- Injected `<style>` removed from DOM on unmount
+- Window message listener cleaned up on unmount
+
+Vitest: 391 → 426 (+35). All 1409 pytest + 29 mobile jest still green.
 
 ## §2 What shipped in Phase 82 (2026-05-13)
 
 ### test: useSounds — 19 Vitest tests for audio playback utilities (#82)
 
 Adds `web/frontend/src/hooks/useSounds.test.ts`. No production code changed.
-
-**playSentSound (9 tests):**
-- Silent when `document.hidden` or sent mode is `'none'`
-- Creates `sentAudio` with `/static/sounds/sent.wav` (default) or `/api/ui/sounds/custom-sent` (custom)
-- Volume set to 0.4; `currentTime` reset to 0 before each `play()`
-- Audio element reused when URL unchanged; new element created after `configureSounds`
-- `play()` rejection caught silently (autoplay-blocked path)
-
-**playReceivedSound (8 tests):**
-- Silent when `document.hidden` or received mode is `'none'`
-- Creates `receivedAudio` with `/static/sounds/received.wav` (default) or custom URL
-- Volume set to 0.5; `currentTime` reset to 0 before each `play()`
-- Audio element reused / recreated after `configureSounds` mirrors sent behaviour
-
-**configureSounds (2 tests):**
-- Both modes `'none'` → zero Audio elements created
-- Nulls cached elements; subsequent play reinitialises both `sentAudio` + `receivedAudio`
-
 Vitest: 372 → 391 (+19). All 1409 pytest + 29 mobile jest still green.
-
-## §2 What shipped in Phase 81 (2026-05-13)
-
-### test: hooks — 40 Vitest tests for useOnline, usePinnedSettings, useSSE (#81)
-
-Adds three new hook test suites. No production code changed; no frontend rebuild needed.
-Vitest: 332 → 372 (+40). All 1409 pytest + 29 mobile jest still green.
 
 ## §2 What shipped in earlier phases
 
-(See git history for Phases 62–80 details.)
+(See git history for Phases 62–81 details.)
 
 ## §3 Open bugs
 
 None.
 
-## §4 Follow-ups (Phase 83+ candidates)
+## §4 Follow-ups (Phase 84+ candidates)
 
 **Edited messages — history popover** (research needed):
 - Blocker: mbair is macOS 12 — no `date_edited` column. Needs macOS 13+ hardware
@@ -71,11 +80,11 @@ None.
 - `SettingsPage.tsx` — complex; skip or mock heavily
 - `ChatPage.tsx` — complex; skip or mock heavily
 - `AutomationsDslMode.test.tsx` already exists — check coverage gaps
-- `plugins/PluginFrame.tsx`, `plugins/SlotRenderer.tsx`, `plugins/StatsWidget.tsx`
-- `pages/PopoutPage.tsx`
+- `plugins/StatsWidget.tsx` — needs QueryClientProvider + fetch mock
+- `pages/PopoutPage.tsx` — needs MemoryRouter + SSE mock + store setup
 
-**Public repo sync** (deferred from Phases 78–82 — test-only changes):
-- When next code change ships, sync allenbina/chatwire including Phase 78–82 commits.
+**Public repo sync** (deferred from Phases 78–83 — test-only changes):
+- When next code change ships, sync allenbina/chatwire including Phase 78–83 commits.
 
 **Other features**:
 - #41 Demo app on chatwire.app
@@ -115,6 +124,29 @@ None.
 - ChatPage header visibility during lockout (Phase 73) — verify header stays visible.
 
 ## §5 Architecture notes
+
+### PluginFrame test patterns (added Phase 83)
+
+- jsdom 25 gives `iframe.contentWindow` a real Window object — `vi.spyOn(cw, 'postMessage')`
+  works directly. If `contentWindow` is null, fall back to `Object.defineProperty` with a
+  `{ postMessage: vi.fn() }` fake window (the helper `getIframeWithSpy()` handles both).
+- Message source check: `event.source !== iframeRef.current.contentWindow`. Dispatch with
+  `new MessageEvent('message', { source: iframe.contentWindow as MessageEventSource, data })`.
+  Wrapping dispatch in `act()` flushes any React state updates.
+- `register-css` creates a `<style data-plugin-key="..." data-plugin-css-key="...">` in
+  `document.head`. Use `document.querySelector('style[data-plugin-key="..."]')` to assert.
+- `beforeEach` removes leftover style elements from previous tests (safety net, since
+  cleanup/unmount also handles this).
+- `fireEvent.load(iframe)` triggers the React `onLoad` handler to fire `handleLoad`.
+
+### SlotRenderer test patterns (added Phase 83)
+
+- Mock `./PluginFrame` with a div that exposes props as data attributes:
+  `data-plugin-key`, `data-src`, `data-slot`, `data-slot-props` (JSON-stringified).
+- Mock trusted components with `makeComp(testId)` that renders `data-props` as JSON.
+- Error boundary: `vi.spyOn(console, 'error').mockImplementation(() => {})` suppresses
+  React's caught-error logging. The boundary renders `role="alert"` with `textContent`
+  containing the plugin key.
 
 ### useSounds test patterns (added Phase 82)
 
@@ -228,11 +260,11 @@ Read docs/HANDOFF.md in full. This is your state file.
 
 git pull first — there may be commits from an interactive session.
 
-STATE: Phase 82 shipped (useSounds — 19 Vitest tests for audio playback utilities).
-1409 pytest / 391 Vitest / 29 mobile jest — all green.
+STATE: Phase 83 shipped (SlotRenderer + PluginFrame — 35 Vitest tests for plugin slot rendering).
+1409 pytest / 426 Vitest / 29 mobile jest — all green.
 mbair running v1.14.0 (git+ssh, Phase 73 code, healthy). No redeploy needed.
 Public repo allenbina/chatwire: synced through Phase 77 (commit 21e947a).
-Phases 78–82 were test-only — sync public repo when next code change ships.
+Phases 78–83 were test-only — sync public repo when next code change ships.
 
 Key blockers:
   - Edit history popover (#59 follow-up): mbair is macOS 12 — no date_edited column.
@@ -242,8 +274,8 @@ Key blockers:
     Marketplace Install button will fail at pip until published.
 
 Good next candidates (no blockers):
-  - plugins/PluginFrame.tsx or SlotRenderer.tsx — plugin slot rendering tests
-  - pages/PopoutPage.tsx — popout window tests
+  - plugins/StatsWidget.tsx — stats sidebar panel tests (needs QueryClientProvider + fetch mock)
+  - pages/PopoutPage.tsx — popout window tests (needs MemoryRouter + SSE mock + store setup)
   - Any §4 item that fits in one session.
 
 VISUAL QA NOTE: LockoutTopBanner, CooldownBanner icon, LockoutFooterNote,
@@ -262,7 +294,7 @@ DEPLOY (only needed if code changed):
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
 After work — commit, push, deploy (if code changed), sync public repo, and notify:
-  curl -s -d "Phase 82 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+  curl -s -d "Phase 83 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 
 Public repo sync (when next code change ships):
   rsync -a --checksum --exclude='dist/' --exclude='node_modules/' --exclude='__pycache__/' --exclude='.git/' --exclude='*.pyc' --exclude='*.egg-info/' /home/mediafront/git/chatwire-dev/ /tmp/chatwire-public/
@@ -272,7 +304,7 @@ Public repo sync (when next code change ships):
 NOTE: Run pytest as: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 NOTE: npm test command works — use: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
 NOTE: Mobile jest: npm --prefix /home/mediafront/git/chatwire-dev/packages/mobile test
-NOTE: All 1409 pytest tests pass. 391 Vitest tests pass. 29 mobile jest pass.
+NOTE: All 1409 pytest tests pass. 426 Vitest tests pass. 29 mobile jest pass.
 NOTE: Tests mirror web/main.py helpers locally (never import web.main directly —
   module-level side-effects and Python-3.10+ annotation syntax breaks on Python 3.8).
 NOTE: mbair is macOS 12.7.6 — date_edited column does not exist in chat.db there.
@@ -313,4 +345,12 @@ NOTE: useSounds test patterns — MockAudio class with static instances array; c
   any first play* call. configureSounds() in beforeEach resets config and nulls cache.
   document.hidden via Object.defineProperty. play() rejection: set rejecting mock on
   instance.play, call play function again, await Promise.resolve() to drain microtask.
+NOTE: PluginFrame test patterns — jsdom 25 gives iframe.contentWindow a real Window;
+  vi.spyOn(cw, 'postMessage') works directly. Dispatch messages with
+  new MessageEvent('message', { source: iframe.contentWindow, data }) wrapped in act().
+  register-css: assert document.querySelector('style[data-plugin-key="..."]').
+  beforeEach removes leftover style elements. fireEvent.load(iframe) triggers onLoad.
+NOTE: SlotRenderer test patterns — mock ./PluginFrame with a div exposing data-plugin-key,
+  data-src, data-slot, data-slot-props (JSON). makeComp(testId) renders data-props as JSON.
+  Error boundary: suppress console.error, check role="alert" textContent for plugin key.
 ```
