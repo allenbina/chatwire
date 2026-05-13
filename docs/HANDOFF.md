@@ -320,14 +320,30 @@ Two distinct config sections:
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Phase 44 complete (commit 580c0e1). 1016 pytest, 183 Vitest — all green.
-Feature: Pinnable settings (#36). Users can now pin "Hiatus mode" and
-"Reminder timers" toggles to the sidebar footer. Pin icons appear next to
-section labels in SettingsPage. Toggling from the sidebar calls the appropriate
-POST endpoint and invalidates both query caches. Deployed to mbair (v1.14.0, healthy).
-PyPI publish still blocked (needs TWINE_TOKEN or ~/.pypirc).
+git pull first — there are commits from the interactive session you need.
 
-PRIORITY (pick one):
+STATE: Phase 44 + interactive fix (commit e0e0e18). 1016 pytest, 183 Vitest — all green.
+IMPORTANT FIX: reply detection was using reply_to_guid (thread chaining) instead of
+thread_originator_guid (real replies). Fixed in main.py — real replies now show correctly.
+
+PRIORITY — do Bug 12 first, then pick from options:
+
+Bug 12 — iOS-style reply quote visual.
+  Now that reply detection works correctly (thread_originator_guid), the reply
+  quote needs to look like iOS iMessage:
+  a) Above the reply message, show a smaller "ghost" bubble with the parent text.
+  b) The ghost bubble should be: smaller font (~0.8em), muted/lighter text color
+     (text-muted-foreground), slightly transparent background, rounded corners,
+     connected to the reply bubble below with a thin vertical line or overlapping
+     edge (like iOS does).
+  c) If the parent is from the other person, the ghost bubble aligns left with
+     their color. If from you, aligns right with your color but lighter/muted.
+  d) Truncate long parent text with ellipsis (max ~2 lines).
+  e) If parent is an image, show a tiny thumbnail (32x32) instead of text.
+  f) The current reply quote in MessageBubble.tsx should be replaced with this
+     new visual. Check how reply_to data is structured in the API response.
+
+THEN pick from options:
 
 Option A — Publish chatwire-theme-rosepine to PyPI so marketplace Install works.
   Requires TWINE_TOKEN env var or ~/.pypirc with PyPI API token.
