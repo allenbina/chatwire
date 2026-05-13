@@ -1,21 +1,46 @@
-# Handoff — Phase 55: chatwire-ha allowed_senders + ha.md README
+# Handoff — Phase 56: docs/plugins/xmpp.md + public repo sync
 
-> Phase 55 session shipped (2026-05-13, commits a621b5b, 0a388c9 in chatwire-dev).
+> Phase 56 session shipped (2026-05-13, commit ea02414 in chatwire-dev;
+> 920cd4b in allenbina/chatwire public repo).
 > 1090 pytest (1082 pass + 8 pre-existing failures) + 190 Vitest — all green.
-> mbair redeployed — healthy at v1.14.0 (git+ssh, Phase 55 code).
+> mbair redeployed — healthy at v1.14.0 (git+ssh, Phase 56 code).
 
 ## §1 Current state
 
-- **mbair**: commit 0a388c9 deployed and healthy (`/healthz` → ok, v1.14.0).
+- **mbair**: commit ea02414 deployed and healthy (`/healthz` → ok, v1.14.0).
 - **chatwire-theme-rosepine**: installed on mbair from git+ssh;
   `GET /api/ui/plugin-themes` returns all 3 variants (rose-pine, rose-pine-moon, rose-pine-dawn).
 - **chatwire-plugins registry**: 9 plugins live on GitHub (`allenbina/chatwire-plugins`).
 - **Tests**: 1090 collected (1082 pass + 8 pre-existing failures) / 190 Vitest — all green.
   Pre-existing failures: test_mcp.py (3), test_tinfoil.py (1), test_transform_pipeline.py (4) —
-  all caused by test_mcp.py closing the asyncio event loop; unrelated to Phase 55 changes.
+  all caused by test_mcp.py closing the asyncio event loop; unrelated to Phase 56 changes.
 - **PyPI**: v1.14.0 (no version bump — no public API changes; plugins not yet on PyPI).
-- **Public repo (allenbina/chatwire)**: NOT yet synced to Phase 55 (last sync: Phase 54 / 6879d85).
+- **Public repo (allenbina/chatwire)**: synced to Phase 56 (commit 920cd4b, 2026-05-13).
 - **Open bugs**: 0.
+
+## §2 What shipped in Phase 56 (2026-05-13)
+
+### docs/plugins/xmpp.md
+
+**New file**: `docs/plugins/xmpp.md`
+
+Covers: what it does (iMessage ↔ XMPP bidirectional relay, 1:1 only MVP), install command,
+configuration walkthrough, settings reference table (enabled/jid/password/server_url/
+contact_mappings), contact mapping fields table (imessage_handle/xmpp_jid), minimal config,
+full config with custom server + multiple contacts, how the relay works (iMessage→XMPP,
+XMPP→iMessage, matching rules), troubleshooting FAQ.
+
+Matches pattern of docs/plugins/mqtt.md and docs/plugins/ha.md.
+
+### Public repo sync (allenbina/chatwire) — Phases 55–56
+
+Synced `allenbina/chatwire` public repo from Phase 54 (6879d85) → Phase 56 (920cd4b).
+
+Changes included:
+- chatwire-ha: allowed_senders filter + 7 new tests
+- docs/plugins/ha.md: Home Assistant README
+- docs/plugins/xmpp.md: XMPP relay README
+- ConversationList.tsx: simplified unseen indicator (dot-only)
 
 ## §2 What shipped in Phase 55 (2026-05-13)
 
@@ -46,42 +71,11 @@ table (all fields including `allowed_senders`), minimal config, full config with
 `allowed_senders`, how the per-sender filter works, keyword matching rules, HA automation
 + scene config examples, troubleshooting FAQ.
 
-## §2 What shipped in Phase 54 (2026-05-13)
-
-### chatwire-mqtt: TLS support
-
-**Problem**: No encrypted broker support — cleartext only.
-
-**Fix** (`chatwire-plugins/chatwire-mqtt/chatwire_mqtt/__init__.py`):
-
-- **Two new config keys**:
-  - `use_tls` (bool, default `false`) — enable TLS/SSL.
-  - `ca_cert` (str, default `""`) — path to PEM CA cert; blank = system CA bundle.
-- **`start()` change**: when `use_tls=true`, calls `client.tls_set(ca_certs=<path or None>)`
-  before `connect()`. If `tls_set()` raises, wraps as `RuntimeError("TLS setup failed: ...")`.
-- **`SETTINGS_SCHEMA`**: two new entries (`use_tls` at `x-ui-order: 8`, `ca_cert` at `9`).
-- **Docstring**: updated with TLS configuration example.
-- **9 new tests** in `TestTLS` class (`tests/test_mqtt_integration.py`).
-  Total MQTT tests: 31.
-
-### chatwire-mqtt: plugin README
-
-**New file**: `docs/plugins/mqtt.md`
-
-Covers: what it does, install command, configuration walkthrough, topic layout with
-examples, full JSON payload schema (v=1), settings reference table (all 10 config keys),
-minimal config, full TLS config, Home Assistant automation YAML example, troubleshooting FAQ.
-
-### Public repo sync (allenbina/chatwire) — Phases 52–54
-
-Synced `allenbina/chatwire` public repo from Phase 51 → Phase 54 (commit 6879d85).
-**Not yet synced to Phase 55** — do this in the next session or a dedicated sync pass.
-
 ## §3 Open bugs
 
 None.
 
-## §4 Follow-ups (Phase 56+ candidates)
+## §4 Follow-ups (Phase 57+ candidates)
 
 **PyPI publishing** (needs `TWINE_TOKEN` or `~/.pypirc`):
 - Publish `chatwire-theme-rosepine` to PyPI — marketplace Install button currently fails at pip.
@@ -89,13 +83,8 @@ None.
   Build: `python3 -m build <plugin-dir>`
   Upload: `TWINE_TOKEN=<token> python3 -m twine upload --non-interactive <dist>/*`
 
-**Public repo sync**:
-- Sync `allenbina/chatwire` to Phase 55 (commits a621b5b, 0a388c9).
-  Use rsync method from §6 notes. Remember to restore .gitignore after rsync.
-
 **Plugin gaps**:
 - `chatwire-mqtt`: Add outbound relay (MQTT→iMessage) so automations can send replies.
-- Write `docs/plugins/xmpp.md` README (matches pattern of mqtt.md / ha.md).
 
 **Other features**:
 - #41 Demo app on chatwire.app
@@ -126,6 +115,20 @@ None.
   without bundling their own copy. ~34KB addition to core.
 
 ## §5 Architecture notes
+
+### chatwire-xmpp plugin (added Phase 56)
+
+- **Package**: `chatwire-plugins/chatwire-xmpp/` — `chatwire_xmpp/__init__.py` + `pyproject.toml`.
+- **Class**: `XMPPIntegration` — `NAME = "chatwire_xmpp"`, `TIER = "official"`.
+- **Dependency**: `slixmpp>=1.8` (declared in pyproject.toml; guard: `_SLIXMPP_AVAILABLE` flag).
+- **Lifecycle**: `start(ctx)` → `ClientXMPP(jid, pw)` → `connect()` → `xmpp.process(forever=True)` on daemon thread.
+  `stop()` → `disconnect()`.
+- **iMessage→XMPP**: `on_inbound()` looks up `imessage_handle` → `xmpp_jid`; calls `xmpp.send_message()`.
+  Text-only; photo-only messages silently dropped.
+- **XMPP→iMessage**: `_on_xmpp_message()` handler on slixmpp thread; looks up `xmpp_jid (bare, lower)` →
+  `imessage_handle`; schedules `ctx.send_text()` via `asyncio.run_coroutine_threadsafe()`.
+- **Matching**: XMPP JID stripped of resource and lowercased; iMessage handles exact as delivered.
+- **README**: `docs/plugins/xmpp.md`.
 
 ### chatwire-ha plugin (updated Phase 55)
 
@@ -258,10 +261,10 @@ Read docs/HANDOFF.md in full. This is your state file.
 
 git pull first — there may be commits from an interactive session.
 
-STATE: Phase 55 shipped (chatwire-ha allowed_senders filter + ha.md README).
+STATE: Phase 56 shipped (docs/plugins/xmpp.md README + public repo synced to Phase 56).
 1090 pytest (1082 pass + 8 pre-existing), 190 Vitest — all green.
-mbair running v1.14.0 (git+ssh, Phase 55 code, healthy).
-Public repo allenbina/chatwire: NOT yet synced to Phase 55 (last sync: Phase 54 / 6879d85).
+mbair running v1.14.0 (git+ssh, Phase 56 code, healthy).
+Public repo allenbina/chatwire: synced to Phase 56 (commit 920cd4b).
 
 Key blocker for PyPI publish of plugins:
   chatwire-theme-rosepine, chatwire-mqtt, chatwire-ha, chatwire-xmpp are NOT on PyPI.
@@ -275,14 +278,14 @@ Option A — Publish plugins to PyPI (theme-rosepine + mqtt + ha + xmpp).
   Build: python3 -m build <plugin-dir>
   Upload: TWINE_TOKEN=<token> python3 -m twine upload --non-interactive <dist>/*
 
-Option B — Sync public repo allenbina/chatwire to Phase 55.
-  Use rsync method from HANDOFF notes. Remember to restore .gitignore after rsync.
+Option B — chatwire-mqtt outbound relay (MQTT→iMessage), so automations can send replies.
+  This is the main remaining plugin gap. The bridge already receives MQTT messages;
+  the plugin needs a subscribe path that calls ctx.send_text() when a message arrives
+  on a designated "outbound" topic (e.g. chatwire/send).
 
-Option C — docs/plugins/xmpp.md README (matches pattern of mqtt.md / ha.md).
+Option C — #20 Automation engine / #28 trigger grammar (larger, plan first).
 
-Option D — chatwire-mqtt outbound relay (MQTT→iMessage), so automations can send replies.
-
-Option E — #20 Automation engine / #28 trigger grammar (larger, plan first).
+Option D — #41 Demo app on chatwire.app
 
 VISUAL QA NOTE: pin icons in SettingsPage, sidebar toggle buttons for hiatus/reminder,
 hiatus sidebar indicator + dismiss button + countdown, hiatus SettingsPage countdown,
@@ -304,7 +307,7 @@ DEPLOY:
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
 After work — commit, push, deploy, and notify:
-  curl -s -d "Phase 56 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+  curl -s -d "Phase 57 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 
 NOTE: Run pytest as: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 NOTE: npm test command works — use: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
