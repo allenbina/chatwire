@@ -17,10 +17,22 @@ Then add to config.json:
           "topic": "chatwire/messages",
           "username": "mqttuser",
           "password": "s3cr3t",
-          "qos": 0
+          "qos": 0,
+          "use_tls": false,
+          "ca_cert": ""
         }
       }
     }
+
+TLS / encrypted brokers
+-----------------------
+Set ``use_tls: true`` to connect over TLS (typical port: 8883).
+Leave ``ca_cert`` blank to verify with the system CA bundle, or set it to
+the path of a PEM-formatted CA certificate file for self-signed brokers::
+
+    "use_tls": true,
+    "port": 8883,
+    "ca_cert": "/etc/ssl/certs/my-broker-ca.pem"
 
 Published topic layout
 -----------------------
@@ -181,6 +193,27 @@ class MQTTIntegration:
                 "description": "MQTT client identifier. Must be unique on the broker.",
                 "x-ui-order": 7,
             },
+            "use_tls": {
+                "type": "boolean",
+                "default": False,
+                "title": "Use TLS/SSL",
+                "description": (
+                    "Encrypt the broker connection with TLS. "
+                    "Set port to 8883 for standard MQTT-over-TLS."
+                ),
+                "x-ui-order": 8,
+            },
+            "ca_cert": {
+                "type": "string",
+                "default": "",
+                "title": "CA certificate path (optional)",
+                "description": (
+                    "Absolute path to a PEM CA certificate file. "
+                    "Leave blank to use the system CA bundle."
+                ),
+                "x-ui-placeholder": "/etc/ssl/certs/broker-ca.pem",
+                "x-ui-order": 9,
+            },
         },
         "required": ["host"],
     }
@@ -193,6 +226,8 @@ class MQTTIntegration:
         self._password: str = config.get("password") or ""
         self._qos: int = int(config.get("qos") or 0)
         self._client_id: str = config.get("client_id") or "chatwire"
+        self._use_tls: bool = bool(config.get("use_tls", False))
+        self._ca_cert: str = config.get("ca_cert") or ""
         self._client: Any = None  # paho.mqtt.client.Client instance
 
     async def start(self, ctx: Any) -> None:
@@ -207,6 +242,14 @@ class MQTTIntegration:
         client = _paho.Client(client_id=self._client_id)
         if self._username:
             client.username_pw_set(self._username, self._password or None)
+
+        if self._use_tls:
+            try:
+                client.tls_set(ca_certs=self._ca_cert or None)
+            except Exception as exc:
+                raise RuntimeError(
+                    f"chatwire_mqtt: TLS setup failed: {exc}"
+                ) from exc
 
         # on_connect / on_disconnect for logging.
         def _on_connect(c: Any, userdata: Any, flags: Any, rc: int) -> None:
@@ -234,8 +277,8 @@ class MQTTIntegration:
         client.loop_start()
         self._client = client
         log.info(
-            "mqtt integration started; broker=%s:%d topic=%s qos=%d",
-            self._host, self._port, self._topic, self._qos,
+            "mqtt integration started; broker=%s:%d topic=%s qos=%d tls=%s",
+            self._host, self._port, self._topic, self._qos, self._use_tls,
         )
 
     async def stop(self) -> None:

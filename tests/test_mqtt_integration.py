@@ -339,3 +339,102 @@ class TestClientConfig:
         """o. Default client_id is 'chatwire'."""
         integ = _make()
         assert integ._client_id == "chatwire"
+
+
+class TestTLS:
+    """Tests for use_tls / ca_cert config options."""
+
+    def test_use_tls_defaults_to_false(self) -> None:
+        """use_tls is False when not supplied in config."""
+        integ = _make()
+        assert integ._use_tls is False
+
+    def test_ca_cert_defaults_to_empty(self) -> None:
+        """ca_cert is '' when not supplied in config."""
+        integ = _make()
+        assert integ._ca_cert == ""
+
+    def test_tls_disabled_does_not_call_tls_set(self) -> None:
+        """When use_tls=False, tls_set() is never called on the paho client."""
+        async def _go() -> None:
+            integ = _make()  # use_tls not in BASE_CONFIG → False
+            mock_client = _make_mock_client()
+            mock_client.connect.return_value = None
+
+            with patch.object(_mod, "_PAHO_AVAILABLE", True), \
+                 patch.object(_mod, "_paho") as mock_paho:
+                mock_paho.Client.return_value = mock_client
+                await integ.start(None)
+
+            mock_client.tls_set.assert_not_called()
+            await integ.stop()
+
+        _run(_go())
+
+    def test_tls_enabled_calls_tls_set_no_ca(self) -> None:
+        """use_tls=True without ca_cert → tls_set(ca_certs=None) (system CA)."""
+        async def _go() -> None:
+            integ = MQTTIntegration({**BASE_CONFIG, "use_tls": True})
+            mock_client = _make_mock_client()
+            mock_client.connect.return_value = None
+
+            with patch.object(_mod, "_PAHO_AVAILABLE", True), \
+                 patch.object(_mod, "_paho") as mock_paho:
+                mock_paho.Client.return_value = mock_client
+                await integ.start(None)
+
+            mock_client.tls_set.assert_called_once_with(ca_certs=None)
+            await integ.stop()
+
+        _run(_go())
+
+    def test_tls_enabled_with_ca_cert_passes_path(self) -> None:
+        """use_tls=True + ca_cert path → tls_set(ca_certs='/path/to/ca.pem')."""
+        async def _go() -> None:
+            integ = MQTTIntegration({
+                **BASE_CONFIG,
+                "use_tls": True,
+                "ca_cert": "/etc/ssl/my-ca.pem",
+            })
+            mock_client = _make_mock_client()
+            mock_client.connect.return_value = None
+
+            with patch.object(_mod, "_PAHO_AVAILABLE", True), \
+                 patch.object(_mod, "_paho") as mock_paho:
+                mock_paho.Client.return_value = mock_client
+                await integ.start(None)
+
+            mock_client.tls_set.assert_called_once_with(ca_certs="/etc/ssl/my-ca.pem")
+            await integ.stop()
+
+        _run(_go())
+
+    def test_tls_setup_failure_raises_runtime_error(self) -> None:
+        """If tls_set() raises, start() wraps the error as RuntimeError."""
+        async def _go() -> None:
+            integ = MQTTIntegration({**BASE_CONFIG, "use_tls": True})
+            mock_client = _make_mock_client()
+            mock_client.tls_set.side_effect = OSError("cert not found")
+
+            with patch.object(_mod, "_PAHO_AVAILABLE", True), \
+                 patch.object(_mod, "_paho") as mock_paho:
+                mock_paho.Client.return_value = mock_client
+                with pytest.raises(RuntimeError, match="TLS setup failed"):
+                    await integ.start(None)
+
+        _run(_go())
+
+    def test_use_tls_false_explicit_in_config(self) -> None:
+        """Explicitly setting use_tls=False behaves same as default."""
+        integ = MQTTIntegration({**BASE_CONFIG, "use_tls": False})
+        assert integ._use_tls is False
+
+    def test_use_tls_true_stored(self) -> None:
+        """use_tls=True is stored correctly."""
+        integ = MQTTIntegration({**BASE_CONFIG, "use_tls": True})
+        assert integ._use_tls is True
+
+    def test_ca_cert_stored(self) -> None:
+        """ca_cert path is stored correctly."""
+        integ = MQTTIntegration({**BASE_CONFIG, "ca_cert": "/tmp/ca.pem"})
+        assert integ._ca_cert == "/tmp/ca.pem"
