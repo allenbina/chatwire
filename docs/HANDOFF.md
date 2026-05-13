@@ -1,7 +1,7 @@
-# Handoff — Phase 76: UpdateBanner Vitest tests
+# Handoff — Phase 77: Mobile jest-expo test suite
 
-> Phase 76 session shipped (2026-05-13, commit 1a36877).
-> 1409 pytest / 250 Vitest — all green.
+> Phase 77 session shipped (2026-05-13, commit 63ac172).
+> 1409 pytest / 250 Vitest / 29 mobile jest — all green.
 > mbair running v1.14.0 (git+ssh, Phase 73 code, healthy). No code change — no redeploy needed.
 
 ## §1 Current state
@@ -10,107 +10,76 @@
 - **chatwire-theme-rosepine**: installed on mbair from git+ssh;
   `GET /api/ui/plugin-themes` returns all 3 variants.
 - **chatwire-plugins registry**: 9 plugins live on GitHub (`allenbina/chatwire-plugins`).
-- **Tests**: 1409 pytest / 250 Vitest — all green.
+- **Tests**: 1409 pytest / 250 Vitest / 29 mobile jest — all green.
 - **PyPI**: v1.14.0 (plugins not yet on PyPI).
-- **Public repo (allenbina/chatwire)**: synced through Phase 76 (commit b1ed9c8, 2026-05-13).
+- **Public repo (allenbina/chatwire)**: synced through Phase 77 (commit 21e947a, 2026-05-13).
+
+## §2 What shipped in Phase 77 (2026-05-13)
+
+### test: mobile MessageListScreen + SettingsScreen jest-expo tests (#77)
+
+Sets up the mobile jest-expo test environment (was previously unrunnable
+due to missing deps and version mismatches), then adds two new test suites
+and fixes a pre-existing bug in ConversationListScreen.
+
+**Package setup** (`packages/mobile/package.json` + `package-lock.json`)
+- `workspace:*` → `file:../shared` (npm-compatible local dep, no pnpm needed)
+- Fix non-existent versions: `react@18.3.2` → `18.3.1`, `expo-image@~2.2.2` →
+  `~2.2.1`, `expo-task-manager@~12.1.0` → `~12.0.6`
+- Upgrade `react` + `react-test-renderer` to `19.0.0` (react-native 0.79 requires `^19`)
+- Add `babel-plugin-module-resolver` + `react-test-renderer` devDeps
+- Commit `package-lock.json` for reproducible installs
+
+**MessageListScreen.tsx** — added `testID` props:
+- `testID="loading-indicator"` on initial ActivityIndicator
+- `testID="loading-older"` on back-pagination View
+- `testID="message-list"` on FlatList
+
+**MessageListScreen.test.tsx — 8 new tests**
+- Renders without crashing
+- Shows `loading-indicator` before messages load
+- Calls `getMessages` on mount with handle + isGroup params
+- Renders messages after load
+- Shows `loading-older` indicator during back-pagination
+- Calls `getOlderMessages` when list reaches end (`has_more=true`)
+- Long-press on iOS delegates to `ActionSheetIOS` (spy with mock impl)
+- Long-press on Android delegates to `Alert`
+
+**SettingsScreen.test.tsx — 8 new tests**
+- Renders without crashing
+- Displays server URL from AppState
+- Shows `'—'` placeholder when serverUrl is empty
+- Renders haptic feedback toggle label
+- Renders app version row (1.0.0)
+- Renders platform row (Expo / React Native)
+- Disconnect row calls `Alert.alert`
+- Confirming disconnect calls `AsyncStorage.multiRemove` + navigates to ServerConfig
+
+**ConversationListScreen.test.tsx** — fixed pre-existing failing test
+- Mocked `AppStateContext` to provide client immediately; fixes the
+  `shows conversation after loading` test which was stuck on
+  `ActivityIndicator` (client=null caused `load()` to early-return)
+
+Mobile jest: 13 → 29 (+16). All 1409 pytest + 250 Vitest still green.
+Public repo (allenbina/chatwire) synced — commit 21e947a.
 
 ## §2 What shipped in Phase 76 (2026-05-13)
 
 ### test: UpdateBanner — 16 Vitest tests for release + SW update banners (#76)
 
-Adds `web/frontend/src/components/UpdateBanner.test.tsx` with 16 tests in two
-describe blocks:
-
-**GitHub release banner (10 tests)**
-- Returns null when health or release data is absent
-- Returns null when versions are equal or current is ahead of latest
-- Returns null when the latest version was previously dismissed
-- Shows banner with both current and latest version numbers when newer
-- Includes a "See release notes" link pointing to GitHub releases
-- Dismiss button hides the banner and persists the version to localStorage
-- Banner carries `role="status"` for screen-reader accessibility
-
-**Service-worker update banner (6 tests)**
-- Shows SW update text after a `controllerchange` event fires
-- Shows a Reload button in the SW banner
-- Reload button calls `window.location.reload`
-- SW banner has `role="status"`
-- SW banner takes priority over the GitHub release banner
-- `afterEach` restores `navigator.serviceWorker` to a no-op stub so the
-  component's cleanup listener doesn't throw during unmount teardown
-
-Vitest: 234 → 250 (+16). All 1409 pytest pass. No code change; no redeploy needed.
-Public repo (allenbina/chatwire) synced — commit b1ed9c8.
-
-## §2 What shipped in Phase 75 (2026-05-13)
-
-### docs: update README feature list to reflect Phases 29-74
-
-- `README.md` "What it does" section updated with new bullets for Automation rules,
-  Anti-spam protection, and Hiatus mode; Plugins bullet updated to list all
-  standalone packages (ntfy, Telegram, MQTT, Home Assistant, XMPP).
-- React UI Features section expanded from 5 bullets to 10: added Rich message
-  display (tapbacks, read receipts, reply ghosts, edited badge, location cards,
-  SMS reactions), Automation rules, Anti-spam/fuse banners, Hiatus mode, Theme
-  system (CSS variable editor, custom CSS, ZIP import/export, Rose Pine), and Data
-  exposure warning; Performance bullet extended with HEIC img_cache / startup warmer.
-- Repo layout updated: added `rules.py`, `chatwire-plugins/` tree with all 7 plugins,
-  `docs/admin/`, and `status` in the CLI comment.
-- No code change; no redeploy needed.
-- Public repo (allenbina/chatwire) synced — commit bf5de22.
-
-## §2 What shipped in Phase 74 (2026-05-13)
-
-### docs: populate [Unreleased] CHANGELOG section (Phases 29-73)
-
-- `CHANGELOG.md` `[Unreleased]` section was empty; now contains 142 lines documenting
-  all features shipped since the v1.14.0 tag (147 commits).
-- Organized into: Automation rules engine, Anti-spam / message fuse, Hiatus and
-  reminders, Message display, Themes, Performance, Plugins, CLI and admin, Privacy,
-  and Fixes sections.
-- Public repo (allenbina/chatwire) synced — commit 27c4ab2.
-- No code change; no redeploy needed.
-
-## §2 What shipped in Phase 73 (2026-05-13)
-
-### feat: ComposeBox lockout footer note + ChatPage layout fix (#73)
-
-**ComposeBox — LockoutFooterNote (steps 4+)**
-- New `LockoutFooterNote` component rendered in ComposeBox when
-  `fuseStatus.locked && step >= 4` (replaces the compose area).
-- Step 4-5 message: "Messaging locked — cooling down. View status in Settings."
-- Step 6 message: "Messaging permanently locked — enter unlock code in Settings."
-- Styled with destructive-tinted border/background + TriangleAlert icon,
-  consistent with CooldownBanner and LockoutTopBanner.
-- `data-testid="lockout-footer-note"` for test targeting.
-
-**ChatPage — preserve header + compose during lockout**
-- When `isLockedOut` (step >= 4), ChatPage now renders:
-  ConversationHeader + LockoutOverlay + ComposeBox (showing LockoutFooterNote)
-  instead of replacing the entire chat area with only LockoutOverlay.
-- Users navigating back to the chat area see the conversation header and
-  the footer note in the compose area, reinforcing the lockout guidance
-  already shown by LockoutTopBanner.
-
-**Tests — 6 new Vitest in ComposeBox.test.tsx**
-- Shows footer note at step 4 (textarea hidden, cooldown banner hidden).
-- Shows "cooling down" text at step 5.
-- Shows "permanently locked" text at step 6.
-- Not shown when fuse is inactive.
-- Not shown at step 3 (cooldown banner shown instead).
-- Contains a Settings link when shown.
-
-Vitest: 228 → 234 (+6). All 1409 pytest pass.
+Adds `web/frontend/src/components/UpdateBanner.test.tsx` with 16 tests.
+Vitest: 234 → 250 (+16). All 1409 pytest pass.
+Public repo synced — commit b1ed9c8.
 
 ## §2 What shipped in earlier phases
 
-(See git history for Phases 62–72 details.)
+(See git history for Phases 62–75 details.)
 
 ## §3 Open bugs
 
 None.
 
-## §4 Follow-ups (Phase 77+ candidates)
+## §4 Follow-ups (Phase 78+ candidates)
 
 **Edited messages — history popover** (research needed):
 - Blocker: mbair is macOS 12 — no `date_edited` column. Needs macOS 13+ hardware
@@ -122,11 +91,11 @@ None.
   Build: `python3 -m build <plugin-dir>`
   Upload: `TWINE_TOKEN=<token> python3 -m twine upload --non-interactive <dist>/*`
 
-**Mobile app tests** (separate jest-expo suite, not part of main Vitest count):
-- `MessageListScreen.test.tsx` — missing (loads messages, loadOlder, live SSE update,
-  long-press action sheet on iOS vs. Alert on Android).
-- `SettingsScreen.test.tsx` — missing (renders server URL, disconnect alert,
-  haptics toggle, version/platform rows).
+**Untested web frontend components**:
+- `LogsPage.tsx` — SSE + virtualizer + filters; no test yet
+- `ExportDropdown.tsx` — simple dropdown; good quick test target
+- `ChatPage.tsx` — complex; skip or mock heavily
+- `SettingsPage.tsx` — complex; skip or mock heavily
 
 **Other features**:
 - #41 Demo app on chatwire.app
@@ -167,6 +136,33 @@ None.
 
 ## §5 Architecture notes
 
+### Mobile jest-expo setup (added Phase 77)
+
+**Running mobile tests:**
+```
+cd packages/mobile && npm test
+```
+Or from repo root:
+```
+npm --prefix packages/mobile test
+```
+
+**Key patterns:**
+- `useAppState` is mocked at the module level using `jest.mock('../state/AppStateContext', ...)`
+  with `var mockClient = {...}` (not `const`) to avoid temporal-dead-zone issues with
+  jest.mock hoisting.
+- `useServerEvents` is stubbed as a no-op so tests don't open real SSE connections.
+- `ComposeBox` and `MessageBubble` are mocked to keep render trees lightweight.
+- `ActionSheetIOS.showActionSheetWithOptions` needs `.mockImplementation(jest.fn())`
+  to prevent `ActionSheetManager doesn't exist` invariant in test env.
+- `Platform.OS` can be set via `Object.defineProperty(Platform, 'OS', { value: ... })`
+  to test platform-specific branches.
+- testIDs added to `MessageListScreen`: `loading-indicator`, `loading-older`, `message-list`.
+
+**Version notes:**
+- react-native 0.79.x requires react@^19 — use 19.0.0 + react-test-renderer@19.0.0
+- `workspace:*` protocol requires pnpm; changed to `file:../shared` for npm compat
+
 ### UpdateBanner test setup (added Phase 76)
 
 Key pattern for testing `UpdateBanner`:
@@ -192,15 +188,6 @@ When `isLockedOut && fuseStatus`:
 - Previously: replaced entire ActiveConversation with only `LockoutOverlay`
 - This ensures the conversation header and footer guidance remain visible.
 
-### LockoutTopBanner test helpers (added Phase 72)
-
-- `stubFetchWithFuse(fuseStatus)` — stubs global `fetch` returning a full
-  `FuseStatusStub` at `/api/ui/fuse-status` plus standard hiatus/auth stubs.
-- `renderLayoutFuse(fuseStatus)` — wraps `Layout` in `QueryClientProvider` +
-  `MemoryRouter` with the fuse-status stub active.
-- `FuseStatusStub` interface: `{ locked, step, cooldown_remaining_s, unlock_code }`.
-- Located in `Layout.test.tsx` above the `LockoutTopBanner` describe block.
-
 ### Deploy pipeline (updated 2026-05-12)
 
 - `dist/` is committed to git — no separate scp step.
@@ -220,10 +207,10 @@ Read docs/HANDOFF.md in full. This is your state file.
 
 git pull first — there may be commits from an interactive session.
 
-STATE: Phase 76 shipped (UpdateBanner Vitest tests, 234 → 250).
-1409 pytest / 250 Vitest — all green.
+STATE: Phase 77 shipped (mobile jest-expo setup + MessageListScreen/SettingsScreen tests).
+1409 pytest / 250 Vitest / 29 mobile jest — all green.
 mbair running v1.14.0 (git+ssh, Phase 73 code, healthy). No redeploy needed.
-Public repo allenbina/chatwire: synced through Phase 76 (commit b1ed9c8).
+Public repo allenbina/chatwire: synced through Phase 77 (commit 21e947a).
 
 Key blockers:
   - Edit history popover (#59 follow-up): mbair is macOS 12 — no date_edited column.
@@ -233,10 +220,9 @@ Key blockers:
     Marketplace Install button will fail at pip until published.
 
 Good next candidates (no blockers):
-  - Mobile app tests: MessageListScreen.test.tsx and SettingsScreen.test.tsx
-    (jest-expo, separate from main Vitest count but good coverage)
-  - Any other untested component — check web/frontend/src/ for .tsx files
-    that have no matching .test.tsx
+  - LogsPage.tsx — no test yet; has SSE + virtualizer + filters. Good coverage.
+  - ExportDropdown.tsx — simple dropdown; easy test target.
+  - Any other untested web component in web/frontend/src/.
   - #41 Demo app on chatwire.app
   - Any other §4 item that fits in one session.
 
@@ -245,6 +231,7 @@ ChatPage header during lockout, and all prior items — require interactive mbai
 
 Run: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 Run: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
+Run: npm --prefix /home/mediafront/git/chatwire-dev/packages/mobile test
 After frontend changes: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend run build
 Commit dist/ with source changes.
 All tests must pass before committing.
@@ -255,7 +242,7 @@ DEPLOY (only needed if code changed):
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
 After work — commit, push, deploy (if code changed), sync public repo, and notify:
-  curl -s -d "Phase 76 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+  curl -s -d "Phase 77 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 
 Public repo sync (after future code phases):
   rsync -a --checksum --exclude='dist/' --exclude='node_modules/' --exclude='__pycache__/' --exclude='.git/' --exclude='*.pyc' --exclude='*.egg-info/' /home/mediafront/git/chatwire-dev/ /tmp/chatwire-public/
@@ -264,7 +251,8 @@ Public repo sync (after future code phases):
 
 NOTE: Run pytest as: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 NOTE: npm test command works — use: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
-NOTE: All 1409 pytest tests pass. 250 Vitest tests pass.
+NOTE: Mobile jest: npm --prefix /home/mediafront/git/chatwire-dev/packages/mobile test
+NOTE: All 1409 pytest tests pass. 250 Vitest tests pass. 29 mobile jest pass.
 NOTE: Tests mirror web/main.py helpers locally (never import web.main directly —
   module-level side-effects and Python-3.10+ annotation syntax breaks on Python 3.8).
 NOTE: mbair is macOS 12.7.6 — date_edited column does not exist in chat.db there.
@@ -274,4 +262,7 @@ NOTE: Python 3.8 on plinux — use nested with statements (not parenthesized for
 NOTE: Use asyncio.run() in new test files (not asyncio.get_event_loop().run_until_complete).
 NOTE: When testing components that mock navigator.serviceWorker, set afterEach to
   restore it to a no-op stub (not undefined) so component cleanup doesn't throw.
+NOTE: Mobile jest uses react@19 + react-test-renderer@19 (react-native 0.79 requires ^19).
+  Mobile jest mocks: use var (not const) for objects referenced in jest.mock factories
+  to avoid temporal-dead-zone issues with hoisting.
 ```
