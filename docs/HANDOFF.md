@@ -1,7 +1,7 @@
-# Handoff — Phase 80: api.ts Vitest tests
+# Handoff — Phase 81: hooks Vitest tests (useOnline, usePinnedSettings, useSSE)
 
-> Phase 80 session shipped (2026-05-13, commit 46b56de).
-> 1409 pytest / 332 Vitest / 29 mobile jest — all green.
+> Phase 81 session shipped (2026-05-13, commit 6b186d7).
+> 1409 pytest / 372 Vitest / 29 mobile jest — all green.
 > mbair running v1.14.0 (git+ssh, Phase 73 code, healthy). No code change — no redeploy needed.
 
 ## §1 Current state
@@ -10,74 +10,61 @@
 - **chatwire-theme-rosepine**: installed on mbair from git+ssh;
   `GET /api/ui/plugin-themes` returns all 3 variants.
 - **chatwire-plugins registry**: 9 plugins live on GitHub (`allenbina/chatwire-plugins`).
-- **Tests**: 1409 pytest / 332 Vitest / 29 mobile jest — all green.
+- **Tests**: 1409 pytest / 372 Vitest / 29 mobile jest — all green.
 - **PyPI**: v1.14.0 (plugins not yet on PyPI).
 - **Public repo (allenbina/chatwire)**: synced through Phase 77 (commit 21e947a, 2026-05-13).
-  Phases 78, 79, and 80 are test-only — public sync deferred (no user-facing change).
+  Phases 78–81 are test-only — public sync deferred (no user-facing change).
+
+## §2 What shipped in Phase 81 (2026-05-13)
+
+### test: hooks — 40 Vitest tests for useOnline, usePinnedSettings, useSSE (#81)
+
+Adds three new hook test suites. No production code changed; no frontend rebuild needed.
+
+**useOnline.test.ts (7 tests):**
+- Initial state mirrors `navigator.onLine` at mount (true and false cases)
+- Transitions to offline/online when window events fire
+- Tracks multiple transitions in sequence
+- Removes event listeners on unmount (no state update after unmount)
+- Handles rapid bursts of online/offline events
+
+**usePinnedSettings.test.ts (18 tests):**
+- `PINNABLE_LABELS` exports correct human-readable labels for both keys
+- Starts empty when localStorage absent; loads saved keys on mount
+- Graceful handling of invalid JSON, non-array JSON, and `null` in localStorage
+- `togglePin` adds / removes keys and persists to localStorage
+- Multiple keys can be pinned simultaneously; toggling one does not affect others
+- `isPinned` reflects current state reactively after `togglePin`
+
+**useSSE.test.ts (15 tests):**
+- No `EventSource` opened when `enabled=false`
+- Opens `/events` with `withCredentials:true` when `enabled=true`
+- Delivers parsed JSON payloads to `onEvent`; silently ignores malformed frames
+- Closes broken connection and schedules reconnect after 3 s on error
+- New connection after reconnect also delivers events
+- Destroyed flag prevents reconnect after unmount; timer cancelled on unmount
+- `onEvent` updated via ref — no reconnect on callback identity change
+- New callback receives subsequent messages; old callback stays at call count
+- Subscribes/unsubscribes correctly when `enabled` transitions false→true / true→false
+
+Vitest: 332 → 372 (+40). All 1409 pytest + 29 mobile jest still green.
 
 ## §2 What shipped in Phase 80 (2026-05-13)
 
 ### test: api.ts — 36 Vitest tests for pure utilities and fetch wrappers (#80)
 
 Adds `web/frontend/src/api.test.ts` with 36 tests.
-No production code changed; no frontend rebuild needed.
-
-**Coverage:**
-- `convRouteKey`: handle with/without display name, group with/without name,
-  accented characters stripped (André → andre), special characters → hyphens,
-  whitespace-only name treated as absent, empty slug falls back to "conversation"
-- `resolveConvoHandle`: empty param → null, raw phone (+)/email (@)/group-GUID (;)
-  returned as-is without a list lookup, slug matched → handle or guid, no match → null,
-  empty conversations list → null
-- `fetchJson` (via wrappers): 401 → redirects `window.location.href` to `/login?next=...`
-  and throws `Unauthenticated`, non-ok → throws Error with status, ok → parsed JSON
-- `fetchConversations`: calls `GET /api/ui/conversations`, returns conversations array
-- `fetchMessages`: `handle` vs `guid` query param for 1:1 vs group, `since` + `limit`
-- `fetchOlderMessages`: `before_date` + `before_rowid` + `limit` params
-- `sendMessage`: 1:1 sends `handle` + `text`; group sends `guid` + `handle: ''` + `text`
-- `markSeen`: `conversation_id` + `last_rowid` in POST body to `/api/ui/read-state`
-- `markAllSeen`: POST to `/api/ui/read-state/all`
-- `sendTapback`: `rowid` + `type` to `/api/ui/tapback`
-- `editMessage`: `rowid` + `text` to `/api/ui/edit`
-- `unsendMessage`: `rowid` to `/api/ui/unsend`
-- `sendFile` (handle path): `handle` in FormData, file attached
-- `sendFile` (group path): `guid` in FormData, no `handle`
-- `sendFile` 401 → redirects to `/login?next=...` and throws
-- `sendFile` non-ok → throws Error with status code
-
 Vitest: 296 → 332 (+36). All 1409 pytest + 29 mobile jest still green.
-
-## §2 What shipped in Phase 79 (2026-05-13)
-
-### test: LogsPage — 25 Vitest tests for structured log viewer (#79)
-
-Adds `web/frontend/src/pages/LogsPage.test.tsx` with 25 tests.
-Vitest: 271 → 296 (+25). All 1409 pytest + 29 mobile jest still green.
-
-## §2 What shipped in Phase 78 (2026-05-13)
-
-### test: ExportDropdown — 21 Vitest tests for export dropdown menu (#78)
-
-Adds `web/frontend/src/components/ExportDropdown.test.tsx` with 21 tests.
-Vitest: 250 → 271 (+21). All 1409 pytest + 29 mobile jest still green.
-
-## §2 What shipped in Phase 77 (2026-05-13)
-
-### test: mobile MessageListScreen + SettingsScreen jest-expo tests (#77)
-
-Sets up the mobile jest-expo test environment and adds two new test suites.
-Mobile jest: 13 → 29 (+16). All 1409 pytest + 250 Vitest still green.
-Public repo (allenbina/chatwire) synced — commit 21e947a.
 
 ## §2 What shipped in earlier phases
 
-(See git history for Phases 62–76 details.)
+(See git history for Phases 62–79 details.)
 
 ## §3 Open bugs
 
 None.
 
-## §4 Follow-ups (Phase 81+ candidates)
+## §4 Follow-ups (Phase 82+ candidates)
 
 **Edited messages — history popover** (research needed):
 - Blocker: mbair is macOS 12 — no `date_edited` column. Needs macOS 13+ hardware
@@ -93,15 +80,12 @@ None.
 - `SettingsPage.tsx` — complex; skip or mock heavily
 - `ChatPage.tsx` — complex; skip or mock heavily
 - `AutomationsDslMode.test.tsx` already exists — check coverage gaps
-- `hooks/useSSE.ts` — reconnect logic testable with mocked EventSource
-- `hooks/useOnline.ts` — simple online/offline event tracking
-- `hooks/usePinnedSettings.ts` — localStorage-backed pinned settings
 - `useSounds.ts` — audio playback utilities
 - `plugins/PluginFrame.tsx`, `plugins/SlotRenderer.tsx`, `plugins/StatsWidget.tsx`
 - `pages/PopoutPage.tsx`
 
-**Public repo sync** (deferred from Phases 78–80 — test-only changes):
-- When next code change ships, sync allenbina/chatwire including Phase 78–80 commits.
+**Public repo sync** (deferred from Phases 78–81 — test-only changes):
+- When next code change ships, sync allenbina/chatwire including Phase 78–81 commits.
 
 **Other features**:
 - #41 Demo app on chatwire.app
@@ -141,6 +125,29 @@ None.
 - ChatPage header visibility during lockout (Phase 73) — verify header stays visible.
 
 ## §5 Architecture notes
+
+### useSSE test patterns (added Phase 81)
+
+- `MockEventSource` class captures all constructed instances in a static array; cleared
+  in `beforeEach`. Exposes `simulateMessage(data)` and `simulateError()` helpers.
+- `vi.useFakeTimers()` / `vi.useRealTimers()` for reconnect timer control.
+- Set `globalThis.EventSource = MockEventSource` in `beforeEach`.
+- `enabled` transitions tested by passing prop to `renderHook` and calling `rerender`.
+- `onEvent` ref tests: use `renderHook` with `initialProps` + `rerender` to swap callback.
+
+### useOnline test patterns (added Phase 81)
+
+- `navigator.onLine` is read-only in jsdom; override via
+  `Object.defineProperty(navigator, 'onLine', { get: () => value, configurable: true })`.
+- Fire events via `window.dispatchEvent(new Event('offline'))` / `new Event('online')`.
+- Wrap dispatches in `act()` to flush React state updates.
+
+### usePinnedSettings test patterns (added Phase 81)
+
+- `localStorage.clear()` in `beforeEach` ensures isolation between tests.
+- Pre-populate localStorage with `localStorage.setItem(LS_KEY, JSON.stringify([...]))`.
+- Test invalid/non-array/null JSON to exercise the `load()` catch branch.
+- `PINNABLE_LABELS` is a named export — import and assert values directly.
 
 ### api.test.ts patterns (added Phase 80)
 
@@ -218,11 +225,11 @@ Read docs/HANDOFF.md in full. This is your state file.
 
 git pull first — there may be commits from an interactive session.
 
-STATE: Phase 80 shipped (api.ts — 36 Vitest tests).
-1409 pytest / 332 Vitest / 29 mobile jest — all green.
+STATE: Phase 81 shipped (hooks — 40 Vitest tests for useOnline, usePinnedSettings, useSSE).
+1409 pytest / 372 Vitest / 29 mobile jest — all green.
 mbair running v1.14.0 (git+ssh, Phase 73 code, healthy). No redeploy needed.
 Public repo allenbina/chatwire: synced through Phase 77 (commit 21e947a).
-Phases 78, 79, and 80 were test-only — sync public repo when next code change ships.
+Phases 78–81 were test-only — sync public repo when next code change ships.
 
 Key blockers:
   - Edit history popover (#59 follow-up): mbair is macOS 12 — no date_edited column.
@@ -232,9 +239,9 @@ Key blockers:
     Marketplace Install button will fail at pip until published.
 
 Good next candidates (no blockers):
-  - hooks/useSSE.ts — reconnect logic, enabled flag (~15 tests, mocked EventSource)
-  - hooks/useOnline.ts — online/offline events (~6 tests)
-  - hooks/usePinnedSettings.ts — localStorage-backed state (~10 tests)
+  - useSounds.ts — audio playback utilities (mock Audio, test play/pause logic)
+  - plugins/PluginFrame.tsx or SlotRenderer.tsx — plugin slot rendering tests
+  - pages/PopoutPage.tsx — popout window tests
   - Any §4 item that fits in one session.
 
 VISUAL QA NOTE: LockoutTopBanner, CooldownBanner icon, LockoutFooterNote,
@@ -253,7 +260,7 @@ DEPLOY (only needed if code changed):
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
 After work — commit, push, deploy (if code changed), sync public repo, and notify:
-  curl -s -d "Phase 80 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+  curl -s -d "Phase 81 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 
 Public repo sync (when next code change ships):
   rsync -a --checksum --exclude='dist/' --exclude='node_modules/' --exclude='__pycache__/' --exclude='.git/' --exclude='*.pyc' --exclude='*.egg-info/' /home/mediafront/git/chatwire-dev/ /tmp/chatwire-public/
@@ -263,7 +270,7 @@ Public repo sync (when next code change ships):
 NOTE: Run pytest as: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 NOTE: npm test command works — use: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
 NOTE: Mobile jest: npm --prefix /home/mediafront/git/chatwire-dev/packages/mobile test
-NOTE: All 1409 pytest tests pass. 332 Vitest tests pass. 29 mobile jest pass.
+NOTE: All 1409 pytest tests pass. 372 Vitest tests pass. 29 mobile jest pass.
 NOTE: Tests mirror web/main.py helpers locally (never import web.main directly —
   module-level side-effects and Python-3.10+ annotation syntax breaks on Python 3.8).
 NOTE: mbair is macOS 12.7.6 — date_edited column does not exist in chat.db there.
@@ -287,4 +294,14 @@ NOTE: api.test.ts patterns — no component rendering. window.location mocked vi
   for fetch mocks. URL param assertions: fetchMock.mock.calls[0][0].toContain('param=val').
   POST body assertions: JSON.parse(fetchMock.mock.calls[0][1].body). FormData assertions:
   fd.get('handle') / fd.get('guid') / fd.get('file').
+NOTE: useSSE test patterns — MockEventSource class with static instances array + helpers
+  simulateMessage(data) and simulateError(). vi.useFakeTimers() for reconnect timer control.
+  Set globalThis.EventSource = MockEventSource in beforeEach. enabled transitions tested
+  via renderHook initialProps + rerender.
+NOTE: useOnline test patterns — navigator.onLine override via Object.defineProperty with
+  configurable:true. Fire events via window.dispatchEvent(new Event('offline'|'online')).
+  Wrap dispatches in act().
+NOTE: usePinnedSettings test patterns — localStorage.clear() in beforeEach for isolation.
+  PINNABLE_LABELS is a named export; LS_KEY = 'chatwire-pinned-settings'. Test invalid/
+  non-array/null JSON to exercise load() catch branch.
 ```
