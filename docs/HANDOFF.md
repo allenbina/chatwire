@@ -1,7 +1,7 @@
-# Handoff — Phase 77: Mobile jest-expo test suite
+# Handoff — Phase 78: ExportDropdown Vitest tests
 
-> Phase 77 session shipped (2026-05-13, commit 63ac172).
-> 1409 pytest / 250 Vitest / 29 mobile jest — all green.
+> Phase 78 session shipped (2026-05-13, commit 13fcf09).
+> 1409 pytest / 271 Vitest / 29 mobile jest — all green.
 > mbair running v1.14.0 (git+ssh, Phase 73 code, healthy). No code change — no redeploy needed.
 
 ## §1 Current state
@@ -10,9 +10,33 @@
 - **chatwire-theme-rosepine**: installed on mbair from git+ssh;
   `GET /api/ui/plugin-themes` returns all 3 variants.
 - **chatwire-plugins registry**: 9 plugins live on GitHub (`allenbina/chatwire-plugins`).
-- **Tests**: 1409 pytest / 250 Vitest / 29 mobile jest — all green.
+- **Tests**: 1409 pytest / 271 Vitest / 29 mobile jest — all green.
 - **PyPI**: v1.14.0 (plugins not yet on PyPI).
 - **Public repo (allenbina/chatwire)**: synced through Phase 77 (commit 21e947a, 2026-05-13).
+  Phase 78 is test-only — public sync deferred (no user-facing change).
+
+## §2 What shipped in Phase 78 (2026-05-13)
+
+### test: ExportDropdown — 21 Vitest tests for export dropdown menu (#78)
+
+Adds `web/frontend/src/components/ExportDropdown.test.tsx` with 21 tests.
+No production code changed; no frontend rebuild needed.
+
+**Coverage:**
+- Button renders with correct aria attributes (aria-haspopup=menu, aria-expanded=false initially)
+- Menu not visible on initial render
+- Clicking button opens/closes menu (toggle); aria-expanded tracks state
+- All four export menu items visible when open (JSON, TXT, CSV, Photos ZIP)
+- 1:1 chat: links use `handle=` query param (URL-encoded)
+- Group chat: links use `chat=` query param (URL-encoded)
+- JSON/TXT/CSV links include correct `&format=` suffix
+- Photos link targets `/api/export/photos`
+- All menu items have `download` attribute
+- Clicking a menu item closes the menu
+- `mousedown` outside the dropdown closes the menu
+- `mousedown` inside the dropdown does NOT close the menu
+
+Vitest: 250 → 271 (+21). All 1409 pytest + 29 mobile jest still green.
 
 ## §2 What shipped in Phase 77 (2026-05-13)
 
@@ -79,7 +103,7 @@ Public repo synced — commit b1ed9c8.
 
 None.
 
-## §4 Follow-ups (Phase 78+ candidates)
+## §4 Follow-ups (Phase 79+ candidates)
 
 **Edited messages — history popover** (research needed):
 - Blocker: mbair is macOS 12 — no `date_edited` column. Needs macOS 13+ hardware
@@ -92,10 +116,12 @@ None.
   Upload: `TWINE_TOKEN=<token> python3 -m twine upload --non-interactive <dist>/*`
 
 **Untested web frontend components**:
-- `LogsPage.tsx` — SSE + virtualizer + filters; no test yet
-- `ExportDropdown.tsx` — simple dropdown; good quick test target
+- `LogsPage.tsx` — SSE + virtualizer + filters; no test yet (good next target)
 - `ChatPage.tsx` — complex; skip or mock heavily
 - `SettingsPage.tsx` — complex; skip or mock heavily
+
+**Public repo sync** (deferred from Phase 78 — test-only change):
+- When next code change ships, sync allenbina/chatwire including Phase 78 commit.
 
 **Other features**:
 - #41 Demo app on chatwire.app
@@ -135,6 +161,16 @@ None.
 - ChatPage header visibility during lockout (Phase 73) — verify header stays visible.
 
 ## §5 Architecture notes
+
+### ExportDropdown test patterns (added Phase 78)
+
+- No mocks needed — component only uses React state + DOM events.
+- Outside-click test: `fireEvent.mouseDown(document.body)` triggers the
+  `document.addEventListener('mousedown', handler)` cleanup path.
+- Inside-click test: `fireEvent.mouseDown(menu)` stays within `ref.current`,
+  so the handler short-circuits and the menu stays open.
+- Link `href` assertions use `.closest('a')?.href` — jsdom resolves relative
+  hrefs to `http://localhost/api/...` so check with `.toContain()` not `.toBe()`.
 
 ### Mobile jest-expo setup (added Phase 77)
 
@@ -207,10 +243,11 @@ Read docs/HANDOFF.md in full. This is your state file.
 
 git pull first — there may be commits from an interactive session.
 
-STATE: Phase 77 shipped (mobile jest-expo setup + MessageListScreen/SettingsScreen tests).
-1409 pytest / 250 Vitest / 29 mobile jest — all green.
+STATE: Phase 78 shipped (ExportDropdown — 21 Vitest tests).
+1409 pytest / 271 Vitest / 29 mobile jest — all green.
 mbair running v1.14.0 (git+ssh, Phase 73 code, healthy). No redeploy needed.
 Public repo allenbina/chatwire: synced through Phase 77 (commit 21e947a).
+Phase 78 was test-only — sync public repo when next code change ships.
 
 Key blockers:
   - Edit history popover (#59 follow-up): mbair is macOS 12 — no date_edited column.
@@ -220,8 +257,7 @@ Key blockers:
     Marketplace Install button will fail at pip until published.
 
 Good next candidates (no blockers):
-  - LogsPage.tsx — no test yet; has SSE + virtualizer + filters. Good coverage.
-  - ExportDropdown.tsx — simple dropdown; easy test target.
+  - LogsPage.tsx — no test yet; has SSE + virtualizer + filters. Good coverage target.
   - Any other untested web component in web/frontend/src/.
   - #41 Demo app on chatwire.app
   - Any other §4 item that fits in one session.
@@ -242,9 +278,9 @@ DEPLOY (only needed if code changed):
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
 After work — commit, push, deploy (if code changed), sync public repo, and notify:
-  curl -s -d "Phase 77 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+  curl -s -d "Phase 78 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 
-Public repo sync (after future code phases):
+Public repo sync (when next code change ships):
   rsync -a --checksum --exclude='dist/' --exclude='node_modules/' --exclude='__pycache__/' --exclude='.git/' --exclude='*.pyc' --exclude='*.egg-info/' /home/mediafront/git/chatwire-dev/ /tmp/chatwire-public/
   git -C /tmp/chatwire-public checkout -- .gitignore
   git -C /tmp/chatwire-public add -A && git -C /tmp/chatwire-public commit -m "..." && git -C /tmp/chatwire-public push origin main
@@ -252,7 +288,7 @@ Public repo sync (after future code phases):
 NOTE: Run pytest as: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 NOTE: npm test command works — use: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
 NOTE: Mobile jest: npm --prefix /home/mediafront/git/chatwire-dev/packages/mobile test
-NOTE: All 1409 pytest tests pass. 250 Vitest tests pass. 29 mobile jest pass.
+NOTE: All 1409 pytest tests pass. 271 Vitest tests pass. 29 mobile jest pass.
 NOTE: Tests mirror web/main.py helpers locally (never import web.main directly —
   module-level side-effects and Python-3.10+ annotation syntax breaks on Python 3.8).
 NOTE: mbair is macOS 12.7.6 — date_edited column does not exist in chat.db there.
@@ -265,4 +301,6 @@ NOTE: When testing components that mock navigator.serviceWorker, set afterEach t
 NOTE: Mobile jest uses react@19 + react-test-renderer@19 (react-native 0.79 requires ^19).
   Mobile jest mocks: use var (not const) for objects referenced in jest.mock factories
   to avoid temporal-dead-zone issues with hoisting.
+NOTE: ExportDropdown test pattern — outside-click: fireEvent.mouseDown(document.body).
+  Link href assertions: use .toContain() not .toBe() since jsdom resolves relative hrefs.
 ```
