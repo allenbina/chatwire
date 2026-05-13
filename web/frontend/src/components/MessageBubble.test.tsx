@@ -7,7 +7,7 @@
  *   - Sent bubble has rounded-br-sm; received has rounded-bl-sm (#33)
  */
 import { render, screen, fireEvent } from '@testing-library/react'
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { MessageBubble } from './MessageBubble'
 import type { Message, Attachment } from '../api'
 
@@ -167,5 +167,86 @@ describe('MessageBubble', () => {
     const msg = makeMessage({ rowid: 11, text: 'Failed', from_me: true, service: 'SMS', status: 'failed' })
     render(<MessageBubble msg={msg} />)
     expect(screen.getByText('failed')).toBeInTheDocument()
+  })
+
+  // ---------------------------------------------------------------------------
+  // ReplyQuote — iOS-style ghost bubble
+  // ---------------------------------------------------------------------------
+
+  it('renders ghost bubble with sender label and preview text for a reply', () => {
+    const msg = makeMessage({
+      rowid: 12,
+      text: 'My reply',
+      from_me: true,
+      reply_to: { rowid: 5, text: 'Parent message text', sender: 'Alice' },
+    })
+    render(<MessageBubble msg={msg} />)
+    // Ghost bubble shows the sender label
+    expect(screen.getByText('Alice')).toBeInTheDocument()
+    // Ghost bubble shows the parent text
+    expect(screen.getByText('Parent message text')).toBeInTheDocument()
+  })
+
+  it('shows "You" as sender label when reply_to.sender is empty (parent from me)', () => {
+    const msg = makeMessage({
+      rowid: 13,
+      text: 'Continuing my thread',
+      from_me: true,
+      reply_to: { rowid: 3, text: 'My earlier message', sender: '' },
+    })
+    render(<MessageBubble msg={msg} />)
+    expect(screen.getByText('You')).toBeInTheDocument()
+    expect(screen.getByText('My earlier message')).toBeInTheDocument()
+  })
+
+  it('shows fallback photo label when reply_to has no text and no image_path', () => {
+    const msg = makeMessage({
+      rowid: 14,
+      text: 'Replied to a photo',
+      from_me: false,
+      reply_to: { rowid: 7, text: '', sender: 'Bob' },
+    })
+    render(<MessageBubble msg={msg} />)
+    expect(screen.getByText('🖼️ Photo')).toBeInTheDocument()
+  })
+
+  it('renders a thumbnail img when reply_to has image_path', () => {
+    const msg = makeMessage({
+      rowid: 15,
+      text: 'Replied with image',
+      from_me: true,
+      reply_to: { rowid: 8, text: '', sender: 'Carol', image_path: '/Library/photo.jpg' },
+    })
+    const { container } = render(<MessageBubble msg={msg} />)
+    const thumb = container.querySelector('img[alt="Photo"]')
+    expect(thumb).not.toBeNull()
+    expect(thumb!.getAttribute('src')).toContain('/attachment?path=')
+    expect(thumb!.getAttribute('src')).toContain('size=thumb')
+  })
+
+  it('ghost bubble has accessible aria-label describing the reply context', () => {
+    const msg = makeMessage({
+      rowid: 16,
+      text: 'Reply',
+      from_me: true,
+      reply_to: { rowid: 9, text: 'Original text', sender: 'Dave' },
+    })
+    render(<MessageBubble msg={msg} />)
+    const ghostBtn = screen.getByRole('button', { name: /Reply to Dave/i })
+    expect(ghostBtn).toBeInTheDocument()
+  })
+
+  it('calls onScrollToRowid with the parent rowid when ghost bubble is clicked', () => {
+    const onScroll = vi.fn()
+    const msg = makeMessage({
+      rowid: 17,
+      text: 'A reply',
+      from_me: false,
+      reply_to: { rowid: 42, text: 'The original', sender: 'Eve' },
+    })
+    render(<MessageBubble msg={msg} onScrollToRowid={onScroll} />)
+    const ghostBtn = screen.getByRole('button', { name: /Reply to Eve/i })
+    fireEvent.click(ghostBtn)
+    expect(onScroll).toHaveBeenCalledWith(42)
   })
 })

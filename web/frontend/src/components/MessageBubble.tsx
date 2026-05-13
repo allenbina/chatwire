@@ -311,7 +311,7 @@ function LocationCard({ location }: { location: { lat: number | null; lon: numbe
 }
 
 // ---------------------------------------------------------------------------
-// Inline reply quote
+// iOS-style reply quote — ghost bubble above the reply message
 // ---------------------------------------------------------------------------
 
 function ReplyQuote({
@@ -319,25 +319,63 @@ function ReplyQuote({
   fromMe,
   onScrollTo,
 }: {
-  reply: { rowid: number; text: string; sender: string }
+  reply: { rowid: number; text: string; sender: string; image_path?: string }
   fromMe: boolean
   onScrollTo?: (rowid: number) => void
 }) {
+  // sender is '' when the parent message was from me; non-empty = other person's name
+  const parentFromMe = reply.sender === ''
   const senderLabel = reply.sender || 'You'
-  const preview = reply.text.length > 60 ? reply.text.slice(0, 57) + '…' : reply.text || '🖼️ Photo'
+
+  const ghostBg = parentFromMe
+    ? 'bg-primary/15 border border-primary/25'
+    : 'bg-muted/70 border border-border/50'
+  const senderColor = parentFromMe ? 'text-primary/80' : 'text-muted-foreground'
+  const bodyColor = parentFromMe ? 'text-primary/65' : 'text-foreground/60'
+  const connectorColor = parentFromMe ? 'bg-primary/30' : 'bg-muted-foreground/20'
+
   return (
-    <button
-      type="button"
-      onClick={() => onScrollTo?.(reply.rowid)}
-      className={[
-        'text-left rounded-xl px-3 py-1.5 text-xs border-l-2 max-w-[90%]',
-        'bg-muted/50 border-muted-foreground/40 hover:bg-muted/80 transition-colors',
-        fromMe ? 'self-end' : 'self-start',
-      ].join(' ')}
-    >
-      <p className="font-medium text-muted-foreground truncate">{senderLabel}</p>
-      <p className="text-foreground/70 line-clamp-2 whitespace-pre-wrap">{preview}</p>
-    </button>
+    <div className={['flex flex-col', fromMe ? 'items-end' : 'items-start'].join(' ')}>
+      {/* Ghost bubble — smaller, muted preview of the parent message */}
+      <button
+        type="button"
+        onClick={() => onScrollTo?.(reply.rowid)}
+        aria-label={`Reply to ${senderLabel}: ${reply.text || 'Photo'}`}
+        className={[
+          'text-left rounded-2xl px-3 py-1.5 max-w-[85%]',
+          'hover:opacity-80 active:opacity-70 transition-opacity',
+          ghostBg,
+        ].join(' ')}
+        style={{ fontSize: '0.8em' }}
+      >
+        <p className={['font-semibold truncate mb-0.5 text-[0.75em]', senderColor].join(' ')}>
+          {senderLabel}
+        </p>
+        {reply.image_path ? (
+          <img
+            src={`/attachment?path=${encodeURIComponent(reply.image_path)}&size=thumb`}
+            alt="Photo"
+            width={32}
+            height={32}
+            className="w-8 h-8 rounded object-cover"
+          />
+        ) : (
+          <p className={['line-clamp-2 whitespace-pre-wrap break-words', bodyColor].join(' ')}>
+            {reply.text || '🖼️ Photo'}
+          </p>
+        )}
+      </button>
+
+      {/* Thin vertical connector between ghost bubble and reply bubble */}
+      <div
+        role="presentation"
+        className={[
+          'w-0.5 h-3 rounded-full',
+          fromMe ? 'self-end mr-3.5' : 'self-start ml-3.5',
+          connectorColor,
+        ].join(' ')}
+      />
+    </div>
   )
 }
 

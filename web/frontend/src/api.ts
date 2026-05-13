@@ -53,7 +53,7 @@ export interface Message {
   // tapback reactions (any message) — {type, senders: [{name, time}]}
   tapbacks?: { type: string; senders: { name: string; time: string }[] }[]
   // inline reply context (any message that is a reply)
-  reply_to?: { rowid: number; text: string; sender: string }
+  reply_to?: { rowid: number; text: string; sender: string; image_path?: string }
   // location share
   location?: { lat: number | null; lon: number | null; maps_url: string | null }
   // set client-side when an iMessage → SMS fallback pair is collapsed into one bubble

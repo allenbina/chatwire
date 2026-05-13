@@ -465,7 +465,13 @@ SELECT
     m.guid AS guid,
     COALESCE(m.text, '') AS text,
     COALESCE(h.id, '') AS sender_handle,
-    m.is_from_me AS is_from_me
+    m.is_from_me AS is_from_me,
+    (SELECT a.filename
+     FROM message_attachment_join maj
+     JOIN attachment a ON a.ROWID = maj.attachment_id
+     WHERE maj.message_id = m.ROWID
+       AND a.mime_type LIKE 'image/%'
+     LIMIT 1) AS image_filename
 FROM message m
 LEFT JOIN handle h ON m.handle_id = h.ROWID
 WHERE m.guid IN ({placeholders})
@@ -1487,13 +1493,19 @@ def _fetch_reply_parents(conn, reply_guids: list[str]) -> dict[str, dict]:
     for row in rows:
         text = (row["text"] or "").replace("\ufffc", "").replace("\ufffd", "").strip()
         sender_handle = row["sender_handle"] or ""
-        result[row["guid"]] = {
+        entry: dict = {
             "rowid": int(row["rowid"]),
             "text": text,
             "sender": "" if row["is_from_me"] else (
                 _name(sender_handle) if sender_handle else sender_handle
             ),
         }
+        raw_fn = row["image_filename"] if "image_filename" in row.keys() else None
+        if raw_fn:
+            p = Path(raw_fn).expanduser()
+            if p.exists():
+                entry["image_path"] = str(p)
+        result[row["guid"]] = entry
     return result
 
 
