@@ -396,7 +396,7 @@ SELECT
     m.payload_data AS payload_data,
     m.is_read AS is_read,
     m.date_read AS date_read,
-    m.reply_to_guid AS reply_to_guid,
+    m.thread_originator_guid AS reply_to_guid,
     COALESCE(m.balloon_bundle_id, '') AS balloon_bundle_id
 FROM message m
 LEFT JOIN handle h ON m.handle_id = h.ROWID
@@ -711,7 +711,7 @@ SELECT
     m.payload_data AS payload_data,
     m.is_read AS is_read,
     m.date_read AS date_read,
-    m.reply_to_guid AS reply_to_guid,
+    m.thread_originator_guid AS reply_to_guid,
     COALESCE(m.balloon_bundle_id, '') AS balloon_bundle_id
 FROM message m
 LEFT JOIN handle h ON m.handle_id = h.ROWID
@@ -1176,16 +1176,9 @@ def history_for(
         reply_parents = _fetch_reply_parents(conn, list(set(reply_guids)))
     finally:
         conn.close()
-    # Build ordered list (ASC by date) and a guid→index map so we can
-    # distinguish real inline replies from iMessage's thread chaining.
-    # iMessage sets reply_to_guid on EVERY message, chaining to the previous
-    # one in sequence.  A real reply skips at least one message.
+    # thread_originator_guid is only set on real user-initiated replies
+    # (not thread chaining), so no filtering needed.
     ordered = list(reversed(rows))
-    guid_to_idx: dict[str, int] = {}
-    for i, r in enumerate(ordered):
-        g = r["guid"] or ""
-        if g:
-            guid_to_idx[g] = i
     out = []
     for i, r in enumerate(ordered):
         body = (r["text"] or "").replace("\ufffc", "").replace("\ufffd", "").strip()
@@ -1216,12 +1209,7 @@ def history_for(
             entry["tapbacks"] = tapbacks
         reply_to_guid = r["reply_to_guid"] or ""
         if reply_to_guid and reply_to_guid in reply_parents:
-            # Only show as a reply if the parent isn't the immediately
-            # preceding message — that's just thread chaining, not a
-            # deliberate inline reply.
-            parent_idx = guid_to_idx.get(reply_to_guid)
-            if parent_idx is None or parent_idx < i - 1:
-                entry["reply_to"] = reply_parents[reply_to_guid]
+            entry["reply_to"] = reply_parents[reply_to_guid]
         location = _parse_location(body, r["balloon_bundle_id"] or "")
         if location:
             entry["location"] = location
@@ -1289,11 +1277,6 @@ def history_for_group(
     finally:
         conn.close()
     ordered = list(reversed(rows))
-    guid_to_idx: dict[str, int] = {}
-    for i, r in enumerate(ordered):
-        g = r["guid"] or ""
-        if g:
-            guid_to_idx[g] = i
     out: list[dict] = []
     for i, r in enumerate(ordered):
         body = (r["text"] or "").replace("￼", "").replace("\ufffd", "").strip()
@@ -1325,9 +1308,7 @@ def history_for_group(
             entry["tapbacks"] = tapbacks
         reply_to_guid = r["reply_to_guid"] or ""
         if reply_to_guid and reply_to_guid in reply_parents:
-            parent_idx = guid_to_idx.get(reply_to_guid)
-            if parent_idx is None or parent_idx < i - 1:
-                entry["reply_to"] = reply_parents[reply_to_guid]
+            entry["reply_to"] = reply_parents[reply_to_guid]
         location = _parse_location(body, r["balloon_bundle_id"] or "")
         if location:
             entry["location"] = location
