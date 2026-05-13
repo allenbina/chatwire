@@ -25,7 +25,7 @@ if not hasattr(asyncio, "to_thread"):
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from typing import Optional
+from typing import Dict, List, Optional
 
 from fastapi import APIRouter, File, Form, HTTPException, Query, Request, Response, UploadFile
 from pydantic import BaseModel
@@ -546,8 +546,8 @@ class ThemePackSaveBody(BaseModel):
     structure: dict = {}
     decorations: dict = {}
     custom_css: str = ""
-    scheme_dark: str | None = None
-    scheme_light: str | None = None
+    scheme_dark: Optional[str] = None
+    scheme_light: Optional[str] = None
 
 
 @router.post("/theme-packages/save")
@@ -933,12 +933,12 @@ async def ui_sounds_custom_received_delete():
 
 class ApiKeyCreateBody(BaseModel):
     name: str
-    scopes: list[str]
+    scopes: List[str]
 
 
 class ApiKeyUpdateBody(BaseModel):
     name: str
-    scopes: list[str]
+    scopes: List[str]
 
 
 @router.get("/api-keys")
@@ -1117,7 +1117,7 @@ class NotificationDepthBody(BaseModel):
 
     The special key ``"default"`` sets the fallback for all unnamed plugins.
     """
-    depths: dict[str, str]
+    depths: Dict[str, str]
 
 
 @router.get("/settings/notification_depth")
@@ -1476,8 +1476,8 @@ async def ui_stats():
 
 @router.get("/contact-info")
 async def ui_contact_info(
-    handle: str | None = Query(None),
-    guid: str | None = Query(None),
+    handle: Optional[str] = Query(None),
+    guid: Optional[str] = Query(None),
 ):
     """Return metadata + shared media for the contact info sheet.
 
@@ -1500,8 +1500,8 @@ async def ui_contact_info(
 
 @router.post("/whitelist")
 async def ui_whitelist_add(
-    handle: str | None = Query(None),
-    guid: str | None = Query(None),
+    handle: Optional[str] = Query(None),
+    guid: Optional[str] = Query(None),
 ):
     """Add one handle or group GUID to the whitelist."""
     if not handle and not guid:
@@ -1523,8 +1523,8 @@ async def ui_whitelist_add(
 
 @router.delete("/whitelist")
 async def ui_whitelist_remove(
-    handle: str | None = Query(None),
-    guid: str | None = Query(None),
+    handle: Optional[str] = Query(None),
+    guid: Optional[str] = Query(None),
 ):
     """Remove one handle or group GUID from the whitelist."""
     if not handle and not guid:
