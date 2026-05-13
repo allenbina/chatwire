@@ -14,7 +14,7 @@
 import { useState, useRef, useEffect, KeyboardEvent } from 'react'
 import { useQueryClient, useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { ImagePlus, Send, TriangleAlert } from 'lucide-react'
+import { ImagePlus, Send, Smile, TriangleAlert } from 'lucide-react'
 import { sendMessage, sendFile, getFuseStatus } from '../api'
 import { playSentSound } from '../hooks/useSounds'
 import { useChatStore, nextOptimisticId } from '../store'
@@ -22,6 +22,70 @@ import { SlotRenderer } from '../plugins/SlotRenderer'
 import { useOnline } from '../hooks/useOnline'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
+
+// ---------------------------------------------------------------------------
+// Lightweight emoji picker — common emoji in a popover grid
+// ---------------------------------------------------------------------------
+
+const EMOJI_SECTIONS: { label: string; emojis: string[] }[] = [
+  { label: 'Smileys', emojis: ['😀','😂','🥹','😍','🤩','😘','😊','🥺','😭','😤','🤔','🙄','😱','🤯','🥴','😴','🤮','💀','👻','🤡'] },
+  { label: 'Gestures', emojis: ['👍','👎','👋','🤝','🙏','💪','🤞','✌️','🤙','👊','👏','🫶','❤️','🔥','💯','⭐','✨','💥','🎉','🫡'] },
+  { label: 'Objects', emojis: ['☕','🍕','🍺','🎂','🎵','📱','💻','🏠','🚗','✈️','🌙','☀️','🌊','🌺','🍀','🐶','🐱','🦋','🐝','🦄'] },
+]
+
+function EmojiPickerButton({ disabled, onSelect }: { disabled?: boolean; onSelect: (emoji: string) => void }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+
+  // Close on outside click
+  useEffect(() => {
+    if (!open) return
+    function handleClick(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener('mousedown', handleClick)
+    return () => document.removeEventListener('mousedown', handleClick)
+  }, [open])
+
+  return (
+    <div ref={ref} className="relative">
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        onClick={() => setOpen((v) => !v)}
+        disabled={disabled}
+        aria-label="Insert emoji"
+        title="Insert emoji"
+        className="flex-shrink-0 h-7 w-7 text-muted-foreground hover:text-primary hover:bg-transparent"
+      >
+        <Smile className="h-4 w-4" />
+      </Button>
+      {open && (
+        <div className="absolute bottom-full mb-2 left-0 z-40 w-64 max-h-56 overflow-y-auto
+                        rounded-xl border border-border bg-popover shadow-lg p-2">
+          {EMOJI_SECTIONS.map((sec) => (
+            <div key={sec.label}>
+              <p className="text-[10px] text-muted-foreground font-medium px-1 pt-1 pb-0.5">{sec.label}</p>
+              <div className="grid grid-cols-8 gap-0.5">
+                {sec.emojis.map((e) => (
+                  <button
+                    key={e}
+                    type="button"
+                    onClick={() => { onSelect(e); setOpen(false) }}
+                    className="w-7 h-7 flex items-center justify-center rounded-md hover:bg-accent transition-colors text-base leading-none"
+                  >
+                    {e}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
 
 interface ComposeBoxProps {
   handle: string
@@ -294,6 +358,25 @@ export function ComposeBox({ handle, isGroup = false, replyToGuid = '', replyToT
             >
               <ImagePlus className="h-4 w-4" />
             </Button>
+
+            {/* Emoji picker button + popover (hidden unless enabled in settings) */}
+            {localStorage.getItem('chatwire:emoji-picker') === 'true' && <EmojiPickerButton
+              disabled={sending}
+              onSelect={(emoji) => {
+                const ta = textareaRef.current
+                if (!ta) return
+                const start = ta.selectionStart ?? text.length
+                const end = ta.selectionEnd ?? text.length
+                const next = text.slice(0, start) + emoji + text.slice(end)
+                setText(next)
+                // Restore cursor position after the inserted emoji
+                requestAnimationFrame(() => {
+                  ta.focus()
+                  const pos = start + emoji.length
+                  ta.setSelectionRange(pos, pos)
+                })
+              }}
+            />}
 
             {/* Message textarea */}
             <Textarea
