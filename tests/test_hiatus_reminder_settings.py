@@ -416,6 +416,64 @@ class TestReminderContactsPostParsing:
         with pytest.raises(Exception):
             _parse_reminder_contacts_post("not-json")
 
+
+# ---------------------------------------------------------------------------
+# (h) hiatus_started_at reset behavior on POST (Phase 43)
+# ---------------------------------------------------------------------------
+
+def _hiatus_post_logic(web: dict, enabled: bool, mins: int, current_time: float) -> dict:
+    """Replicate POST /api/settings/hiatus_settings logic (Phase 43 version).
+
+    Always sets hiatus_started_at = current_time on enable (no setdefault),
+    so saving from SettingsPage always restarts the timer from now.
+    """
+    web["hiatus_enabled"] = enabled
+    web["hiatus_duration_minutes"] = mins
+    if enabled:
+        web["hiatus_started_at"] = current_time  # always reset — saving restarts the timer
+    else:
+        web["hiatus_started_at"] = 0
+    return web
+
+
+class TestHiatusStartedAtReset:
+    """hiatus_started_at must always be (re)set to now when enabling, and 0 on disable."""
+
+    def test_first_enable_sets_started_at(self):
+        web: dict = {}
+        _hiatus_post_logic(web, enabled=True, mins=30, current_time=1_000_000.0)
+        assert web["hiatus_started_at"] == 1_000_000.0
+
+    def test_re_enable_same_duration_resets_started_at(self):
+        """Re-saving while already active must reset the timestamp (restart timer)."""
+        web: dict = {"hiatus_started_at": 999_000.0, "hiatus_duration_minutes": 30}
+        _hiatus_post_logic(web, enabled=True, mins=30, current_time=1_000_000.0)
+        assert web["hiatus_started_at"] == 1_000_000.0
+
+    def test_re_enable_new_duration_resets_started_at(self):
+        """Changing the duration while active must reset the timestamp."""
+        web: dict = {"hiatus_started_at": 999_000.0, "hiatus_duration_minutes": 30}
+        _hiatus_post_logic(web, enabled=True, mins=60, current_time=1_000_000.0)
+        assert web["hiatus_started_at"] == 1_000_000.0
+        assert web["hiatus_duration_minutes"] == 60
+
+    def test_disable_clears_started_at(self):
+        web: dict = {"hiatus_started_at": 1_000_000.0, "hiatus_duration_minutes": 30}
+        _hiatus_post_logic(web, enabled=False, mins=30, current_time=1_001_000.0)
+        assert web["hiatus_started_at"] == 0
+        assert web["hiatus_enabled"] is False
+
+    def test_disable_sets_hiatus_enabled_false(self):
+        web: dict = {"hiatus_enabled": True}
+        _hiatus_post_logic(web, enabled=False, mins=30, current_time=1_000_000.0)
+        assert web["hiatus_enabled"] is False
+
+    def test_enable_sets_hiatus_enabled_true(self):
+        web: dict = {}
+        _hiatus_post_logic(web, enabled=True, mins=45, current_time=1_000_000.0)
+        assert web["hiatus_enabled"] is True
+        assert web["hiatus_duration_minutes"] == 45
+
     def test_numeric_entries_coerced_to_string(self):
         """Numeric values in the list must be coerced to strings."""
         import json

@@ -2573,7 +2573,7 @@ async def api_settings_hiatus_settings(
     web["hiatus_enabled"] = enabled
     web["hiatus_duration_minutes"] = mins
     if enabled:
-        web.setdefault("hiatus_started_at", time.time())
+        web["hiatus_started_at"] = time.time()  # always reset — saving restarts the timer
     else:
         web["hiatus_started_at"] = 0
     _bridge_config.save_config(cfg)

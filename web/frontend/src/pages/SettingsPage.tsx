@@ -1973,6 +1973,7 @@ function NotificationsSection() {
     notification_detail: string
     hiatus_enabled: boolean
     hiatus_duration_minutes: number
+    hiatus_started_at: number
     reminder_enabled: boolean
     reminder_days: number
     reminder_contacts: string[]
@@ -1983,6 +1984,24 @@ function NotificationsSection() {
       fetch('/api/ui/settings/notifications', { credentials: 'same-origin' }).then((r) => r.json()),
     staleTime: 30_000,
   })
+
+  // Live countdown ticker for the active hiatus — updates every 30 s.
+  const hiatusStartedAt = data?.hiatus_started_at ?? 0
+  const hiatusDurationMinutes = data?.hiatus_duration_minutes ?? 30
+  const [hiatusNow, setHiatusNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!data?.hiatus_enabled || hiatusStartedAt <= 0) return
+    const tick = () => setHiatusNow(Date.now())
+    tick()
+    const id = setInterval(tick, 30_000)
+    return () => clearInterval(id)
+  }, [data?.hiatus_enabled, hiatusStartedAt, hiatusDurationMinutes])
+  const hiatusEndsAt = hiatusStartedAt > 0
+    ? hiatusStartedAt * 1000 + hiatusDurationMinutes * 60_000
+    : 0
+  const minutesLeft = hiatusEndsAt > 0
+    ? Math.max(1, Math.ceil((hiatusEndsAt - hiatusNow) / 60_000))
+    : 0
 
   // Local state for the reminder contacts picker.
   // Initialised from server data when it first loads; updated by checkbox toggles.
@@ -2218,6 +2237,11 @@ function NotificationsSection() {
           Suppress notifications while you're actively chatting — no buzz if you just sent a message
           to that contact within the last N minutes.
         </p>
+        {data.hiatus_enabled && hiatusStartedAt > 0 && (
+          <p className="text-xs text-warning mb-2">
+            Active — {minutesLeft}m left · Saving will restart the timer from now.
+          </p>
+        )}
         <label className="flex items-center gap-2 cursor-pointer text-sm mb-2">
           <input
             type="checkbox"
