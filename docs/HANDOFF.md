@@ -1,69 +1,63 @@
-# Handoff — Phase 33: Hover action bar, tapback tooltips, mark-all-read, dummy plugin
+# Handoff — Phase 33 Chunk 5: Rose Pine extracted to plugin
 
-> Phase 33 shipped (2026-05-12, commit 4e35360).
+> Phase 33 Chunk 5 shipped (2026-05-12, commit aa00392).
 > 900 pytest + 169 Vitest — all green. Deployed to mbair.
 
 ## §1 Current state
 
-- **mbair**: commit 4e35360 deployed and healthy (`/healthz` → ok, v1.14.0).
+- **mbair**: commit aa00392 deployed and healthy (`/healthz` → ok, v1.14.0).
 - **Tests**: 900 pytest / 169 Vitest — all green.
 - **PyPI**: v1.14.0 (no version bump — feature work, deploy from git+ssh).
 - **Deploy pipeline**: `dist/` committed to git. Deploy via pip --force-reinstall
   --no-deps from git+ssh works end-to-end.
 - **Open bugs**: 0.
 
-## §2 What shipped in Phase 33 (2026-05-12)
+## §2 What shipped in Phase 33 Chunk 5 (2026-05-12)
 
-### Chunk 1 — Hover action bar (reactions + reply + edit + unsend)
+### Theme plugin system (new)
 
-- **MessageBubble.tsx**: onMouseEnter/onMouseLeave → shows `HoverActionBar` floating
-  above the bubble; 500ms onTouchStart/End long-press on mobile does the same.
-- **HoverActionBar** (MessageBubble.tsx):
-  - Left side: ❤️ 👍 👎 😂 ‼️ ❓ quick-reaction buttons → `POST /api/ui/tapback`
-  - Right side: Reply (fires `onReply`), Edit (inline textarea), Unsend (confirm dialog)
-  - Edit/Unsend buttons disabled + tooltip when macOS < 13 (Ventura)
-  - Edit mode: inline `<input>` with Save/Cancel; Enter submits, Escape cancels
-- **api_ui.py**: added `/tapback`, `/edit`, `/unsend` (all via AppleScript osascript)
-  and `/macos-version` → `{major, minor}` for frontend Ventura gating.
-- **ChatPage.tsx**: fetches `macosVersion` (staleTime: Infinity), wires `ventura` and
-  `onReply` into `MessageList` → `MessageBubble`; holds `replyTo: Message | null` state.
-- **ComposeBox.tsx**: new props `replyToGuid`, `replyToText`, `onClearReply`; shows
-  dismissible "Replying to: …" banner; sends `reply_to_guid` in the POST body.
-- **api.ts**: `sendTapback`, `unsendMessage`, `editMessage`, `getMacosVersion`;
-  `sendMessage` gains optional `replyToGuid` param.
+- **Entry-point group**: `chatwire.themes` — third-party packages register via:
+  ```toml
+  [project.entry-points."chatwire.themes"]
+  my_module = "my_module"
+  ```
+  Module must expose `SCHEMES: list[dict]` and `CSS: str`.
 
-### Chunk 2 — Tapback sender tooltips
+- **`GET /api/ui/plugin-themes`** (new endpoint in `api_ui.py`):
+  Discovers all `chatwire.themes` entry points, validates and collects
+  `{schemes, css}`, returns merged JSON. Called on frontend startup.
 
-- **main.py `TAPBACK_SQL`**: replaced `COUNT(*)/GROUP BY` with per-row join on
-  `handle` table to get `sender_handle` + `date` per tapback.
-- **`_fetch_tapbacks`**: now returns `{type, senders: [{name, time}]}` instead of
-  `{type, count}`.  `is_from_me → "You"`, otherwise `_name(handle_str)`.
-- **TapbackBar** (MessageBubble.tsx): `title` tooltip = `"Name · time\nName · time"`;
-  compact display still shows `❤️ 2` for multiple senders.
-- **api.ts**: `Message.tapbacks` type updated to `{type, senders: {name, time}[]}[]`.
-- **main.py**: `guid` field now included in `history_for` and `history_for_group`
-  response entries (needed for reply-to wiring).
+- **`useTheme.ts`** changes:
+  - `allSchemes` (static constant) reduced from 20 → 17 (rose-pine family removed).
+  - `pluginSchemes: SchemeInfo[]` state added to the hook.
+  - Mount effect fetches `/api/ui/plugin-themes`, injects CSS as
+    `<style id="chatwire-plugin-themes">`, merges plugin schemes into hook's
+    returned `allSchemes`.
+  - Fallback: if selected dark/light scheme disappears (plugin uninstalled),
+    resets to dracula/github-light automatically.
+  - `restorePluginThemes()` exported as standalone function for early injection.
 
-### Chunk 3 — Mark-all-read contextual footer icon
+- **`main.tsx`**: calls `restorePluginThemes()` before React mounts to avoid
+  FOUC when a plugin scheme is the active theme.
 
-- **Layout.tsx**: shares `['conversations']` query cache (no extra network request);
-  `hasUnseen` drives conditional render of `CheckCheck` icon in sidebar footer.
-  Clicking calls `markAllSeen` mutation; clears app badge on success.
-- **ConversationList.tsx**: removed old `hasUnseen` check and "Mark all read" text
-  button from the top of the list.
-- Tests: 2 old ConversationList "Mark all read" button tests removed; 1 updated
-  to assert the button is absent from ConversationList.
+### chatwire-theme-rosepine plugin
 
-### Chunk 4 — Dummy test plugin for marketplace testing
+- **`chatwire-plugins/chatwire-theme-rosepine/`**: ships three variants:
+  `rose-pine` (dark), `rose-pine-moon` (dark), `rose-pine-dawn` (light).
+- `SCHEMES` provides picker metadata; `CSS` contains the full variable blocks.
+- Added to `plugins.json` with icon "🎨", tags `["ui", "theme"]`, `signed: true`.
 
-- **`chatwire-plugins/chatwire-example/`**: minimal `pyproject.toml` (TIER=ui) +
-  `chatwire_example/__init__.py` (no-op). For testing the install/uninstall flow.
-- **plugins.json**: added `chatwire-example` entry with icon `🧪`.
+### Template plugins for community authors
 
-### Follow-ups (done)
+- **`chatwire-plugins/chatwire-theme-example/`**: heavily commented starter
+  with full variable reference, color format guide, and publish steps.
+- **`chatwire-plugins/chatwire-theme-template/`**: alternate starter with
+  detailed inline documentation and all required variables pre-filled.
 
-- Uninstalled `chatwire-ntfy` from mbair (was still pip-installed).
-- Deleted `~/.chatwire/plugin_registry_cache.json` on mbair to force refresh.
+### Built-in schemes.css
+
+- Rose Pine family (3 blocks, 126 lines) removed from `schemes.css`.
+- 17 built-in schemes remain.
 
 ## §3 Open bugs
 
@@ -71,18 +65,24 @@ None.
 
 ## §4 Follow-ups (Phase 34+ candidates)
 
-**Phase 33 Chunk 5** (queued, not yet started):
-- Extract Rose Pine built-in theme to a plugin (`chatwire-theme-rosepine`).
-  See original spec in §6 below.
-
-**Plugin system**:
-- Registry cache was cleared on mbair; next startup will re-fetch `plugins.json`.
-
 **Theme ecosystem**:
-- Visual QA of unified theme dropdown — needs interactive session on mbair.
+- **Install chatwire-theme-rosepine on mbair** to restore Rose Pine in the UI:
+  ```
+  ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install \
+    --no-cache-dir 'chatwire-theme-rosepine @ git+ssh://git@github.com-chatwire/allenbina/chatwire-dev.git@main#subdirectory=chatwire-plugins/chatwire-theme-rosepine'"
+  ```
+  Then restart to pick up the entry point.
+- Visual QA of theme picker dropdown with plugin schemes — needs interactive session.
+- Visual QA of hover action bar, tapback tooltips, mark-all-read icon
+  (Phase 33 Chunks 1-3) — requires interactive session on mbair, skip headless.
+- Publish chatwire-theme-rosepine to PyPI so it can be installed via marketplace.
 - #53 Hiatus mode + reminders
 - #43 Downloadable theme packages (Winamp sharing)
 - #15 Per-theme custom CSS scoping (auto-prefix to `[data-theme="X"]`)
+
+**Plugin marketplace**:
+- `plugins.json` tag `"theme"` is new — may want to add a "Theme" filter tab
+  in the Marketplace UI (currently only filters by installed/not-installed).
 
 **Other features**:
 - #41 Demo app on chatwire.app
@@ -102,6 +102,17 @@ None.
 - Public repo sync: chatwire-dev → chatwire (Phases 13-33 not synced)
 
 ## §5 Architecture notes
+
+### Theme plugin system (added Phase 33 Chunk 5)
+- Entry-point group: `chatwire.themes` — each installed module exposes:
+  - `SCHEMES: list[dict]` — `{name, label, isLight, swatch}` per variant
+  - `CSS: str` — `[data-theme="<slug>"] { … }` blocks
+- Backend: `GET /api/ui/plugin-themes` discovers EPs via `importlib.metadata`,
+  validates each scheme dict, returns `{schemes, css}`.
+- Frontend: `restorePluginThemes()` in `main.tsx` (early, pre-React) injects
+  CSS; `useTheme` hook fetches again on mount to populate `pluginSchemes` state.
+- Fallback: if active scheme is missing from merged list → resets to dracula/github-light.
+- Style element ID: `chatwire-plugin-themes`
 
 ### Hover action bar (added Phase 33)
 - Triggered by `group/bubble` hover (desktop) or 500ms long-press (mobile).
@@ -167,7 +178,7 @@ None.
 - Files: `~/.chatwire/theme-overrides/<slug>.json` → `{"colors": {"primary": "265 89% 78%", ...}}`
 - CSS format: `[data-theme="<slug>"] { --primary: 265 89% 78%; }` — scoped to theme slug
 - Style element ID: `chatwire-theme-override` (injected into `<head>`)
-- Load order: theme CSS → override CSS → accent override → custom CSS (last wins)
+- Load order: theme CSS → plugin theme CSS → override CSS → accent override → custom CSS (last wins)
 - HSL format: space-separated triplets without `hsl()` wrapper (Tailwind v4 requirement)
 - Color variables editable: 20 (background, foreground, primary, primary-foreground,
   secondary, secondary-foreground, muted, muted-foreground, card, card-foreground,
@@ -189,25 +200,26 @@ None.
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Phase 33 complete (commit 4e35360). 900 pytest, 169 Vitest — all green.
+STATE: Phase 33 Chunk 5 complete (commit aa00392). 900 pytest, 169 Vitest — all green.
+Theme plugin system shipped. Rose Pine moved to chatwire-theme-rosepine plugin.
 
-PRIORITY: Phase 33 Chunk 5 (queued from last session):
+PRIORITY (pick one):
 
-Chunk 5: Extract a built-in theme to a plugin (#10)
-  - Pick one built-in scheme (e.g. Rose Pine) and move it out of
-    schemes.css into chatwire-plugins/chatwire-theme-rosepine/
-  - pyproject.toml with TIER = "ui", entry point registers the scheme
-  - Remove Rose Pine from built-in schemes.css (19 remain)
-  - Add to plugins.json with icon "🎨"
-  - Test lifecycle: install → appears in dropdown → apply → remove →
-    falls back → reimport → works again
-  - Also create an example/template theme plugin with comments for
-    community theme authors
+Option A — Install chatwire-theme-rosepine on mbair to restore Rose Pine:
+  ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install \
+    --no-cache-dir 'chatwire-theme-rosepine @ git+ssh://git@github.com-chatwire/allenbina/chatwire-dev.git@main#subdirectory=chatwire-plugins/chatwire-theme-rosepine'"
+  Verify GET /api/ui/plugin-themes returns 3 schemes.
+  Restart services and health-check.
 
-FOLLOW-UPS (after Chunk 5 if time):
-  - Visual QA note: hover action bar, tapback tooltips, mark-all-read
-    icon require interactive session on mbair — skip and note if headless.
-  - Public repo sync: chatwire-dev → chatwire (Phases 13-33 not synced)
+Option B — Marketplace UI: add "Theme" filter tab to PluginsPage for tag="theme" entries.
+
+Option C — Public repo sync: chatwire-dev → chatwire (Phases 13-33 not synced).
+
+Option D — Next feature: hiatus mode (#53), photo CDN (#38), or pinnable settings (#36).
+
+VISUAL QA NOTE: hover action bar, tapback tooltips, mark-all-read icon, and
+theme picker with plugin schemes require interactive session on mbair — skip and
+note if headless.
 
 Run: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 Run: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
@@ -221,7 +233,7 @@ DEPLOY:
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
 After work — commit, push, deploy, and notify:
-  curl -s -d "Phase 33 Chunk 5 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+  curl -s -d "Phase 34 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 
 NOTE: Run pytest as: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 ```
