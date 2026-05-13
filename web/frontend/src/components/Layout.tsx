@@ -13,9 +13,10 @@
 import { ReactNode, useState, useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { LogOut, Settings, Puzzle, Palette, ScrollText, Sun, Moon, CheckCheck, PauseCircle } from 'lucide-react'
+import { LogOut, Settings, Puzzle, Palette, ScrollText, Sun, Moon, CheckCheck, PauseCircle, Bell } from 'lucide-react'
 import { useChatStore } from '../store'
 import { useTheme } from '../hooks/useTheme'
+import { usePinnedSettings } from '../hooks/usePinnedSettings'
 import { SlidingHighlight } from './SlidingHighlight'
 import { ConversationList } from './ConversationList'
 import { SlotRenderer } from '../plugins/SlotRenderer'
@@ -55,10 +56,15 @@ function SidebarContent() {
 
   // Hiatus status — fetched once at mount, refreshed on window focus.
   // staleTime:Infinity prevents background polling (hiatus rarely changes).
+  const { isPinned } = usePinnedSettings()
+
   const { data: notifData } = useQuery<{
     hiatus_enabled: boolean
     hiatus_duration_minutes: number
     hiatus_started_at: number
+    reminder_enabled: boolean
+    reminder_days: number
+    reminder_contacts: string[]
   }>({
     queryKey: ['hiatus-status'],
     queryFn: () =>
@@ -69,6 +75,9 @@ function SidebarContent() {
   const hiatusEnabled = notifData?.hiatus_enabled ?? false
   const hiatusDurationMinutes = notifData?.hiatus_duration_minutes ?? 30
   const hiatusStartedAt = notifData?.hiatus_started_at ?? 0
+  const reminderEnabled = notifData?.reminder_enabled ?? false
+  const reminderDays = notifData?.reminder_days ?? 7
+  const reminderContacts = notifData?.reminder_contacts ?? []
 
   // Track current time so the "Xm left" label updates and the timer can auto-expire.
   const [now, setNow] = useState(() => Date.now())
@@ -119,6 +128,43 @@ function SidebarContent() {
   const minutesLeft = hiatusEndsAt > 0
     ? Math.max(1, Math.ceil((hiatusEndsAt - now) / 60_000))
     : 0
+
+  // Pinned sidebar toggle — hiatus
+  const toggleHiatusMutation = useMutation({
+    mutationFn: (enable: boolean) => {
+      const fd = new FormData()
+      fd.append('hiatus_enabled', String(enable))
+      fd.append('hiatus_duration_minutes', String(hiatusDurationMinutes))
+      return fetch('/api/settings/hiatus_settings', {
+        method: 'POST',
+        credentials: 'same-origin',
+        body: fd,
+      }).then((r) => r.json())
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['hiatus-status'] })
+      qc.invalidateQueries({ queryKey: ['settings-notifications'] })
+    },
+  })
+
+  // Pinned sidebar toggle — reminder
+  const toggleReminderMutation = useMutation({
+    mutationFn: (enable: boolean) => {
+      const fd = new FormData()
+      fd.append('reminder_enabled', String(enable))
+      fd.append('reminder_days', String(reminderDays))
+      fd.append('reminder_contacts', JSON.stringify(reminderContacts))
+      return fetch('/api/settings/reminder_settings', {
+        method: 'POST',
+        credentials: 'same-origin',
+        body: fd,
+      }).then((r) => r.json())
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['hiatus-status'] })
+      qc.invalidateQueries({ queryKey: ['settings-notifications'] })
+    },
+  })
 
   const markAllMutation = useMutation({
     mutationFn: markAllSeen,
@@ -210,6 +256,43 @@ function SidebarContent() {
           >
             <ScrollText className="w-5 h-5" />
           </Link>
+          {/* Pinned setting toggles — only rendered when that key is pinned */}
+          {isPinned('hiatus_enabled') && (
+            <button
+              type="button"
+              data-slide-item
+              onClick={() => toggleHiatusMutation.mutate(!hiatusEnabled)}
+              disabled={toggleHiatusMutation.isPending}
+              className={`p-2 rounded-lg transition-colors ${
+                hiatusEnabled
+                  ? 'text-warning hover:text-warning/70'
+                  : 'text-muted-foreground hover:text-primary'
+              }`}
+              title={hiatusEnabled ? 'Hiatus ON — click to disable' : 'Hiatus OFF — click to enable'}
+              aria-label={hiatusEnabled ? 'Disable hiatus mode' : 'Enable hiatus mode'}
+              aria-pressed={hiatusEnabled}
+            >
+              <PauseCircle className="w-4 h-4" />
+            </button>
+          )}
+          {isPinned('reminder_enabled') && (
+            <button
+              type="button"
+              data-slide-item
+              onClick={() => toggleReminderMutation.mutate(!reminderEnabled)}
+              disabled={toggleReminderMutation.isPending}
+              className={`p-2 rounded-lg transition-colors ${
+                reminderEnabled
+                  ? 'text-success hover:text-success/70'
+                  : 'text-muted-foreground hover:text-primary'
+              }`}
+              title={reminderEnabled ? 'Reminder ON — click to disable' : 'Reminder OFF — click to enable'}
+              aria-label={reminderEnabled ? 'Disable reminders' : 'Enable reminders'}
+              aria-pressed={reminderEnabled}
+            >
+              <Bell className="w-4 h-4" />
+            </button>
+          )}
           {hasUnseen && (
             <button
               type="button"

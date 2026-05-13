@@ -7,7 +7,8 @@
  * and /api/ui/* endpoints.
  */
 import { useState, useRef, useEffect } from 'react'
-import { LogOut } from 'lucide-react'
+import { LogOut, Pin, PinOff } from 'lucide-react'
+import { usePinnedSettings, type PinnableKey } from '../hooks/usePinnedSettings'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -54,6 +55,31 @@ function SaveButton({ pending }: { pending?: boolean }) {
 function SaveOk({ visible }: { visible: boolean }) {
   if (!visible) return null
   return <span className="text-xs text-success">Saved</span>
+}
+
+/**
+ * Pin / unpin a setting toggle to the sidebar footer.
+ * Rendered inline in section labels inside SettingsPage.
+ */
+function PinButton({ settingKey }: { settingKey: PinnableKey }) {
+  const { isPinned, togglePin } = usePinnedSettings()
+  const pinned = isPinned(settingKey)
+  return (
+    <button
+      type="button"
+      onClick={() => togglePin(settingKey)}
+      className={`ml-1.5 p-0.5 rounded transition-colors ${
+        pinned
+          ? 'text-primary hover:text-primary/70'
+          : 'text-muted-foreground/40 hover:text-muted-foreground'
+      }`}
+      title={pinned ? 'Remove from sidebar' : 'Pin to sidebar'}
+      aria-label={pinned ? 'Remove from sidebar' : 'Pin to sidebar'}
+      aria-pressed={pinned}
+    >
+      {pinned ? <PinOff className="w-3 h-3" /> : <Pin className="w-3 h-3" />}
+    </button>
+  )
 }
 
 /** POST a FormData to an endpoint; shows the ok flash briefly on success. */
@@ -2230,9 +2256,12 @@ function NotificationsSection() {
 
       {/* Hiatus mode */}
       <form onSubmit={(e) => { e.preventDefault(); hiatusMut.mutate(new FormData(e.currentTarget)) }}>
-        <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">
-          Hiatus mode
-        </label>
+        <div className="flex items-center mb-1">
+          <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+            Hiatus mode
+          </label>
+          <PinButton settingKey="hiatus_enabled" />
+        </div>
         <p className="text-xs text-muted-foreground mb-2">
           Suppress notifications while you're actively chatting — no buzz if you just sent a message
           to that contact within the last N minutes.
@@ -2279,9 +2308,12 @@ function NotificationsSection() {
         fd.append('reminder_contacts', JSON.stringify(reminderHandles))
         reminderMut.mutate(fd)
       }}>
-        <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">
-          Reminder timers
-        </label>
+        <div className="flex items-center mb-1">
+          <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+            Reminder timers
+          </label>
+          <PinButton settingKey="reminder_enabled" />
+        </div>
         <p className="text-xs text-muted-foreground mb-2">
           Push a daily reminder when you haven't heard from someone in N days.
         </p>
