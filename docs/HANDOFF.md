@@ -209,29 +209,64 @@ None.
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Phase 36 complete (commit 1b0620f). 929 pytest, 176 Vitest — all green.
-Theme skin ZIP export/import shipped (#43). chatwire-theme-rosepine still live on
-mbair from git+ssh. PyPI publish still blocked (needs TWINE_TOKEN or ~/.pypirc).
+git pull first — there are commits from the interactive session you need.
 
-PRIORITY (pick one):
+STATE: Phase 36 + interactive fixes (commit 8a0f98f). 929 pytest, 176 Vitest — all green.
+ntfy spam alerts removed, notify tier removed, plugins.json updated.
 
-Option A — Publish chatwire-theme-rosepine to PyPI so marketplace Install works.
-  Requires TWINE_TOKEN env var or ~/.pypirc with PyPI API token.
-  Build: python3 -m build /home/mediafront/git/chatwire-dev/chatwire-plugins/chatwire-theme-rosepine
-  Upload: TWINE_TOKEN=<token> python3 -m twine upload --non-interactive \
-    /home/mediafront/git/chatwire-dev/chatwire-plugins/chatwire-theme-rosepine/dist/*
-  Then test the marketplace Install button on mbair.
+BUGS (fix first, in order):
 
-Option B — Next feature: hiatus mode (#53), photo CDN (#38), or pinnable settings (#36).
+Bug 1 — Day/Night footer icon vanishes on click.
+  When user enables Day/Night mode in settings, the Sun/Moon icon appears in the
+  sidebar footer (Layout.tsx) but disappears immediately when clicked. The icon
+  should toggle between the day and night scheme and stay visible as long as
+  Day/Night mode is enabled (themeMode === 'auto'). Investigate state update
+  causing re-render that hides the icon.
 
-Option C — Public repo sync: chatwire-dev → chatwire (Phases 13-36 not synced).
+Bug 2 — Remove all Save buttons. Apply changes live.
+  Every settings change should apply immediately on change (no Save button).
+  This applies to ThemeSection, ColorEditorSection, NotificationSection,
+  SoundSection, and any other settings panels that have a Save/Apply button.
+  Use onChange/onBlur handlers to persist immediately.
 
-Option D — #15 Per-theme custom CSS scoping: auto-prefix user custom CSS to
+Bug 3 — Hover action bar UX overhaul.
+  Current state: hovering a message shows TWO separate popups (TapbackBar +
+  HoverActionBar). They disappear when mouse leaves the bubble, making them
+  impossible to click. Fix:
+  a) Merge into ONE horizontal bar that appears above the bubble on hover.
+  b) Left side: row of quick-reaction emoji buttons (thumbs-up, heart, haha,
+     emphasis/!!, question/?, thumbs-down) PLUS a smiley-face button that
+     opens an extended emoji picker for custom reactions.
+  c) Right side: 3 small action icons (reply, edit, unsend) separated from
+     the emojis by a thin vertical divider. Use your judgment on icon choice
+     and what looks best — match popular chat apps (Slack, Discord, iMessage).
+  d) The bar must stay visible when the mouse moves from the bubble INTO the
+     bar (use a hover group or small gap tolerance). Only dismiss when mouse
+     leaves both bubble and bar.
+  e) On mobile: triggered by 500ms long-press (existing behavior is fine).
+
+Bug 4 — Plugin enable/disable doesn't actually start/stop the plugin.
+  Toggling Telegram off and back on shows nothing in logs. Plugins should only
+  run when enabled. If a plugin has on/off state, toggling off must stop it
+  (no health check, no event hooks), toggling on must start it. Health indicator
+  should show grey/off when disabled, not green.
+
+Bug 5 — Every plugin except "web" (core) must have an Uninstall button.
+  Telegram currently can't be uninstalled. All plugins should be uninstallable
+  and re-installable from the marketplace. Only the web UI itself is exempt.
+
+Bug 6 — Tinfoil Hat settings section text overflows its container.
+  The description/settings for Tinfoil Hat extend beyond the card boundary.
+  Add overflow-wrap / word-break / truncation as needed.
+
+THEN pick from remaining options (do as many as time allows):
+
+Option A — Next feature: hiatus mode (#53), photo CDN (#38), or pinnable settings (#36).
+
+Option B — Public repo sync: chatwire-dev → chatwire (Phases 13-36 not synced).
+
+Option C — #15 Per-theme custom CSS scoping: auto-prefix user custom CSS to
   [data-theme="X"] { ... } so it only applies to the active theme.
-
-VISUAL QA NOTE: theme skin ZIP buttons, hover action bar, tapback tooltips,
-mark-all-read icon, and Rose Pine theme picker require interactive session on mbair
-— skip and note if headless.
 
 Run: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 Run: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
