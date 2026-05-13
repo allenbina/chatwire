@@ -281,6 +281,20 @@ Bug 9 — Grouped photo messages need individual reactions.
   c) On hover/hold over a thumbnail, show the reaction bar at the top of
      that thumbnail (same merged bar from Bug 3).
 
+Bug 10 — Whitelist page doesn't show unnamed group chats.
+  _list_named_groups() only returns groups with display_name set in chat.db.
+  Most group chats (e.g. "Girard and Jake") have empty display_name — the
+  phone generates that label from contact names, but it's not stored.
+  Fix: show ALL group chats in the whitelist. For unnamed groups, build the
+  display name from member handles resolved through CONTACTS lookup (same
+  as the phone does). Format: "Name1, Name2, and Name3" or similar.
+
+Bug 11 — Logs expose contact names (privacy issue).
+  Bridge logs show "inbound message — from: Isaac Roommate". Contact names
+  should NOT appear in logs. Replace with the handle identifier (phone/email)
+  or a short hash. Audit all log.info/log.warning/log.error calls across
+  bridge.py, web/main.py, and chat_send.py for any contact name leakage.
+
 THEN pick from remaining options (do as many as time allows):
 
 Option A — Enable uvicorn access logging so we can see request timing.
