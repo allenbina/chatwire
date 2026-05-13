@@ -1,69 +1,56 @@
-# Handoff — Phase 37: Per-theme custom CSS scoping (#15)
+# Handoff — Phase 38: Hiatus/reminder settings config-section bug fix
 
-> Phase 37 session shipped (2026-05-12, commit 2cb0b70).
-> 969 pytest + 176 Vitest — all green. Deployed to mbair.
+> Phase 38 session shipped (2026-05-12, commit d18d5d4).
+> 997 pytest + 176 Vitest — all green. Deployed to mbair.
 
 ## §1 Current state
 
-- **mbair**: commit 2cb0b70 deployed and healthy (`/healthz` → ok, v1.14.0).
+- **mbair**: commit d18d5d4 deployed and healthy (`/healthz` → ok, v1.14.0).
 - **chatwire-theme-rosepine**: still installed on mbair from git+ssh;
   `GET /api/ui/plugin-themes` returns all 3 variants (rose-pine, rose-pine-moon, rose-pine-dawn).
-- **Tests**: 969 pytest / 176 Vitest — all green.
-- **PyPI**: v1.14.0 (no version bump — feature work, deploy from git+ssh).
+- **Tests**: 997 pytest / 176 Vitest — all green.
+- **PyPI**: v1.14.0 (no version bump — bug fix, deploy from git+ssh).
 - **Deploy pipeline**: `dist/` committed to git. Deploy via pip --force-reinstall
   --no-deps from git+ssh works end-to-end.
 - **Open bugs**: 0.
 
-## §2 What shipped in Phase 37 (2026-05-12)
+## §2 What shipped in Phase 38 (2026-05-12)
 
-### Per-theme custom CSS scoping (#15)
+### Bug fix: hiatus/reminder settings read from wrong config section
 
-Users can now write CSS in the Settings › Appearance › Custom CSS editor and it
-is automatically scoped to the currently active theme. No manual `[data-theme]`
-wrappers needed.
+**Root cause:**  
+`GET /api/ui/settings/notifications` (in `web/api_ui.py`) was reading
+`hiatus_enabled`, `hiatus_duration_minutes`, `reminder_enabled`, and
+`reminder_days` from `cfg["notifications"]`. But all four values are saved
+(by `POST /api/settings/hiatus_settings` and `POST /api/settings/reminder_settings`
+in `web/main.py`) into `cfg["web"]`. The backend suppression logic in
+`_hiatus_settings()` and `_reminder_settings()` also reads from `cfg["web"]`.
 
-**How it works:**
-- The editor always shows (and saves) CSS for the *active* theme slug.
-- Switching themes in Settings switches the editor to that theme's CSS slot.
-- On save the raw CSS is stored in `~/.chatwire/custom-css/<slug>.css`.
-- Injection: a combined `<style id="chatwire-custom-css">` is rebuilt from all
-  stored slugs, each block wrapped with `[data-theme="slug"] { raw_css }` using
-  CSS nesting (Chrome 112+/Firefox 117+/Safari 16.5+).
-- The scoped CSS only applies when that theme is active on `<html>`.
+**Symptom:**  
+Settings › Notifications always showed factory defaults for hiatus mode and
+reminder timers — even after the user saved new values. The save was working;
+the read-back was broken.
 
-**Backend (web/api_ui.py):**
-- `GET /api/ui/custom-css/combined` — returns:
-  - `css`: combined pre-scoped CSS for all themes
-  - `themes`: raw per-theme map `{slug: rawCss}` for editor reconciliation
-- `GET /api/ui/settings/custom_css?theme=<slug>` — returns raw CSS for a slug
-  (legacy no-param form still reads `web.custom_css` from config)
+**Fix (`web/api_ui.py` — `ui_settings_notifications()`):**
+- Added `web = cfg.get("web") or {}` alongside the existing `notif` dict.
+- Hiatus fields now read from `web`; push-notification fields (`detail`,
+  `notification_depth`) still read from `notif`.
+- Aligned the `hiatus_duration_minutes` default: was 10 in the GET endpoint,
+  now 30 to match `_hiatus_settings()` in `main.py`.
 
-**Backend (web/main.py):**
-- `POST /api/settings/custom_css` — accepts `{"theme": "dracula", "custom_css": "..."}`:
-  - With `theme`: saves to `~/.chatwire/custom-css/<slug>.css`; empty CSS deletes file
-  - Without `theme`: legacy path writes to `web.custom_css` in config
+**Tests (`tests/test_hiatus_reminder_settings.py` — 28 new tests):**
+- `TestHiatusConfigSection` — 8 tests verifying hiatus reads from `web`,
+  defaults, and type coercion.
+- `TestReminderConfigSection` — 8 tests for reminder, same structure.
+- `TestNotificationDetailSection` — 4 tests ensuring push-notif settings
+  still come from `notifications`.
+- `TestEndToEndScenario` — 4 integration-style tests including an explicit
+  regression test ("old buggy behaviour would have passed `notifications`
+  data through").
+- `TestMainHiatusHelper` / `TestMainReminderHelper` — 4 regression-guard
+  tests for the `main.py` helpers that were always correct.
 
-**Frontend (src/hooks/useTheme.ts):**
-- `LS_KEY_CUSTOM_CSS_THEMES` = `'chatwire-custom-css-themes'` (JSON map, replaces old key)
-- `CustomCssThemeMap = Record<string, string>` exported type
-- `buildCombinedCustomCss(map)` — pure function, wraps each slug's CSS
-- `activeScheme` state — tracks active color scheme slug, updated in theme effect
-- `setCustomCss(css)` — saves for `activeScheme`, updates map, reinjects combined
-- `customCss` — derived from `customCssMap[activeScheme] ?? ''`
-- Mount reconciliation fetches `/api/ui/custom-css/combined`
-
-**Frontend (src/pages/SettingsPage.tsx — CustomCssSection):**
-- Shows the active scheme label in the help text
-- Placeholder simplified (no `[data-theme]` wrapper needed)
-- Draft syncs automatically when switching themes
-
-**Tests (tests/test_custom_css.py — 40 new tests):**
-- `TestSlugValidation`, `TestWriteReadDelete`, `TestCombinedCss`,
-  `TestPayloadValidation`, `TestRoundtrip`
-
-**Backward compat:**
-- Old `chatwire-custom-css` localStorage key abandoned (not migrated).
-- Old `web.custom_css` config key still readable via legacy GET endpoint.
+**No version bump** — the fix is in the Python layer only, no frontend changes.
 
 ### Session note: PyPI publish still blocked
 No `~/.pypirc`, `TWINE_TOKEN` not set. To unblock: add `TWINE_TOKEN` to the
@@ -73,7 +60,7 @@ environment or create `~/.pypirc` with the PyPI API token.
 
 None.
 
-## §4 Follow-ups (Phase 38+ candidates)
+## §4 Follow-ups (Phase 39+ candidates)
 
 **Theme ecosystem**:
 - Publish `chatwire-theme-rosepine` to PyPI (needs `TWINE_TOKEN` or `~/.pypirc`).
@@ -84,13 +71,15 @@ None.
 - Visual QA of hover action bar, tapback tooltips, mark-all-read icon (Phase 33).
 
 **Other features**:
-- #53 Hiatus mode + reminders
+- #53 Hiatus mode reminder contacts UI (backend already stores `reminder_contacts`
+  list, but there is no UI to configure which contacts to watch).
 - #41 Demo app on chatwire.app
 - #38 Photo CDN
 - #36 Pinnable settings
 - #20 Automation engine + #28 trigger grammar
 - #27 MQTT output + #23 data exposure warning
-- #65 Offline mode
+- #65 Offline mode — already fully implemented (useOnline hook, sidebar banner,
+  compose-box notice).
 - #14 Theme plugin registration
 - #24 Discord server
 - #21, #22 Documentation
@@ -99,9 +88,20 @@ None.
 
 **Infrastructure**:
 - Set up plinux-local test env (chat.db snapshot, separate port)
-- Public repo sync: chatwire-dev → chatwire (Phases 13-37 not synced)
+- Public repo sync: chatwire-dev → chatwire (Phases 13-38 not synced)
 
 ## §5 Architecture notes
+
+### Notification settings config layout (clarified Phase 38)
+Two distinct config sections:
+- `cfg["notifications"]`: push-notification settings — `detail` ("rich" / "sender_only" /
+  "private"), `notification_depth` (per-plugin map), `muted_contacts`.
+- `cfg["web"]`: everything else that the web layer owns — hiatus, reminder,
+  sounds, accent, custom CSS paths, port, bind, proxy_headers, etc.
+
+The fix in Phase 38 corrects `GET /api/ui/settings/notifications` to consult
+the right section for each key. The save routes (in `web/main.py`) were always
+correct.
 
 ### Per-theme custom CSS (added Phase 37)
 - Storage: `~/.chatwire/custom-css/<slug>.css` (one file per theme slug)
@@ -153,6 +153,12 @@ None.
 - Fallback: if active scheme is missing from merged list → resets to dracula/github-light.
 - Style element ID: `chatwire-plugin-themes`
 - chatwire-theme-rosepine installed on mbair at v1.0.0 (from git+ssh).
+
+### Offline mode (added Phase 33, noted complete Phase 38)
+- `useOnline.ts` hook: `navigator.onLine` + `window 'online'/'offline'` events.
+- `Layout.tsx`: shows a red dot + "Offline" banner in the sidebar footer.
+- `ComposeBox.tsx`: shows an inline notice above the compose area when offline.
+- No backend component needed.
 
 ### Hover action bar (added Phase 33)
 - Triggered by `group/bubble` hover (desktop) or 500ms long-press (mobile).
@@ -240,9 +246,11 @@ None.
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Phase 37 complete (commit 2cb0b70). 969 pytest, 176 Vitest — all green.
-Per-theme custom CSS scoping (#15) shipped. chatwire-theme-rosepine still live on
-mbair from git+ssh. PyPI publish still blocked (needs TWINE_TOKEN or ~/.pypirc).
+STATE: Phase 38 complete (commit d18d5d4). 997 pytest, 176 Vitest — all green.
+Bug fix: GET /api/ui/settings/notifications was reading hiatus/reminder settings
+from cfg["notifications"] instead of cfg["web"] where they are stored. Fixed and
+tested. Deployed to mbair (v1.14.0, healthy).
+PyPI publish still blocked (needs TWINE_TOKEN or ~/.pypirc).
 
 PRIORITY (pick one):
 
@@ -252,12 +260,17 @@ Option A — Publish chatwire-theme-rosepine to PyPI so marketplace Install work
   Upload: TWINE_TOKEN=<token> python3 -m twine upload --non-interactive \
     /home/mediafront/git/chatwire-dev/chatwire-plugins/chatwire-theme-rosepine/dist/*
 
-Option B — Next feature: hiatus mode (#53), photo CDN (#38), or pinnable settings (#36).
+Option B — Reminder contacts UI: backend stores reminder_contacts list but no UI
+  exists to configure which contacts to watch. Add a contacts picker in Settings
+  › Notifications › Reminder timers.
 
-Option C — Public repo sync: chatwire-dev → chatwire (Phases 13-37 not synced).
+Option C — Public repo sync: chatwire-dev → chatwire (Phases 13-38 not synced).
 
-Option D — #14 Theme plugin registration: let plugins declare their theme in
-  plugins.json / marketplace metadata.
+Option D — #36 Pinnable settings: let users pin specific settings toggles to the
+  sidebar footer for one-click access without navigating to Settings.
+
+Option E — Next feature: photo CDN (#38), hiatus mode indicator/banner in main
+  UI (shows "Hiatus ON" in sidebar when active), or #14 theme plugin registration.
 
 VISUAL QA NOTE: per-theme custom CSS editor, theme skin ZIP buttons, hover action
 bar, tapback tooltips, mark-all-read icon, and Rose Pine theme picker all require
@@ -275,7 +288,7 @@ DEPLOY:
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
 After work — commit, push, deploy, and notify:
-  curl -s -d "Phase 38 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+  curl -s -d "Phase 39 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 
 NOTE: Run pytest as: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 ```
