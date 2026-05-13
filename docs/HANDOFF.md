@@ -239,6 +239,10 @@ None.
 **Infrastructure**:
 - Set up plinux-local test env (chat.db snapshot, separate port)
 
+**UI polish**:
+- Reply ghost bubble: hide sender name in 1:1 threads (redundant — only two
+  people). Show sender name only in group chats.
+
 **Visual QA** (requires interactive mbair session):
 - Automations UI — confirm dialog renders correctly in light + dark themes.
 - Automations reorder buttons — confirm ↑/↓ visually correct and disabled states work.
