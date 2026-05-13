@@ -1,49 +1,70 @@
-# Handoff — Phase 46: Accordion ease-out animation in Settings
+# Handoff — Phase 47: Theme picker refresh after plugin install/uninstall
 
-> Phase 46 session shipped (2026-05-12, commit aa69ad0).
-> 1016 pytest + 189 Vitest — all green. Deployed to mbair (v1.14.0).
+> Phase 47 session shipped (2026-05-12, commit f58fdc9).
+> 1016 pytest + 190 Vitest — all green. Deployed to mbair (v1.14.0).
 
 ## §1 Current state
 
-- **mbair**: commit aa69ad0 deployed and healthy (`/healthz` → ok, v1.14.0).
+- **mbair**: commit f58fdc9 deployed and healthy (`/healthz` → ok, v1.14.0).
 - **chatwire-theme-rosepine**: installed on mbair from git+ssh;
   `GET /api/ui/plugin-themes` returns all 3 variants (rose-pine, rose-pine-moon, rose-pine-dawn).
-- **Tests**: 1016 pytest / 189 Vitest — all green.
+- **chatwire-plugins registry**: pushed to GitHub — marketplace now shows all 6 plugins
+  (apprise, telegram, webhook, stats, theme-rosepine, example) with tags.
+- **Tests**: 1016 pytest / 190 Vitest — all green.
 - **PyPI**: v1.14.0 (no version bump — pure frontend, deploy via git+ssh).
 - **Deploy pipeline**: `dist/` committed to git. Deploy via pip --force-reinstall
   --no-deps from git+ssh works end-to-end.
 - **Open bugs**: 0.
 
-## §2 What shipped in Phase 46 (2026-05-12)
+## §2 What shipped in Phase 47 (2026-05-12)
 
-### Accordion ease-out animation in Settings
+### Theme picker refresh after plugin install/uninstall
 
-The Radix UI accordion in Settings previously snapped open/closed with no
-animation (the `animate-accordion-down` / `animate-accordion-up` Tailwind
-classes were referenced in `accordion.tsx` but never defined).
+**Problem**: Installing or removing a theme plugin via the marketplace required
+a full page reload before the new (or removed) schemes appeared in the Settings
+theme picker (`useTheme`'s `pluginSchemes` state was fetched only once on mount).
 
-**Fix (`web/frontend/src/index.css`):**
-- Two new `@keyframes` blocks: `accordion-down` (height 0 → `var(--radix-accordion-content-height)`)
-  and `accordion-up` (reverse).
-- Two new Tailwind v4 `@theme` tokens: `--animate-accordion-down` and
-  `--animate-accordion-up`, each `0.2s ease-out`.
-- Radix UI injects `--radix-accordion-content-height` on the content element
-  at runtime — no JS changes needed.
-- No changes to `accordion.tsx`; existing `data-[state=open]:animate-accordion-down`
-  / `data-[state=closed]:animate-accordion-up` classes now resolve correctly.
+**Fix (`web/frontend/src/hooks/useTheme.ts`):**
+- Extracted the plugin-themes fetch into a stable `refreshPluginThemes` callback
+  (`useCallback` with `[]` deps; state setters accessed via `useRef` to avoid
+  stale-closure issues).
+- Added a `useEffect` that subscribes to the new `chatwire-plugin-themes-changed`
+  `CustomEvent` on `window`; calls `refreshPluginThemes()` whenever it fires.
+- The init effect now delegates to `refreshPluginThemes()` instead of inlining
+  the same fetch logic.
 
-**Visual QA note:** Animation timing and feel requires an interactive session
-on mbair to verify. Logic is correct — just pure CSS.
+**Fix (`web/frontend/src/pages/PluginsPage.tsx`):**
+- `InstallOverlay`: dispatches `chatwire-plugin-themes-changed` after a successful
+  install response (alongside the existing `['plugins']` and `['plugin-updates']`
+  query invalidations).
+- `removeMutation.onSuccess`: dispatches `chatwire-plugin-themes-changed` after
+  a successful uninstall (alongside the existing `['plugins']` invalidation).
+
+**Test (`web/frontend/src/hooks/useTheme.test.ts`):**
+- New test `re-fetches plugin schemes when chatwire-plugin-themes-changed fires`:
+  mocks `/api/ui/plugin-themes` to return 1 scheme on first call and 2 on second,
+  verifies `allSchemes` grows from 18 → 19 after the event fires.
+
+### chatwire-plugins registry update
+- Committed and pushed updated `plugins.json` to `github.com/allenbina/chatwire-plugins`.
+- Full catalogue now live: apprise, telegram, webhook, stats, theme-rosepine, example.
+- All entries have `tags` for the marketplace filter UI.
+- chatwire-ntfy superseded by chatwire-apprise (which has broader notification support).
+
+**Visual QA note:** The theme picker update after install/uninstall requires an
+interactive session on mbair to fully verify. Logic and event wiring are correct.
 
 ## §3 Open bugs
 
 None.
 
-## §4 Follow-ups (Phase 47+ candidates)
+## §4 Follow-ups (Phase 48+ candidates)
 
 **Theme ecosystem**:
 - Publish `chatwire-theme-rosepine` to PyPI (needs `TWINE_TOKEN` or `~/.pypirc`).
-  Then update `plugins.json` `signed:true` and test marketplace Install flow.
+  Once on PyPI, the marketplace Install button will work end-to-end without
+  git+ssh. Currently install from marketplace fails at pip because the package
+  is not on PyPI.
 - Visual QA of per-theme custom CSS editor: switch themes, verify editor changes.
 - Visual QA of theme skin ZIP: download/import buttons — needs interactive session.
 - Visual QA of theme picker dropdown with Rose Pine plugin schemes.
@@ -54,6 +75,7 @@ None.
 - Visual QA of pinnable settings pin icons + sidebar toggle buttons (Phase 44).
 - Visual QA of iOS reply ghost bubble: colors, connector, thumbnail (Phase 45).
 - Visual QA of accordion animation ease-out (Phase 46).
+- Visual QA of theme picker refresh after install/uninstall (Phase 47).
 
 **Other features**:
 - #41 Demo app on chatwire.app
@@ -61,7 +83,7 @@ None.
 - #20 Automation engine + #28 trigger grammar
 - #27 MQTT output + #23 data exposure warning
 - #65 Offline mode — already fully implemented.
-- #14 Theme plugin registration
+- #14 Theme plugin registration (registry done; PyPI publish is the remaining blocker)
 - #24 Discord server
 - #21, #22 Documentation
 - #25 Uninstaller testing
@@ -69,13 +91,36 @@ None.
 
 **Infrastructure**:
 - Set up plinux-local test env (chat.db snapshot, separate port)
-- Public repo sync: chatwire-dev → chatwire (Phases 13-46 not synced)
+- Public repo sync: chatwire-dev → chatwire (Phases 13-47 not synced)
 
 **Shared libraries for plugins** (post-RC):
 - Expose Motion (Framer Motion) on `window.__chatwire` so plugins can use
   animations without bundling their own copy. ~34KB addition to core.
 
 ## §5 Architecture notes
+
+### Theme plugin refresh event (added Phase 47)
+
+- Event name: `chatwire-plugin-themes-changed` (CustomEvent on `window`)
+- Dispatch points:
+  - `InstallOverlay` in `PluginsPage.tsx`: after `setDone(true)` in the fetch `.then()`.
+  - `removeMutation.onSuccess` in `PluginsPage.tsx`.
+- Handler: `refreshPluginThemes` callback registered via `useEffect` in `useTheme`.
+- `refreshPluginThemes`: stable `useCallback(async () => {...}, [])`.
+  - Fetches `GET /api/ui/plugin-themes`.
+  - Re-injects `<style id="chatwire-plugin-themes">` in `<head>`.
+  - Calls `setPluginSchemes(valid)` so the theme picker rerenders.
+  - Fallback check: resets stored dark/light scheme to built-ins if the stored
+    scheme is no longer in the merged list (same logic as the init effect).
+  - State setters accessed via `useRef` to avoid stale closures without adding deps.
+
+### chatwire-plugins registry (updated Phase 47)
+
+- Repo: `github.com/allenbina/chatwire-plugins` (separate git repo, nested inside
+  `chatwire-dev/chatwire-plugins/` on plinux)
+- Current entries: apprise, telegram, webhook, stats, theme-rosepine, example
+- All have `tags`, `icon`, `signed` fields.
+- Fetched by `web/registry.py::fetch_registry()` with 24 h disk cache.
 
 ### Accordion animation (added Phase 46)
 
@@ -327,9 +372,15 @@ Read docs/HANDOFF.md in full. This is your state file.
 
 git pull first — there may be commits from an interactive session.
 
-STATE: Phase 46 shipped (commit aa69ad0). 1016 pytest, 189 Vitest — all green.
-Accordion ease-out animation DONE: @keyframes accordion-down/up + Tailwind v4
---animate-* tokens wired up in index.css. Settings sections now animate smoothly.
+STATE: Phase 47 shipped (commit f58fdc9). 1016 pytest, 190 Vitest — all green.
+Theme picker refresh after plugin install/uninstall DONE: useTheme now listens
+for `chatwire-plugin-themes-changed` CustomEvent; PluginsPage dispatches it
+after install and remove; new Vitest test covers the event flow.
+Also: chatwire-plugins registry pushed to GitHub with full 6-entry catalogue.
+
+Key blocker for Option A (PyPI publish):
+  chatwire-theme-rosepine is NOT on PyPI — marketplace Install button will fail
+  at pip for this package until it is published. Requires TWINE_TOKEN or ~/.pypirc.
 
 Pick a task from §4 options:
 
@@ -339,22 +390,19 @@ Option A — Publish chatwire-theme-rosepine to PyPI so marketplace Install work
   Upload: TWINE_TOKEN=<token> python3 -m twine upload --non-interactive \
     /home/mediafront/git/chatwire-dev/chatwire-plugins/chatwire-theme-rosepine/dist/*
 
-Option B — Public repo sync: chatwire-dev → chatwire (Phases 13-46 not synced).
+Option B — Public repo sync: chatwire-dev → chatwire (Phases 13-47 not synced).
 
 Option C — #38 Photo CDN: serve user-sent photos from a local CDN endpoint
   so images load in the web UI without re-querying the bridge.
 
 Option D — #20 Automation engine / #28 trigger grammar (larger, plan first).
 
-Option E — #14 Theme plugin registration in the marketplace (update plugins.json
-  to declare theme-plugin entries, test the install/uninstall flow).
-
 VISUAL QA NOTE: pin icons in SettingsPage, sidebar toggle buttons for hiatus/reminder,
 hiatus sidebar indicator + dismiss button + countdown, hiatus SettingsPage countdown,
 reminder contacts picker, per-theme custom CSS editor, theme skin ZIP buttons, hover
 action bar, tapback tooltips, mark-all-read icon, Rose Pine theme picker, iOS
-reply ghost bubble, and accordion animation all require an interactive session on
-mbair — skip and note if headless.
+reply ghost bubble, accordion animation, and theme picker refresh after install
+all require an interactive session on mbair — skip and note if headless.
 
 Run: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 Run: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
@@ -368,7 +416,7 @@ DEPLOY:
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
 After work — commit, push, deploy, and notify:
-  curl -s -d "Phase 47 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+  curl -s -d "Phase 48 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 
 NOTE: Run pytest as: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 NOTE: npm test command works — use: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
