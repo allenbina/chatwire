@@ -886,6 +886,7 @@ export function PluginsPage() {
   const [pendingToggle, setPendingToggle] = useState<boolean | null>(null)
   const [removeFor, setRemoveFor] = useState<Plugin | null>(null)
   const [updateFor, setUpdateFor] = useState<{ plugin: Plugin; update: PluginUpdate } | null>(null)
+  const [installedFilter, setInstalledFilter] = useState<'all' | 'theme'>('all')
 
   const { data, isLoading, isError } = useQuery<{ plugins: Plugin[] }>({
     queryKey: ['plugins'],
@@ -906,6 +907,10 @@ export function PluginsPage() {
   )
 
   const plugins = data?.plugins ?? []
+  const filteredPlugins =
+    installedFilter === 'theme'
+      ? plugins.filter((p) => p.tags.includes('theme'))
+      : plugins
   const installedNames = new Set(plugins.flatMap((p) => [p.name, p.dist_name ?? ''].filter(Boolean)))
 
   const enableMutation = useMutation({
@@ -986,6 +991,26 @@ export function PluginsPage() {
                 Installed
               </h2>
 
+              {/* Filter tabs */}
+              <div className="flex gap-1 mb-3" role="tablist" aria-label="Filter installed plugins">
+                {(['all', 'theme'] as const).map((f) => (
+                  <button
+                    key={f}
+                    role="tab"
+                    aria-selected={installedFilter === f}
+                    onClick={() => setInstalledFilter(f)}
+                    className={cn(
+                      'text-[11px] px-2 py-0.5 rounded-full border transition-colors',
+                      installedFilter === f
+                        ? 'bg-primary text-primary-foreground border-primary'
+                        : 'border-border text-muted-foreground hover:border-primary hover:text-primary',
+                    )}
+                  >
+                    {f === 'all' ? 'All' : 'Themes'}
+                  </button>
+                ))}
+              </div>
+
               {isLoading && (
                 <p className="text-sm text-muted-foreground animate-pulse">Loading plugins…</p>
               )}
@@ -995,10 +1020,13 @@ export function PluginsPage() {
               {!isLoading && !isError && plugins.length === 0 && (
                 <p className="text-sm text-muted-foreground">No plugins installed.</p>
               )}
+              {!isLoading && !isError && plugins.length > 0 && filteredPlugins.length === 0 && (
+                <p className="text-sm text-muted-foreground">No theme plugins installed.</p>
+              )}
 
-              {!isLoading && !isError && plugins.length > 0 && (
+              {!isLoading && !isError && filteredPlugins.length > 0 && (
                 <Accordion type="multiple" className="w-full">
-                  {plugins.map((plugin) => (
+                  {filteredPlugins.map((plugin) => (
                     <PluginRow
                       key={plugin.name}
                       plugin={plugin}
