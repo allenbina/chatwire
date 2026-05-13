@@ -1,73 +1,52 @@
-# Handoff — Phase 39: Reminder contacts picker
+# Handoff — Phase 40: Hiatus mode sidebar indicator
 
-> Phase 39 session shipped (2026-05-12, commit 6ca1b65).
-> 1010 pytest + 176 Vitest — all green. Deployed to mbair (v1.14.0).
+> Phase 40 session shipped (2026-05-12, commit 7a84495).
+> 1010 pytest + 179 Vitest — all green. Deployed to mbair (v1.14.0).
 
 ## §1 Current state
 
-- **mbair**: commit 6ca1b65 deployed and healthy (`/healthz` → ok, v1.14.0).
-- **chatwire-theme-rosepine**: still installed on mbair from git+ssh;
+- **mbair**: commit 7a84495 deployed and healthy (`/healthz` → ok, v1.14.0).
+- **chatwire-theme-rosepine**: installed on mbair from git+ssh;
   `GET /api/ui/plugin-themes` returns all 3 variants (rose-pine, rose-pine-moon, rose-pine-dawn).
-- **Tests**: 1010 pytest / 176 Vitest — all green.
-- **PyPI**: v1.14.0 (no version bump — feature is pure Python + frontend, no version bump protocol
-  followed since deploy is via git+ssh).
+- **Tests**: 1010 pytest / 179 Vitest — all green.
+- **PyPI**: v1.14.0 (no version bump — feature is pure frontend, deploy via git+ssh).
 - **Deploy pipeline**: `dist/` committed to git. Deploy via pip --force-reinstall
   --no-deps from git+ssh works end-to-end.
 - **Open bugs**: 0.
 
-## §2 What shipped in Phase 39 (2026-05-12)
+## §2 What shipped in Phase 40 (2026-05-12)
 
-### Feature: Reminder contacts picker (#53)
+### Feature: Hiatus mode sidebar indicator
 
-Settings › Notifications › Reminder timers now includes a contact picker
-that lets users limit daily reminders to a specific subset of their
-whitelisted contacts.
+When hiatus mode is active (`hiatus_enabled: true` in config), a small amber
+"Hiatus ON" banner appears in the sidebar above the offline banner.
 
 **Behavior:**
-- Empty selection (default) = watch all contacts (preserves existing behavior).
-- Checking a contact = store all of that contact's handles in
-  `cfg["web"]["reminder_contacts"]`; the daily reminder logic already filters
-  by handle set.
+- Banner is hidden by default (fetch pending or `hiatus_enabled: false`).
+- Shows immediately when the page loads if hiatus is already on.
+- Refreshes on window focus (`refetchOnWindowFocus: true`), no background polling.
+- Sits above the existing "Offline" banner; both can show simultaneously.
 
-**Backend (`web/api_ui.py`):**
-- `GET /api/ui/settings/notifications` now returns `reminder_contacts: list[str]`.
-- Non-list or missing config values fall back to `[]` without crashing.
+**Frontend (`web/frontend/src/components/Layout.tsx`):**
+- Added `PauseCircle` import from lucide-react.
+- Added `useQuery` for `/api/ui/settings/notifications` with `staleTime: Infinity`
+  and `refetchOnWindowFocus: true`; derives `hiatusEnabled: boolean`.
+- Conditionally renders amber banner (`bg-warning/10 border-warning/20 text-warning`)
+  between the conversation list and the offline banner.
 
-**Backend (`web/main.py`):**
-- `POST /api/settings/reminder_settings` now accepts `reminder_contacts`
-  (JSON-encoded array of handle strings, default `"[]"`).
-- Parses the JSON list, strips whitespace, drops blank entries, validates it
-  is a list (raises HTTP 400 otherwise), then saves to `cfg["web"]["reminder_contacts"]`.
+**Tests (`web/frontend/src/components/Layout.test.tsx`, 3 new tests → 179 total):**
+- `shows "Hiatus ON" banner when hiatus_enabled is true`
+- `does NOT show "Hiatus ON" banner when hiatus_enabled is false`
+- `does NOT show "Hiatus ON" banner before the fetch resolves`
 
-**Frontend (`web/frontend/src/pages/SettingsPage.tsx`):**
-- `NotificationsSection` fetches `/api/ui/settings/whitelist/grouped` to get
-  names and handles for all whitelisted contacts.
-- `reminderHandles: string[]` state is initialised from `data.reminder_contacts`
-  via `useEffect` when the server data first loads.
-- `toggleReminderContact(handles, checked)` adds or removes all of a contact's
-  handles atomically.
-- A scrollable checkbox list (`max-h-48`, `overflow-y-auto`) renders each
-  whitelisted contact by name; unknown handles render in monospace font.
-- Empty whitelist shows "No whitelisted contacts found." rather than an empty box.
-- Form `onSubmit` appends `reminder_contacts` as a JSON string to the FormData
-  before calling `reminderMut.mutate(fd)`.
-
-**Tests (`tests/test_hiatus_reminder_settings.py`, +13 tests → 41 total):**
-- `TestReminderContactsGetEndpoint` — 6 tests: contacts returned, default [],
-  empty list config, non-list fallback, None fallback, no leakage from
-  notifications section.
-- `TestReminderContactsPostParsing` — 7 tests: valid list, empty list,
-  whitespace stripped, blank strings removed, non-list JSON raises, invalid
-  JSON raises, numeric entries coerced to string.
-
-**Visual QA note:** The contacts picker requires an interactive session on
-mbair to verify rendering — skip in headless sessions.
+**Visual QA note:** Requires an interactive session on mbair to verify amber
+color rendering and banner position — skip in headless sessions.
 
 ## §3 Open bugs
 
 None.
 
-## §4 Follow-ups (Phase 40+ candidates)
+## §4 Follow-ups (Phase 41+ candidates)
 
 **Theme ecosystem**:
 - Publish `chatwire-theme-rosepine` to PyPI (needs `TWINE_TOKEN` or `~/.pypirc`).
@@ -77,6 +56,7 @@ None.
 - Visual QA of theme picker dropdown with Rose Pine plugin schemes.
 - Visual QA of hover action bar, tapback tooltips, mark-all-read icon (Phase 33).
 - Visual QA of reminder contacts picker (Phase 39).
+- Visual QA of hiatus sidebar indicator (Phase 40).
 
 **Other features**:
 - #41 Demo app on chatwire.app
@@ -91,14 +71,24 @@ None.
 - #21, #22 Documentation
 - #25 Uninstaller testing
 - #1 Mac DMG, #2 Custom marketplaces
-- E — Hiatus mode indicator/banner in main UI ("Hiatus ON" label in sidebar footer
-  when active).
 
 **Infrastructure**:
 - Set up plinux-local test env (chat.db snapshot, separate port)
-- Public repo sync: chatwire-dev → chatwire (Phases 13-39 not synced)
+- Public repo sync: chatwire-dev → chatwire (Phases 13-40 not synced)
 
 ## §5 Architecture notes
+
+### Hiatus sidebar indicator (added Phase 40)
+
+- Query key: `['hiatus-status']`
+- Endpoint: `GET /api/ui/settings/notifications` (shared with SettingsPage)
+- `staleTime: Infinity` — no background polling; hiatus rarely changes
+- `refetchOnWindowFocus: true` — fresh state when user returns to the tab
+- Banner position: between `ConversationList` and the "Offline" banner,
+  inside `SidebarContent` in `Layout.tsx`
+- Color: `bg-warning/10 border-warning/20 text-warning` (amber; defined CSS var)
+- Icon: `PauseCircle` from lucide-react (w-3.5 h-3.5)
+- No dismiss button — reflects live config state, not a notification
 
 ### Reminder contacts filter (added Phase 39)
 
@@ -262,10 +252,11 @@ Two distinct config sections:
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Phase 39 complete (commit 6ca1b65). 1010 pytest, 176 Vitest — all green.
-Feature: Reminder contacts picker. Settings › Notifications › Reminder timers
-now has a scrollable checkbox list of whitelisted contacts. Selecting contacts
-limits daily reminders to those people only; empty = watch all (default).
+STATE: Phase 40 complete (commit 7a84495). 1010 pytest, 179 Vitest — all green.
+Feature: Hiatus mode sidebar indicator. When hiatus_enabled=true, an amber
+"Hiatus ON" banner (PauseCircle icon + text) appears in the sidebar above
+the offline banner. Fetched once at mount from /api/ui/settings/notifications,
+refreshed on window focus, no polling.
 Deployed to mbair (v1.14.0, healthy).
 PyPI publish still blocked (needs TWINE_TOKEN or ~/.pypirc).
 
@@ -277,21 +268,21 @@ Option A — Publish chatwire-theme-rosepine to PyPI so marketplace Install work
   Upload: TWINE_TOKEN=<token> python3 -m twine upload --non-interactive \
     /home/mediafront/git/chatwire-dev/chatwire-plugins/chatwire-theme-rosepine/dist/*
 
-Option B — Hiatus mode sidebar indicator: show a small "Hiatus ON" badge or
-  label in the sidebar footer (Layout.tsx) when hiatus_enabled=true. Fetch
-  /api/ui/settings/notifications once at mount; no polling needed (hiatus mode
-  is rarely changed). Dismiss/clear button optional.
+Option B — Public repo sync: chatwire-dev → chatwire (Phases 13-40 not synced).
 
-Option C — Public repo sync: chatwire-dev → chatwire (Phases 13-39 not synced).
-
-Option D — #36 Pinnable settings: let users pin specific settings toggles to the
+Option C — #36 Pinnable settings: let users pin specific settings toggles to the
   sidebar footer for one-click access without navigating to Settings.
 
-Option E — #38 Photo CDN or #14 theme plugin registration.
+Option D — #38 Photo CDN or #14 theme plugin registration.
 
-VISUAL QA NOTE: reminder contacts picker, per-theme custom CSS editor, theme skin
-ZIP buttons, hover action bar, tapback tooltips, mark-all-read icon, and Rose Pine
-theme picker all require an interactive session on mbair — skip and note if headless.
+Option E — Hiatus dismiss: add an optional "End Hiatus" button to the sidebar
+  banner that fires POST /api/settings/hiatus_settings with hiatus_enabled=false,
+  then invalidates the ['hiatus-status'] query.
+
+VISUAL QA NOTE: hiatus sidebar indicator, reminder contacts picker, per-theme
+custom CSS editor, theme skin ZIP buttons, hover action bar, tapback tooltips,
+mark-all-read icon, and Rose Pine theme picker all require an interactive session
+on mbair — skip and note if headless.
 
 Run: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 Run: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
@@ -305,7 +296,8 @@ DEPLOY:
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
 After work — commit, push, deploy, and notify:
-  curl -s -d "Phase 40 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+  curl -s -d "Phase 41 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 
 NOTE: Run pytest as: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
+NOTE: npm test command works — use: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
 ```
