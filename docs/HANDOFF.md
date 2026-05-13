@@ -1,60 +1,60 @@
-# Handoff — Phase 44: Pinnable settings sidebar toggles
+# Handoff — Phase 45: iOS-style reply quote ghost bubble (Bug 12)
 
-> Phase 44 session shipped (2026-05-12, commit 580c0e1).
-> 1016 pytest + 183 Vitest — all green. Deployed to mbair (v1.14.0).
+> Phase 45 session shipped (2026-05-12, commit 24046f3).
+> 1016 pytest + 189 Vitest — all green. Deployed to mbair (v1.14.0).
 
 ## §1 Current state
 
-- **mbair**: commit 580c0e1 deployed and healthy (`/healthz` → ok, v1.14.0).
+- **mbair**: commit 24046f3 deployed and healthy (`/healthz` → ok, v1.14.0).
 - **chatwire-theme-rosepine**: installed on mbair from git+ssh;
   `GET /api/ui/plugin-themes` returns all 3 variants (rose-pine, rose-pine-moon, rose-pine-dawn).
-- **Tests**: 1016 pytest / 183 Vitest — all green.
-- **PyPI**: v1.14.0 (no version bump — feature is pure frontend/config, deploy via git+ssh).
+- **Tests**: 1016 pytest / 189 Vitest — all green.
+- **PyPI**: v1.14.0 (no version bump — feature is pure frontend/backend, deploy via git+ssh).
 - **Deploy pipeline**: `dist/` committed to git. Deploy via pip --force-reinstall
   --no-deps from git+ssh works end-to-end.
 - **Open bugs**: 0.
 
-## §2 What shipped in Phase 44 (2026-05-12)
+## §2 What shipped in Phase 45 (2026-05-12)
 
-### Feature: Pinnable settings — sidebar toggle shortcuts (#36)
+### Bug 12 — iOS-style reply quote ghost bubble
 
-Users can now pin "Hiatus mode" and "Reminder timers" to the sidebar footer
-for one-click toggling without navigating to Settings.
+Replace the old left-border reply quote with a proper iOS iMessage-style ghost bubble.
 
-**New hook (`web/frontend/src/hooks/usePinnedSettings.ts`):**
-- `usePinnedSettings()` — manages `PinnableKey[]` in localStorage
-  key `chatwire-pinned-settings`.
-- Exports: `{ pinnedKeys, togglePin, isPinned }`.
-- `PinnableKey = 'hiatus_enabled' | 'reminder_enabled'`.
+**Visual design:**
+- Ghost bubble (rounded-2xl) sits above the reply message, same alignment
+  (right for sent, left for received).
+- Quoted-by-me → `bg-primary/15 border border-primary/25`; quoted text in
+  `text-primary/65`. Quoted-from-them → `bg-muted/70 border border-border/50`;
+  text in `text-foreground/60`.
+- Sender label (0.75em, semibold) above body text (0.8em, line-clamp-2).
+- Thin vertical connector (`w-0.5 h-3 rounded-full`) between ghost bubble
+  and reply bubble; aligned to bubble-tail side (`mr-3.5` / `ml-3.5`).
+- If parent was an image: 32×32 `size=thumb` thumbnail instead of text.
+- Fallback to `🖼️ Photo` when no text and no image.
+- Clicking scrolls to the parent message (same as before).
 
-**Layout.tsx:**
-- `notifData` type extended to include `reminder_enabled`, `reminder_days`,
-  `reminder_contacts` — all read from the existing `['hiatus-status']` query
-  at no extra network cost.
-- Two new mutations: `toggleHiatusMutation` and `toggleReminderMutation`
-  — each takes a boolean and POSTs to the relevant endpoint, then
-  invalidates both `['hiatus-status']` and `['settings-notifications']`.
-- Sidebar footer: renders a `PauseCircle` (hiatus) or `Bell` (reminder)
-  button for each pinned key. Button colour reflects live state
-  (`text-warning` when hiatus ON, `text-success` when reminder ON,
-  `text-muted-foreground` when OFF). `aria-pressed` set correctly.
+**Backend changes (`web/main.py`):**
+- `REPLY_PARENT_SQL`: added correlated subquery joining `message_attachment_join`
+  → `attachment` for `image_filename` (first image MIME attachment per parent).
+- `_fetch_reply_parents`: expands path via `Path.expanduser()`, checks existence,
+  includes `image_path` in the result dict only when the file is on disk.
 
-**SettingsPage.tsx:**
-- `PinButton` helper component: small `Pin`/`PinOff` icon button rendered
-  inline next to pinnable section labels.
-  - `text-primary` when pinned; `text-muted-foreground/40` when not.
-  - Title: "Pin to sidebar" / "Remove from sidebar".
-- Added `PinButton settingKey="hiatus_enabled"` to Hiatus mode section.
-- Added `PinButton settingKey="reminder_enabled"` to Reminder timers section.
+**Frontend changes:**
+- `src/api.ts`: `reply_to` type gains `image_path?: string`.
+- `src/components/MessageBubble.tsx`: `ReplyQuote` component fully rewritten.
+  No outer API changes — prop signature unchanged (`reply`, `fromMe`, `onScrollTo`),
+  but `reply` type now allows `image_path`.
+- 6 new Vitest tests in `MessageBubble.test.tsx` covering: text preview, 'You'
+  sender label, photo fallback, thumbnail rendering, aria-label, click-to-scroll.
 
-**Visual QA note:** Pin icons and sidebar toggle buttons require an interactive
-session on mbair to verify appearance and click behaviour.
+**Visual QA note:** Ghost bubble colors, connector line, and thumbnail — require
+an interactive session on mbair to verify appearance.
 
 ## §3 Open bugs
 
 None.
 
-## §4 Follow-ups (Phase 45+ candidates)
+## §4 Follow-ups (Phase 46+ candidates)
 
 **Theme ecosystem**:
 - Publish `chatwire-theme-rosepine` to PyPI (needs `TWINE_TOKEN` or `~/.pypirc`).
@@ -67,15 +67,14 @@ None.
 - Visual QA of hiatus sidebar indicator + End button + countdown (Phases 40–42).
 - Visual QA of hiatus SettingsPage countdown (Phase 43).
 - Visual QA of pinnable settings pin icons + sidebar toggle buttons (Phase 44).
+- Visual QA of iOS reply ghost bubble: colors, connector, thumbnail (Phase 45).
 
 **Other features**:
 - #41 Demo app on chatwire.app
 - #38 Photo CDN
-- #36 Pinnable settings — SHIPPED Phase 44; extend to more toggle settings if useful
 - #20 Automation engine + #28 trigger grammar
 - #27 MQTT output + #23 data exposure warning
-- #65 Offline mode — already fully implemented (useOnline hook, sidebar banner,
-  compose-box notice).
+- #65 Offline mode — already fully implemented.
 - #14 Theme plugin registration
 - #24 Discord server
 - #21, #22 Documentation
@@ -90,13 +89,26 @@ None.
 **Shared libraries for plugins** (post-RC):
 - Expose Motion (Framer Motion) on `window.__chatwire` so plugins can use
   animations without bundling their own copy. ~34KB addition to core.
-  Also consider Lottie if demand exists.
 
 **Infrastructure**:
 - Set up plinux-local test env (chat.db snapshot, separate port)
-- Public repo sync: chatwire-dev → chatwire (Phases 13-44 not synced)
+- Public repo sync: chatwire-dev → chatwire (Phases 13-45 not synced)
 
 ## §5 Architecture notes
+
+### iOS reply ghost bubble (added Phase 45)
+
+- Component: `ReplyQuote` in `MessageBubble.tsx`
+- Prop: `reply: { rowid, text, sender, image_path? }` — `sender` is `''` if parent
+  was from me, otherwise the contact's display name.
+- `parentFromMe = reply.sender === ''`
+- Ghost bubble colors:
+  - Parent from me: `bg-primary/15 border-primary/25`, text `text-primary/65`
+  - Parent from them: `bg-muted/70 border-border/50`, text `text-foreground/60`
+- Connector: `w-0.5 h-3 rounded-full`, offset `mr-3.5`/`ml-3.5` to align with tail.
+- Thumbnail: `/attachment?path=…&size=thumb` → 32×32 img when `image_path` present.
+- Backend: `REPLY_PARENT_SQL` correlated subquery on `message_attachment_join`
+  fetches first `image/%` MIME attachment for each parent message.
 
 ### Pinnable settings (added Phase 44)
 
@@ -320,30 +332,12 @@ Two distinct config sections:
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-git pull first — there are commits from the interactive session you need.
+git pull first — there may be commits from an interactive session.
 
-STATE: Phase 44 + interactive fix (commit e0e0e18). 1016 pytest, 183 Vitest — all green.
-IMPORTANT FIX: reply detection was using reply_to_guid (thread chaining) instead of
-thread_originator_guid (real replies). Fixed in main.py — real replies now show correctly.
+STATE: Phase 45 shipped (commit 24046f3). 1016 pytest, 189 Vitest — all green.
+Bug 12 DONE: iOS-style reply quote ghost bubble is live.
 
-PRIORITY — do Bug 12 first, then pick from options:
-
-Bug 12 — iOS-style reply quote visual.
-  Now that reply detection works correctly (thread_originator_guid), the reply
-  quote needs to look like iOS iMessage:
-  a) Above the reply message, show a smaller "ghost" bubble with the parent text.
-  b) The ghost bubble should be: smaller font (~0.8em), muted/lighter text color
-     (text-muted-foreground), slightly transparent background, rounded corners,
-     connected to the reply bubble below with a thin vertical line or overlapping
-     edge (like iOS does).
-  c) If the parent is from the other person, the ghost bubble aligns left with
-     their color. If from you, aligns right with your color but lighter/muted.
-  d) Truncate long parent text with ellipsis (max ~2 lines).
-  e) If parent is an image, show a tiny thumbnail (32x32) instead of text.
-  f) The current reply quote in MessageBubble.tsx should be replaced with this
-     new visual. Check how reply_to data is structured in the API response.
-
-THEN pick from options:
+Pick a task from §4 options:
 
 Option A — Publish chatwire-theme-rosepine to PyPI so marketplace Install works.
   Requires TWINE_TOKEN env var or ~/.pypirc with PyPI API token.
@@ -351,7 +345,7 @@ Option A — Publish chatwire-theme-rosepine to PyPI so marketplace Install work
   Upload: TWINE_TOKEN=<token> python3 -m twine upload --non-interactive \
     /home/mediafront/git/chatwire-dev/chatwire-plugins/chatwire-theme-rosepine/dist/*
 
-Option B — Public repo sync: chatwire-dev → chatwire (Phases 13-44 not synced).
+Option B — Public repo sync: chatwire-dev → chatwire (Phases 13-45 not synced).
 
 Option C — #38 Photo CDN: serve user-sent photos from a local CDN endpoint
   so images load in the web UI without re-querying the bridge.
@@ -361,11 +355,15 @@ Option D — #20 Automation engine / #28 trigger grammar (larger, plan first).
 Option E — #14 Theme plugin registration in the marketplace (update plugins.json
   to declare theme-plugin entries, test the install/uninstall flow).
 
+Option F — Accordion animation polish in Settings: ease-out height transition
+  instead of instant snap. Radix accordion supports CSS animation via
+  data-state; use the `[data-state=open]` / `[data-state=closed]` selectors.
+
 VISUAL QA NOTE: pin icons in SettingsPage, sidebar toggle buttons for hiatus/reminder,
 hiatus sidebar indicator + dismiss button + countdown, hiatus SettingsPage countdown,
 reminder contacts picker, per-theme custom CSS editor, theme skin ZIP buttons, hover
-action bar, tapback tooltips, mark-all-read icon, and Rose Pine theme picker all
-require an interactive session on mbair — skip and note if headless.
+action bar, tapback tooltips, mark-all-read icon, Rose Pine theme picker, and iOS
+reply ghost bubble all require an interactive session on mbair — skip and note if headless.
 
 Run: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 Run: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
@@ -379,7 +377,7 @@ DEPLOY:
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
 After work — commit, push, deploy, and notify:
-  curl -s -d "Phase 45 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+  curl -s -d "Phase 46 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 
 NOTE: Run pytest as: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 NOTE: npm test command works — use: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
