@@ -2,7 +2,7 @@
  * Vitest tests for the useTheme hook and CSS-native theme system.
  *
  * Covers:
- *   - allSchemes has 20 entries with required fields
+ *   - allSchemes has 17 entries with required fields (rose-pine family is a plugin)
  *   - allStyles has 3 entries (default / compact / flat)
  *   - applyTheme() sets data-theme attribute on <html>
  *   - applyStyle() sets data-style attribute on <html>
@@ -19,8 +19,8 @@ import { applyTheme, applyStyle, applyAccentColor, applyCustomCss, allSchemes, a
 // ---------------------------------------------------------------------------
 
 describe('allSchemes', () => {
-  it('has 20 entries', () => {
-    expect(allSchemes).toHaveLength(20)
+  it('has 17 entries (rose-pine family moved to chatwire-theme-rosepine plugin)', () => {
+    expect(allSchemes).toHaveLength(17)
   })
 
   it('each entry has name, label, isLight, swatch', () => {

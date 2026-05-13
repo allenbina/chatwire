@@ -440,6 +440,57 @@ async def ui_themes_set(theme: str = Form(...)):
     return {"ok": True, "theme": theme}
 
 
+@router.get("/plugin-themes")
+async def ui_plugin_themes():
+    """Return scheme metadata and CSS contributed by installed theme plugins.
+
+    Discovers all packages registered under the ``chatwire.themes`` entry-point
+    group.  Each module must expose:
+
+    - ``SCHEMES`` — ``list[dict]`` with keys ``name``, ``label``, ``isLight``,
+      ``swatch``.  One dict per color scheme variant.
+    - ``CSS`` — ``str`` of raw CSS containing ``[data-theme="<slug>"] { … }``
+      blocks.  Injected into the browser after the built-in schemes.css.
+
+    The frontend calls this endpoint on startup, injects the CSS, and merges the
+    scheme list into the theme-picker dropdown.  When a plugin is uninstalled,
+    its schemes disappear from the list and the browser falls back to the default
+    theme.
+    """
+    import importlib.metadata  # noqa: PLC0415
+
+    schemes: list[dict] = []
+    css_parts: list[str] = []
+
+    try:
+        eps = importlib.metadata.entry_points(group="chatwire.themes")
+    except Exception:
+        eps = []
+
+    for ep in eps:
+        try:
+            mod = ep.load()
+            if hasattr(mod, "SCHEMES") and isinstance(mod.SCHEMES, list):
+                for s in mod.SCHEMES:
+                    if isinstance(s, dict) and all(
+                        k in s for k in ("name", "label", "isLight", "swatch")
+                    ):
+                        schemes.append(
+                            {
+                                "name": str(s["name"]),
+                                "label": str(s["label"]),
+                                "isLight": bool(s["isLight"]),
+                                "swatch": str(s["swatch"]),
+                            }
+                        )
+            if hasattr(mod, "CSS") and isinstance(mod.CSS, str):
+                css_parts.append(mod.CSS)
+        except Exception:
+            pass
+
+    return {"schemes": schemes, "css": "\n".join(css_parts)}
+
+
 @router.get("/theme-packages")
 async def ui_theme_packages_list():
     """List all user-installed theme packages from ~/.chatwire/themes/*.json."""

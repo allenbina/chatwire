@@ -4,7 +4,7 @@ import ReactDOM from 'react-dom'
 import './index.css'
 import App from './App.tsx'
 import { registerSlot } from './plugins/registry.ts'
-import { applyDecorations, loadStoredDecorations, restoreThemePack } from './hooks/useTheme.ts'
+import { applyDecorations, loadStoredDecorations, restoreThemePack, restorePluginThemes } from './hooks/useTheme.ts'
 
 // Apply persisted color scheme + structural style before first render to avoid FOUC.
 document.documentElement.setAttribute(
@@ -21,6 +21,9 @@ applyDecorations(loadStoredDecorations())
 
 // Restore persisted theme pack (async — fetches CSS from server).
 restoreThemePack()
+
+// Inject CSS contributed by installed theme plugins (async — avoids FOUC for plugin schemes).
+restorePluginThemes()
 
 // ---------------------------------------------------------------------------
 // Built-in plugin registrations (lazy — not in the main bundle)

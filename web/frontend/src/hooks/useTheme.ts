@@ -33,6 +33,9 @@ const _THEME_PACK_STYLE_ID = 'chatwire-theme-pack'
 /** ID of the injected <style> element for per-theme color overrides. */
 const _THEME_OVERRIDE_STYLE_ID = 'chatwire-theme-override'
 
+/** ID of the injected <style> element for CSS contributed by theme plugins. */
+const _PLUGIN_THEMES_STYLE_ID = 'chatwire-plugin-themes'
+
 // ---------------------------------------------------------------------------
 // Scheme metadata (used by the theme picker UI)
 // ---------------------------------------------------------------------------
@@ -60,9 +63,6 @@ export const allSchemes: SchemeInfo[] = [
   { name: 'nord',                 label: 'Nord',                 isLight: false, swatch: '#88c0d0' },
   { name: 'one-dark',             label: 'One Dark',             isLight: false, swatch: '#61afef' },
   { name: 'one-light',            label: 'One Light',            isLight: true,  swatch: '#4078f2' },
-  { name: 'rose-pine',            label: 'Rosé Pine',            isLight: false, swatch: '#c4a7e7' },
-  { name: 'rose-pine-dawn',       label: 'Rosé Pine Dawn',       isLight: true,  swatch: '#907aa9' },
-  { name: 'rose-pine-moon',       label: 'Rosé Pine Moon',       isLight: false, swatch: '#c4a7e7' },
   { name: 'solarized-dark',       label: 'Solarized Dark',       isLight: false, swatch: '#268bd2' },
   { name: 'solarized-light',      label: 'Solarized Light',      isLight: true,  swatch: '#268bd2' },
   { name: 'tokyo-night',          label: 'Tokyo Night',          isLight: false, swatch: '#7aa2f7' },
@@ -284,6 +284,35 @@ export async function restoreThemePack(): Promise<void> {
   }
 }
 
+/**
+ * Restore CSS contributed by installed theme plugins on page load.
+ *
+ * Fetches ``GET /api/ui/plugin-themes`` and injects the returned CSS into
+ * a ``<style id="chatwire-plugin-themes">`` element.  Call this early (before
+ * React mounts) to avoid a flash of unstyled plugin schemes.
+ */
+export async function restorePluginThemes(): Promise<void> {
+  try {
+    const r = await fetch('/api/ui/plugin-themes', { credentials: 'same-origin' })
+    if (r.ok) {
+      const data = (await r.json()) as { schemes: SchemeInfo[]; css: string }
+      let el = document.getElementById(_PLUGIN_THEMES_STYLE_ID) as HTMLStyleElement | null
+      if (data.css) {
+        if (!el) {
+          el = document.createElement('style')
+          el.id = _PLUGIN_THEMES_STYLE_ID
+          document.head.appendChild(el)
+        }
+        el.textContent = data.css
+      } else {
+        el?.remove()
+      }
+    }
+  } catch {
+    // offline — skip
+  }
+}
+
 /** Convert a 6-digit hex color (#rrggbb) to "H S% L%" HSL string. */
 function _hexToHsl(hex: string): string {
   const h = hex.replace('#', '')
@@ -374,6 +403,7 @@ export function useTheme() {
     if (stored === 'light' || stored === 'dark') return stored
     return 'auto'
   })
+  const [pluginSchemes, setPluginSchemes] = useState<SchemeInfo[]>([])
   const [loading, setLoading] = useState(true)
 
   // Apply the correct scheme based on themeMode, reacting to autoDark/autoLight changes
@@ -449,7 +479,52 @@ export function useTheme() {
 
     const overrideP = restoreThemeOverride().catch(() => {/* best-effort */})
 
-    Promise.all([themeModeP, accentP, customCssP, overrideP]).finally(() => setLoading(false))
+    // Load CSS and scheme metadata contributed by installed theme plugins.
+    // The CSS is injected once; if a plugin is uninstalled on next reload the
+    // <style> element won't be present and any plugin-only scheme selected by
+    // the user falls back to the default (dracula / github-light).
+    const pluginThemesP = fetch('/api/ui/plugin-themes', { credentials: 'same-origin' })
+      .then((r) => r.json())
+      .then((data: { schemes: SchemeInfo[]; css: string }) => {
+        // Inject plugin CSS into <head>
+        let el = document.getElementById(_PLUGIN_THEMES_STYLE_ID) as HTMLStyleElement | null
+        if (data.css) {
+          if (!el) {
+            el = document.createElement('style')
+            el.id = _PLUGIN_THEMES_STYLE_ID
+            document.head.appendChild(el)
+          }
+          el.textContent = data.css
+        } else {
+          el?.remove()
+        }
+        // Register plugin schemes
+        const valid = (data.schemes ?? []).filter(
+          (s) => s && typeof s.name === 'string' && typeof s.label === 'string',
+        )
+        if (valid.length > 0) {
+          setPluginSchemes(valid)
+        }
+        // Fallback: if the stored dark/light scheme is not in the merged list,
+        // reset to a built-in default so the UI doesn't get stuck on a missing theme.
+        const effectiveNames = new Set([
+          ...allSchemes.map((s) => s.name),
+          ...valid.map((s) => s.name),
+        ])
+        const storedDark = localStorage.getItem(LS_KEY_AUTO_DARK) ?? 'dracula'
+        const storedLight = localStorage.getItem(LS_KEY_AUTO_LIGHT) ?? 'github-light'
+        if (!effectiveNames.has(storedDark)) {
+          localStorage.setItem(LS_KEY_AUTO_DARK, 'dracula')
+          setAutoDarkState('dracula')
+        }
+        if (!effectiveNames.has(storedLight)) {
+          localStorage.setItem(LS_KEY_AUTO_LIGHT, 'github-light')
+          setAutoLightState('github-light')
+        }
+      })
+      .catch(() => {/* offline — skip */})
+
+    Promise.all([themeModeP, accentP, customCssP, overrideP, pluginThemesP]).finally(() => setLoading(false))
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -493,7 +568,8 @@ export function useTheme() {
     customCss, setCustomCss,
     autoDark, setAutoDark,
     autoLight, setAutoLight,
-    allSchemes, allStyles,
+    allSchemes: pluginSchemes.length > 0 ? [...allSchemes, ...pluginSchemes] : allSchemes,
+    allStyles,
     loading,
   }
 }

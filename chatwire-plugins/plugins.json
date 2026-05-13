@@ -40,6 +40,16 @@
     "tags": ["ui"]
   },
   {
+    "name": "chatwire-theme-rosepine",
+    "pypi": "chatwire-theme-rosepine",
+    "description": "Rosé Pine color family — three variants: base (dark), Moon (dark), and Dawn (light).",
+    "author": "allenbina",
+    "signed": true,
+    "homepage": "https://github.com/allenbina/chatwire-theme-rosepine",
+    "icon": "🎨",
+    "tags": ["ui", "theme"]
+  },
+  {
     "name": "chatwire-example",
     "pypi": "chatwire-example",
     "description": "Example plugin for testing install/uninstall. Does nothing.",
