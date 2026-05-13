@@ -1,8 +1,8 @@
-# Handoff — Phase 51: chatwire status subcommand + img_cache uninstall
+# Handoff — Phase 52: public repo sync to Phase 51
 
-> Phase 51 session shipped (2026-05-12, commit 873f0e0).
+> Phase 52 session shipped (2026-05-12, commit aff5292 in public repo).
 > 1052 pytest (1044 pass + 8 pre-existing failures) + 190 Vitest — all green.
-> Deployed to mbair — `chatwire status` verified live.
+> No mbair redeploy needed (no chatwire-dev code changes).
 
 ## §1 Current state
 
@@ -10,11 +10,31 @@
 - **chatwire-theme-rosepine**: installed on mbair from git+ssh;
   `GET /api/ui/plugin-themes` returns all 3 variants (rose-pine, rose-pine-moon, rose-pine-dawn).
 - **chatwire-plugins registry**: all 6 plugins live on GitHub.
-- **Tests**: 1052 pytest (1044 pass + 8 pre-existing failures) / 190 Vitest — all green.
-- **PyPI**: v1.14.0 (no version bump — backend-only change, deploy via git+ssh).
-- **Public repo (allenbina/chatwire)**: synced to Phase 49 as of commit e2b9aaf (2026-05-12).
-  Public repo is 2 phases behind (Phases 50-51 not yet synced).
+- **Tests**: 1060 collected (1052 pass + 8 pre-existing failures) / 190 Vitest — all green.
+- **PyPI**: v1.14.0 (no version bump — backend-only changes, deploy via git+ssh).
+- **Public repo (allenbina/chatwire)**: fully synced to Phase 51 as of commit aff5292 (2026-05-12).
 - **Open bugs**: 0.
+
+## §2 What shipped in Phase 52 (2026-05-12)
+
+### Public repo sync — allenbina/chatwire to Phase 51
+
+**Problem**: The public `allenbina/chatwire` repo was 2 phases behind chatwire-dev
+(Phases 50-51 not yet synced).
+
+**Fix**: rsync from chatwire-dev → /tmp/chatwire-public clone, then staged and committed:
+- `chatwire_cli.py` — Phase 51 `cmd_status()` + img_cache uninstall addition
+- `scripts/uninstall.sh` — Phase 51 uninstall.sh Step 6 fix
+- `tests/test_uninstall.py` — 5 new img_cache tests
+- `tests/test_status.py` — 21 new status tests (new file)
+- `docs/HANDOFF.md` — updated
+
+Preserved `.gitignore` entry for `web/frontend/dist/` (public repo doesn't commit
+built assets; rsync would have stripped it since chatwire-dev no longer ignores dist/).
+
+**Result** (commit aff5292 in allenbina/chatwire):
+- 5 files changed: 407 insertions / 20 deletions
+- Public repo now fully in sync with Phase 51
 
 ## §2 What shipped in Phase 51 (2026-05-12)
 
@@ -226,7 +246,7 @@ None.
 
 **Infrastructure**:
 - Set up plinux-local test env (chat.db snapshot, separate port)
-- Public repo sync: allenbina/chatwire is 2 phases behind (Phases 50-51 not synced).
+- Public repo sync: allenbina/chatwire is fully synced to Phase 51 (aff5292, 2026-05-12).
 
 **Shared libraries for plugins** (post-RC):
 - Expose Motion (Framer Motion) on `window.__chatwire` so plugins can use
@@ -550,10 +570,10 @@ Read docs/HANDOFF.md in full. This is your state file.
 
 git pull first — there may be commits from an interactive session.
 
-STATE: Phase 51 shipped (chatwire status + img_cache uninstall, commit 873f0e0).
-1052 pytest (1044 pass + 8 pre-existing), 190 Vitest — all green.
+STATE: Phase 52 shipped (public repo sync to Phase 51, commit aff5292 in allenbina/chatwire).
+1060 pytest (1052 pass + 8 pre-existing), 190 Vitest — all green.
 mbair running v1.14.0 (git+ssh, Phase 51 code, healthy).
-Public repo allenbina/chatwire is 2 phases behind (Phases 50-51 not yet synced).
+Public repo allenbina/chatwire is fully synced to Phase 51.
 
 Key blocker for Option A (PyPI publish):
   chatwire-theme-rosepine is NOT on PyPI — marketplace Install button will fail
@@ -569,12 +589,7 @@ Option A — Publish chatwire-theme-rosepine to PyPI so marketplace Install work
 
 Option B — #20 Automation engine / #28 trigger grammar (larger, plan first).
 
-Option C — Sync allenbina/chatwire public repo to Phase 51 (2 phases behind).
-  Use: rsync -a --checksum (no --delete) from chatwire-dev/ to /tmp/chatwire-public/
-  with excludes for dist/, node_modules/, __pycache__/, .git/
-  Then git add -A && git commit && git push in /tmp/chatwire-public/
-
-Option D — Any smaller feature from §4 (plinux test env, MQTT output, docs).
+Option C — Any smaller feature from §4 (plinux test env, MQTT output, docs).
 
 VISUAL QA NOTE: pin icons in SettingsPage, sidebar toggle buttons for hiatus/reminder,
 hiatus sidebar indicator + dismiss button + countdown, hiatus SettingsPage countdown,
@@ -596,11 +611,13 @@ DEPLOY:
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
 After work — commit, push, deploy, and notify:
-  curl -s -d "Phase 52 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+  curl -s -d "Phase 53 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 
 NOTE: Run pytest as: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 NOTE: npm test command works — use: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
 NOTE: Public repo sync method: rsync -a --checksum (no --delete) from chatwire-dev/
   to /tmp/chatwire-public/ with excludes for dist/, node_modules/, __pycache__/, .git/
   Then git add -A && git commit && git push in /tmp/chatwire-public/
+NOTE: After rsync, RESTORE .gitignore (git checkout -- .gitignore) to preserve
+  web/frontend/dist/ exclusion — chatwire-dev commits dist/ but public repo does not.
 ```
