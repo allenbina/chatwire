@@ -116,6 +116,16 @@ None.
 - #21, #22 Documentation
 - #1 Mac DMG, #2 Custom marketplaces
 
+**Observability**:
+- Action audit logging: log user-initiated actions at INFO level with the
+  calling method/UI entry point. Format: `action — <what> (via <source>)`.
+  Examples: `action — mark_all_read (via sidebar icon)`,
+  `action — plugin_disable name=chatwire-telegram (via PluginsPage toggle)`.
+  Cover: mark-all-read, plugin enable/disable/install/uninstall, settings
+  changes, whitelist add/remove, hiatus on/off, send message. No contact
+  names in logs (per Bug 11 privacy rule — use handle or hash).
+- Enable uvicorn access logging for request timing visibility.
+
 **Infrastructure**:
 - Set up plinux-local test env (chat.db snapshot, separate port)
 
