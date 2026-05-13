@@ -160,7 +160,7 @@ class TestPermanentLockoutMessage:
                     cs._fuse.check()
         msg = str(exc_info.value)
         # Fallback URL should appear
-        assert "chatwireapp.com" in msg
+        assert "chatwire.app" in msg
 
     def test_message_omits_code_line_when_no_code(self):
         import chat_send as cs

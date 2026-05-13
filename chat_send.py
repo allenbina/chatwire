@@ -245,7 +245,7 @@ class _FuseState:
                 # Build a message that includes the challenge code + form URL
                 # so every entry point (plugins, API, CLI) shows the same info.
                 cw_code = _read_unlock_code()
-                form_url = _get_unlock_form_url() or "https://chatwireapp.com/unlock"
+                form_url = _get_unlock_form_url() or "https://chatwire.app/unlock"
                 if cw_code:
                     msg = (
                         f"Chatwire locked. Code: {cw_code}. "
