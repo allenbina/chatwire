@@ -666,6 +666,7 @@ function ColorEditorSection() {
   const [overrides, setOverrides] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState(false)
   const importRef = useRef<HTMLInputElement>(null)
+  const importZipRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     function loadForScheme() {
@@ -785,6 +786,57 @@ function ColorEditorSection() {
     }
   }
 
+  function exportSkin() {
+    if (!theme) return
+    const a = document.createElement('a')
+    a.href = `/api/ui/theme-skin/download?theme=${encodeURIComponent(theme)}`
+    a.download = `chatwire-override-${theme}.zip`
+    a.click()
+  }
+
+  async function handleImportZip(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    if (!file) return
+    try {
+      const form = new FormData()
+      form.append('file', file)
+      const r = await fetch('/api/ui/theme-skin/upload', {
+        method: 'POST',
+        credentials: 'same-origin',
+        body: form,
+      })
+      if (!r.ok) {
+        const err = (await r.json().catch(() => ({ detail: 'Upload failed' }))) as { detail?: string }
+        toast.error(err.detail ?? 'Upload failed')
+        return
+      }
+      const data = (await r.json()) as { theme: string; colors_imported: number }
+      // If the skin is for the active theme, reload overrides immediately
+      if (data.theme === theme) {
+        const r2 = await fetch(`/api/ui/theme-override?theme=${encodeURIComponent(theme)}`, {
+          credentials: 'same-origin',
+        })
+        if (r2.ok) {
+          const d2 = (await r2.json()) as { theme: string; colors: Record<string, string> }
+          setOverrides(d2.colors || {})
+          for (const [k, v] of Object.entries(d2.colors || {})) {
+            document.documentElement.style.setProperty(`--${k}`, v)
+          }
+        }
+        const r3 = await fetch('/api/ui/theme-override/css', { credentials: 'same-origin' })
+        if (r3.ok) {
+          const cssData = (await r3.json()) as { css: string }
+          applyThemeOverride(cssData.css)
+        }
+      }
+      toast.success(`Imported skin for "${data.theme}" (${data.colors_imported} colors)`)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Import failed')
+    } finally {
+      if (importZipRef.current) importZipRef.current.value = ''
+    }
+  }
+
   const groups = Array.from(new Set(COLOR_VAR_DEFS.map((v) => v.group)))
 
   return (
@@ -859,6 +911,20 @@ function ColorEditorSection() {
         </button>
         <button
           type="button"
+          onClick={exportSkin}
+          className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+        >
+          Export Skin (.zip)
+        </button>
+        <button
+          type="button"
+          onClick={() => importZipRef.current?.click()}
+          className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+        >
+          Import Skin (.zip)
+        </button>
+        <button
+          type="button"
           onClick={resetOverrides}
           className="text-xs text-muted-foreground hover:text-destructive transition-colors"
         >
@@ -871,6 +937,14 @@ function ColorEditorSection() {
           className="hidden"
           onChange={handleImportJson}
           aria-label="Import color overrides JSON"
+        />
+        <input
+          ref={importZipRef}
+          type="file"
+          accept=".zip"
+          className="hidden"
+          onChange={handleImportZip}
+          aria-label="Import color overrides skin ZIP"
         />
       </div>
     </div>

@@ -720,6 +720,130 @@ async def ui_theme_override_delete(theme: str = Query(...)):
     return {"ok": True, "theme": theme}
 
 
+# ---------------------------------------------------------------------------
+# Theme skin — portable ZIP containing override.json + manifest.json
+# Shareable like a Winamp skin: export your color tweaks, import on another
+# machine or share with another Chatwire user.
+# ---------------------------------------------------------------------------
+
+_SKIN_MAX_BYTES = 256 * 1024  # 256 KB
+
+
+@router.get("/theme-skin/download")
+async def ui_theme_skin_download(theme: str = Query(...)):
+    """Download theme color overrides as a portable ZIP skin file.
+
+    The ZIP contains:
+      - ``override.json``  — ``{"theme": "<slug>", "colors": {...}}``
+      - ``manifest.json``  — metadata (theme, exported timestamp, app name)
+
+    Returns the ZIP as ``application/zip`` with a browser-download header.
+    Downloads an empty-colors ZIP if no overrides have been saved yet.
+    """
+    import datetime  # noqa: PLC0415
+    import io as _io  # noqa: PLC0415
+    import json as _json  # noqa: PLC0415
+    import zipfile  # noqa: PLC0415
+    from web.theme_loader import _safe_name  # noqa: PLC0415
+
+    if not _safe_name(theme):
+        raise HTTPException(400, "invalid theme name")
+
+    colors: dict = {}
+    path = _THEME_OVERRIDES_DIR / f"{theme}.json"
+    if path.exists():
+        try:
+            data = _json.loads(path.read_text(encoding="utf-8"))
+            colors = data.get("colors") or {}
+        except (ValueError, OSError):
+            pass
+
+    override_payload = _json.dumps({"theme": theme, "colors": colors}, indent=2)
+    manifest_payload = _json.dumps(
+        {
+            "theme": theme,
+            "exported": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "app": "chatwire",
+        },
+        indent=2,
+    )
+
+    def _build_zip() -> bytes:
+        buf = _io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("override.json", override_payload)
+            zf.writestr("manifest.json", manifest_payload)
+        return buf.getvalue()
+
+    zip_bytes = await asyncio.to_thread(_build_zip)
+    fname = f"chatwire-override-{theme}.zip"
+    return Response(
+        content=zip_bytes,
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
+
+
+@router.post("/theme-skin/upload")
+async def ui_theme_skin_upload(file: UploadFile = File(...)):
+    """Import theme color overrides from a ZIP skin file.
+
+    The ZIP must contain ``override.json`` with keys ``theme`` (a valid
+    kebab-case slug) and ``colors`` (a dict of CSS variable overrides).
+    Unknown variable names and unsafe values are silently dropped.
+    Returns ``{"ok": true, "theme": "<slug>", "colors_imported": N}``.
+    """
+    import io as _io  # noqa: PLC0415
+    import json as _json  # noqa: PLC0415
+    import zipfile  # noqa: PLC0415
+    from web.theme_loader import _COLOR_VARS, _safe_name, _safe_value  # noqa: PLC0415
+
+    content = await file.read()
+    if len(content) > _SKIN_MAX_BYTES:
+        raise HTTPException(400, f"ZIP too large (max {_SKIN_MAX_BYTES // 1024} KB)")
+
+    try:
+        buf = _io.BytesIO(content)
+        with zipfile.ZipFile(buf, "r") as zf:
+            names = zf.namelist()
+            if "override.json" not in names:
+                raise HTTPException(400, "ZIP is missing override.json")
+            raw_bytes = zf.read("override.json")
+    except zipfile.BadZipFile:
+        raise HTTPException(400, "not a valid ZIP file")
+
+    try:
+        data = _json.loads(raw_bytes.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        raise HTTPException(400, "override.json is not valid JSON")
+
+    theme = data.get("theme", "")
+    if not isinstance(theme, str) or not _safe_name(theme):
+        raise HTTPException(400, "override.json has an invalid or missing 'theme' slug")
+
+    colors_raw = data.get("colors") or {}
+    if not isinstance(colors_raw, dict):
+        raise HTTPException(400, "override.json 'colors' must be an object")
+
+    safe_colors: dict[str, str] = {}
+    for k, v in colors_raw.items():
+        if not isinstance(k, str) or k not in _COLOR_VARS:
+            continue
+        if isinstance(v, str):
+            safe = _safe_value(v)
+            if safe:
+                safe_colors[k] = safe
+
+    _THEME_OVERRIDES_DIR.mkdir(parents=True, exist_ok=True)
+    dest = _THEME_OVERRIDES_DIR / f"{theme}.json"
+    dest.write_text(
+        _json.dumps({"theme": theme, "colors": safe_colors}, indent=2, ensure_ascii=False),
+        encoding="utf-8",
+    )
+
+    return {"ok": True, "theme": theme, "colors_imported": len(safe_colors)}
+
+
 @router.get("/settings/accent_color")
 async def ui_settings_accent_color():
     """Return the user-configured accent color override, or empty string if unset."""
