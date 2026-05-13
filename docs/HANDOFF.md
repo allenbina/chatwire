@@ -178,10 +178,41 @@ None.
 Read docs/HANDOFF.md in full. This is your state file.
 
 STATE: Phase 35 complete (commit 0c88e3b). 908 pytest, 176 Vitest — all green.
-Themes filter tab added to installed plugins section. chatwire-theme-rosepine still
-live on mbair serving 3 Rose Pine variants.
+Themes filter tab added to installed plugins section.
 
-PRIORITY (pick one):
+BUGS (fix first, in order):
+
+Bug 1 — Day/Night footer icon vanishes on click.
+  When user enables Day/Night mode in settings, the Sun/Moon icon appears in the
+  sidebar footer (Layout.tsx) but disappears immediately when clicked. The icon
+  should toggle between the day and night scheme and stay visible as long as
+  Day/Night mode is enabled (themeMode === 'auto'). Investigate state update
+  causing re-render that hides the icon.
+
+Bug 2 — Remove all Save buttons. Apply changes live.
+  Every settings change should apply immediately on change (no Save button).
+  This applies to ThemeSection, ColorEditorSection, NotificationSection,
+  SoundSection, and any other settings panels that have a Save/Apply button.
+  Use onChange/onBlur handlers to persist immediately. The Save button pattern
+  is outdated for a modern SPA — changes should feel instant.
+
+Bug 3 — Hover action bar UX overhaul.
+  Current state: hovering a message shows TWO separate popups (TapbackBar +
+  HoverActionBar). They disappear when mouse leaves the bubble, making them
+  impossible to click. Fix:
+  a) Merge into ONE horizontal bar that appears above the bubble on hover.
+  b) Left side: row of quick-reaction emoji buttons (thumbs-up, heart, haha,
+     emphasis/!!, question/?, thumbs-down) PLUS a smiley-face button that
+     opens an extended emoji picker for custom reactions.
+  c) Right side: 3 small action icons (reply, edit, unsend) separated from
+     the emojis by a thin vertical divider. Use your judgment on icon choice
+     and what looks best — match popular chat apps (Slack, Discord, iMessage).
+  d) The bar must stay visible when the mouse moves from the bubble INTO the
+     bar (use a hover group or small gap tolerance). Only dismiss when mouse
+     leaves both bubble and bar.
+  e) On mobile: triggered by 500ms long-press (existing behavior is fine).
+
+THEN pick from remaining options (do as many as time allows):
 
 Option A — Publish chatwire-theme-rosepine to PyPI so marketplace Install button works.
   Currently installed from git+ssh. To publish:
@@ -195,10 +226,6 @@ Option C — Public repo sync: chatwire-dev → chatwire (Phases 13-35 not synce
 
 Option D — Downloadable theme packages (#43): export/import a ZIP of theme override
   JSON + optional icon, shareable like a Winamp skin.
-
-VISUAL QA NOTE: hover action bar, tapback tooltips, mark-all-read icon, and
-Rose Pine theme picker with plugin schemes require interactive session on mbair
-— skip and note if headless.
 
 Run: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 Run: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
