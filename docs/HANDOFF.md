@@ -1,21 +1,71 @@
-# Handoff — Phase 64: Automation rules trigger grammar DSL
+# Handoff — Phase 65: DSL mode toggle in AutomationsSection
 
-> Phase 64 session shipped (2026-05-13, commit 3cba7bc in chatwire-dev).
-> 1291 pytest (1203 prior + 88 new) + 196 Vitest — all green.
-> mbair redeployed — healthy at v1.14.0 (git+ssh, Phase 64 code).
+> Phase 65 session shipped (2026-05-13, commit 6686d81 in chatwire-dev).
+> 1291 pytest (unchanged) + 218 Vitest (196 prior + 22 new) — all green.
+> mbair redeployed — healthy at v1.14.0 (git+ssh, Phase 65 code).
 
 ## §1 Current state
 
-- **mbair**: commit 3cba7bc deployed and healthy (`/healthz` → ok, v1.14.0).
+- **mbair**: commit 6686d81 deployed and healthy (`/healthz` → ok, v1.14.0).
 - **chatwire-theme-rosepine**: installed on mbair from git+ssh;
   `GET /api/ui/plugin-themes` returns all 3 variants.
 - **chatwire-plugins registry**: 9 plugins live on GitHub (`allenbina/chatwire-plugins`).
-- **Tests**: 1291 pytest / 196 Vitest — all green.
+- **Tests**: 1291 pytest / 218 Vitest — all green.
   Pre-existing failures: test_mcp.py (3), test_tinfoil.py (1), test_transform_pipeline.py (4) —
-  all caused by test_mcp.py closing the asyncio event loop; unrelated to Phase 64.
-- **PyPI**: v1.14.0 (no version bump — no public API changes; plugins not yet on PyPI).
-- **Public repo (allenbina/chatwire)**: synced to Phase 64 (commit 165da41, 2026-05-13).
+  all caused by test_mcp.py closing the asyncio event loop; unrelated to Phase 65.
+- **PyPI**: v1.14.0 (no version bump — frontend-only change; plugins not yet on PyPI).
+- **Public repo (allenbina/chatwire)**: synced to Phase 65 (this session).
 - **Open bugs**: 0.
+
+## §2 What shipped in Phase 65 (2026-05-13)
+
+### feat: DSL mode toggle in AutomationsSection (#28 follow-up)
+
+**Problem**: The automation rule dialog only exposed the structured form (trigger
+type drop-down + pattern input + conditions block). Power users who know the DSL
+grammar had no way to type a raw expression directly in the UI.
+
+**Fix**: Added a "Switch to DSL mode" / "Switch to structured form" toggle button
+in the Trigger section header of the rule editor dialog.
+
+**DSL mode UI**:
+- Clicking "Switch to DSL mode" replaces the trigger type select, pattern input,
+  and the entire Conditions section with a single monospace `Textarea`
+  (80 px min-height) for the DSL expression.
+- A compact syntax reference is shown below the textarea:
+  `from:+1 not_from:+1 contains:word exact:hi regex:"…" in:group in:1to1 always`
+  with the operators `AND OR NOT ( )`.
+- Clicking "Switch to structured form" restores the original layout; the DSL
+  expression is discarded (reset to empty).
+- `handleSave` validates non-empty `dslExpr` when DSL mode is on.
+
+**Rule card display**:
+- A "DSL" badge replaces the trigger type pill for DSL rules.
+- The DSL expression (truncated, full text in `title`) is shown instead of the
+  `"pattern"` pill.
+
+**Files changed**:
+- `web/frontend/src/pages/SettingsPage.tsx`:
+  - `TriggerType` union gains `'dsl'`.
+  - `AutomationRuleForm` gains `dslMode: boolean` and `dslExpr: string`.
+  - `_EMPTY_RULE_FORM` updated with `dslMode: false, dslExpr: ''`.
+  - `_formToApiRule` (exported): when `dslMode`, emits
+    `trigger: { type: 'dsl', expr }` with no conditions block; actions and
+    `stop_on_match` pass through unchanged.
+  - `_apiRuleToForm` (exported): detects `trigger.type === 'dsl'` →
+    sets `dslMode: true`, populates `dslExpr`; all structured fields reset to
+    defaults.
+  - Dialog Trigger section: toggle button + conditional rendering of DSL or
+    structured inputs.
+  - Conditions section wrapped in `{!form.dslMode && …}`.
+  - Rule card: extracts `rTrigger.expr`; renders DSL badge + expression preview.
+- `web/frontend/src/pages/AutomationsDslMode.test.tsx` (new) — **22 tests**:
+  - `_formToApiRule` DSL mode: type=dsl, expr, no conditions, stop_on_match,
+    actions pass-through, name.
+  - `_formToApiRule` structured mode: regression tests for existing behaviour.
+  - `_apiRuleToForm` DSL detection: dslMode/dslExpr populated, stop_on_match,
+    actions parsed, defaults for empty fields.
+  - `_apiRuleToForm` structured: dslMode=false, dslExpr=''.
 
 ## §2 What shipped in Phase 64 (2026-05-13)
 
@@ -214,8 +264,6 @@ None.
 **Automation rules — additional trigger types** (future):
 - `schedule` / cron-based triggers (would need APScheduler or asyncio scheduler).
 - `on_send` / outbound trigger.
-- DSL frontend integration: add a "DSL" mode toggle in `AutomationsSection`
-  so power users can type expressions directly instead of using the structured form.
 
 **Edited messages — history popover** (research needed):
 - Blocker: mbair is macOS 12 — no `date_edited` column. Needs macOS 13+ hardware
@@ -229,8 +277,7 @@ None.
 
 **Other features**:
 - #41 Demo app on chatwire.app
-- #28 Trigger grammar DSL — **shipped Phase 64**.  Frontend toggle (DSL text
-  input vs. structured form) remains as a follow-up.
+- #28 Trigger grammar DSL — **fully shipped** (backend Phase 64, frontend DSL toggle Phase 65).
 - #14 Theme plugin registration (registry done; PyPI publish is the remaining blocker)
 - #24 Discord server
 - #21, #22 Documentation
@@ -323,7 +370,17 @@ None.
 - **42 tests** in `tests/test_automations_api.py`; all use in-memory store patches
   (patch.object on `_load_rules` / `_save_rules`); Python 3.8 compatible (nested `with`).
 
-### AutomationsSection (updated Phase 63, SettingsPage.tsx)
+### AutomationsSection (updated Phase 65, SettingsPage.tsx)
+
+- **DSL mode toggle**: "Switch to DSL mode" button in Trigger section header.
+  When active: monospace Textarea for `dslExpr`; Conditions section hidden;
+  `_formToApiRule` emits `{type:'dsl', expr}`; `handleSave` requires non-empty expr.
+- **`_formToApiRule`** / **`_apiRuleToForm`**: both exported for testing.
+  `_apiRuleToForm` detects `trigger.type === 'dsl'` → `{dslMode: true, dslExpr: …}`.
+- **Rule card**: DSL badge + truncated expression instead of pattern pill.
+- **22 tests** in `web/frontend/src/pages/AutomationsDslMode.test.tsx`.
+
+### AutomationsSection (updated Phase 63)
 
 - **Query key**: `['settings-automations']` (30 s stale time).
 - **Add/Edit**: dialog approach (shadcn `<Dialog>`); form state via `useState`.
@@ -403,10 +460,10 @@ Read docs/HANDOFF.md in full. This is your state file.
 
 git pull first — there may be commits from an interactive session.
 
-STATE: Phase 64 shipped (automation rules trigger grammar DSL).
-1291 pytest (1203 prior + 88 new) + 196 Vitest — all green.
-mbair running v1.14.0 (git+ssh, Phase 64 code, healthy).
-Public repo allenbina/chatwire: synced to Phase 64 (commit 165da41, 2026-05-13).
+STATE: Phase 65 shipped (DSL mode toggle in AutomationsSection).
+1291 pytest (unchanged) + 218 Vitest — all green.
+mbair running v1.14.0 (git+ssh, Phase 65 code, healthy).
+Public repo allenbina/chatwire: synced to Phase 65 (2026-05-13).
 
 Key blockers:
   - Edit history popover (#59 follow-up): mbair is macOS 12 — no date_edited column.
@@ -426,20 +483,15 @@ Option B — Additional automation trigger types:
   `schedule` / cron-based triggers using asyncio scheduler.
   or `on_send` outbound trigger.
 
-Option C — DSL frontend integration:
-  Add a "DSL mode" toggle in AutomationsSection (SettingsPage.tsx) so
-  power users can type a DSL expression directly instead of using the
-  structured form. Requires frontend build + dist/ commit.
-
-Option D — Edited messages: history popover (blocked without macOS 13 chat.db).
+Option C — Edited messages: history popover (blocked without macOS 13 chat.db).
   If a chat.db snapshot is available at ~/chat.db or similar, use that.
   Otherwise skip — cannot verify schema on macOS 12.
 
-VISUAL QA NOTE: Automations UI (including reorder ↑/↓ buttons), data exposure modal,
-"edited" badge, pin icons, sidebar toggle buttons, hiatus indicator, reminder contacts
-picker, per-theme custom CSS editor, theme skin ZIP buttons, hover action bar, tapback
-tooltips, mark-all-read icon, Rose Pine theme picker, iOS reply ghost bubble,
-accordion animation, theme picker refresh after install, and HEIC img_cache
+VISUAL QA NOTE: Automations UI (including DSL mode toggle, reorder ↑/↓ buttons),
+data exposure modal, "edited" badge, pin icons, sidebar toggle buttons, hiatus indicator,
+reminder contacts picker, per-theme custom CSS editor, theme skin ZIP buttons, hover
+action bar, tapback tooltips, mark-all-read icon, Rose Pine theme picker, iOS reply
+ghost bubble, accordion animation, theme picker refresh after install, and HEIC img_cache
 warmer behavior all require an interactive session on mbair — skip and note if headless.
 
 Run: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
@@ -454,7 +506,7 @@ DEPLOY:
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
 After work — commit, push, deploy, and notify:
-  curl -s -d "Phase 65 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+  curl -s -d "Phase 66 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 
 NOTE: Run pytest as: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 NOTE: npm test command works — use: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
