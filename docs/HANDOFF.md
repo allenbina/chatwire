@@ -1,70 +1,87 @@
-# Handoff — Phase 36: Downloadable theme skin ZIP export/import (#43)
+# Handoff — Phase 37: Per-theme custom CSS scoping (#15)
 
-> Phase 36 session shipped (2026-05-12, commit 1b0620f).
-> 929 pytest + 176 Vitest — all green. Deployed to mbair.
+> Phase 37 session shipped (2026-05-12, commit 2cb0b70).
+> 969 pytest + 176 Vitest — all green. Deployed to mbair.
 
 ## §1 Current state
 
-- **mbair**: commit 1b0620f deployed and healthy (`/healthz` → ok, v1.14.0).
+- **mbair**: commit 2cb0b70 deployed and healthy (`/healthz` → ok, v1.14.0).
 - **chatwire-theme-rosepine**: still installed on mbair from git+ssh;
   `GET /api/ui/plugin-themes` returns all 3 variants (rose-pine, rose-pine-moon, rose-pine-dawn).
-- **Tests**: 929 pytest / 176 Vitest — all green.
+- **Tests**: 969 pytest / 176 Vitest — all green.
 - **PyPI**: v1.14.0 (no version bump — feature work, deploy from git+ssh).
 - **Deploy pipeline**: `dist/` committed to git. Deploy via pip --force-reinstall
   --no-deps from git+ssh works end-to-end.
 - **Open bugs**: 0.
 
-## §2 What shipped in Phase 36 (2026-05-12)
+## §2 What shipped in Phase 37 (2026-05-12)
 
-### Downloadable theme skin ZIP (#43)
+### Per-theme custom CSS scoping (#15)
 
-Portable "Winamp skin" format for sharing theme color overrides across machines
-and users. Implemented as a ZIP containing `override.json` + `manifest.json`.
+Users can now write CSS in the Settings › Appearance › Custom CSS editor and it
+is automatically scoped to the currently active theme. No manual `[data-theme]`
+wrappers needed.
+
+**How it works:**
+- The editor always shows (and saves) CSS for the *active* theme slug.
+- Switching themes in Settings switches the editor to that theme's CSS slot.
+- On save the raw CSS is stored in `~/.chatwire/custom-css/<slug>.css`.
+- Injection: a combined `<style id="chatwire-custom-css">` is rebuilt from all
+  stored slugs, each block wrapped with `[data-theme="slug"] { raw_css }` using
+  CSS nesting (Chrome 112+/Firefox 117+/Safari 16.5+).
+- The scoped CSS only applies when that theme is active on `<html>`.
 
 **Backend (web/api_ui.py):**
-- `GET /api/ui/theme-skin/download?theme=<slug>` — returns a ZIP with:
-  - `override.json`: `{"theme": "<slug>", "colors": {...}}`
-  - `manifest.json`: `{"theme": "<slug>", "exported": "<ISO timestamp>", "app": "chatwire"}`
-  - Downloads an empty-colors ZIP if no overrides have been saved yet.
-- `POST /api/ui/theme-skin/upload` — accepts `multipart/form-data` with a `file` field;
-  validates slug, strips unknown color vars and unsafe values, writes override file.
-  Returns `{"ok": true, "theme": "<slug>", "colors_imported": N}`.
+- `GET /api/ui/custom-css/combined` — returns:
+  - `css`: combined pre-scoped CSS for all themes
+  - `themes`: raw per-theme map `{slug: rawCss}` for editor reconciliation
+- `GET /api/ui/settings/custom_css?theme=<slug>` — returns raw CSS for a slug
+  (legacy no-param form still reads `web.custom_css` from config)
 
-**Frontend (SettingsPage.tsx — ColorEditorSection):**
-- "Export Skin (.zip)" button: creates an `<a>` pointing to the download endpoint
-  for the active theme slug, triggering a browser download.
-- "Import Skin (.zip)" button + hidden `<input accept=".zip">`: POSTs the ZIP to
-  the upload endpoint via `FormData`; if the skin is for the active theme, reloads
-  override state and re-injects CSS immediately.
-- Existing "Export JSON" / "Import JSON" buttons unchanged.
+**Backend (web/main.py):**
+- `POST /api/settings/custom_css` — accepts `{"theme": "dracula", "custom_css": "..."}`:
+  - With `theme`: saves to `~/.chatwire/custom-css/<slug>.css`; empty CSS deletes file
+  - Without `theme`: legacy path writes to `web.custom_css` in config
 
-**Tests (tests/test_theme_skin.py — 21 new tests):**
-- `TestBuildSkinZip`: valid ZIP, contains override.json + manifest.json, content integrity
-- `TestParseSkinZip`: roundtrip, unknown key stripping, unsafe value rejection,
-  bad ZIP, missing file, invalid JSON, bad slug, non-dict colors, oversized file
-- `TestSaveSkin`: writes file, overwrites existing, creates dirs
-- `TestFullRoundtrip`: build → parse → save → read-back; dirty key stripping on roundtrip
+**Frontend (src/hooks/useTheme.ts):**
+- `LS_KEY_CUSTOM_CSS_THEMES` = `'chatwire-custom-css-themes'` (JSON map, replaces old key)
+- `CustomCssThemeMap = Record<string, string>` exported type
+- `buildCombinedCustomCss(map)` — pure function, wraps each slug's CSS
+- `activeScheme` state — tracks active color scheme slug, updated in theme effect
+- `setCustomCss(css)` — saves for `activeScheme`, updates map, reinjects combined
+- `customCss` — derived from `customCssMap[activeScheme] ?? ''`
+- Mount reconciliation fetches `/api/ui/custom-css/combined`
 
-### Session note: PyPI publish blocked
-Option A (publish chatwire-theme-rosepine to PyPI) was attempted first but blocked
-headless: no `~/.pypirc`, `TWINE_TOKEN` not set in env, `twine` hung on kwalletd5
-(D-Bus keyring). Allen notified via ntfy. To unblock: add `TWINE_TOKEN` to the
+**Frontend (src/pages/SettingsPage.tsx — CustomCssSection):**
+- Shows the active scheme label in the help text
+- Placeholder simplified (no `[data-theme]` wrapper needed)
+- Draft syncs automatically when switching themes
+
+**Tests (tests/test_custom_css.py — 40 new tests):**
+- `TestSlugValidation`, `TestWriteReadDelete`, `TestCombinedCss`,
+  `TestPayloadValidation`, `TestRoundtrip`
+
+**Backward compat:**
+- Old `chatwire-custom-css` localStorage key abandoned (not migrated).
+- Old `web.custom_css` config key still readable via legacy GET endpoint.
+
+### Session note: PyPI publish still blocked
+No `~/.pypirc`, `TWINE_TOKEN` not set. To unblock: add `TWINE_TOKEN` to the
 environment or create `~/.pypirc` with the PyPI API token.
 
 ## §3 Open bugs
 
 None.
 
-## §4 Follow-ups (Phase 37+ candidates)
+## §4 Follow-ups (Phase 38+ candidates)
 
 **Theme ecosystem**:
 - Publish `chatwire-theme-rosepine` to PyPI (needs `TWINE_TOKEN` or `~/.pypirc`).
   Then update `plugins.json` `signed:true` and test marketplace Install flow.
-- Visual QA of theme skin ZIP: download/import buttons in SettingsPage — needs
-  interactive session on mbair.
-- Visual QA of theme picker dropdown with Rose Pine plugin schemes — needs interactive session.
+- Visual QA of per-theme custom CSS editor: switch themes, verify editor changes.
+- Visual QA of theme skin ZIP: download/import buttons — needs interactive session.
+- Visual QA of theme picker dropdown with Rose Pine plugin schemes.
 - Visual QA of hover action bar, tapback tooltips, mark-all-read icon (Phase 33).
-- #15 Per-theme custom CSS scoping (auto-prefix to `[data-theme="X"]`)
 
 **Other features**:
 - #53 Hiatus mode + reminders
@@ -82,9 +99,23 @@ None.
 
 **Infrastructure**:
 - Set up plinux-local test env (chat.db snapshot, separate port)
-- Public repo sync: chatwire-dev → chatwire (Phases 13-36 not synced)
+- Public repo sync: chatwire-dev → chatwire (Phases 13-37 not synced)
 
 ## §5 Architecture notes
+
+### Per-theme custom CSS (added Phase 37)
+- Storage: `~/.chatwire/custom-css/<slug>.css` (one file per theme slug)
+- `_CUSTOM_CSS_DIR = Path.home() / ".chatwire" / "custom-css"` (in api_ui.py)
+- Max size: 64 KB per theme (`_MAX_PER_THEME_CSS = 64 * 1024`)
+- Slug validation: `_safe_name(slug)` from theme_loader (`^[a-z0-9][a-z0-9-]*$`)
+- Combined endpoint: `GET /api/ui/custom-css/combined` → `{css, themes}`
+  - `css`: `[data-theme="slug"] {\nraw_css\n}` blocks joined by `\n\n`
+  - `themes`: `{slug: rawCss}` raw map for editor reconciliation
+- Frontend LS key: `chatwire-custom-css-themes` (JSON `Record<string, string>`)
+- `buildCombinedCustomCss()` in useTheme.ts: wraps each slug with `[data-theme]`
+- `activeScheme` state in hook: updated in the theme-change effect alongside `applyTheme()`
+- CSS nesting (`[data-theme] { .child { } }`) requires Chrome 112+/Firefox 117+/Safari 16.5+
+- Load order: theme CSS → plugin theme CSS → override CSS → accent override → custom CSS (last wins)
 
 ### Theme skin ZIP (added Phase 36)
 - Download endpoint: `GET /api/ui/theme-skin/download?theme=<slug>`
@@ -209,103 +240,28 @@ None.
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-git pull first — there are commits from the interactive session you need.
+STATE: Phase 37 complete (commit 2cb0b70). 969 pytest, 176 Vitest — all green.
+Per-theme custom CSS scoping (#15) shipped. chatwire-theme-rosepine still live on
+mbair from git+ssh. PyPI publish still blocked (needs TWINE_TOKEN or ~/.pypirc).
 
-STATE: Phase 36 + interactive fixes (commit 8a0f98f). 929 pytest, 176 Vitest — all green.
-ntfy spam alerts removed, notify tier removed, plugins.json updated.
+PRIORITY (pick one):
 
-BUGS (fix first, in order):
-
-Bug 1 — Day/Night footer icon vanishes on click.
-  When user enables Day/Night mode in settings, the Sun/Moon icon appears in the
-  sidebar footer (Layout.tsx) but disappears immediately when clicked. The icon
-  should toggle between the day and night scheme and stay visible as long as
-  Day/Night mode is enabled (themeMode === 'auto'). Investigate state update
-  causing re-render that hides the icon.
-
-Bug 2 — Remove all Save buttons. Apply changes live.
-  Every settings change should apply immediately on change (no Save button).
-  This applies to ThemeSection, ColorEditorSection, NotificationSection,
-  SoundSection, and any other settings panels that have a Save/Apply button.
-  Use onChange/onBlur handlers to persist immediately.
-
-Bug 3 — Hover action bar UX overhaul.
-  Current state: hovering a message shows TWO separate popups (TapbackBar +
-  HoverActionBar). They disappear when mouse leaves the bubble, making them
-  impossible to click. Fix:
-  a) Merge into ONE horizontal bar that appears above the bubble on hover.
-  b) Left side: row of quick-reaction emoji buttons (thumbs-up, heart, haha,
-     emphasis/!!, question/?, thumbs-down) PLUS a smiley-face button that
-     opens an extended emoji picker for custom reactions.
-  c) Right side: 3 small action icons (reply, edit, unsend) separated from
-     the emojis by a thin vertical divider. Use your judgment on icon choice
-     and what looks best — match popular chat apps (Slack, Discord, iMessage).
-  d) The bar must stay visible when the mouse moves from the bubble INTO the
-     bar (use a hover group or small gap tolerance). Only dismiss when mouse
-     leaves both bubble and bar.
-  e) On mobile: triggered by 500ms long-press (existing behavior is fine).
-
-Bug 4 — Plugin enable/disable doesn't actually start/stop the plugin.
-  Toggling Telegram off and back on shows nothing in logs. Plugins should only
-  run when enabled. If a plugin has on/off state, toggling off must stop it
-  (no health check, no event hooks), toggling on must start it. Health indicator
-  should show grey/off when disabled, not green.
-
-Bug 5 — Every plugin except "web" (core) must have an Uninstall button.
-  Telegram currently can't be uninstalled. All plugins should be uninstallable
-  and re-installable from the marketplace. Only the web UI itself is exempt.
-
-Bug 6 — Tinfoil Hat settings section text overflows its container.
-  The description/settings for Tinfoil Hat extend beyond the card boundary.
-  Add overflow-wrap / word-break / truncation as needed.
-
-Bug 7 — _build_push_payload() crash.
-  Push tailer is crashing with: TypeError: _build_push_payload() got an
-  unexpected keyword argument 'notify_mode'. Check web/main.py ~line 1918
-  and fix the function signature to accept notify_mode.
-
-Bug 8 — Photo gallery loads all full-size images at once.
-  Contact info media grid and grouped photo messages load full-resolution
-  images, causing 15+ second load times. Fix:
-  a) Gallery/grid views should request thumbnails (720px), not full-size.
-  b) Lightbox (click-to-expand) loads full-size on demand.
-  c) Lazy-load images below the fold (IntersectionObserver or loading="lazy").
-  d) Thumbnails exist via _thumb_for() in main.py — make sure the frontend
-     is requesting the thumbnail endpoint, not the raw attachment path.
-
-Bug 9 — Grouped photo messages need individual reactions.
-  When multiple photos are grouped in one message, users need to react to
-  individual photos. Design:
-  a) Below grouped photos, show a horizontal scrollable thumbnail strip.
-  b) Clicking a thumbnail opens it in the lightbox.
-  c) On hover/hold over a thumbnail, show the reaction bar at the top of
-     that thumbnail (same merged bar from Bug 3).
-
-Bug 10 — Whitelist page doesn't show unnamed group chats.
-  _list_named_groups() only returns groups with display_name set in chat.db.
-  Most group chats (e.g. "Girard and Jake") have empty display_name — the
-  phone generates that label from contact names, but it's not stored.
-  Fix: show ALL group chats in the whitelist. For unnamed groups, build the
-  display name from member handles resolved through CONTACTS lookup (same
-  as the phone does). Format: "Name1, Name2, and Name3" or similar.
-
-Bug 11 — Logs expose contact names (privacy issue).
-  Bridge logs show "inbound message — from: Isaac Roommate". Contact names
-  should NOT appear in logs. Replace with the handle identifier (phone/email)
-  or a short hash. Audit all log.info/log.warning/log.error calls across
-  bridge.py, web/main.py, and chat_send.py for any contact name leakage.
-
-THEN pick from remaining options (do as many as time allows):
-
-Option A — Enable uvicorn access logging so we can see request timing.
-  Add --access-log to the uvicorn args, or configure in main.py startup.
+Option A — Publish chatwire-theme-rosepine to PyPI so marketplace Install works.
+  Requires TWINE_TOKEN env var or ~/.pypirc with PyPI API token.
+  Build: python3 -m build /home/mediafront/git/chatwire-dev/chatwire-plugins/chatwire-theme-rosepine
+  Upload: TWINE_TOKEN=<token> python3 -m twine upload --non-interactive \
+    /home/mediafront/git/chatwire-dev/chatwire-plugins/chatwire-theme-rosepine/dist/*
 
 Option B — Next feature: hiatus mode (#53), photo CDN (#38), or pinnable settings (#36).
 
-Option C — Public repo sync: chatwire-dev → chatwire (Phases 13-36 not synced).
+Option C — Public repo sync: chatwire-dev → chatwire (Phases 13-37 not synced).
 
-Option D — #15 Per-theme custom CSS scoping: auto-prefix user custom CSS to
-  [data-theme="X"] { ... } so it only applies to the active theme.
+Option D — #14 Theme plugin registration: let plugins declare their theme in
+  plugins.json / marketplace metadata.
+
+VISUAL QA NOTE: per-theme custom CSS editor, theme skin ZIP buttons, hover action
+bar, tapback tooltips, mark-all-read icon, and Rose Pine theme picker all require
+an interactive session on mbair — skip and note if headless.
 
 Run: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 Run: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
@@ -319,7 +275,7 @@ DEPLOY:
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
 After work — commit, push, deploy, and notify:
-  curl -s -d "Phase 37 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+  curl -s -d "Phase 38 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 
 NOTE: Run pytest as: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 ```
