@@ -55,7 +55,7 @@ function SidebarContent() {
 
   // Hiatus status — fetched once at mount, refreshed on window focus.
   // staleTime:Infinity prevents background polling (hiatus rarely changes).
-  const { data: notifData } = useQuery<{ hiatus_enabled: boolean }>({
+  const { data: notifData } = useQuery<{ hiatus_enabled: boolean; hiatus_duration_minutes: number }>({
     queryKey: ['hiatus-status'],
     queryFn: () =>
       fetch('/api/ui/settings/notifications', { credentials: 'same-origin' }).then((r) => r.json()),
@@ -63,6 +63,23 @@ function SidebarContent() {
     refetchOnWindowFocus: true,
   })
   const hiatusEnabled = notifData?.hiatus_enabled ?? false
+  const hiatusDurationMinutes = notifData?.hiatus_duration_minutes ?? 30
+
+  const endHiatusMutation = useMutation({
+    mutationFn: () => {
+      const fd = new FormData()
+      fd.append('hiatus_enabled', 'false')
+      fd.append('hiatus_duration_minutes', String(hiatusDurationMinutes))
+      return fetch('/api/settings/hiatus_settings', {
+        method: 'POST',
+        credentials: 'same-origin',
+        body: fd,
+      }).then((r) => r.json())
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['hiatus-status'] })
+    },
+  })
 
   const markAllMutation = useMutation({
     mutationFn: markAllSeen,
@@ -95,7 +112,15 @@ function SidebarContent() {
       {hiatusEnabled && (
         <div className="px-3 py-1.5 bg-warning/10 border-t border-warning/20 flex items-center gap-1.5">
           <PauseCircle className="w-3.5 h-3.5 text-warning flex-shrink-0" aria-hidden="true" />
-          <span className="text-xs text-warning font-medium">Hiatus ON</span>
+          <span className="text-xs text-warning font-medium flex-1">Hiatus ON</span>
+          <button
+            onClick={() => endHiatusMutation.mutate()}
+            disabled={endHiatusMutation.isPending}
+            className="text-xs text-warning/70 hover:text-warning underline disabled:opacity-50"
+            aria-label="End hiatus mode"
+          >
+            End
+          </button>
         </div>
       )}
       {/* Offline banner */}

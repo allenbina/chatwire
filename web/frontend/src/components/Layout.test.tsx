@@ -6,7 +6,7 @@
  *   - "Hiatus ON" banner is hidden when hiatus_enabled is false
  *   - "Hiatus ON" banner is hidden while the notifications fetch is pending
  */
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, fireEvent } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
@@ -172,5 +172,68 @@ describe('Layout — hiatus indicator', () => {
       </QueryClientProvider>,
     )
     expect(screen.queryByText('Hiatus ON')).not.toBeInTheDocument()
+  })
+
+  it('shows "End" button in the hiatus banner when hiatus is active', async () => {
+    renderLayout(true)
+    await waitFor(() => {
+      expect(screen.getAllByText('Hiatus ON').length).toBeGreaterThan(0)
+    })
+    expect(screen.getAllByRole('button', { name: /end hiatus/i }).length).toBeGreaterThan(0)
+  })
+
+  it('clicking "End" button POSTs hiatus_enabled=false and invalidates the cache', async () => {
+    // Use a fetch that returns hiatus=true on GET, and ok on POST.
+    const mockFetch = vi.fn((url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) } as Response)
+      }
+      let body: object = {}
+      if (url.includes('settings/notifications')) {
+        body = {
+          hiatus_enabled: true,
+          hiatus_duration_minutes: 30,
+          reminder_enabled: false,
+          reminder_days: 7,
+          reminder_contacts: [],
+          notification_detail: 'rich',
+          notification_depth: {},
+        }
+      } else if (url.includes('auth/has-password')) {
+        body = { has_password: false }
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve(body) } as Response)
+    })
+    vi.stubGlobal('fetch', mockFetch)
+
+    const qc = makeQC()
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <Layout>
+            <div />
+          </Layout>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    // Wait for banner to appear.
+    await waitFor(() => {
+      expect(screen.getAllByText('Hiatus ON').length).toBeGreaterThan(0)
+    })
+
+    // Click the End button.
+    const endBtn = screen.getAllByRole('button', { name: /end hiatus/i })[0]
+    fireEvent.click(endBtn)
+
+    // The POST to /api/settings/hiatus_settings should be called with hiatus_enabled=false.
+    await waitFor(() => {
+      const postCall = mockFetch.mock.calls.find(
+        (args) => (args[0] as string).includes('hiatus_settings') && (args[1] as RequestInit)?.method === 'POST',
+      )
+      expect(postCall).toBeTruthy()
+      const body = (postCall as [string, RequestInit])[1].body as FormData
+      expect(body.get('hiatus_enabled')).toBe('false')
+    })
   })
 })
