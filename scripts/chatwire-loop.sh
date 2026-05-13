@@ -569,7 +569,7 @@ Steps:
         # Build frontend locally first (pip install from git won't run npm)
         if [[ -d "$REPO_DIR/web/frontend" ]] && command -v npm &>/dev/null; then
             echo "  Building frontend..." | tee -a "$LOG"
-            (cd "$REPO_DIR/web/frontend" && npm run build 2>>"$LOG") || true
+            (cd "$REPO_DIR/web/frontend" && npm run build >>"$LOG" 2>&1) || true
         fi
         # Push frontend dist to mbair (pip install from git won't include uncommitted dist/)
         local site="/Users/allen/.local/pipx/venvs/chatwire/lib/python3.14/site-packages/web"
