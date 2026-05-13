@@ -189,7 +189,7 @@ function SidebarContent() {
         &#x2715;
       </button>
       {/* Conversation list — starts immediately, no header */}
-      <div className="flex-1 overflow-y-auto">
+      <div className="flex-1 overflow-y-auto overscroll-contain">
         <ConversationList />
         <SlotRenderer slot="sidebar.panel" />
       </div>

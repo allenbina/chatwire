@@ -298,7 +298,7 @@ export function LogsPage() {
         <div
           ref={parentRef}
           onScroll={handleScroll}
-          className="flex-1 overflow-y-auto font-mono text-xs"
+          className="flex-1 overflow-y-auto overscroll-contain font-mono text-xs"
         >
           {filtered.length === 0 ? (
             <div className="flex items-center justify-center h-full text-muted-foreground text-sm">

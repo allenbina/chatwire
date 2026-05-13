@@ -2954,7 +2954,7 @@ export function SettingsPage() {
 
   return (
     <Layout>
-      <div className="flex-1 overflow-y-auto bg-background">
+      <div className="flex-1 overflow-y-auto overscroll-contain bg-background">
         {/* Header */}
         <header className="flex items-center gap-2 px-4 py-3 border-b border-border
                            bg-muted flex-shrink-0">

@@ -248,7 +248,7 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0, ventur
         role="log"
         aria-live="polite"
         aria-label="Conversation messages"
-        className="absolute inset-0 overflow-y-auto"
+        className="absolute inset-0 overflow-y-auto overscroll-contain"
       >
         {/* Load-older button */}
         {hasMore && (

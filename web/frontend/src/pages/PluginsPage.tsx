@@ -905,7 +905,7 @@ export function PluginsPage() {
         </div>
 
         {/* Scrollable content */}
-        <div className="flex-1 overflow-y-auto">
+        <div className="flex-1 overflow-y-auto overscroll-contain">
           <div className="max-w-2xl mx-auto px-4 py-6 space-y-8">
 
             {/* Installed section */}
