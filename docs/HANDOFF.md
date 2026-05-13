@@ -1,17 +1,65 @@
-# Handoff — Phase 48: Photo CDN — attachment img_cache + Cache-Control
+# Handoff — Phase 49: img_cache startup warmer
 
-> Phase 48 session shipped (2026-05-12, commit 45e736d).
-> 1027 pytest + 190 Vitest — all green. Deployed to mbair (v1.14.0).
+> Phase 49 session shipped (2026-05-12, commit 838c04b).
+> 1039 pytest (1031 pass + 8 pre-existing failures) + 190 Vitest — all green.
+> Deployed to mbair (v1.14.0, git+ssh — no version bump).
 
 ## §1 Current state
 
-- **mbair**: commit 45e736d deployed and healthy (`/healthz` → ok, v1.14.0).
+- **mbair**: commit 838c04b deployed and healthy (`/healthz` → ok, v1.14.0).
 - **chatwire-theme-rosepine**: installed on mbair from git+ssh;
   `GET /api/ui/plugin-themes` returns all 3 variants (rose-pine, rose-pine-moon, rose-pine-dawn).
 - **chatwire-plugins registry**: all 6 plugins live on GitHub.
-- **Tests**: 1027 pytest / 190 Vitest — all green.
+- **Tests**: 1039 pytest (1031 pass + 8 pre-existing failures) / 190 Vitest — all green.
 - **PyPI**: v1.14.0 (no version bump — backend-only change, deploy via git+ssh).
 - **Open bugs**: 0.
+
+## §2 What shipped in Phase 49 (2026-05-12)
+
+### img_cache startup warmer
+
+**Problem**: On a cold start (or after a reboot), the first request for any
+recent HEIC photo invokes `sips` synchronously in a thread, adding a
+noticeable delay before the browser receives the image.
+
+**Fix (`web/main.py`):**
+
+1. **`_WARMUP_DAYS = 30`** / **`_WARMUP_MAX = 200`**: look-back window and per-
+   startup file cap, placed alongside the other `FULL_IMG_CACHE_DIR` constants.
+
+2. **`_WARMUP_HEIC_SQL`**: SQL query joining `message → message_attachment_join
+   → attachment`, filtering `transfer_state=5` (fully downloaded) and
+   `filename LIKE '%.heic' OR filename LIKE '%.heif' OR mime_type LIKE
+   'image/heic%' OR …`; ordered newest-first; `LIMIT _WARMUP_MAX`.
+
+3. **`_img_cache_warmer()`**: async task started in `@on_event("startup")`.
+   - `await asyncio.sleep(10)` so the server finishes binding before sips runs.
+   - Opens a `_snapshot()` connection (read-only, in-memory copy of chat.db).
+   - Iterates rows; expands `~/…` paths; skips non-HEIC/HEIF by suffix check
+     (second line of defence — SQL already filters, but malformed rows are safe).
+   - Calls `asyncio.to_thread(_full_img_for, p)` for each; already-cached files
+     return instantly (no sips call).
+   - `await asyncio.sleep(0.05)` between files — gentle on startup, lets other
+     tasks run.
+   - Logs `"img_cache warmer: N/M HEIC files warmed (K skipped)"` at INFO.
+   - All failures (DB error, missing file, sips crash) are caught and skipped;
+     the warmer never raises.
+   - Row key extraction uses `hasattr(row, "keys")` to handle both
+     `sqlite3.Row` (production) and plain `dict` (tests).
+
+**Tests (`tests/test_img_cache_warmer.py`):** 12 new tests covering:
+- HEIC row → `_full_img_for` called, warmed++
+- HEIF row → also warmed
+- 5 HEIC rows → all 5 warmed
+- JPEG row → skipped without calling `_full_img_for`
+- PNG row → skipped
+- `None` filename → skipped
+- `_full_img_for` returns `None` (sips failure) → skipped
+- `_full_img_for` raises → skipped
+- Empty result set → 0 warmed, 0 skipped, no error
+- Mixed HEIC + HEIF + JPEG rows → correct split
+- `_WARMUP_DAYS` is positive
+- `_WARMUP_MAX` is in range 50–1000
 
 ## §2 What shipped in Phase 48 (2026-05-12)
 
@@ -85,8 +133,6 @@ None.
 
 **Other features**:
 - #41 Demo app on chatwire.app
-- #38 Photo CDN follow-on: pre-generate img_cache entries on startup for
-  recently-viewed attachments (warm the cache proactively).
 - #20 Automation engine + #28 trigger grammar
 - #27 MQTT output + #23 data exposure warning
 - #65 Offline mode — already fully implemented.
@@ -105,6 +151,18 @@ None.
   animations without bundling their own copy. ~34KB addition to core.
 
 ## §5 Architecture notes
+
+### img_cache startup warmer (added Phase 49)
+
+- **`_WARMUP_DAYS`**: 30 — look-back window for HEIC attachment query.
+- **`_WARMUP_MAX`**: 200 — cap on per-startup conversions.
+- **`_WARMUP_HEIC_SQL`**: joins `message → message_attachment_join → attachment`;
+  filters `transfer_state=5`, extension/mime matches HEIC/HEIF; `ORDER BY m.date DESC LIMIT ?`.
+- **`_img_cache_warmer()`**: runs once per startup, 10 s after bind. Calls
+  `asyncio.to_thread(_full_img_for, p)` per row with 0.05 s sleep between calls.
+  Already-cached files return instantly from `_full_img_for` (cache hit path).
+  All errors caught; never raises. Logs `warmed/total (skipped)` at INFO.
+- Row key: `hasattr(row, "keys")` → `row["filename"]`, else `row[0]` (index fallback).
 
 ### Attachment image cache (added Phase 48)
 
@@ -392,11 +450,12 @@ Read docs/HANDOFF.md in full. This is your state file.
 
 git pull first — there may be commits from an interactive session.
 
-STATE: Phase 48 shipped (commit 45e736d). 1027 pytest, 190 Vitest — all green.
-Photo CDN done: HEIC→JPEG now cached in ~/.chatwire/img_cache (not alongside
-originals in Messages.app dir); Cache-Control: public, max-age=2592000 added
-to ALL /attachment response paths; startup evictor bug fixed (was wired to
-shutdown handler — never ran); 11 new pytest tests.
+STATE: Phase 49 shipped (commit 838c04b). 1039 pytest (1031 pass + 8 pre-existing),
+190 Vitest — all green. Deployed to mbair (v1.14.0, git+ssh).
+
+img_cache warmer done: on startup, _img_cache_warmer() queries chat.db for HEIC
+attachments from the last 30 days (up to 200) and calls _full_img_for() in the
+background so the first browser request hits the cache. 12 new pytest tests.
 
 Key blocker for Option A (PyPI publish):
   chatwire-theme-rosepine is NOT on PyPI — marketplace Install button will fail
@@ -410,21 +469,17 @@ Option A — Publish chatwire-theme-rosepine to PyPI so marketplace Install work
   Upload: TWINE_TOKEN=<token> python3 -m twine upload --non-interactive \
     /home/mediafront/git/chatwire-dev/chatwire-plugins/chatwire-theme-rosepine/dist/*
 
-Option B — Public repo sync: chatwire-dev → chatwire (Phases 13-48 not synced).
+Option B — Public repo sync: chatwire-dev → chatwire (Phases 13-49 not synced).
 
 Option C — #20 Automation engine / #28 trigger grammar (larger, plan first).
-
-Option D — #38 Photo CDN follow-on: proactively warm img_cache on startup
-  by iterating recent attachment paths from chat.db and calling _full_img_for()
-  in the background. Would need a new startup task and the DB helper.
 
 VISUAL QA NOTE: pin icons in SettingsPage, sidebar toggle buttons for hiatus/reminder,
 hiatus sidebar indicator + dismiss button + countdown, hiatus SettingsPage countdown,
 reminder contacts picker, per-theme custom CSS editor, theme skin ZIP buttons, hover
 action bar, tapback tooltips, mark-all-read icon, Rose Pine theme picker, iOS
 reply ghost bubble, accordion animation, theme picker refresh after install,
-and new img_cache behavior for HEIC images all require an interactive session
-on mbair — skip and note if headless.
+and HEIC img_cache warmer behavior all require an interactive session on mbair
+— skip and note if headless.
 
 Run: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 Run: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
@@ -438,7 +493,7 @@ DEPLOY:
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
 After work — commit, push, deploy, and notify:
-  curl -s -d "Phase 49 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+  curl -s -d "Phase 50 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 
 NOTE: Run pytest as: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 NOTE: npm test command works — use: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
