@@ -572,7 +572,7 @@ Steps:
             (cd "$REPO_DIR/web/frontend" && npm run build >>"$LOG" 2>&1) || true
         fi
         # Push frontend dist to mbair (pip install from git won't include uncommitted dist/)
-        local site="/Users/allen/.local/pipx/venvs/chatwire/lib/python3.14/site-packages/web"
+        site="/Users/allen/.local/pipx/venvs/chatwire/lib/python3.14/site-packages/web"
         ssh mbair "rm -rf $site/frontend/dist" 2>/dev/null || true
         scp -r "$REPO_DIR/web/frontend/dist" "mbair:$site/frontend/dist" 2>/dev/null || true
         # pip install from git via deploy key — gets all Python files, new modules, everything
@@ -581,7 +581,6 @@ Steps:
         # Restart services
         ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.web" 2>/dev/null || true
         ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.bridge" 2>/dev/null || true
-        local health
         health=$(ssh mbair "/usr/bin/curl -sf localhost:8723/healthz" 2>/dev/null || echo "FAILED")
         echo "  mbair deploy: $health" | tee -a "$LOG"
 
