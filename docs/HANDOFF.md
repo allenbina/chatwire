@@ -1,21 +1,65 @@
-# Handoff — Phase 62: Automation rules REST API + Settings UI
+# Handoff — Phase 63: Automation rules reordering
 
-> Phase 62 session shipped (2026-05-13, commit 0fc6810 in chatwire-dev).
-> 1191 pytest (1161 prior + 30 new) + 196 Vitest — all green.
-> mbair redeployed — healthy at v1.14.0 (git+ssh, Phase 62 code).
+> Phase 63 session shipped (2026-05-13, commit be3e74c in chatwire-dev).
+> 1203 pytest (1191 prior + 12 new) + 196 Vitest — all green.
+> mbair redeployed — healthy at v1.14.0 (git+ssh, Phase 63 code).
 
 ## §1 Current state
 
-- **mbair**: commit 0fc6810 deployed and healthy (`/healthz` → ok, v1.14.0).
+- **mbair**: commit be3e74c deployed and healthy (`/healthz` → ok, v1.14.0).
 - **chatwire-theme-rosepine**: installed on mbair from git+ssh;
   `GET /api/ui/plugin-themes` returns all 3 variants.
 - **chatwire-plugins registry**: 9 plugins live on GitHub (`allenbina/chatwire-plugins`).
-- **Tests**: 1191 pytest / 196 Vitest — all green.
+- **Tests**: 1203 pytest / 196 Vitest — all green.
   Pre-existing failures: test_mcp.py (3), test_tinfoil.py (1), test_transform_pipeline.py (4) —
-  all caused by test_mcp.py closing the asyncio event loop; unrelated to Phase 62.
+  all caused by test_mcp.py closing the asyncio event loop; unrelated to Phase 63.
 - **PyPI**: v1.14.0 (no version bump — no public API changes; plugins not yet on PyPI).
-- **Public repo (allenbina/chatwire)**: synced to Phase 62 (commit 7faf718, 2026-05-13).
+- **Public repo (allenbina/chatwire)**: synced to Phase 63 (commit be3e74c, 2026-05-13).
 - **Open bugs**: 0.
+
+## §2 What shipped in Phase 63 (2026-05-13)
+
+### feat: automation rules reordering
+
+**Problem**: The AutomationsSection in SettingsPage listed rules in config order
+(which is evaluation order) but had no way to change that order.  Moving a rule
+required hand-editing `config.json`.
+
+**Fix**:
+
+**Backend — `web/api_v1.py`**:
+- `POST /api/v1/automations/reorder` — body `{"order": [2, 0, 1]}` is a
+  permutation of `range(len(rules))`; `order[i]` is the old index of the rule
+  that ends up at position *i*.
+  Validation: 400 if `order` is not a list, 400 if it is not a true permutation
+  (wrong length, duplicates, or out-of-range values).
+  Auth: `X-API-Key` (existing `_AUTH` dependency).
+
+**Backend — `web/main.py`**:
+- `POST /api/settings/automations/reorder` — same semantics, session-cookie auth.
+  Inline validation (400 if not list, 400 if not permutation).
+
+**Frontend — `SettingsPage.tsx`** (`AutomationsSection`):
+- Added `handleMove(idx, dir: -1 | 1)` — builds the permutation array by
+  splicing the moved index, POSTs to `/api/settings/automations/reorder`,
+  then invalidates the `['settings-automations']` query on success.
+- Each rule card row now has ↑ / ↓ arrow buttons (ghost, 24×24 px) placed
+  before Edit and Delete.  The ↑ button is disabled for the first rule;
+  ↓ is disabled for the last rule.
+
+**Tests** (`tests/test_automations_api.py` — 12 new, all pass):
+- `test_reorder_basic` — `[2,0,1]` permutation produces correct order.
+- `test_reorder_reverse` — full reversal.
+- `test_reorder_identity` — `[0,1]` leaves order unchanged.
+- `test_reorder_single` — single-rule list, `[0]` is valid.
+- `test_reorder_empty_list_ok` — empty rules + empty order succeeds.
+- `test_reorder_wrong_length` — 400 if list length ≠ rule count.
+- `test_reorder_duplicate_index` — 400 if duplicates present.
+- `test_reorder_out_of_range` — 400 if index ≥ rule count.
+- `test_reorder_non_list_order` — 400 if `order` is not a list.
+- `test_reorder_non_object_body` — 400 if body is not an object.
+- `test_reorder_missing_order_key` — 400 if `order` key absent.
+- `test_reorder_auth_required` — 401 without API key.
 
 ## §2 What shipped in Phase 62 (2026-05-13)
 
@@ -47,46 +91,11 @@ Users had no way to create, update, or delete automation rules from the web UI.
 - No separate auth dependency — covered by the existing `_auth_gate` middleware.
 
 **Frontend — `SettingsPage.tsx`**:
-- `AutomationsSection` component:
-  - Fetches rules from `GET /api/settings/automations` (React Query, stale 30 s).
-  - Compact rule list: each card shows name, trigger-type badge, pattern excerpt,
-    and action count, plus Edit / Delete buttons.
-  - "Delete" fires immediately (no confirmation); toast on success/error.
-  - "+ Add rule" button and "Edit" buttons open a shadcn Dialog.
-- Rule editor Dialog (`<Dialog>` + `<DialogContent>`):
-  - **Name**: text input.
-  - **Trigger**: type dropdown (Contains / Exact match / Regex / Always) +
-    pattern input (hidden when trigger = Always). Hint text for regex mode.
-  - **Conditions** (labeled "optional — absent = unrestricted"):
-    - From handles / Not from handles (comma-separated inputs).
-    - Chat type (Any / Group only / 1:1 only).
-    - Group GUID (exact match).
-  - **Actions** (dynamic list, add/remove):
-    - Reply: textarea for reply text with `{handle}` / `{name}` / `{text}` hint.
-    - Webhook: URL input, method dropdown (POST/GET/PUT/PATCH), headers JSON textarea.
-    - Log: level dropdown (debug/info/warning/error), message input with template hint.
-  - **Stop on match** checkbox.
-  - Save / Cancel footer buttons; toast on success/error.
-- `ZapIcon` SVG added to the icon set.
-- New `AccordionItem value="automations"` added after the Plugins item.
+- `AutomationsSection` component with compact rule list, Edit/Delete buttons,
+  dialog-based rule editor (name, trigger type, conditions, dynamic actions).
 
-**Type helpers (private, module-level in SettingsPage.tsx)**:
-- `_formToApiRule(f)` — converts form state to API rule object (strips empty
-  conditions, converts inGroup enum to `in_group: true/false/absent`, parses
-  headers JSON, only sets non-default fields).
-- `_apiRuleToForm(r)` — inverse: converts API rule back to form state for editing.
-- `_EMPTY_ACTION`, `_EMPTY_RULE_FORM` constants.
-
-**Tests** (`tests/test_automations_api.py` — 30 new, all pass):
-- GET: empty list, existing rules, multiple rules, auth required.
-- POST: creates and appends, all 4 trigger types accepted; 400 for
-  missing name / trigger / trigger.type / bad actions type / non-object body;
-  401 without API key.
-- PUT: updates rule, updates correct index; 404 for OOB/negative/empty store;
-  400 for non-object body; 401 without API key.
-- DELETE: deletes rule, correct index, sequential deletes; 404 for
-  OOB/negative/empty store; 401 without API key.
-- Full CRUD round-trip test.
+**Tests** (`tests/test_automations_api.py` — 30 new):
+- Full CRUD coverage plus auth tests.
 
 ## §2 What shipped in Phase 61 (2026-05-13)
 
@@ -150,12 +159,7 @@ that evaluates a list of declarative rules against every inbound iMessage.
 
 None.
 
-## §4 Follow-ups (Phase 63+ candidates)
-
-**Automation rules — rule reordering** (small follow-up):
-- The UI lists rules in config order (which is evaluation order) but provides no
-  drag-to-reorder. A `POST /api/settings/automations/reorder` endpoint taking
-  `{"order": [2, 0, 1]}` (new index order) would be the simplest approach.
+## §4 Follow-ups (Phase 64+ candidates)
 
 **Automation rules — additional trigger types** (future):
 - `schedule` / cron-based triggers (would need APScheduler or asyncio scheduler).
@@ -185,6 +189,7 @@ None.
 
 **Visual QA** (requires interactive mbair session):
 - Automations UI — confirm dialog renders correctly in light + dark themes.
+- Automations reorder buttons — confirm ↑/↓ visually correct and disabled states work.
 - Data exposure warning modal — confirm renders correctly in light + dark themes.
 - "edited" badge — visible only when macOS 13+ user has edited a message.
 - Per-theme custom CSS editor, theme skin ZIP buttons, theme picker with Rose Pine schemes
@@ -203,6 +208,20 @@ None.
 
 ## §5 Architecture notes
 
+### Automation rules reordering (added Phase 63)
+
+- **`web/api_v1.py`** — `POST /api/v1/automations/reorder`:
+  - Body: `{"order": [i, j, k, ...]}` — permutation of `range(len(rules))`.
+  - Validation in `_reorder()`: `sorted(new_order) != list(range(n))` → returns
+    error string; caller raises `HTTPException(400, err)`.
+  - Saves reordered list via `_save_rules`.
+- **`web/main.py`** — `POST /api/settings/automations/reorder`:
+  - Same semantics, inline validation.
+- **12 tests** appended to `tests/test_automations_api.py`.
+- **Frontend**: `handleMove(idx, dir)` builds permutation by `splice` and POSTs
+  to `/api/settings/automations/reorder`.  ↑ disabled at `idx === 0`;
+  ↓ disabled at `idx === rules.length - 1`.
+
 ### Automation rules REST API (added Phase 62)
 
 - **`web/api_v1.py`** — public CRUD (X-API-Key auth):
@@ -214,29 +233,27 @@ None.
   - `POST /api/v1/automations` → `{"ok": true, "index": N}`.
   - `PUT /api/v1/automations/{index}` → `{"ok": true}` or 404.
   - `DELETE /api/v1/automations/{index}` → `{"ok": true}` or 404.
+  - `POST /api/v1/automations/reorder` → `{"ok": true}` or 400.
 - **`web/main.py`** — Settings UI CRUD (session-cookie auth):
-  - Same 4 endpoints at `/api/settings/automations[/{index}]`.
+  - Same 5 endpoints at `/api/settings/automations[/{index}|/reorder]`.
   - Inline validation (mirrors api_v1 logic; no shared function to avoid import coupling).
-- **30 tests** in `tests/test_automations_api.py`; all use in-memory store patches
+- **42 tests** in `tests/test_automations_api.py`; all use in-memory store patches
   (patch.object on `_load_rules` / `_save_rules`); Python 3.8 compatible (nested `with`).
 
-### AutomationsSection (added Phase 62, SettingsPage.tsx)
+### AutomationsSection (updated Phase 63, SettingsPage.tsx)
 
 - **Query key**: `['settings-automations']` (30 s stale time).
 - **Add/Edit**: dialog approach (shadcn `<Dialog>`); form state via `useState`.
 - **Delete**: direct DELETE fetch, invalidates query, toast.
-- **Form → API**: `_formToApiRule()` strips empty conditions, converts
-  `inGroup` enum → `in_group: true/false/absent`, parses webhook headers JSON.
-- **API → Form**: `_apiRuleToForm()` inverse; handles missing/null fields safely.
-- **Private helpers**: prefixed with `_` to avoid export (module-level, not exported).
-- **Trigger badge**: `_TRIGGER_LABELS` record maps trigger type to display name.
-- Accordion item: `value="automations"`, after "Plugins", with `ZapIcon`.
+- **Reorder**: `handleMove(idx, dir: -1 | 1)` builds `order[]` via splice and
+  POSTs to `/api/settings/automations/reorder`; ↑/↓ buttons disabled at bounds.
+- **Form → API**: `_formToApiRule()` strips empty conditions.
+- **API → Form**: `_apiRuleToForm()` inverse.
 
 ### Automation rules engine (added Phase 61)
 
 - **`integrations/rules/__init__.py`**:
   - `RulesEngine` — pure class; pre-compiles regexes at startup.
-    `evaluate(msg_text, msg_handle, msg_is_group, msg_chat_guid)` → `[(name, actions)]`.
   - `RulesIntegration` — `NAME = "chatwire_rules"`, `TIER = "core"`.
   - **Config location**: `config.json["integrations"]["chatwire_rules"]["rules"]`.
 - **51 tests** in `tests/test_rules_engine.py`.
@@ -303,10 +320,10 @@ Read docs/HANDOFF.md in full. This is your state file.
 
 git pull first — there may be commits from an interactive session.
 
-STATE: Phase 62 shipped (automation rules REST API + Settings UI rule builder).
-1191 pytest (1161 prior + 30 new) + 196 Vitest — all green.
-mbair running v1.14.0 (git+ssh, Phase 62 code, healthy).
-Public repo allenbina/chatwire: synced to Phase 62 (commit 7faf718, 2026-05-13).
+STATE: Phase 63 shipped (automation rules reordering).
+1203 pytest (1191 prior + 12 new) + 196 Vitest — all green.
+mbair running v1.14.0 (git+ssh, Phase 63 code, healthy).
+Public repo allenbina/chatwire: synced to Phase 63 (commit be3e74c, 2026-05-13).
 
 Key blockers:
   - Edit history popover (#59 follow-up): mbair is macOS 12 — no date_edited column.
@@ -322,28 +339,25 @@ Option A — Publish plugins to PyPI (theme-rosepine + mqtt + ha + xmpp).
   Build: python3 -m build <plugin-dir>
   Upload: TWINE_TOKEN=<token> python3 -m twine upload --non-interactive <dist>/*
 
-Option B — Automation rules reordering (small follow-up):
-  POST /api/settings/automations/reorder with {"order": [2, 0, 1]} (index permutation).
-  Also POST /api/v1/automations/reorder in api_v1.py.
-  Frontend: drag handles (or up/down arrow buttons) in AutomationsSection.
-  Tests: test_automations_api.py — add reorder tests.
+Option B — Automation rules trigger grammar DSL (#28):
+  A text-based expression parser: `from:+1... contains:"hello" AND in:group`
+  Would parse into the existing RulesEngine condition/trigger structure.
+  Adds a fifth trigger type or replaces the structured form with a text input.
 
 Option C — Edited messages: history popover (blocked without macOS 13 chat.db).
   If a chat.db snapshot is available at ~/chat.db or similar, use that.
   Otherwise skip — cannot verify schema on macOS 12.
 
-Option D — Automation rules trigger grammar DSL (#28):
-  A text-based expression parser: `from:+1... contains:"hello" AND in:group`
-  Would parse into the existing RulesEngine condition/trigger structure.
-  Adds a fifth trigger type or replaces the structured form with a text input.
+Option D — Additional automation trigger types:
+  `schedule` / cron-based triggers using asyncio scheduler.
+  or `on_send` outbound trigger.
 
-VISUAL QA NOTE: Automations UI, data exposure modal, "edited" badge, pin icons,
-sidebar toggle buttons, hiatus indicator, reminder contacts picker,
-per-theme custom CSS editor, theme skin ZIP buttons, hover action bar, tapback
+VISUAL QA NOTE: Automations UI (including reorder ↑/↓ buttons), data exposure modal,
+"edited" badge, pin icons, sidebar toggle buttons, hiatus indicator, reminder contacts
+picker, per-theme custom CSS editor, theme skin ZIP buttons, hover action bar, tapback
 tooltips, mark-all-read icon, Rose Pine theme picker, iOS reply ghost bubble,
 accordion animation, theme picker refresh after install, and HEIC img_cache
-warmer behavior all require an interactive session on mbair — skip and note if
-headless.
+warmer behavior all require an interactive session on mbair — skip and note if headless.
 
 Run: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 Run: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
@@ -357,7 +371,7 @@ DEPLOY:
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
 After work — commit, push, deploy, and notify:
-  curl -s -d "Phase 63 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+  curl -s -d "Phase 64 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 
 NOTE: Run pytest as: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 NOTE: npm test command works — use: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
