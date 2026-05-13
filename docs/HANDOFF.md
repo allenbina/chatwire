@@ -1,66 +1,73 @@
-# Handoff — Phase 38: Hiatus/reminder settings config-section bug fix
+# Handoff — Phase 39: Reminder contacts picker
 
-> Phase 38 session shipped (2026-05-12, commit d18d5d4).
-> 997 pytest + 176 Vitest — all green. Deployed to mbair.
+> Phase 39 session shipped (2026-05-12, commit 6ca1b65).
+> 1010 pytest + 176 Vitest — all green. Deployed to mbair (v1.14.0).
 
 ## §1 Current state
 
-- **mbair**: commit d18d5d4 deployed and healthy (`/healthz` → ok, v1.14.0).
+- **mbair**: commit 6ca1b65 deployed and healthy (`/healthz` → ok, v1.14.0).
 - **chatwire-theme-rosepine**: still installed on mbair from git+ssh;
   `GET /api/ui/plugin-themes` returns all 3 variants (rose-pine, rose-pine-moon, rose-pine-dawn).
-- **Tests**: 997 pytest / 176 Vitest — all green.
-- **PyPI**: v1.14.0 (no version bump — bug fix, deploy from git+ssh).
+- **Tests**: 1010 pytest / 176 Vitest — all green.
+- **PyPI**: v1.14.0 (no version bump — feature is pure Python + frontend, no version bump protocol
+  followed since deploy is via git+ssh).
 - **Deploy pipeline**: `dist/` committed to git. Deploy via pip --force-reinstall
   --no-deps from git+ssh works end-to-end.
 - **Open bugs**: 0.
 
-## §2 What shipped in Phase 38 (2026-05-12)
+## §2 What shipped in Phase 39 (2026-05-12)
 
-### Bug fix: hiatus/reminder settings read from wrong config section
+### Feature: Reminder contacts picker (#53)
 
-**Root cause:**  
-`GET /api/ui/settings/notifications` (in `web/api_ui.py`) was reading
-`hiatus_enabled`, `hiatus_duration_minutes`, `reminder_enabled`, and
-`reminder_days` from `cfg["notifications"]`. But all four values are saved
-(by `POST /api/settings/hiatus_settings` and `POST /api/settings/reminder_settings`
-in `web/main.py`) into `cfg["web"]`. The backend suppression logic in
-`_hiatus_settings()` and `_reminder_settings()` also reads from `cfg["web"]`.
+Settings › Notifications › Reminder timers now includes a contact picker
+that lets users limit daily reminders to a specific subset of their
+whitelisted contacts.
 
-**Symptom:**  
-Settings › Notifications always showed factory defaults for hiatus mode and
-reminder timers — even after the user saved new values. The save was working;
-the read-back was broken.
+**Behavior:**
+- Empty selection (default) = watch all contacts (preserves existing behavior).
+- Checking a contact = store all of that contact's handles in
+  `cfg["web"]["reminder_contacts"]`; the daily reminder logic already filters
+  by handle set.
 
-**Fix (`web/api_ui.py` — `ui_settings_notifications()`):**
-- Added `web = cfg.get("web") or {}` alongside the existing `notif` dict.
-- Hiatus fields now read from `web`; push-notification fields (`detail`,
-  `notification_depth`) still read from `notif`.
-- Aligned the `hiatus_duration_minutes` default: was 10 in the GET endpoint,
-  now 30 to match `_hiatus_settings()` in `main.py`.
+**Backend (`web/api_ui.py`):**
+- `GET /api/ui/settings/notifications` now returns `reminder_contacts: list[str]`.
+- Non-list or missing config values fall back to `[]` without crashing.
 
-**Tests (`tests/test_hiatus_reminder_settings.py` — 28 new tests):**
-- `TestHiatusConfigSection` — 8 tests verifying hiatus reads from `web`,
-  defaults, and type coercion.
-- `TestReminderConfigSection` — 8 tests for reminder, same structure.
-- `TestNotificationDetailSection` — 4 tests ensuring push-notif settings
-  still come from `notifications`.
-- `TestEndToEndScenario` — 4 integration-style tests including an explicit
-  regression test ("old buggy behaviour would have passed `notifications`
-  data through").
-- `TestMainHiatusHelper` / `TestMainReminderHelper` — 4 regression-guard
-  tests for the `main.py` helpers that were always correct.
+**Backend (`web/main.py`):**
+- `POST /api/settings/reminder_settings` now accepts `reminder_contacts`
+  (JSON-encoded array of handle strings, default `"[]"`).
+- Parses the JSON list, strips whitespace, drops blank entries, validates it
+  is a list (raises HTTP 400 otherwise), then saves to `cfg["web"]["reminder_contacts"]`.
 
-**No version bump** — the fix is in the Python layer only, no frontend changes.
+**Frontend (`web/frontend/src/pages/SettingsPage.tsx`):**
+- `NotificationsSection` fetches `/api/ui/settings/whitelist/grouped` to get
+  names and handles for all whitelisted contacts.
+- `reminderHandles: string[]` state is initialised from `data.reminder_contacts`
+  via `useEffect` when the server data first loads.
+- `toggleReminderContact(handles, checked)` adds or removes all of a contact's
+  handles atomically.
+- A scrollable checkbox list (`max-h-48`, `overflow-y-auto`) renders each
+  whitelisted contact by name; unknown handles render in monospace font.
+- Empty whitelist shows "No whitelisted contacts found." rather than an empty box.
+- Form `onSubmit` appends `reminder_contacts` as a JSON string to the FormData
+  before calling `reminderMut.mutate(fd)`.
 
-### Session note: PyPI publish still blocked
-No `~/.pypirc`, `TWINE_TOKEN` not set. To unblock: add `TWINE_TOKEN` to the
-environment or create `~/.pypirc` with the PyPI API token.
+**Tests (`tests/test_hiatus_reminder_settings.py`, +13 tests → 41 total):**
+- `TestReminderContactsGetEndpoint` — 6 tests: contacts returned, default [],
+  empty list config, non-list fallback, None fallback, no leakage from
+  notifications section.
+- `TestReminderContactsPostParsing` — 7 tests: valid list, empty list,
+  whitespace stripped, blank strings removed, non-list JSON raises, invalid
+  JSON raises, numeric entries coerced to string.
+
+**Visual QA note:** The contacts picker requires an interactive session on
+mbair to verify rendering — skip in headless sessions.
 
 ## §3 Open bugs
 
 None.
 
-## §4 Follow-ups (Phase 39+ candidates)
+## §4 Follow-ups (Phase 40+ candidates)
 
 **Theme ecosystem**:
 - Publish `chatwire-theme-rosepine` to PyPI (needs `TWINE_TOKEN` or `~/.pypirc`).
@@ -69,10 +76,9 @@ None.
 - Visual QA of theme skin ZIP: download/import buttons — needs interactive session.
 - Visual QA of theme picker dropdown with Rose Pine plugin schemes.
 - Visual QA of hover action bar, tapback tooltips, mark-all-read icon (Phase 33).
+- Visual QA of reminder contacts picker (Phase 39).
 
 **Other features**:
-- #53 Hiatus mode reminder contacts UI (backend already stores `reminder_contacts`
-  list, but there is no UI to configure which contacts to watch).
 - #41 Demo app on chatwire.app
 - #38 Photo CDN
 - #36 Pinnable settings
@@ -85,23 +91,33 @@ None.
 - #21, #22 Documentation
 - #25 Uninstaller testing
 - #1 Mac DMG, #2 Custom marketplaces
+- E — Hiatus mode indicator/banner in main UI ("Hiatus ON" label in sidebar footer
+  when active).
 
 **Infrastructure**:
 - Set up plinux-local test env (chat.db snapshot, separate port)
-- Public repo sync: chatwire-dev → chatwire (Phases 13-38 not synced)
+- Public repo sync: chatwire-dev → chatwire (Phases 13-39 not synced)
 
 ## §5 Architecture notes
+
+### Reminder contacts filter (added Phase 39)
+
+- Config key: `cfg["web"]["reminder_contacts"]` — `list[str]` of handle strings.
+- Default (empty list): reminder fires for ALL overdue whitelisted contacts.
+- Non-empty list: `_fire_reminder_pushes` in `web/main.py` (line ~1980) compares
+  each row's handle (lowercased) against the set; non-matching handles are skipped.
+- GET reads from `web` section only; non-list values fall back to `[]`.
+- POST accepts JSON string `reminder_contacts`; strips whitespace, drops blanks,
+  raises HTTP 400 for non-list JSON.
+- Frontend picker uses `/api/ui/settings/whitelist/grouped` for contact names;
+  selecting a contact = adding all of that contact's `all_handles` to the filter.
 
 ### Notification settings config layout (clarified Phase 38)
 Two distinct config sections:
 - `cfg["notifications"]`: push-notification settings — `detail` ("rich" / "sender_only" /
   "private"), `notification_depth` (per-plugin map), `muted_contacts`.
-- `cfg["web"]`: everything else that the web layer owns — hiatus, reminder,
-  sounds, accent, custom CSS paths, port, bind, proxy_headers, etc.
-
-The fix in Phase 38 corrects `GET /api/ui/settings/notifications` to consult
-the right section for each key. The save routes (in `web/main.py`) were always
-correct.
+- `cfg["web"]`: everything else that the web layer owns — hiatus, reminder (enabled,
+  days, contacts), sounds, accent, custom CSS paths, port, bind, proxy_headers, etc.
 
 ### Per-theme custom CSS (added Phase 37)
 - Storage: `~/.chatwire/custom-css/<slug>.css` (one file per theme slug)
@@ -246,10 +262,11 @@ correct.
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Phase 38 complete (commit d18d5d4). 997 pytest, 176 Vitest — all green.
-Bug fix: GET /api/ui/settings/notifications was reading hiatus/reminder settings
-from cfg["notifications"] instead of cfg["web"] where they are stored. Fixed and
-tested. Deployed to mbair (v1.14.0, healthy).
+STATE: Phase 39 complete (commit 6ca1b65). 1010 pytest, 176 Vitest — all green.
+Feature: Reminder contacts picker. Settings › Notifications › Reminder timers
+now has a scrollable checkbox list of whitelisted contacts. Selecting contacts
+limits daily reminders to those people only; empty = watch all (default).
+Deployed to mbair (v1.14.0, healthy).
 PyPI publish still blocked (needs TWINE_TOKEN or ~/.pypirc).
 
 PRIORITY (pick one):
@@ -260,21 +277,21 @@ Option A — Publish chatwire-theme-rosepine to PyPI so marketplace Install work
   Upload: TWINE_TOKEN=<token> python3 -m twine upload --non-interactive \
     /home/mediafront/git/chatwire-dev/chatwire-plugins/chatwire-theme-rosepine/dist/*
 
-Option B — Reminder contacts UI: backend stores reminder_contacts list but no UI
-  exists to configure which contacts to watch. Add a contacts picker in Settings
-  › Notifications › Reminder timers.
+Option B — Hiatus mode sidebar indicator: show a small "Hiatus ON" badge or
+  label in the sidebar footer (Layout.tsx) when hiatus_enabled=true. Fetch
+  /api/ui/settings/notifications once at mount; no polling needed (hiatus mode
+  is rarely changed). Dismiss/clear button optional.
 
-Option C — Public repo sync: chatwire-dev → chatwire (Phases 13-38 not synced).
+Option C — Public repo sync: chatwire-dev → chatwire (Phases 13-39 not synced).
 
 Option D — #36 Pinnable settings: let users pin specific settings toggles to the
   sidebar footer for one-click access without navigating to Settings.
 
-Option E — Next feature: photo CDN (#38), hiatus mode indicator/banner in main
-  UI (shows "Hiatus ON" in sidebar when active), or #14 theme plugin registration.
+Option E — #38 Photo CDN or #14 theme plugin registration.
 
-VISUAL QA NOTE: per-theme custom CSS editor, theme skin ZIP buttons, hover action
-bar, tapback tooltips, mark-all-read icon, and Rose Pine theme picker all require
-an interactive session on mbair — skip and note if headless.
+VISUAL QA NOTE: reminder contacts picker, per-theme custom CSS editor, theme skin
+ZIP buttons, hover action bar, tapback tooltips, mark-all-read icon, and Rose Pine
+theme picker all require an interactive session on mbair — skip and note if headless.
 
 Run: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 Run: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
@@ -288,7 +305,7 @@ DEPLOY:
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
 After work — commit, push, deploy, and notify:
-  curl -s -d "Phase 39 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+  curl -s -d "Phase 40 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 
 NOTE: Run pytest as: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 ```
