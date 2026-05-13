@@ -1,85 +1,92 @@
-# Handoff — Phase 47: Theme picker refresh after plugin install/uninstall
+# Handoff — Phase 48: Photo CDN — attachment img_cache + Cache-Control
 
-> Phase 47 session shipped (2026-05-12, commit f58fdc9).
-> 1016 pytest + 190 Vitest — all green. Deployed to mbair (v1.14.0).
+> Phase 48 session shipped (2026-05-12, commit 45e736d).
+> 1027 pytest + 190 Vitest — all green. Deployed to mbair (v1.14.0).
 
 ## §1 Current state
 
-- **mbair**: commit f58fdc9 deployed and healthy (`/healthz` → ok, v1.14.0).
+- **mbair**: commit 45e736d deployed and healthy (`/healthz` → ok, v1.14.0).
 - **chatwire-theme-rosepine**: installed on mbair from git+ssh;
   `GET /api/ui/plugin-themes` returns all 3 variants (rose-pine, rose-pine-moon, rose-pine-dawn).
-- **chatwire-plugins registry**: pushed to GitHub — marketplace now shows all 6 plugins
-  (apprise, telegram, webhook, stats, theme-rosepine, example) with tags.
-- **Tests**: 1016 pytest / 190 Vitest — all green.
-- **PyPI**: v1.14.0 (no version bump — pure frontend, deploy via git+ssh).
-- **Deploy pipeline**: `dist/` committed to git. Deploy via pip --force-reinstall
-  --no-deps from git+ssh works end-to-end.
+- **chatwire-plugins registry**: all 6 plugins live on GitHub.
+- **Tests**: 1027 pytest / 190 Vitest — all green.
+- **PyPI**: v1.14.0 (no version bump — backend-only change, deploy via git+ssh).
 - **Open bugs**: 0.
 
-## §2 What shipped in Phase 47 (2026-05-12)
+## §2 What shipped in Phase 48 (2026-05-12)
 
-### Theme picker refresh after plugin install/uninstall
+### Photo CDN — attachment img_cache + Cache-Control
 
-**Problem**: Installing or removing a theme plugin via the marketplace required
-a full page reload before the new (or removed) schemes appeared in the Settings
-theme picker (`useTheme`'s `pluginSchemes` state was fetched only once on mount).
+**Problem 1 — HEIC cache pollution**: The old HEIC→JPEG conversion in
+`/attachment` wrote the `.jpg` file alongside the original inside
+`~/Library/Messages/Attachments` (using `p.with_suffix(".jpg")`). This
+polluted Messages.app's own directory with generated files.
 
-**Fix (`web/frontend/src/hooks/useTheme.ts`):**
-- Extracted the plugin-themes fetch into a stable `refreshPluginThemes` callback
-  (`useCallback` with `[]` deps; state setters accessed via `useRef` to avoid
-  stale-closure issues).
-- Added a `useEffect` that subscribes to the new `chatwire-plugin-themes-changed`
-  `CustomEvent` on `window`; calls `refreshPluginThemes()` whenever it fires.
-- The init effect now delegates to `refreshPluginThemes()` instead of inlining
-  the same fetch logic.
+**Problem 2 — Missing Cache-Control headers**: Only `size=thumb` and
+`pluginPayloadAttachment` responses had `Cache-Control: public, max-age=2592000`.
+`.mov`, HEIC, and the generic fallback paths had no cache header, so browsers
+re-downloaded attachments on every page load.
 
-**Fix (`web/frontend/src/pages/PluginsPage.tsx`):**
-- `InstallOverlay`: dispatches `chatwire-plugin-themes-changed` after a successful
-  install response (alongside the existing `['plugins']` and `['plugin-updates']`
-  query invalidations).
-- `removeMutation.onSuccess`: dispatches `chatwire-plugin-themes-changed` after
-  a successful uninstall (alongside the existing `['plugins']` invalidation).
+**Problem 3 — Evictor never ran**: `_thumb_cache_evictor()` was registered
+in the `@app.on_event("shutdown")` handler instead of startup, so the daily
+eviction task was never actually started.
 
-**Test (`web/frontend/src/hooks/useTheme.test.ts`):**
-- New test `re-fetches plugin schemes when chatwire-plugin-themes-changed fires`:
-  mocks `/api/ui/plugin-themes` to return 1 scheme on first call and 2 on second,
-  verifies `allSchemes` grows from 18 → 19 after the event fires.
+**Fix (`web/main.py`):**
 
-### chatwire-plugins registry update
-- Committed and pushed updated `plugins.json` to `github.com/allenbina/chatwire-plugins`.
-- Full catalogue now live: apprise, telegram, webhook, stats, theme-rosepine, example.
-- All entries have `tags` for the marketplace filter UI.
-- chatwire-ntfy superseded by chatwire-apprise (which has broader notification support).
+1. **`FULL_IMG_CACHE_DIR`** (`~/.chatwire/img_cache`): new constant for
+   full-size converted images, parallel to `THUMB_CACHE_DIR`.
+   `FULL_IMG_TTL_DAYS = 90` (shorter than thumbs — full-size files are larger).
 
-**Visual QA note:** The theme picker update after install/uninstall requires an
-interactive session on mbair to fully verify. Logic and event wiring are correct.
+2. **`_full_img_for(orig)`**: new helper, same `(path, mtime)` SHA1-keyed
+   cache pattern as `_thumb_for`. Calls `sips -s format jpeg` (no `-Z` resize).
+   Returns `Path | None`; caller falls back to raw file on `None`.
+
+3. **`_attachment_cache_evictor()`**: renamed from `_thumb_cache_evictor`;
+   now sweeps both `thumb_cache` (180-day TTL) and `img_cache` (90-day TTL)
+   in a single daily loop.
+
+4. **`/attachment` endpoint**: all `FileResponse` return paths now include
+   `headers={"Cache-Control": _ATTACHMENT_CACHE_CONTROL}` where
+   `_ATTACHMENT_CACHE_CONTROL = "public, max-age=2592000"`.
+   HEIC paths now call `_full_img_for()` (async via `asyncio.to_thread`)
+   instead of writing alongside the original.
+
+5. **Startup fix**: `_attachment_cache_evictor()` moved from shutdown handler
+   to startup handler — it now actually runs.
+
+**Tests (`tests/test_attachment_cache.py`):** 11 new tests covering:
+- `_full_img_for`: cache miss, cache hit, mtime invalidation, sips failure,
+  missing original.
+- `_thumb_for`: cache miss (verifies `-Z` flag), cache hit.
+- `_evict_cache`: old files deleted, non-existent dir, all-fresh files.
+- `_ATTACHMENT_CACHE_CONTROL` constant value.
 
 ## §3 Open bugs
 
 None.
 
-## §4 Follow-ups (Phase 48+ candidates)
+## §4 Follow-ups (Phase 49+ candidates)
 
 **Theme ecosystem**:
 - Publish `chatwire-theme-rosepine` to PyPI (needs `TWINE_TOKEN` or `~/.pypirc`).
   Once on PyPI, the marketplace Install button will work end-to-end without
-  git+ssh. Currently install from marketplace fails at pip because the package
-  is not on PyPI.
-- Visual QA of per-theme custom CSS editor: switch themes, verify editor changes.
-- Visual QA of theme skin ZIP: download/import buttons — needs interactive session.
+  git+ssh. Currently install from marketplace fails at pip.
+- Visual QA of per-theme custom CSS editor.
+- Visual QA of theme skin ZIP buttons.
 - Visual QA of theme picker dropdown with Rose Pine plugin schemes.
 - Visual QA of hover action bar, tapback tooltips, mark-all-read icon (Phase 33).
 - Visual QA of reminder contacts picker (Phase 39).
 - Visual QA of hiatus sidebar indicator + End button + countdown (Phases 40–42).
 - Visual QA of hiatus SettingsPage countdown (Phase 43).
 - Visual QA of pinnable settings pin icons + sidebar toggle buttons (Phase 44).
-- Visual QA of iOS reply ghost bubble: colors, connector, thumbnail (Phase 45).
-- Visual QA of accordion animation ease-out (Phase 46).
+- Visual QA of iOS reply ghost bubble (Phase 45).
+- Visual QA of accordion animation (Phase 46).
 - Visual QA of theme picker refresh after install/uninstall (Phase 47).
 
 **Other features**:
 - #41 Demo app on chatwire.app
-- #38 Photo CDN
+- #38 Photo CDN follow-on: pre-generate img_cache entries on startup for
+  recently-viewed attachments (warm the cache proactively).
 - #20 Automation engine + #28 trigger grammar
 - #27 MQTT output + #23 data exposure warning
 - #65 Offline mode — already fully implemented.
@@ -91,13 +98,26 @@ None.
 
 **Infrastructure**:
 - Set up plinux-local test env (chat.db snapshot, separate port)
-- Public repo sync: chatwire-dev → chatwire (Phases 13-47 not synced)
+- Public repo sync: chatwire-dev → chatwire (Phases 13-48 not synced)
 
 **Shared libraries for plugins** (post-RC):
 - Expose Motion (Framer Motion) on `window.__chatwire` so plugins can use
   animations without bundling their own copy. ~34KB addition to core.
 
 ## §5 Architecture notes
+
+### Attachment image cache (added Phase 48)
+
+- **`FULL_IMG_CACHE_DIR`**: `~/.chatwire/img_cache` (alongside `thumb_cache`)
+- **`FULL_IMG_TTL_DAYS`**: 90 days
+- **`_full_img_for(orig)`**: SHA1 key = `orig_path:int(mtime)` (same pattern as
+  `_thumb_for`). Calls `sips -s format jpeg <orig> --out <cached>` in a thread.
+  Cache hit = `cached.exists() and cached.stat().st_mtime >= orig.stat().st_mtime`.
+- **`_attachment_cache_evictor()`**: daily `asyncio.sleep(86400)` loop; iterates
+  both `thumb_cache` and `img_cache` with their respective TTLs. Started in
+  `@app.on_event("startup")` (was mistakenly in shutdown before Phase 48).
+- **`_ATTACHMENT_CACHE_CONTROL`**: `"public, max-age=2592000"` — applied to ALL
+  `/attachment` response paths via `headers={...}` kwarg on `FileResponse`.
 
 ### Theme plugin refresh event (added Phase 47)
 
@@ -372,11 +392,11 @@ Read docs/HANDOFF.md in full. This is your state file.
 
 git pull first — there may be commits from an interactive session.
 
-STATE: Phase 47 shipped (commit f58fdc9). 1016 pytest, 190 Vitest — all green.
-Theme picker refresh after plugin install/uninstall DONE: useTheme now listens
-for `chatwire-plugin-themes-changed` CustomEvent; PluginsPage dispatches it
-after install and remove; new Vitest test covers the event flow.
-Also: chatwire-plugins registry pushed to GitHub with full 6-entry catalogue.
+STATE: Phase 48 shipped (commit 45e736d). 1027 pytest, 190 Vitest — all green.
+Photo CDN done: HEIC→JPEG now cached in ~/.chatwire/img_cache (not alongside
+originals in Messages.app dir); Cache-Control: public, max-age=2592000 added
+to ALL /attachment response paths; startup evictor bug fixed (was wired to
+shutdown handler — never ran); 11 new pytest tests.
 
 Key blocker for Option A (PyPI publish):
   chatwire-theme-rosepine is NOT on PyPI — marketplace Install button will fail
@@ -390,19 +410,21 @@ Option A — Publish chatwire-theme-rosepine to PyPI so marketplace Install work
   Upload: TWINE_TOKEN=<token> python3 -m twine upload --non-interactive \
     /home/mediafront/git/chatwire-dev/chatwire-plugins/chatwire-theme-rosepine/dist/*
 
-Option B — Public repo sync: chatwire-dev → chatwire (Phases 13-47 not synced).
+Option B — Public repo sync: chatwire-dev → chatwire (Phases 13-48 not synced).
 
-Option C — #38 Photo CDN: serve user-sent photos from a local CDN endpoint
-  so images load in the web UI without re-querying the bridge.
+Option C — #20 Automation engine / #28 trigger grammar (larger, plan first).
 
-Option D — #20 Automation engine / #28 trigger grammar (larger, plan first).
+Option D — #38 Photo CDN follow-on: proactively warm img_cache on startup
+  by iterating recent attachment paths from chat.db and calling _full_img_for()
+  in the background. Would need a new startup task and the DB helper.
 
 VISUAL QA NOTE: pin icons in SettingsPage, sidebar toggle buttons for hiatus/reminder,
 hiatus sidebar indicator + dismiss button + countdown, hiatus SettingsPage countdown,
 reminder contacts picker, per-theme custom CSS editor, theme skin ZIP buttons, hover
 action bar, tapback tooltips, mark-all-read icon, Rose Pine theme picker, iOS
-reply ghost bubble, accordion animation, and theme picker refresh after install
-all require an interactive session on mbair — skip and note if headless.
+reply ghost bubble, accordion animation, theme picker refresh after install,
+and new img_cache behavior for HEIC images all require an interactive session
+on mbair — skip and note if headless.
 
 Run: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 Run: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
@@ -416,7 +438,7 @@ DEPLOY:
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
 After work — commit, push, deploy, and notify:
-  curl -s -d "Phase 48 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+  curl -s -d "Phase 49 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 
 NOTE: Run pytest as: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 NOTE: npm test command works — use: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
