@@ -1,52 +1,69 @@
-# Handoff — Phase 35: Themes filter tab in installed plugins section
+# Handoff — Phase 36: Downloadable theme skin ZIP export/import (#43)
 
-> Phase 35 session shipped (2026-05-12, commit 0c88e3b).
-> 908 pytest + 176 Vitest — all green. Deployed to mbair.
+> Phase 36 session shipped (2026-05-12, commit 1b0620f).
+> 929 pytest + 176 Vitest — all green. Deployed to mbair.
 
 ## §1 Current state
 
-- **mbair**: commit 0c88e3b deployed and healthy (`/healthz` → ok, v1.14.0).
+- **mbair**: commit 1b0620f deployed and healthy (`/healthz` → ok, v1.14.0).
 - **chatwire-theme-rosepine**: still installed on mbair from git+ssh;
   `GET /api/ui/plugin-themes` returns all 3 variants (rose-pine, rose-pine-moon, rose-pine-dawn).
-- **Tests**: 908 pytest / 176 Vitest — all green.
+- **Tests**: 929 pytest / 176 Vitest — all green.
 - **PyPI**: v1.14.0 (no version bump — feature work, deploy from git+ssh).
 - **Deploy pipeline**: `dist/` committed to git. Deploy via pip --force-reinstall
   --no-deps from git+ssh works end-to-end.
 - **Open bugs**: 0.
 
-## §2 What shipped in Phase 35 (2026-05-12)
+## §2 What shipped in Phase 36 (2026-05-12)
 
-### Themes filter tab in installed plugins section
+### Downloadable theme skin ZIP (#43)
 
-- Added `installedFilter` state (`'all' | 'theme'`) to `PluginsPage`.
-- Two tab buttons ("All" / "Themes") rendered with `role="tab"` + `aria-selected`
-  above the installed accordion; styled with pill borders matching the marketplace
-  tag filter pills.
-- `filteredPlugins` derivation: `installedFilter === 'theme'`
-  → `plugins.filter((p) => p.tags.includes('theme'))`.
-- "No theme plugins installed." hint shown when Themes tab is active but
-  `filteredPlugins.length === 0` (while `plugins.length > 0`).
-- **New test file**: `web/frontend/src/pages/PluginsPage.test.tsx` — 7 tests:
-  - `renders "All" and "Themes" tab buttons`
-  - `"All" tab is selected by default`
-  - `shows all installed plugins when "All" tab is active`
-  - `shows only theme-tagged plugins after clicking "Themes"`
-  - `restores full list when switching back to "All"`
-  - `shows "No theme plugins installed" when Themes tab active but none tagged`
-  - `shows "No plugins installed." when plugin list is empty`
+Portable "Winamp skin" format for sharing theme color overrides across machines
+and users. Implemented as a ZIP containing `override.json` + `manifest.json`.
+
+**Backend (web/api_ui.py):**
+- `GET /api/ui/theme-skin/download?theme=<slug>` — returns a ZIP with:
+  - `override.json`: `{"theme": "<slug>", "colors": {...}}`
+  - `manifest.json`: `{"theme": "<slug>", "exported": "<ISO timestamp>", "app": "chatwire"}`
+  - Downloads an empty-colors ZIP if no overrides have been saved yet.
+- `POST /api/ui/theme-skin/upload` — accepts `multipart/form-data` with a `file` field;
+  validates slug, strips unknown color vars and unsafe values, writes override file.
+  Returns `{"ok": true, "theme": "<slug>", "colors_imported": N}`.
+
+**Frontend (SettingsPage.tsx — ColorEditorSection):**
+- "Export Skin (.zip)" button: creates an `<a>` pointing to the download endpoint
+  for the active theme slug, triggering a browser download.
+- "Import Skin (.zip)" button + hidden `<input accept=".zip">`: POSTs the ZIP to
+  the upload endpoint via `FormData`; if the skin is for the active theme, reloads
+  override state and re-injects CSS immediately.
+- Existing "Export JSON" / "Import JSON" buttons unchanged.
+
+**Tests (tests/test_theme_skin.py — 21 new tests):**
+- `TestBuildSkinZip`: valid ZIP, contains override.json + manifest.json, content integrity
+- `TestParseSkinZip`: roundtrip, unknown key stripping, unsafe value rejection,
+  bad ZIP, missing file, invalid JSON, bad slug, non-dict colors, oversized file
+- `TestSaveSkin`: writes file, overwrites existing, creates dirs
+- `TestFullRoundtrip`: build → parse → save → read-back; dirty key stripping on roundtrip
+
+### Session note: PyPI publish blocked
+Option A (publish chatwire-theme-rosepine to PyPI) was attempted first but blocked
+headless: no `~/.pypirc`, `TWINE_TOKEN` not set in env, `twine` hung on kwalletd5
+(D-Bus keyring). Allen notified via ntfy. To unblock: add `TWINE_TOKEN` to the
+environment or create `~/.pypirc` with the PyPI API token.
 
 ## §3 Open bugs
 
 None.
 
-## §4 Follow-ups (Phase 36+ candidates)
+## §4 Follow-ups (Phase 37+ candidates)
 
 **Theme ecosystem**:
-- Visual QA of theme picker dropdown with Rose Pine plugin schemes — needs interactive session on mbair.
-- Visual QA of hover action bar, tapback tooltips, mark-all-read icon (Phase 33) — requires interactive session.
-- Publish `chatwire-theme-rosepine` to PyPI so marketplace "Install" button works.
-  Then update `plugins.json` `signed:true`.
-- #43 Downloadable theme packages (Winamp sharing)
+- Publish `chatwire-theme-rosepine` to PyPI (needs `TWINE_TOKEN` or `~/.pypirc`).
+  Then update `plugins.json` `signed:true` and test marketplace Install flow.
+- Visual QA of theme skin ZIP: download/import buttons in SettingsPage — needs
+  interactive session on mbair.
+- Visual QA of theme picker dropdown with Rose Pine plugin schemes — needs interactive session.
+- Visual QA of hover action bar, tapback tooltips, mark-all-read icon (Phase 33).
 - #15 Per-theme custom CSS scoping (auto-prefix to `[data-theme="X"]`)
 
 **Other features**:
@@ -65,9 +82,24 @@ None.
 
 **Infrastructure**:
 - Set up plinux-local test env (chat.db snapshot, separate port)
-- Public repo sync: chatwire-dev → chatwire (Phases 13-35 not synced)
+- Public repo sync: chatwire-dev → chatwire (Phases 13-36 not synced)
 
 ## §5 Architecture notes
+
+### Theme skin ZIP (added Phase 36)
+- Download endpoint: `GET /api/ui/theme-skin/download?theme=<slug>`
+  - ZIP contains `override.json` (`{"theme", "colors"}`) + `manifest.json` (`{"theme", "exported", "app"}`)
+  - Returns empty-colors ZIP (not 404) when no overrides are stored
+  - Content-Disposition triggers browser download as `chatwire-override-<slug>.zip`
+- Upload endpoint: `POST /api/ui/theme-skin/upload`
+  - Accepts multipart `file` field; max 256 KB
+  - Validates: valid ZIP, contains `override.json`, valid JSON, safe slug, known vars, safe values
+  - Unknown vars and unsafe values silently dropped (not errors)
+  - Overwrites any existing override file for the theme
+- Frontend: `exportSkin()` creates `<a href="/api/ui/theme-skin/download?theme=...">` and clicks it
+- Frontend: `handleImportZip()` POST via `FormData`, then reloads `theme-override` + `theme-override/css`
+  if the skin's theme matches the active scheme
+- Max ZIP size constant: `_SKIN_MAX_BYTES = 256 * 1024`
 
 ### Installed-plugins filter tabs (added Phase 35)
 - State: `installedFilter: 'all' | 'theme'` in `PluginsPage`.
@@ -177,55 +209,29 @@ None.
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Phase 35 complete (commit 0c88e3b). 908 pytest, 176 Vitest — all green.
-Themes filter tab added to installed plugins section.
+STATE: Phase 36 complete (commit 1b0620f). 929 pytest, 176 Vitest — all green.
+Theme skin ZIP export/import shipped (#43). chatwire-theme-rosepine still live on
+mbair from git+ssh. PyPI publish still blocked (needs TWINE_TOKEN or ~/.pypirc).
 
-BUGS (fix first, in order):
+PRIORITY (pick one):
 
-Bug 1 — Day/Night footer icon vanishes on click.
-  When user enables Day/Night mode in settings, the Sun/Moon icon appears in the
-  sidebar footer (Layout.tsx) but disappears immediately when clicked. The icon
-  should toggle between the day and night scheme and stay visible as long as
-  Day/Night mode is enabled (themeMode === 'auto'). Investigate state update
-  causing re-render that hides the icon.
-
-Bug 2 — Remove all Save buttons. Apply changes live.
-  Every settings change should apply immediately on change (no Save button).
-  This applies to ThemeSection, ColorEditorSection, NotificationSection,
-  SoundSection, and any other settings panels that have a Save/Apply button.
-  Use onChange/onBlur handlers to persist immediately. The Save button pattern
-  is outdated for a modern SPA — changes should feel instant.
-
-Bug 3 — Hover action bar UX overhaul.
-  Current state: hovering a message shows TWO separate popups (TapbackBar +
-  HoverActionBar). They disappear when mouse leaves the bubble, making them
-  impossible to click. Fix:
-  a) Merge into ONE horizontal bar that appears above the bubble on hover.
-  b) Left side: row of quick-reaction emoji buttons (thumbs-up, heart, haha,
-     emphasis/!!, question/?, thumbs-down) PLUS a smiley-face button that
-     opens an extended emoji picker for custom reactions.
-  c) Right side: 3 small action icons (reply, edit, unsend) separated from
-     the emojis by a thin vertical divider. Use your judgment on icon choice
-     and what looks best — match popular chat apps (Slack, Discord, iMessage).
-  d) The bar must stay visible when the mouse moves from the bubble INTO the
-     bar (use a hover group or small gap tolerance). Only dismiss when mouse
-     leaves both bubble and bar.
-  e) On mobile: triggered by 500ms long-press (existing behavior is fine).
-
-THEN pick from remaining options (do as many as time allows):
-
-Option A — Publish chatwire-theme-rosepine to PyPI so marketplace Install button works.
-  Currently installed from git+ssh. To publish:
-    cd chatwire-plugins/chatwire-theme-rosepine
-    python -m build && twine upload dist/*
-  Then update plugins.json signed:true entry and test Install flow.
+Option A — Publish chatwire-theme-rosepine to PyPI so marketplace Install works.
+  Requires TWINE_TOKEN env var or ~/.pypirc with PyPI API token.
+  Build: python3 -m build /home/mediafront/git/chatwire-dev/chatwire-plugins/chatwire-theme-rosepine
+  Upload: TWINE_TOKEN=<token> python3 -m twine upload --non-interactive \
+    /home/mediafront/git/chatwire-dev/chatwire-plugins/chatwire-theme-rosepine/dist/*
+  Then test the marketplace Install button on mbair.
 
 Option B — Next feature: hiatus mode (#53), photo CDN (#38), or pinnable settings (#36).
 
-Option C — Public repo sync: chatwire-dev → chatwire (Phases 13-35 not synced).
+Option C — Public repo sync: chatwire-dev → chatwire (Phases 13-36 not synced).
 
-Option D — Downloadable theme packages (#43): export/import a ZIP of theme override
-  JSON + optional icon, shareable like a Winamp skin.
+Option D — #15 Per-theme custom CSS scoping: auto-prefix user custom CSS to
+  [data-theme="X"] { ... } so it only applies to the active theme.
+
+VISUAL QA NOTE: theme skin ZIP buttons, hover action bar, tapback tooltips,
+mark-all-read icon, and Rose Pine theme picker require interactive session on mbair
+— skip and note if headless.
 
 Run: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 Run: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
@@ -239,7 +245,7 @@ DEPLOY:
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
 After work — commit, push, deploy, and notify:
-  curl -s -d "Phase 36 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+  curl -s -d "Phase 37 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 
 NOTE: Run pytest as: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 ```
