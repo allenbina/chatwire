@@ -75,6 +75,11 @@ None.
 - #25 Uninstaller testing
 - #1 Mac DMG, #2 Custom marketplaces
 
+**Shared libraries for plugins** (post-RC):
+- Expose Motion (Framer Motion) on `window.__chatwire` so plugins can use
+  animations without bundling their own copy. ~34KB addition to core.
+  Also consider Lottie if demand exists.
+
 **Infrastructure**:
 - Set up plinux-local test env (chat.db snapshot, separate port)
 - Public repo sync: chatwire-dev → chatwire (Phases 13-41 not synced)
