@@ -2439,11 +2439,39 @@ def _api_key_hint() -> str:
 
 @app.post("/api/settings/custom_css")
 async def api_settings_custom_css(request: Request):
-    """Persist user-defined CSS to web.custom_css in config."""
+    """Persist user-defined CSS, scoped per theme.
+
+    When ``theme`` is present in the JSON body, writes the CSS to
+    ``~/.chatwire/custom-css/<slug>.css`` (per-theme storage).  An empty
+    ``custom_css`` value deletes the file.  When ``theme`` is absent,
+    falls back to the legacy ``web.custom_css`` config key so old clients
+    keep working.
+    """
+    from pathlib import Path as _Path  # noqa: PLC0415
+    from web.theme_loader import _safe_name  # noqa: PLC0415
+
     body = await request.json()
     css = body.get("custom_css", "")
+    theme = body.get("theme")
     if not isinstance(css, str):
         raise HTTPException(400, "custom_css must be a string")
+    if len(css) > 64 * 1024:
+        raise HTTPException(400, "custom_css too large (max 64 KB)")
+
+    if theme is not None:
+        # Per-theme storage: ~/.chatwire/custom-css/<slug>.css
+        if not isinstance(theme, str) or not _safe_name(theme):
+            raise HTTPException(400, "invalid theme name")
+        custom_css_dir = _Path.home() / ".chatwire" / "custom-css"
+        custom_css_dir.mkdir(parents=True, exist_ok=True)
+        path = custom_css_dir / f"{theme}.css"
+        if css.strip():
+            path.write_text(css, encoding="utf-8")
+        else:
+            path.unlink(missing_ok=True)
+        return {"ok": True, "theme": theme}
+
+    # Legacy fallback: save to config file
     cfg = _bridge_config.load_config()
     cfg.setdefault("web", {})["custom_css"] = css
     _bridge_config.save_config(cfg)

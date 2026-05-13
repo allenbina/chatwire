@@ -183,7 +183,7 @@ describe('useTheme hook', () => {
     document.getElementById('chatwire-custom-css')?.remove()
     vi.spyOn(global, 'fetch').mockResolvedValue({
       ok: true,
-      json: async () => ({ theme_mode: 'auto', accent_color: '', custom_css: '' }),
+      json: async () => ({ theme_mode: 'auto', accent_color: '', custom_css: '', css: '', themes: {} }),
     } as Response)
   })
 
@@ -233,13 +233,17 @@ describe('useTheme hook', () => {
     expect(result.current.currentAccent).toBe('')
   })
 
-  it('setCustomCss injects a custom <style> element and updates state', async () => {
+  it('setCustomCss injects a scoped <style> element and updates state', async () => {
     const { result } = renderHook(() => useTheme())
     const css = '.test { color: pink; }'
     await act(async () => {
       await result.current.setCustomCss(css)
     })
-    expect(document.getElementById('chatwire-custom-css')?.textContent).toBe(css)
+    // The injected element contains the CSS wrapped in [data-theme="<activeScheme>"] { … }
+    const styleText = document.getElementById('chatwire-custom-css')?.textContent ?? ''
+    expect(styleText).toContain(css)
+    expect(styleText).toContain('[data-theme=')
+    // hook state exposes the raw (unwrapped) CSS for the editor
     expect(result.current.customCss).toBe(css)
   })
 

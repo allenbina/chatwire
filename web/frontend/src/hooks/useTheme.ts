@@ -14,12 +14,16 @@ import { useState, useEffect, useCallback } from 'react'
 const LS_KEY_THEME = 'chatwire-theme'
 const LS_KEY_STYLE = 'chatwire-style'
 const LS_KEY_ACCENT = 'chatwire-accent'
-const LS_KEY_CUSTOM_CSS = 'chatwire-custom-css'
+/** Per-theme custom CSS map: JSON-encoded Record<slug, rawCss>. Supersedes legacy 'chatwire-custom-css' key. */
+const LS_KEY_CUSTOM_CSS_THEMES = 'chatwire-custom-css-themes'
 const LS_KEY_AUTO_DARK = 'chatwire-auto-dark'
 const LS_KEY_AUTO_LIGHT = 'chatwire-auto-light'
 const LS_KEY_THEME_MODE = 'chatwire-theme-mode'
 const LS_KEY_DECORATIONS = 'chatwire-decorations'
 const LS_KEY_THEME_PACK = 'chatwire-theme-pack'
+
+/** Per-theme custom CSS map (slug → raw user CSS, not yet scoped). */
+export type CustomCssThemeMap = Record<string, string>
 
 /** ID of the injected <style> element that overrides --color-accent. */
 const _ACCENT_STYLE_ID = 'chatwire-accent-override'
@@ -126,14 +130,14 @@ export function applyAccentColor(color: string): void {
 }
 
 /**
- * Inject (or clear) a user-defined custom CSS block.
+ * Inject (or clear) the combined per-theme custom CSS block.
  *
  * When `css` is non-empty, a `<style id="chatwire-custom-css">` element is
- * appended to `<head>` containing the raw CSS string.  This sits above all
- * theme CSS in cascade order, so users can use `[data-theme="X"] { }` selectors
- * to scope rules to a specific theme.
+ * appended to `<head>` containing the pre-scoped CSS string.  Each rule is
+ * already wrapped in ``[data-theme="slug"] { … }`` by the caller, so it
+ * only applies when that theme is active on ``<html>``.
  *
- * When `css` is empty the element is removed and no overrides are active.
+ * When `css` is empty the element is removed and no custom overrides are active.
  */
 export function applyCustomCss(css: string): void {
   let el = document.getElementById(_CUSTOM_CSS_STYLE_ID) as HTMLStyleElement | null
@@ -147,6 +151,34 @@ export function applyCustomCss(css: string): void {
     document.head.appendChild(el)
   }
   el.textContent = css
+}
+
+/** Load the per-theme custom CSS map from localStorage, or return {}. */
+function _loadCustomCssMap(): CustomCssThemeMap {
+  try {
+    const raw = localStorage.getItem(LS_KEY_CUSTOM_CSS_THEMES)
+    if (raw) return JSON.parse(raw) as CustomCssThemeMap
+  } catch {
+    // corrupted — ignore
+  }
+  return {}
+}
+
+/**
+ * Build combined scoped CSS from a per-theme map.
+ *
+ * Each entry is wrapped with ``[data-theme="slug"] { rawCss }`` using CSS
+ * nesting so the rules only activate when that theme is active on ``<html>``.
+ * Slugs that don't match ``/^[a-z0-9][a-z0-9-]*$/`` are skipped for safety.
+ */
+export function buildCombinedCustomCss(map: CustomCssThemeMap): string {
+  const blocks: string[] = []
+  for (const [slug, css] of Object.entries(map)) {
+    if (css && css.trim() && /^[a-z0-9][a-z0-9-]*$/.test(slug)) {
+      blocks.push(`[data-theme="${slug}"] {\n${css}\n}`)
+    }
+  }
+  return blocks.join('\n\n')
 }
 
 // ---------------------------------------------------------------------------
@@ -348,15 +380,14 @@ async function persistAccentColor(color: string): Promise<void> {
   }
 }
 
-/** Persist the custom CSS to localStorage and on the server. */
-async function persistCustomCss(css: string): Promise<void> {
-  localStorage.setItem(LS_KEY_CUSTOM_CSS, css)
+/** Persist per-theme custom CSS to the server. */
+async function persistCustomCss(theme: string, css: string): Promise<void> {
   try {
     await fetch('/api/settings/custom_css', {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ custom_css: css }),
+      body: JSON.stringify({ theme, custom_css: css }),
     })
   } catch {
     // Best-effort — the local override is already applied.
@@ -389,8 +420,11 @@ export function useTheme() {
   const [currentAccent, setCurrentAccent] = useState<string>(
     () => localStorage.getItem(LS_KEY_ACCENT) ?? '',
   )
-  const [customCss, setCustomCssState] = useState<string>(
-    () => localStorage.getItem(LS_KEY_CUSTOM_CSS) ?? '',
+  /** Per-theme custom CSS map: slug → raw user CSS. */
+  const [customCssMap, setCustomCssMapState] = useState<CustomCssThemeMap>(_loadCustomCssMap)
+  /** Active color scheme slug (kept in sync with the data-theme attribute). */
+  const [activeScheme, setActiveScheme] = useState<string>(
+    () => localStorage.getItem(LS_KEY_THEME) ?? 'dracula',
   )
   const [autoDark, setAutoDarkState] = useState<string>(
     () => localStorage.getItem(LS_KEY_AUTO_DARK) ?? 'dracula',
@@ -415,6 +449,7 @@ export function useTheme() {
         const scheme = mq.matches ? autoDark : autoLight
         applyTheme(scheme)
         localStorage.setItem(LS_KEY_THEME, scheme)
+        setActiveScheme(scheme)
       }
       apply()
       mq.addEventListener('change', apply)
@@ -422,9 +457,11 @@ export function useTheme() {
     } else if (themeMode === 'light') {
       applyTheme(autoLight)
       localStorage.setItem(LS_KEY_THEME, autoLight)
+      setActiveScheme(autoLight)
     } else {
       applyTheme(autoDark)
       localStorage.setItem(LS_KEY_THEME, autoDark)
+      setActiveScheme(autoDark)
     }
   }, [themeMode, autoDark, autoLight])
 
@@ -432,7 +469,7 @@ export function useTheme() {
   useEffect(() => {
     applyStyle(currentStyle)
     applyAccentColor(currentAccent)
-    applyCustomCss(customCss)
+    applyCustomCss(buildCombinedCustomCss(customCssMap))
 
     const themeModeP = fetch('/api/ui/settings', { credentials: 'same-origin' })
       .then((r) => r.json())
@@ -464,18 +501,19 @@ export function useTheme() {
       })
       .catch(() => {/* best-effort */})
 
-    const customCssP = fetch('/api/ui/settings/custom_css', { credentials: 'same-origin' })
+    // Fetch combined per-theme CSS from server; merge with localStorage (local wins per-slug).
+    const customCssP = fetch('/api/ui/custom-css/combined', { credentials: 'same-origin' })
       .then((r) => r.json())
-      .then((data: { custom_css: string }) => {
-        const fromServer = data.custom_css ?? ''
-        const fromLocal = localStorage.getItem(LS_KEY_CUSTOM_CSS)
-        const effective = fromLocal !== null ? fromLocal : fromServer
-        if (effective !== customCss) {
-          setCustomCssState(effective)
-          applyCustomCss(effective)
-        }
+      .then((data: { css: string; themes: CustomCssThemeMap }) => {
+        const serverThemes = data.themes ?? {}
+        const localMap = _loadCustomCssMap()
+        // Local always wins for any slug that exists in both (same semantics as other settings).
+        const merged: CustomCssThemeMap = { ...serverThemes, ...localMap }
+        setCustomCssMapState(merged)
+        // Use server's pre-built combined CSS (authoritative), falling back to locally built.
+        applyCustomCss(data.css || buildCombinedCustomCss(merged))
       })
-      .catch(() => {/* best-effort */})
+      .catch(() => {/* best-effort — offline or old server */})
 
     const overrideP = restoreThemeOverride().catch(() => {/* best-effort */})
 
@@ -555,17 +593,29 @@ export function useTheme() {
     await persistAccentColor(color)
   }, [])
 
+  /** Save CSS for the active scheme, update the map, and re-inject combined CSS. */
   const setCustomCss = useCallback(async (css: string) => {
-    setCustomCssState(css)
-    applyCustomCss(css)
-    await persistCustomCss(css)
-  }, [])
+    const newMap: CustomCssThemeMap = { ...customCssMap }
+    if (css.trim()) {
+      newMap[activeScheme] = css
+    } else {
+      delete newMap[activeScheme]
+    }
+    setCustomCssMapState(newMap)
+    localStorage.setItem(LS_KEY_CUSTOM_CSS_THEMES, JSON.stringify(newMap))
+    applyCustomCss(buildCombinedCustomCss(newMap))
+    await persistCustomCss(activeScheme, css)
+  }, [activeScheme, customCssMap])
+
+  /** Raw CSS for the currently active theme (empty string if none saved). */
+  const customCss = customCssMap[activeScheme] ?? ''
 
   return {
     themeMode, setThemeMode,
     currentStyle, setStyle,
     currentAccent, setAccentColor,
     customCss, setCustomCss,
+    activeScheme,
     autoDark, setAutoDark,
     autoLight, setAutoLight,
     allSchemes: pluginSchemes.length > 0 ? [...allSchemes, ...pluginSchemes] : allSchemes,

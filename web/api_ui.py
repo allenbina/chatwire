@@ -874,9 +874,79 @@ async def ui_settings_accent_color_set(color: str = Form(...)):
     return {"ok": True, "accent_color": color}
 
 
+# ---------------------------------------------------------------------------
+# Per-theme user custom CSS (#15)
+# ---------------------------------------------------------------------------
+
+_CUSTOM_CSS_DIR = Path.home() / ".chatwire" / "custom-css"
+
+# 64 KB per theme — generous but bounded
+_MAX_PER_THEME_CSS = 64 * 1024
+
+
+@router.get("/custom-css/combined")
+async def ui_custom_css_combined():
+    """Return per-theme user custom CSS wrapped in ``[data-theme="slug"] { … }`` blocks.
+
+    Reads ``~/.chatwire/custom-css/<slug>.css`` files and wraps each file's
+    contents with a scoping selector so the CSS only applies when that theme
+    is active.  Also returns the raw per-theme map (``themes``) so the
+    frontend editor can display the CSS for the current theme without a
+    second round-trip.
+
+    Returns::
+
+        {
+          "css": "[data-theme=\\"dracula\\"] {\\n.foo { color: red; }\\n}",
+          "themes": {"dracula": ".foo { color: red; }"}
+        }
+    """
+    from web.theme_loader import _safe_name  # noqa: PLC0415
+
+    if not _CUSTOM_CSS_DIR.is_dir():
+        return {"css": "", "themes": {}}
+
+    themes: dict = {}
+    blocks: list = []
+
+    for path in sorted(_CUSTOM_CSS_DIR.glob("*.css")):
+        slug = path.stem
+        if not _safe_name(slug):
+            continue
+        try:
+            raw = path.read_text(encoding="utf-8").strip()
+        except OSError:
+            continue
+        if not raw:
+            continue
+        themes[slug] = raw
+        blocks.append(f'[data-theme="{slug}"] {{\n{raw}\n}}')
+
+    return {"css": "\n\n".join(blocks), "themes": themes}
+
+
 @router.get("/settings/custom_css")
-async def ui_settings_custom_css_get():
-    """Return the user-defined custom CSS, or empty string if unset."""
+async def ui_settings_custom_css_get(theme: Optional[str] = Query(default=None)):
+    """Return the user-defined custom CSS.
+
+    When ``theme`` is supplied, reads from the per-theme file
+    ``~/.chatwire/custom-css/<slug>.css``.  When absent, falls back to the
+    legacy ``web.custom_css`` config key so old clients keep working.
+    """
+    from web.theme_loader import _safe_name  # noqa: PLC0415
+
+    if theme is not None:
+        if not _safe_name(theme):
+            raise HTTPException(400, "invalid theme name")
+        path = _CUSTOM_CSS_DIR / f"{theme}.css"
+        if path.exists():
+            try:
+                return {"custom_css": path.read_text(encoding="utf-8"), "theme": theme}
+            except OSError:
+                pass
+        return {"custom_css": "", "theme": theme}
+
+    # Legacy fallback — used by old frontends that don't pass ?theme=
     import config as _cfg  # noqa: PLC0415
     cfg = _cfg.load_config()
     web = cfg.get("web") or {}

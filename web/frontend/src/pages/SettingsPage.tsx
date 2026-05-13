@@ -368,11 +368,11 @@ function NotificationSoundsSection() {
 // ---------------------------------------------------------------------------
 
 function CustomCssSection() {
-  const { customCss, setCustomCss } = useTheme()
+  const { customCss, setCustomCss, activeScheme, allSchemes } = useTheme()
   const [draft, setDraft] = useState(customCss)
   const [saved, setSaved] = useState(false)
 
-  // Keep draft in sync if another tab changes the value.
+  // Keep draft in sync when switching themes or if another tab changes the value.
   useEffect(() => {
     setDraft(customCss)
   }, [customCss])
@@ -383,17 +383,23 @@ function CustomCssSection() {
     setTimeout(() => setSaved(false), 2000)
   }
 
+  const schemeLabel =
+    allSchemes.find((s) => s.name === activeScheme)?.label ?? activeScheme
+
   return (
     <div className="space-y-2">
       <p className="text-xs text-muted-foreground">
-        Raw CSS injected after all theme styles. Use{' '}
-        <code className="bg-muted px-1 rounded">[data-theme=&quot;dracula&quot;]&nbsp;&#123;&nbsp;&#125;</code>{' '}
-        selectors to scope rules to a specific theme.
+        CSS scoped automatically to the active theme (
+        <strong>{schemeLabel}</strong>). Switch themes to edit CSS for a
+        different theme. Write selectors as if scoping is already applied —
+        e.g.{' '}
+        <code className="bg-muted px-1 rounded">.my-widget &#123; &#125;</code>{' '}
+        applies only when <strong>{schemeLabel}</strong> is active.
       </p>
       <Textarea
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
-        placeholder={"/* Example: scope a rule to Dracula only */\n[data-theme=\"dracula\"] .my-widget {\n  color: #ff79c6;\n}"}
+        placeholder={`.my-widget {\n  color: hsl(var(--primary));\n}`}
         rows={6}
         className="font-mono text-xs resize-y"
         spellCheck={false}
