@@ -1,66 +1,56 @@
-# Handoff — Phase 34: plugin-themes hardened, Rose Pine live on mbair
+# Handoff — Phase 35: Themes filter tab in installed plugins section
 
-> Phase 34 session shipped (2026-05-12, commit 273684d).
-> 908 pytest + 169 Vitest — all green. Deployed to mbair.
+> Phase 35 session shipped (2026-05-12, commit 0c88e3b).
+> 908 pytest + 176 Vitest — all green. Deployed to mbair.
 
 ## §1 Current state
 
-- **mbair**: commit 273684d deployed and healthy (`/healthz` → ok, v1.14.0).
-- **chatwire-theme-rosepine**: installed on mbair (`pip install` from git+ssh);
+- **mbair**: commit 0c88e3b deployed and healthy (`/healthz` → ok, v1.14.0).
+- **chatwire-theme-rosepine**: still installed on mbair from git+ssh;
   `GET /api/ui/plugin-themes` returns all 3 variants (rose-pine, rose-pine-moon, rose-pine-dawn).
-- **Tests**: 908 pytest / 169 Vitest — all green.
+- **Tests**: 908 pytest / 176 Vitest — all green.
 - **PyPI**: v1.14.0 (no version bump — feature work, deploy from git+ssh).
 - **Deploy pipeline**: `dist/` committed to git. Deploy via pip --force-reinstall
   --no-deps from git+ssh works end-to-end.
 - **Open bugs**: 0.
 
-## §2 What shipped in Phase 34 (2026-05-12)
+## §2 What shipped in Phase 35 (2026-05-12)
 
-### Python 3.8 compat fix in api_ui.py
+### Themes filter tab in installed plugins section
 
-- `str | None` → `Optional[str]` in `ThemePackSaveBody` fields and
-  three `Query(None)` params (contact-info, whitelist GET/DELETE).
-- `list[str]` / `dict[str, str]` → `List[str]` / `Dict[str, str]` in
-  `ApiKeyCreateBody`, `ApiKeyUpdateBody`, `NotificationDepthBody`.
-- Added `List, Dict` to `from typing import ...`.
-- Root cause: pydantic v2 evaluates annotations even under
-  `from __future__ import annotations` when the runtime is Python 3.8.
-- Production unaffected (mbair runs Python 3.11), but test env on
-  plinux (Python 3.8) was unable to import `web.api_ui`.
-
-### New test coverage — test_plugin_themes.py (8 tests)
-
-- `TestPluginThemes.test_empty_when_no_plugins_installed`
-- `test_single_plugin_returned`
-- `test_multiple_variants_merged`
-- `test_multiple_plugins_merged` — CSS from two plugins concatenated
-- `test_entry_point_load_failure_is_skipped` — broken EP doesn't crash endpoint
-- `test_scheme_missing_required_key_is_skipped`
-- `test_module_without_schemes_attribute_skipped`
-- `test_no_css_attribute_is_ok`
-
-### chatwire-theme-rosepine installed on mbair
-
-- Installed from git+ssh subdirectory on mbair.
-- Services restarted; `GET /api/ui/plugin-themes` verified → 3 schemes + full CSS.
-- Rose Pine family is now live in the theme picker on mbair (pending visual QA).
+- Added `installedFilter` state (`'all' | 'theme'`) to `PluginsPage`.
+- Two tab buttons ("All" / "Themes") rendered with `role="tab"` + `aria-selected`
+  above the installed accordion; styled with pill borders matching the marketplace
+  tag filter pills.
+- `filteredPlugins` derivation: `installedFilter === 'theme'`
+  → `plugins.filter((p) => p.tags.includes('theme'))`.
+- "No theme plugins installed." hint shown when Themes tab is active but
+  `filteredPlugins.length === 0` (while `plugins.length > 0`).
+- **New test file**: `web/frontend/src/pages/PluginsPage.test.tsx` — 7 tests:
+  - `renders "All" and "Themes" tab buttons`
+  - `"All" tab is selected by default`
+  - `shows all installed plugins when "All" tab is active`
+  - `shows only theme-tagged plugins after clicking "Themes"`
+  - `restores full list when switching back to "All"`
+  - `shows "No theme plugins installed" when Themes tab active but none tagged`
+  - `shows "No plugins installed." when plugin list is empty`
 
 ## §3 Open bugs
 
 None.
 
-## §4 Follow-ups (Phase 35+ candidates)
+## §4 Follow-ups (Phase 36+ candidates)
 
 **Theme ecosystem**:
 - Visual QA of theme picker dropdown with Rose Pine plugin schemes — needs interactive session on mbair.
 - Visual QA of hover action bar, tapback tooltips, mark-all-read icon (Phase 33) — requires interactive session.
 - Publish `chatwire-theme-rosepine` to PyPI so marketplace "Install" button works.
-- Marketplace UI: add "Theme" filter tab to PluginsPage for `tag="theme"` entries.
-- #53 Hiatus mode + reminders
+  Then update `plugins.json` `signed:true`.
 - #43 Downloadable theme packages (Winamp sharing)
 - #15 Per-theme custom CSS scoping (auto-prefix to `[data-theme="X"]`)
 
 **Other features**:
+- #53 Hiatus mode + reminders
 - #41 Demo app on chatwire.app
 - #38 Photo CDN
 - #36 Pinnable settings
@@ -75,9 +65,19 @@ None.
 
 **Infrastructure**:
 - Set up plinux-local test env (chat.db snapshot, separate port)
-- Public repo sync: chatwire-dev → chatwire (Phases 13-34 not synced)
+- Public repo sync: chatwire-dev → chatwire (Phases 13-35 not synced)
 
 ## §5 Architecture notes
+
+### Installed-plugins filter tabs (added Phase 35)
+- State: `installedFilter: 'all' | 'theme'` in `PluginsPage`.
+- Tab row: `role="tablist"` / `role="tab"` / `aria-selected`; same pill-border
+  style as marketplace tag filters.
+- Derivation: `filteredPlugins = installedFilter === 'theme' ? plugins.filter(p => p.tags.includes('theme')) : plugins`
+- Empty-state precedence: if `plugins.length === 0` → "No plugins installed."
+  else if `filteredPlugins.length === 0` → "No theme plugins installed."
+  (The outer check must fire first so the theme-specific message doesn't
+   appear on a fresh install with no plugins at all.)
 
 ### Theme plugin system (added Phase 33 Chunk 5)
 - Entry-point group: `chatwire.themes` — each installed module exposes:
@@ -177,23 +177,24 @@ None.
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Phase 34 complete (commit 273684d). 908 pytest, 169 Vitest — all green.
-Theme plugin system fully operational. chatwire-theme-rosepine installed on mbair
-and serving 3 Rose Pine variants via GET /api/ui/plugin-themes.
+STATE: Phase 35 complete (commit 0c88e3b). 908 pytest, 176 Vitest — all green.
+Themes filter tab added to installed plugins section. chatwire-theme-rosepine still
+live on mbair serving 3 Rose Pine variants.
 
 PRIORITY (pick one):
 
-Option A — Marketplace UI: add "Theme" filter tab to PluginsPage for tag="theme" entries.
-  Currently only installed/not-installed filter exists. Add a "Themes" tab that shows
-  only plugins with tags containing "theme".
+Option A — Publish chatwire-theme-rosepine to PyPI so marketplace Install button works.
+  Currently installed from git+ssh. To publish:
+    cd chatwire-plugins/chatwire-theme-rosepine
+    python -m build && twine upload dist/*
+  Then update plugins.json signed:true entry and test Install flow.
 
-Option B — Publish chatwire-theme-rosepine to PyPI so marketplace Install button works.
-  Currently installed from git+ssh. To publish: cd chatwire-plugins/chatwire-theme-rosepine
-  && python -m build && twine upload dist/*, then update plugins.json signed:true.
+Option B — Next feature: hiatus mode (#53), photo CDN (#38), or pinnable settings (#36).
 
-Option C — Next feature: hiatus mode (#53), photo CDN (#38), or pinnable settings (#36).
+Option C — Public repo sync: chatwire-dev → chatwire (Phases 13-35 not synced).
 
-Option D — Public repo sync: chatwire-dev → chatwire (Phases 13-34 not synced).
+Option D — Downloadable theme packages (#43): export/import a ZIP of theme override
+  JSON + optional icon, shareable like a Winamp skin.
 
 VISUAL QA NOTE: hover action bar, tapback tooltips, mark-all-read icon, and
 Rose Pine theme picker with plugin schemes require interactive session on mbair
@@ -211,7 +212,7 @@ DEPLOY:
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
 After work — commit, push, deploy, and notify:
-  curl -s -d "Phase 35 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+  curl -s -d "Phase 36 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 
 NOTE: Run pytest as: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 ```
