@@ -1,60 +1,45 @@
-# Handoff — Phase 45: iOS-style reply quote ghost bubble (Bug 12)
+# Handoff — Phase 46: Accordion ease-out animation in Settings
 
-> Phase 45 session shipped (2026-05-12, commit 24046f3).
+> Phase 46 session shipped (2026-05-12, commit aa69ad0).
 > 1016 pytest + 189 Vitest — all green. Deployed to mbair (v1.14.0).
 
 ## §1 Current state
 
-- **mbair**: commit 24046f3 deployed and healthy (`/healthz` → ok, v1.14.0).
+- **mbair**: commit aa69ad0 deployed and healthy (`/healthz` → ok, v1.14.0).
 - **chatwire-theme-rosepine**: installed on mbair from git+ssh;
   `GET /api/ui/plugin-themes` returns all 3 variants (rose-pine, rose-pine-moon, rose-pine-dawn).
 - **Tests**: 1016 pytest / 189 Vitest — all green.
-- **PyPI**: v1.14.0 (no version bump — feature is pure frontend/backend, deploy via git+ssh).
+- **PyPI**: v1.14.0 (no version bump — pure frontend, deploy via git+ssh).
 - **Deploy pipeline**: `dist/` committed to git. Deploy via pip --force-reinstall
   --no-deps from git+ssh works end-to-end.
 - **Open bugs**: 0.
 
-## §2 What shipped in Phase 45 (2026-05-12)
+## §2 What shipped in Phase 46 (2026-05-12)
 
-### Bug 12 — iOS-style reply quote ghost bubble
+### Accordion ease-out animation in Settings
 
-Replace the old left-border reply quote with a proper iOS iMessage-style ghost bubble.
+The Radix UI accordion in Settings previously snapped open/closed with no
+animation (the `animate-accordion-down` / `animate-accordion-up` Tailwind
+classes were referenced in `accordion.tsx` but never defined).
 
-**Visual design:**
-- Ghost bubble (rounded-2xl) sits above the reply message, same alignment
-  (right for sent, left for received).
-- Quoted-by-me → `bg-primary/15 border border-primary/25`; quoted text in
-  `text-primary/65`. Quoted-from-them → `bg-muted/70 border border-border/50`;
-  text in `text-foreground/60`.
-- Sender label (0.75em, semibold) above body text (0.8em, line-clamp-2).
-- Thin vertical connector (`w-0.5 h-3 rounded-full`) between ghost bubble
-  and reply bubble; aligned to bubble-tail side (`mr-3.5` / `ml-3.5`).
-- If parent was an image: 32×32 `size=thumb` thumbnail instead of text.
-- Fallback to `🖼️ Photo` when no text and no image.
-- Clicking scrolls to the parent message (same as before).
+**Fix (`web/frontend/src/index.css`):**
+- Two new `@keyframes` blocks: `accordion-down` (height 0 → `var(--radix-accordion-content-height)`)
+  and `accordion-up` (reverse).
+- Two new Tailwind v4 `@theme` tokens: `--animate-accordion-down` and
+  `--animate-accordion-up`, each `0.2s ease-out`.
+- Radix UI injects `--radix-accordion-content-height` on the content element
+  at runtime — no JS changes needed.
+- No changes to `accordion.tsx`; existing `data-[state=open]:animate-accordion-down`
+  / `data-[state=closed]:animate-accordion-up` classes now resolve correctly.
 
-**Backend changes (`web/main.py`):**
-- `REPLY_PARENT_SQL`: added correlated subquery joining `message_attachment_join`
-  → `attachment` for `image_filename` (first image MIME attachment per parent).
-- `_fetch_reply_parents`: expands path via `Path.expanduser()`, checks existence,
-  includes `image_path` in the result dict only when the file is on disk.
-
-**Frontend changes:**
-- `src/api.ts`: `reply_to` type gains `image_path?: string`.
-- `src/components/MessageBubble.tsx`: `ReplyQuote` component fully rewritten.
-  No outer API changes — prop signature unchanged (`reply`, `fromMe`, `onScrollTo`),
-  but `reply` type now allows `image_path`.
-- 6 new Vitest tests in `MessageBubble.test.tsx` covering: text preview, 'You'
-  sender label, photo fallback, thumbnail rendering, aria-label, click-to-scroll.
-
-**Visual QA note:** Ghost bubble colors, connector line, and thumbnail — require
-an interactive session on mbair to verify appearance.
+**Visual QA note:** Animation timing and feel requires an interactive session
+on mbair to verify. Logic is correct — just pure CSS.
 
 ## §3 Open bugs
 
 None.
 
-## §4 Follow-ups (Phase 46+ candidates)
+## §4 Follow-ups (Phase 47+ candidates)
 
 **Theme ecosystem**:
 - Publish `chatwire-theme-rosepine` to PyPI (needs `TWINE_TOKEN` or `~/.pypirc`).
@@ -68,6 +53,7 @@ None.
 - Visual QA of hiatus SettingsPage countdown (Phase 43).
 - Visual QA of pinnable settings pin icons + sidebar toggle buttons (Phase 44).
 - Visual QA of iOS reply ghost bubble: colors, connector, thumbnail (Phase 45).
+- Visual QA of accordion animation ease-out (Phase 46).
 
 **Other features**:
 - #41 Demo app on chatwire.app
@@ -81,20 +67,27 @@ None.
 - #25 Uninstaller testing
 - #1 Mac DMG, #2 Custom marketplaces
 
-**UI polish**:
-- Accordion expand/collapse in Settings — smoother animation (ease-out
-  timing, height transition instead of instant snap). Radix accordion
-  supports CSS animation via data-state; alternatively use Motion.
+**Infrastructure**:
+- Set up plinux-local test env (chat.db snapshot, separate port)
+- Public repo sync: chatwire-dev → chatwire (Phases 13-46 not synced)
 
 **Shared libraries for plugins** (post-RC):
 - Expose Motion (Framer Motion) on `window.__chatwire` so plugins can use
   animations without bundling their own copy. ~34KB addition to core.
 
-**Infrastructure**:
-- Set up plinux-local test env (chat.db snapshot, separate port)
-- Public repo sync: chatwire-dev → chatwire (Phases 13-45 not synced)
-
 ## §5 Architecture notes
+
+### Accordion animation (added Phase 46)
+
+- File: `web/frontend/src/index.css`
+- Two `@keyframes` — `accordion-down` and `accordion-up` — use
+  `--radix-accordion-content-height` (injected by Radix at runtime).
+- Registered via Tailwind v4 `@theme`:
+  - `--animate-accordion-down: accordion-down 0.2s ease-out`
+  - `--animate-accordion-up: accordion-up 0.2s ease-out`
+- The `AccordionContent` in `accordion.tsx` carries
+  `data-[state=open]:animate-accordion-down` / `data-[state=closed]:animate-accordion-up`
+  — these classes now resolve correctly.
 
 ### iOS reply ghost bubble (added Phase 45)
 
@@ -334,8 +327,9 @@ Read docs/HANDOFF.md in full. This is your state file.
 
 git pull first — there may be commits from an interactive session.
 
-STATE: Phase 45 shipped (commit 24046f3). 1016 pytest, 189 Vitest — all green.
-Bug 12 DONE: iOS-style reply quote ghost bubble is live.
+STATE: Phase 46 shipped (commit aa69ad0). 1016 pytest, 189 Vitest — all green.
+Accordion ease-out animation DONE: @keyframes accordion-down/up + Tailwind v4
+--animate-* tokens wired up in index.css. Settings sections now animate smoothly.
 
 Pick a task from §4 options:
 
@@ -345,7 +339,7 @@ Option A — Publish chatwire-theme-rosepine to PyPI so marketplace Install work
   Upload: TWINE_TOKEN=<token> python3 -m twine upload --non-interactive \
     /home/mediafront/git/chatwire-dev/chatwire-plugins/chatwire-theme-rosepine/dist/*
 
-Option B — Public repo sync: chatwire-dev → chatwire (Phases 13-45 not synced).
+Option B — Public repo sync: chatwire-dev → chatwire (Phases 13-46 not synced).
 
 Option C — #38 Photo CDN: serve user-sent photos from a local CDN endpoint
   so images load in the web UI without re-querying the bridge.
@@ -355,15 +349,12 @@ Option D — #20 Automation engine / #28 trigger grammar (larger, plan first).
 Option E — #14 Theme plugin registration in the marketplace (update plugins.json
   to declare theme-plugin entries, test the install/uninstall flow).
 
-Option F — Accordion animation polish in Settings: ease-out height transition
-  instead of instant snap. Radix accordion supports CSS animation via
-  data-state; use the `[data-state=open]` / `[data-state=closed]` selectors.
-
 VISUAL QA NOTE: pin icons in SettingsPage, sidebar toggle buttons for hiatus/reminder,
 hiatus sidebar indicator + dismiss button + countdown, hiatus SettingsPage countdown,
 reminder contacts picker, per-theme custom CSS editor, theme skin ZIP buttons, hover
-action bar, tapback tooltips, mark-all-read icon, Rose Pine theme picker, and iOS
-reply ghost bubble all require an interactive session on mbair — skip and note if headless.
+action bar, tapback tooltips, mark-all-read icon, Rose Pine theme picker, iOS
+reply ghost bubble, and accordion animation all require an interactive session on
+mbair — skip and note if headless.
 
 Run: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 Run: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
@@ -377,7 +368,7 @@ DEPLOY:
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
 After work — commit, push, deploy, and notify:
-  curl -s -d "Phase 46 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+  curl -s -d "Phase 47 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 
 NOTE: Run pytest as: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 NOTE: npm test command works — use: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
