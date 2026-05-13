@@ -1,71 +1,61 @@
-# Handoff — Phase 42: Hiatus auto-off timer
+# Handoff — Phase 43: Hiatus settings live countdown + timer reset
 
-> Phase 42 session shipped (2026-05-12, commit fef0a08).
-> 1010 pytest + 183 Vitest — all green. Deployed to mbair (v1.14.0).
+> Phase 43 session shipped (2026-05-12, commit 338a52f).
+> 1016 pytest + 183 Vitest — all green. Deployed to mbair (v1.14.0).
 
 ## §1 Current state
 
-- **mbair**: commit fef0a08 deployed and healthy (`/healthz` → ok, v1.14.0).
+- **mbair**: commit 338a52f deployed and healthy (`/healthz` → ok, v1.14.0).
 - **chatwire-theme-rosepine**: installed on mbair from git+ssh;
   `GET /api/ui/plugin-themes` returns all 3 variants (rose-pine, rose-pine-moon, rose-pine-dawn).
-- **Tests**: 1010 pytest / 183 Vitest — all green.
+- **Tests**: 1016 pytest / 183 Vitest — all green.
 - **PyPI**: v1.14.0 (no version bump — feature is pure frontend/config, deploy via git+ssh).
 - **Deploy pipeline**: `dist/` committed to git. Deploy via pip --force-reinstall
   --no-deps from git+ssh works end-to-end.
 - **Open bugs**: 0.
 
-## §2 What shipped in Phase 42 (2026-05-12)
+## §2 What shipped in Phase 43 (2026-05-12)
 
-### Feature: Hiatus auto-off timer — countdown in banner + auto-expire
+### Feature: Hiatus settings — live countdown + timer always resets on save
 
-The hiatus sidebar banner now shows remaining time (e.g. "Hiatus ON · 14m left")
-and automatically turns off hiatus when the timer expires — no user action needed.
-
-**Behavior:**
-- When hiatus is enabled, `hiatus_started_at` (epoch float) is stamped in config.
-  Subsequent POSTs while hiatus is already on do **not** reset the timestamp
-  (using `setdefault`), so the clock is anchored to initial activation.
-- When hiatus is disabled, `hiatus_started_at` is cleared to `0`.
-- Banner text: `"Hiatus ON · Xm left"` when `started_at > 0`; plain `"Hiatus ON"`
-  when `started_at = 0` (backward compatible — existing installs with no timestamp
-  just see the old label).
-- `minutesLeft = max(1, ceil((endsAt - now) / 60_000))` — never shows "0m left".
-- A `setInterval` runs every 30 s while hiatus is active. When `Date.now() >= endsAt`
-  it fires the `endHiatusMutation` automatically (same POST as the "End" button),
-  which invalidates `['hiatus-status']` and collapses the banner.
-- A `useRef` (`endHiatusMutateRef`) keeps the interval closure fresh without
-  re-creating the interval on every render.
-
-**Backend (`web/api_ui.py`):**
-- `GET /api/ui/settings/notifications` now returns `hiatus_started_at: float`.
+SettingsPage Notifications section now shows a live "Active — Xm left" status line
+when hiatus is running (same `minutesLeft` formula as the sidebar banner, 30-second
+ticker). Saving the hiatus form while active always restarts the timer from now —
+useful when changing the silence window duration mid-hiatus.
 
 **Backend (`web/main.py`):**
-- `POST /api/settings/hiatus_settings` sets `web["hiatus_started_at"] = time.time()`
-  on enable (using `setdefault`), and `0` on disable.
+- `POST /api/settings/hiatus_settings` now uses a direct assignment
+  `web["hiatus_started_at"] = time.time()` instead of `setdefault()`.
+- Saving while hiatus is already active always resets the timer anchor to now.
+- Disable path unchanged: `web["hiatus_started_at"] = 0`.
 
-**Frontend (`web/frontend/src/components/Layout.tsx`):**
-- React import extended: `useState, useEffect, useRef` added.
+**Frontend (`web/frontend/src/pages/SettingsPage.tsx`):**
 - Query type extended with `hiatus_started_at: number`.
-- `now` state (`useState(Date.now())`) drives both the countdown display and the
-  auto-expire check.
-- `endHiatusMutateRef` keeps the interval closure always pointing at the current
-  `mutate` fn (avoids stale closure bug).
+- `hiatusNow` state (`useState(() => Date.now())`) drives the countdown.
+- `useEffect` with 30 s `setInterval` (same pattern as `Layout.tsx`); only active
+  when `data?.hiatus_enabled && hiatusStartedAt > 0`.
 - `hiatusEndsAt` / `minutesLeft` computed from `hiatusStartedAt + duration`.
+- Status line appears above the checkbox when hiatus is active:
+  `"Active — {minutesLeft}m left · Saving will restart the timer from now."`
 
-**Tests (`web/frontend/src/components/Layout.test.tsx`, +2 → 183 total):**
-- `stubFetch` updated to accept `hiatusStartedAt` param (default `0`).
-- `renderLayout` passes `hiatusStartedAt` through.
-- New test: `shows "Xm left" in banner when hiatus_started_at is set`
-- New test: `does NOT show "Xm left" in banner when hiatus_started_at is 0`
+**Tests (`tests/test_hiatus_reminder_settings.py`, +6 → 1016 total):**
+- New helper `_hiatus_post_logic()` replicates POST handler logic.
+- New class `TestHiatusStartedAtReset` (6 tests):
+  - `test_first_enable_sets_started_at`
+  - `test_re_enable_same_duration_resets_started_at`
+  - `test_re_enable_new_duration_resets_started_at`
+  - `test_disable_clears_started_at`
+  - `test_disable_sets_hiatus_enabled_false`
+  - `test_enable_sets_hiatus_enabled_true`
 
-**Visual QA note:** Requires an interactive session on mbair to verify the countdown
-text appears and that the banner auto-collapses when the timer hits zero.
+**Visual QA note:** SettingsPage hiatus countdown requires an interactive session on
+mbair to verify the "Active — Xm left" text appears and updates.
 
 ## §3 Open bugs
 
 None.
 
-## §4 Follow-ups (Phase 43+ candidates)
+## §4 Follow-ups (Phase 44+ candidates)
 
 **Theme ecosystem**:
 - Publish `chatwire-theme-rosepine` to PyPI (needs `TWINE_TOKEN` or `~/.pypirc`).
@@ -76,6 +66,7 @@ None.
 - Visual QA of hover action bar, tapback tooltips, mark-all-read icon (Phase 33).
 - Visual QA of reminder contacts picker (Phase 39).
 - Visual QA of hiatus sidebar indicator + End button + countdown (Phases 40–42).
+- Visual QA of hiatus SettingsPage countdown (Phase 43).
 
 **Other features**:
 - #41 Demo app on chatwire.app
@@ -98,20 +89,30 @@ None.
 
 **Infrastructure**:
 - Set up plinux-local test env (chat.db snapshot, separate port)
-- Public repo sync: chatwire-dev → chatwire (Phases 13-42 not synced)
+- Public repo sync: chatwire-dev → chatwire (Phases 13-43 not synced)
 
 ## §5 Architecture notes
+
+### Hiatus settings countdown (added Phase 43)
+
+- Query key: `['settings-notifications']` (shared with the rest of NotificationsSection)
+- `hiatusNow` state drives countdown display (same pattern as Layout's `now` state).
+- `useEffect` only installs the interval when `data?.hiatus_enabled && hiatusStartedAt > 0`.
+- Status line: `text-warning` amber, placed between the section description and the
+  `hiatus_enabled` checkbox.
+- On save (POST): backend always writes `hiatus_started_at = time.time()` when enabling,
+  so the timer anchor is always the most recent explicit save. Drop `setdefault()`.
+- No auto-expire in SettingsPage — auto-expire lives in Layout.tsx only.
 
 ### Hiatus auto-off timer (added Phase 42)
 
 - Config key: `cfg["web"]["hiatus_started_at"]` — epoch float; `0` = not set.
-- Set by `POST /api/settings/hiatus_settings` using `web.setdefault(...)` so the
-  timestamp is only written once (on first enable, not on re-saves while active).
+- Set by `POST /api/settings/hiatus_settings`: always `time.time()` (Phase 43 change).
 - Cleared to `0` when hiatus is disabled.
 - Read by `GET /api/ui/settings/notifications` → `hiatus_started_at: float`.
 - Frontend computes `endsAt = hiatusStartedAt * 1000 + hiatusDurationMinutes * 60_000`.
 - `minutesLeft = max(1, ceil((endsAt - now) / 60_000))` — shown as "· Xm left" suffix.
-- Auto-expire: interval every 30 s; when `Date.now() >= endsAt`, fires `endHiatusMutation`.
+- Auto-expire: interval every 30 s in Layout.tsx; when `Date.now() >= endsAt`, fires `endHiatusMutation`.
 - `endHiatusMutateRef` pattern avoids recreating the interval when the mutation
   object reference changes between renders.
 
@@ -299,12 +300,11 @@ Two distinct config sections:
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Phase 42 complete (commit fef0a08). 1010 pytest, 183 Vitest — all green.
-Feature: Hiatus auto-off timer. The banner now shows "Hiatus ON · Xm left" and
-auto-fires the end-hiatus mutation when the countdown expires — no user action
-needed. hiatus_started_at (epoch float) stored in config on enable, cleared on
-disable. Backward compatible: old installs with no timestamp show "Hiatus ON"
-only (no timer suffix). Deployed to mbair (v1.14.0, healthy).
+STATE: Phase 43 complete (commit 338a52f). 1016 pytest, 183 Vitest — all green.
+Feature: Hiatus settings live countdown. SettingsPage now shows "Active — Xm left"
+when hiatus is running (same minutesLeft formula as the sidebar banner, 30s ticker).
+Saving the form while hiatus is active always resets the timer to now (changed
+setdefault → direct assign in POST handler). Deployed to mbair (v1.14.0, healthy).
 PyPI publish still blocked (needs TWINE_TOKEN or ~/.pypirc).
 
 PRIORITY (pick one):
@@ -315,21 +315,20 @@ Option A — Publish chatwire-theme-rosepine to PyPI so marketplace Install work
   Upload: TWINE_TOKEN=<token> python3 -m twine upload --non-interactive \
     /home/mediafront/git/chatwire-dev/chatwire-plugins/chatwire-theme-rosepine/dist/*
 
-Option B — Public repo sync: chatwire-dev → chatwire (Phases 13-42 not synced).
+Option B — Public repo sync: chatwire-dev → chatwire (Phases 13-43 not synced).
 
 Option C — #36 Pinnable settings: let users pin specific settings toggles to the
   sidebar footer for one-click access without navigating to Settings.
 
 Option D — #38 Photo CDN or #14 theme plugin registration.
 
-Option E — SettingsPage: add a "Hiatus" section that shows the current countdown
-  live (same "Xm left" logic as the banner) and lets users change the duration
-  while hiatus is active (resets hiatus_started_at on POST).
+Option E — #20 Automation engine / #28 trigger grammar (larger, plan first).
 
-VISUAL QA NOTE: hiatus sidebar indicator + dismiss button + countdown, reminder
-contacts picker, per-theme custom CSS editor, theme skin ZIP buttons, hover
-action bar, tapback tooltips, mark-all-read icon, and Rose Pine theme picker all
-require an interactive session on mbair — skip and note if headless.
+VISUAL QA NOTE: hiatus sidebar indicator + dismiss button + countdown, hiatus
+SettingsPage countdown, reminder contacts picker, per-theme custom CSS editor,
+theme skin ZIP buttons, hover action bar, tapback tooltips, mark-all-read icon,
+and Rose Pine theme picker all require an interactive session on mbair — skip and
+note if headless.
 
 Run: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 Run: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
@@ -343,7 +342,7 @@ DEPLOY:
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
 After work — commit, push, deploy, and notify:
-  curl -s -d "Phase 43 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+  curl -s -d "Phase 44 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 
 NOTE: Run pytest as: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 NOTE: npm test command works — use: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
