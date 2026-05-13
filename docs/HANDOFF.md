@@ -143,6 +143,25 @@ None.
 
 ## §4 Follow-ups (Phase 69+ candidates)
 
+**Anti-spam lockout hardening** (important):
+- Move fuse check into the lowest-level send path (before _run_osascript in
+  chat_send.py) so it's impossible to bypass — currently check_send_guard()
+  is a separate function callers must remember to invoke. If fuse is active,
+  reject at the osascript level regardless of caller (web, API, plugin, MCP,
+  MQTT outbound, automation reply actions).
+- ComposeBox: show yellow warning triangle + "Sending blocked for Xm" or
+  "Permanently locked — enter unlock code in Settings" (steps 1-3 currently
+  silently disable input with no explanation).
+- Permanent banner: for step 4+ (permanent lockout), persistent banner across
+  top of the app (in addition to LockoutOverlay).
+- Plugin denials: XMPP, Telegram, MQTT outbound, API, MCP should all get a
+  clear error message with remaining lockout time when fuse is active.
+  Catch BroadcastBlockedError / RateLimitError in each integration's send path.
+- Unlock code entry: add to Settings page (not as a magic message). Admin
+  generates code, user enters it in Settings → Unlock section.
+- All entry points must return the same info: reason (broadcast/rate-limit),
+  remaining time, and unlock instructions for permanent lockout.
+
 **Edited messages — history popover** (research needed):
 - Blocker: mbair is macOS 12 — no `date_edited` column. Needs macOS 13+ hardware
   or a chat.db snapshot. Once schema confirmed, add `_fetch_edit_history()` in
