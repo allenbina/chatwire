@@ -1,21 +1,71 @@
-# Handoff — Phase 63: Automation rules reordering
+# Handoff — Phase 64: Automation rules trigger grammar DSL
 
-> Phase 63 session shipped (2026-05-13, commit be3e74c in chatwire-dev).
-> 1203 pytest (1191 prior + 12 new) + 196 Vitest — all green.
-> mbair redeployed — healthy at v1.14.0 (git+ssh, Phase 63 code).
+> Phase 64 session shipped (2026-05-13, commit 3cba7bc in chatwire-dev).
+> 1291 pytest (1203 prior + 88 new) + 196 Vitest — all green.
+> mbair redeployed — healthy at v1.14.0 (git+ssh, Phase 64 code).
 
 ## §1 Current state
 
-- **mbair**: commit be3e74c deployed and healthy (`/healthz` → ok, v1.14.0).
+- **mbair**: commit 3cba7bc deployed and healthy (`/healthz` → ok, v1.14.0).
 - **chatwire-theme-rosepine**: installed on mbair from git+ssh;
   `GET /api/ui/plugin-themes` returns all 3 variants.
 - **chatwire-plugins registry**: 9 plugins live on GitHub (`allenbina/chatwire-plugins`).
-- **Tests**: 1203 pytest / 196 Vitest — all green.
+- **Tests**: 1291 pytest / 196 Vitest — all green.
   Pre-existing failures: test_mcp.py (3), test_tinfoil.py (1), test_transform_pipeline.py (4) —
-  all caused by test_mcp.py closing the asyncio event loop; unrelated to Phase 63.
+  all caused by test_mcp.py closing the asyncio event loop; unrelated to Phase 64.
 - **PyPI**: v1.14.0 (no version bump — no public API changes; plugins not yet on PyPI).
-- **Public repo (allenbina/chatwire)**: synced to Phase 63 (commit be3e74c, 2026-05-13).
+- **Public repo (allenbina/chatwire)**: synced to Phase 64 (commit 165da41, 2026-05-13).
 - **Open bugs**: 0.
+
+## §2 What shipped in Phase 64 (2026-05-13)
+
+### feat: automation rules trigger grammar DSL (#28)
+
+**Problem**: Complex automation rules required nested JSON (trigger + separate
+conditions block), which was verbose and hard to read.  There was no way to
+express boolean combinations (OR across senders, NOT for exclusions) without
+multiple overlapping rules.
+
+**Fix**: Added a text-based expression language compiled to a callable at
+rule-load time (no runtime parsing overhead).
+
+**New trigger type**: `"type": "dsl"` with `"expr": "<expression>"`.
+A DSL rule's evaluator replaces **both** the trigger and conditions blocks —
+the DSL expression covers the entire matching logic.
+
+**Syntax** (see `integrations/rules/dsl.py` module docstring for full grammar):
+```
+always                                — always matches
+from:+15551234567                     — sender match
+not_from:+15551234567                 — sender exclusion
+contains:"hello world"                — case-insensitive substring
+exact:bye                             — exact match (stripped, lowercased)
+regex:"order\\s+#\\d+"                — case-insensitive regex search
+in:group                              — group-chat messages only
+in:1to1                               — 1:1 messages only (aliases: dm, direct)
+group:iMessage;chat-guid-here         — specific group GUID
+AND / OR / NOT / ( )                  — boolean operators + grouping
+```
+Adjacent predicates with no operator are treated as implicit AND.
+AND binds tighter than OR.  Example:
+```
+(from:+1 OR from:+2) AND contains:urgent AND NOT in:group
+```
+
+**Files changed**:
+- `integrations/rules/dsl.py` (new) — tokenizer + recursive descent parser;
+  `parse_dsl(expr)` returns `Evaluator`; `DSLError` on invalid expressions.
+- `integrations/rules/__init__.py` — `RulesEngine._compile()` handles
+  `trigger.type = "dsl"` (parses `expr`, stores compiled callable);
+  `evaluate()` dispatches DSL rules via the compiled evaluator, skipping the
+  normal conditions block.  `SETTINGS_SCHEMA` updated with `dsl` enum value
+  and `expr` property.
+- `web/api_v1.py` — `_validate_rule_body()` accepts `dsl`; requires
+  non-empty `trigger.expr` for DSL rules.
+- `tests/test_rules_dsl.py` (new) — **88 tests**: all predicate types,
+  AND/OR/NOT/implicit-AND, precedence, grouping, quoted strings with escapes,
+  error cases, RulesEngine end-to-end, stop_on_match, mixed DSL+non-DSL rules,
+  bad-expr compile-time skip, api_v1 validation.
 
 ## §2 What shipped in Phase 63 (2026-05-13)
 
@@ -164,6 +214,8 @@ None.
 **Automation rules — additional trigger types** (future):
 - `schedule` / cron-based triggers (would need APScheduler or asyncio scheduler).
 - `on_send` / outbound trigger.
+- DSL frontend integration: add a "DSL" mode toggle in `AutomationsSection`
+  so power users can type expressions directly instead of using the structured form.
 
 **Edited messages — history popover** (research needed):
 - Blocker: mbair is macOS 12 — no `date_edited` column. Needs macOS 13+ hardware
@@ -177,8 +229,8 @@ None.
 
 **Other features**:
 - #41 Demo app on chatwire.app
-- #28 Trigger grammar DSL (chatwire_rules covers the common case; #28 may want
-  a more expressive text DSL: `from:+1... contains:"hello" AND in:group`)
+- #28 Trigger grammar DSL — **shipped Phase 64**.  Frontend toggle (DSL text
+  input vs. structured form) remains as a follow-up.
 - #14 Theme plugin registration (registry done; PyPI publish is the remaining blocker)
 - #24 Discord server
 - #21, #22 Documentation
@@ -207,6 +259,33 @@ None.
   animations without bundling their own copy.
 
 ## §5 Architecture notes
+
+### Automation rules DSL (added Phase 64)
+
+- **`integrations/rules/dsl.py`**:
+  - `_tokenize(expr)` — character-level scanner; yields `(kind, value)` tuples.
+    Kinds: `AND`, `OR`, `NOT`, `LPAREN`, `RPAREN`, `PRED`, `EOF`.
+    Respects double-quoted strings in predicate values (backslash escapes).
+  - `_compile_pred(token_value)` — maps `key:value` to an `Evaluator` closure.
+    Supported keys: `always`, `contains`, `exact`, `regex`, `from`, `not_from`,
+    `in` (group/1to1/dm/direct), `group` (GUID).
+    Raises `DSLError` on unknown key, invalid `in:` value, or bad regex.
+  - `_Parser` — recursive descent; grammar has two precedence levels:
+    OR (`_parse_or`) > AND+implicit (`_parse_and`); NOT is right-recursive via `_parse_term`.
+  - `parse_dsl(expr)` — public entry point; raises `DSLError` on empty string.
+  - `Evaluator` type alias: `Callable[[str, str, bool, Optional[str]], bool]`
+    (text, handle_lc, is_group, chat_guid).
+- **`integrations/rules/__init__.py`** changes:
+  - `_compile()`: `trigger_type == "dsl"` → calls `parse_dsl(trigger_raw["expr"])`;
+    result stored as `compiled_dsl` in compiled rule dict.
+    DSLError / missing expr → `ValueError` → rule skipped with warning.
+  - `evaluate()`: DSL rules checked first in loop body; evaluator called with
+    `(text, handle_lc, msg_is_group, msg_chat_guid)`; `continue` skips the
+    normal conditions block for DSL rules.
+  - `SETTINGS_SCHEMA`: trigger `type` enum gains `"dsl"`; `expr` property added.
+- **`web/api_v1.py`**: `valid_triggers` gains `"dsl"`; extra check rejects
+  `dsl` without a non-empty `trigger.expr`.
+- **88 tests** in `tests/test_rules_dsl.py`.
 
 ### Automation rules reordering (added Phase 63)
 
@@ -320,10 +399,10 @@ Read docs/HANDOFF.md in full. This is your state file.
 
 git pull first — there may be commits from an interactive session.
 
-STATE: Phase 63 shipped (automation rules reordering).
-1203 pytest (1191 prior + 12 new) + 196 Vitest — all green.
-mbair running v1.14.0 (git+ssh, Phase 63 code, healthy).
-Public repo allenbina/chatwire: synced to Phase 63 (commit be3e74c, 2026-05-13).
+STATE: Phase 64 shipped (automation rules trigger grammar DSL).
+1291 pytest (1203 prior + 88 new) + 196 Vitest — all green.
+mbair running v1.14.0 (git+ssh, Phase 64 code, healthy).
+Public repo allenbina/chatwire: synced to Phase 64 (commit 165da41, 2026-05-13).
 
 Key blockers:
   - Edit history popover (#59 follow-up): mbair is macOS 12 — no date_edited column.
@@ -339,18 +418,18 @@ Option A — Publish plugins to PyPI (theme-rosepine + mqtt + ha + xmpp).
   Build: python3 -m build <plugin-dir>
   Upload: TWINE_TOKEN=<token> python3 -m twine upload --non-interactive <dist>/*
 
-Option B — Automation rules trigger grammar DSL (#28):
-  A text-based expression parser: `from:+1... contains:"hello" AND in:group`
-  Would parse into the existing RulesEngine condition/trigger structure.
-  Adds a fifth trigger type or replaces the structured form with a text input.
-
-Option C — Edited messages: history popover (blocked without macOS 13 chat.db).
-  If a chat.db snapshot is available at ~/chat.db or similar, use that.
-  Otherwise skip — cannot verify schema on macOS 12.
-
-Option D — Additional automation trigger types:
+Option B — Additional automation trigger types:
   `schedule` / cron-based triggers using asyncio scheduler.
   or `on_send` outbound trigger.
+
+Option C — DSL frontend integration:
+  Add a "DSL mode" toggle in AutomationsSection (SettingsPage.tsx) so
+  power users can type a DSL expression directly instead of using the
+  structured form. Requires frontend build + dist/ commit.
+
+Option D — Edited messages: history popover (blocked without macOS 13 chat.db).
+  If a chat.db snapshot is available at ~/chat.db or similar, use that.
+  Otherwise skip — cannot verify schema on macOS 12.
 
 VISUAL QA NOTE: Automations UI (including reorder ↑/↓ buttons), data exposure modal,
 "edited" badge, pin icons, sidebar toggle buttons, hiatus indicator, reminder contacts
@@ -371,7 +450,7 @@ DEPLOY:
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
 After work — commit, push, deploy, and notify:
-  curl -s -d "Phase 64 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+  curl -s -d "Phase 65 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 
 NOTE: Run pytest as: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 NOTE: npm test command works — use: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
