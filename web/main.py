@@ -432,10 +432,10 @@ TAPBACK_EMOJI: dict[int, str] = {
 # last sent a removal (≥3000) that tapback is excluded.
 TAPBACK_SQL = """
 SELECT
-    inner.associated_message_guid,
-    inner.associated_message_type,
-    inner.is_from_me,
-    inner.date,
+    tb.associated_message_guid,
+    tb.associated_message_type,
+    tb.is_from_me,
+    tb.date,
     h.id AS sender_handle
 FROM (
     SELECT
@@ -451,10 +451,10 @@ FROM (
     FROM message
     WHERE associated_message_guid IN ({placeholders})
       AND associated_message_type >= 2000
-) inner
-LEFT JOIN handle h ON h.ROWID = inner.handle_id
-WHERE inner.rn = 1 AND inner.associated_message_type < 3000
-ORDER BY inner.associated_message_guid, inner.date
+) tb
+LEFT JOIN handle h ON h.ROWID = tb.handle_id
+WHERE tb.rn = 1 AND tb.associated_message_type < 3000
+ORDER BY tb.associated_message_guid, tb.date
 """
 
 # Fetches parent message data for inline-reply context. Keyed by guid so
