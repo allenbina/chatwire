@@ -1,7 +1,7 @@
-# Handoff — Phase 83: SlotRenderer + PluginFrame Vitest tests
+# Handoff — Phase 84: StatsWidget Vitest tests
 
-> Phase 83 session shipped (2026-05-13, commit ebc29d7).
-> 1409 pytest / 426 Vitest / 29 mobile jest — all green.
+> Phase 84 session shipped (2026-05-13, commit edab0f1).
+> 1409 pytest / 447 Vitest / 29 mobile jest — all green.
 > mbair running v1.14.0 (git+ssh, Phase 73 code, healthy). No code change — no redeploy needed.
 
 ## §1 Current state
@@ -10,10 +10,35 @@
 - **chatwire-theme-rosepine**: installed on mbair from git+ssh;
   `GET /api/ui/plugin-themes` returns all 3 variants.
 - **chatwire-plugins registry**: 9 plugins live on GitHub (`allenbina/chatwire-plugins`).
-- **Tests**: 1409 pytest / 426 Vitest / 29 mobile jest — all green.
+- **Tests**: 1409 pytest / 447 Vitest / 29 mobile jest — all green.
 - **PyPI**: v1.14.0 (plugins not yet on PyPI).
 - **Public repo (allenbina/chatwire)**: synced through Phase 77 (commit 21e947a, 2026-05-13).
-  Phases 78–83 are test-only — public sync deferred (no user-facing change).
+  Phases 78–84 are test-only — public sync deferred (no user-facing change).
+
+## §2 What shipped in Phase 84 (2026-05-13)
+
+### test: StatsWidget — 21 Vitest tests for stats sidebar panel (#84)
+
+Adds `web/frontend/src/plugins/StatsWidget.test.tsx`. No production code changed.
+
+**Tests cover:**
+- Returns null while loading (never-resolving fetch)
+- Returns null on API error (non-ok response)
+- Returns null when enabled is false
+- Renders panel with role="complementary" + aria-label when enabled
+- Shows "Stats" heading
+- Date range label mapping: 30d → "Last 30 days", 90d, 365d, all + raw fallback for unknowns
+- Total message count display
+- Sent count (↑) and received count (↓)
+- Progress bar renders when total > 0; aria-label includes percentage + correct width style
+- Progress bar omitted when total is 0
+- Top 3 contacts rendered in order with correct counts
+- top_contacts clipped to 3 even when more are provided
+- Contacts section omitted when top_contacts is empty or absent
+- sent_total / received_total default to 0 when absent from response
+- Fetch called with `/api/ui/stats` and `credentials: same-origin`
+
+Vitest: 426 → 447 (+21). All 1409 pytest + 29 mobile jest still green.
 
 ## §2 What shipped in Phase 83 (2026-05-13)
 
@@ -80,11 +105,10 @@ None.
 - `SettingsPage.tsx` — complex; skip or mock heavily
 - `ChatPage.tsx` — complex; skip or mock heavily
 - `AutomationsDslMode.test.tsx` already exists — check coverage gaps
-- `plugins/StatsWidget.tsx` — needs QueryClientProvider + fetch mock
 - `pages/PopoutPage.tsx` — needs MemoryRouter + SSE mock + store setup
 
-**Public repo sync** (deferred from Phases 78–83 — test-only changes):
-- When next code change ships, sync allenbina/chatwire including Phase 78–83 commits.
+**Public repo sync** (deferred from Phases 78–84 — test-only changes):
+- When next code change ships, sync allenbina/chatwire including Phase 78–84 commits.
 
 **Other features**:
 - #41 Demo app on chatwire.app
@@ -124,6 +148,21 @@ None.
 - ChatPage header visibility during lockout (Phase 73) — verify header stays visible.
 
 ## §5 Architecture notes
+
+### StatsWidget test patterns (added Phase 84)
+
+- Wrap in `QueryClientProvider` with `retry: false` — same pattern as `UpdateBanner`.
+- `vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok, json: async () => data }))` for all
+  fetch-based tests. Restore via `vi.restoreAllMocks()` in `afterEach`.
+- **Loading state**: pass a never-resolving `new Promise(() => {})` as the fetch mock return.
+  The component returns null immediately (before any await), so `container.firstChild` is null.
+- **Null checks** (`enabled: false`, error): use `await new Promise((r) => setTimeout(r, 50))`
+  to let react-query settle, then assert `container.firstChild` is null.
+- **Rendered assertions**: use `waitFor` since react-query state updates are async.
+- **Progress bar**: assert `screen.getByLabelText(/% sent/)` for presence; check
+  `(bar as HTMLElement).style.width` for the computed percentage.
+- **Date range labels**: iterate `cases` array with a `for...of` loop, not `it.each`,
+  to avoid template literal issues in Vitest test names.
 
 ### PluginFrame test patterns (added Phase 83)
 
@@ -260,11 +299,11 @@ Read docs/HANDOFF.md in full. This is your state file.
 
 git pull first — there may be commits from an interactive session.
 
-STATE: Phase 83 shipped (SlotRenderer + PluginFrame — 35 Vitest tests for plugin slot rendering).
-1409 pytest / 426 Vitest / 29 mobile jest — all green.
+STATE: Phase 84 shipped (StatsWidget — 21 Vitest tests for stats sidebar panel).
+1409 pytest / 447 Vitest / 29 mobile jest — all green.
 mbair running v1.14.0 (git+ssh, Phase 73 code, healthy). No redeploy needed.
 Public repo allenbina/chatwire: synced through Phase 77 (commit 21e947a).
-Phases 78–83 were test-only — sync public repo when next code change ships.
+Phases 78–84 were test-only — sync public repo when next code change ships.
 
 Key blockers:
   - Edit history popover (#59 follow-up): mbair is macOS 12 — no date_edited column.
@@ -274,7 +313,6 @@ Key blockers:
     Marketplace Install button will fail at pip until published.
 
 Good next candidates (no blockers):
-  - plugins/StatsWidget.tsx — stats sidebar panel tests (needs QueryClientProvider + fetch mock)
   - pages/PopoutPage.tsx — popout window tests (needs MemoryRouter + SSE mock + store setup)
   - Any §4 item that fits in one session.
 
@@ -294,7 +332,7 @@ DEPLOY (only needed if code changed):
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
 After work — commit, push, deploy (if code changed), sync public repo, and notify:
-  curl -s -d "Phase 83 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+  curl -s -d "Phase 84 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 
 Public repo sync (when next code change ships):
   rsync -a --checksum --exclude='dist/' --exclude='node_modules/' --exclude='__pycache__/' --exclude='.git/' --exclude='*.pyc' --exclude='*.egg-info/' /home/mediafront/git/chatwire-dev/ /tmp/chatwire-public/
@@ -304,7 +342,7 @@ Public repo sync (when next code change ships):
 NOTE: Run pytest as: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 NOTE: npm test command works — use: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
 NOTE: Mobile jest: npm --prefix /home/mediafront/git/chatwire-dev/packages/mobile test
-NOTE: All 1409 pytest tests pass. 426 Vitest tests pass. 29 mobile jest pass.
+NOTE: All 1409 pytest tests pass. 447 Vitest tests pass. 29 mobile jest pass.
 NOTE: Tests mirror web/main.py helpers locally (never import web.main directly —
   module-level side-effects and Python-3.10+ annotation syntax breaks on Python 3.8).
 NOTE: mbair is macOS 12.7.6 — date_edited column does not exist in chat.db there.
@@ -353,4 +391,9 @@ NOTE: PluginFrame test patterns — jsdom 25 gives iframe.contentWindow a real W
 NOTE: SlotRenderer test patterns — mock ./PluginFrame with a div exposing data-plugin-key,
   data-src, data-slot, data-slot-props (JSON). makeComp(testId) renders data-props as JSON.
   Error boundary: suppress console.error, check role="alert" textContent for plugin key.
+NOTE: StatsWidget test patterns — QueryClientProvider with retry:false. Loading state:
+  never-resolving Promise fetch mock, container.firstChild is null immediately.
+  Null checks (error/disabled): setTimeout(r, 50) to let react-query settle.
+  Rendered assertions: use waitFor. Progress bar: getByLabelText(/% sent/), check style.width.
+  Date ranges: for...of loop over cases array (not it.each) to avoid template literal issues.
 ```
