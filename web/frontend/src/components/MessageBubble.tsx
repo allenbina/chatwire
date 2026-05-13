@@ -13,6 +13,7 @@
  * sender name + timestamp, matching the Jinja2 _messages.html template.
  */
 import { useState, useEffect, useRef, useCallback } from 'react'
+import DOMPurify from 'dompurify'
 import { toast } from 'sonner'
 import type { Message, Attachment, LinkPreview } from '../api'
 import { sendTapback, unsendMessage, editMessage } from '../api'
@@ -27,13 +28,14 @@ import { Badge } from '@/components/ui/badge'
 const URL_RE = /https?:\/\/[^\s<>"']+/g
 
 function linkify(text: string): string {
-  return text.replace(
+  const linked = text.replace(
     URL_RE,
     (url) =>
       `<a href="${url}" target="_blank" rel="noopener noreferrer"
           class="text-info underline hover:text-primary"
         >${url}</a>`,
   )
+  return DOMPurify.sanitize(linked, { ADD_ATTR: ['target'] })
 }
 
 // ---------------------------------------------------------------------------
