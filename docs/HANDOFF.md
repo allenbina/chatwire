@@ -292,8 +292,35 @@ None.
 - #21, #22 Documentation
 - #1 Mac DMG, #2 Custom marketplaces
 
+**Bugs from interactive QA (2026-05-13 batch 2)**:
+- Whitelist add doesn't update sidebar live — need to restart to see new contact.
+  Invalidate conversations query after whitelist add/remove.
+- Whitelist removal needs testing — verify contact disappears from sidebar.
+- Video thumbnails on contact info page show "video" text instead of first frame
+  with play icon overlay. Also clicking video opens new tab — should open in
+  the lightbox (same as photos).
+- CI build failure notifications: add ntfy curl on failure to the self-hosted
+  runner CI workflow (post-job step).
+
+**Testing (post-RC1)**:
+- Full install walkthrough on a clean Mac (document steps)
+- Uninstall test: confirm all files removed (themes, plugins, DB, config)
+- Reinstall test: confirm clean slate (no leftover state from previous install)
+- Python version matrix: 3.10/3.11/3.12/3.13
+- Node version matrix: 20/22
+- macOS version compat: handle missing columns gracefully (date_edited = Ventura+)
+
+**Admin tooling**:
+- Google Form + Spreadsheet for account unlock requests. Form logs request,
+  looks up previous requests/unlocks for that hardware. Share form without
+  exposing the spreadsheet.
+
 **Infrastructure**:
 - Set up plinux-local test env (chat.db snapshot, separate port)
+
+**Logs page enhancement**:
+- Add a services/plugins status tab showing: installed plugins, which are
+  on/off, and their health status.
 
 **UI polish**:
 - Reply ghost bubble: hide sender name in 1:1 threads (redundant — only two
