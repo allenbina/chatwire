@@ -28,17 +28,29 @@ from unittest.mock import patch, MagicMock
 # ---------------------------------------------------------------------------
 
 def _build_response(cfg: dict) -> dict:
-    """Replicate the fixed ui_settings_notifications() logic."""
+    """Replicate the fixed ui_settings_notifications() logic (including Phase 39 contacts)."""
     notif = cfg.get("notifications") or {}
     web = cfg.get("web") or {}
+    raw_contacts = web.get("reminder_contacts")
+    reminder_contacts: list = raw_contacts if isinstance(raw_contacts, list) else []
     return {
         "notification_detail": notif.get("detail", "rich"),
         "hiatus_enabled": bool(web.get("hiatus_enabled", False)),
         "hiatus_duration_minutes": int(web.get("hiatus_duration_minutes", 30)),
         "reminder_enabled": bool(web.get("reminder_enabled", False)),
         "reminder_days": int(web.get("reminder_days", 7)),
+        "reminder_contacts": reminder_contacts,
         "notification_depth": notif.get("notification_depth") or {},
     }
+
+
+def _parse_reminder_contacts_post(reminder_contacts_raw: str) -> list:
+    """Replicate the POST /api/settings/reminder_settings contacts parsing logic."""
+    import json
+    contacts_raw = json.loads(reminder_contacts_raw)
+    if not isinstance(contacts_raw, list):
+        raise ValueError("not a list")
+    return [str(h).strip() for h in contacts_raw if str(h).strip()]
 
 
 # ---------------------------------------------------------------------------
@@ -321,3 +333,92 @@ class TestMainReminderHelper:
         assert result["enabled"] is False
         assert result["days"] == 7
         assert result["contacts"] == []
+
+
+# ---------------------------------------------------------------------------
+# (f) reminder_contacts in GET /api/ui/settings/notifications  (Phase 39)
+# ---------------------------------------------------------------------------
+
+class TestReminderContactsGetEndpoint:
+    """reminder_contacts must be included in the notifications GET response."""
+
+    def test_contacts_list_returned_when_set(self):
+        cfg = {"web": {"reminder_contacts": ["alice@icloud.com", "+14155550001"]}}
+        result = _build_response(cfg)
+        assert result["reminder_contacts"] == ["alice@icloud.com", "+14155550001"]
+
+    def test_contacts_default_is_empty_list(self):
+        cfg = {}
+        result = _build_response(cfg)
+        assert result["reminder_contacts"] == []
+        assert isinstance(result["reminder_contacts"], list)
+
+    def test_contacts_empty_list_in_config(self):
+        cfg = {"web": {"reminder_contacts": []}}
+        result = _build_response(cfg)
+        assert result["reminder_contacts"] == []
+
+    def test_contacts_non_list_falls_back_to_empty(self):
+        """Corrupt config value must not propagate."""
+        cfg = {"web": {"reminder_contacts": "alice@icloud.com"}}
+        result = _build_response(cfg)
+        assert result["reminder_contacts"] == []
+
+    def test_contacts_none_falls_back_to_empty(self):
+        cfg = {"web": {"reminder_contacts": None}}
+        result = _build_response(cfg)
+        assert result["reminder_contacts"] == []
+
+    def test_contacts_not_leaked_from_notifications_section(self):
+        """A contacts key in the notifications section must not appear in the response."""
+        cfg = {
+            "notifications": {"reminder_contacts": ["wrong@example.com"]},
+            "web": {},
+        }
+        result = _build_response(cfg)
+        assert result["reminder_contacts"] == []
+
+
+# ---------------------------------------------------------------------------
+# (g) reminder_contacts parsing for POST /api/settings/reminder_settings (Phase 39)
+# ---------------------------------------------------------------------------
+
+class TestReminderContactsPostParsing:
+    """Validate the JSON-list parsing logic used in the POST endpoint."""
+
+    def test_parses_valid_list(self):
+        import json
+        contacts = ["alice@icloud.com", "+14155550001"]
+        result = _parse_reminder_contacts_post(json.dumps(contacts))
+        assert result == contacts
+
+    def test_empty_list_accepted(self):
+        import json
+        result = _parse_reminder_contacts_post(json.dumps([]))
+        assert result == []
+
+    def test_whitespace_stripped(self):
+        import json
+        result = _parse_reminder_contacts_post(json.dumps(["  alice@icloud.com  ", "\t+14155550001\n"]))
+        assert result == ["alice@icloud.com", "+14155550001"]
+
+    def test_blank_strings_removed(self):
+        import json
+        result = _parse_reminder_contacts_post(json.dumps(["alice@icloud.com", "", "  "]))
+        assert result == ["alice@icloud.com"]
+
+    def test_non_list_json_raises(self):
+        import json
+        with pytest.raises((ValueError, TypeError)):
+            _parse_reminder_contacts_post(json.dumps({"handle": "alice@icloud.com"}))
+
+    def test_invalid_json_raises(self):
+        with pytest.raises(Exception):
+            _parse_reminder_contacts_post("not-json")
+
+    def test_numeric_entries_coerced_to_string(self):
+        """Numeric values in the list must be coerced to strings."""
+        import json
+        result = _parse_reminder_contacts_post(json.dumps([12345, "alice@icloud.com"]))
+        assert "12345" in result
+        assert "alice@icloud.com" in result

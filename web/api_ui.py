@@ -1297,12 +1297,15 @@ async def ui_settings_notifications():
     cfg = _cfg.load_config()
     notif = cfg.get("notifications") or {}
     web = cfg.get("web") or {}
+    raw_contacts = web.get("reminder_contacts")
+    reminder_contacts: list = raw_contacts if isinstance(raw_contacts, list) else []
     return {
         "notification_detail": notif.get("detail", "rich"),
         "hiatus_enabled": bool(web.get("hiatus_enabled", False)),
         "hiatus_duration_minutes": int(web.get("hiatus_duration_minutes", 30)),
         "reminder_enabled": bool(web.get("reminder_enabled", False)),
         "reminder_days": int(web.get("reminder_days", 7)),
+        "reminder_contacts": reminder_contacts,
         "notification_depth": notif.get("notification_depth") or {},
     }
 

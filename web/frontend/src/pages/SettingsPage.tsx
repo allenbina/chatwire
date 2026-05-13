@@ -1975,6 +1975,7 @@ function NotificationsSection() {
     hiatus_duration_minutes: number
     reminder_enabled: boolean
     reminder_days: number
+    reminder_contacts: string[]
     notification_depth: Record<string, string>
   }>({
     queryKey: ['settings-notifications'],
@@ -1982,6 +1983,32 @@ function NotificationsSection() {
       fetch('/api/ui/settings/notifications', { credentials: 'same-origin' }).then((r) => r.json()),
     staleTime: 30_000,
   })
+
+  // Local state for the reminder contacts picker.
+  // Initialised from server data when it first loads; updated by checkbox toggles.
+  const [reminderHandles, setReminderHandles] = useState<string[]>([])
+  useEffect(() => {
+    if (data) setReminderHandles(data.reminder_contacts ?? [])
+  }, [data])
+
+  type WhitelistGrouped = {
+    contacts: { name: string; all_handles: string[]; whitelisted_handles: string[] }[]
+    unknown: string[]
+  }
+  const { data: wlData } = useQuery<WhitelistGrouped>({
+    queryKey: ['whitelist-grouped'],
+    queryFn: () =>
+      fetch('/api/ui/settings/whitelist/grouped', { credentials: 'same-origin' }).then((r) => r.json()),
+    staleTime: 60_000,
+  })
+
+  function toggleReminderContact(handles: string[], checked: boolean) {
+    setReminderHandles((prev) => {
+      const s = new Set(prev)
+      handles.forEach((h) => (checked ? s.add(h) : s.delete(h)))
+      return [...s]
+    })
+  }
 
   const { data: plugins = [] } = useQuery<InstalledPlugin[]>({
     queryKey: ['plugins-installed'],
@@ -2222,7 +2249,12 @@ function NotificationsSection() {
       </form>
 
       {/* Reminder timers */}
-      <form onSubmit={(e) => { e.preventDefault(); reminderMut.mutate(new FormData(e.currentTarget)) }}>
+      <form onSubmit={(e) => {
+        e.preventDefault()
+        const fd = new FormData(e.currentTarget)
+        fd.append('reminder_contacts', JSON.stringify(reminderHandles))
+        reminderMut.mutate(fd)
+      }}>
         <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">
           Reminder timers
         </label>
@@ -2253,7 +2285,53 @@ function NotificationsSection() {
             className="w-20"
           />
         </div>
-        <div className="flex items-center gap-2 mt-2">
+
+        {/* Contacts filter */}
+        <div className="mt-3">
+          <p className="text-xs font-medium text-foreground mb-0.5">Watch specific contacts</p>
+          <p className="text-xs text-muted-foreground mb-2">
+            Leave all unchecked to watch every contact. Check one or more to limit reminders to those people.
+          </p>
+          {wlData && (wlData.contacts.length > 0 || wlData.unknown.length > 0) ? (
+            <div className="max-h-48 overflow-y-auto space-y-1 rounded border border-border p-2 bg-muted/30">
+              {wlData.contacts.map((c) => {
+                const handleSet = new Set(reminderHandles)
+                const checked = c.all_handles.some((h) => handleSet.has(h))
+                return (
+                  <label key={c.name} className="flex items-center gap-2 cursor-pointer text-sm select-none">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={(e) => toggleReminderContact(c.all_handles, e.target.checked)}
+                      className="w-4 h-4 rounded border-border flex-shrink-0"
+                    />
+                    {c.name}
+                  </label>
+                )
+              })}
+              {wlData.unknown.map((h) => {
+                const checked = new Set(reminderHandles).has(h)
+                return (
+                  <label key={h} className="flex items-center gap-2 cursor-pointer text-sm font-mono select-none">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={(e) => toggleReminderContact([h], e.target.checked)}
+                      className="w-4 h-4 rounded border-border flex-shrink-0"
+                    />
+                    {h}
+                  </label>
+                )
+              })}
+            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground italic">
+              {wlData ? 'No whitelisted contacts found.' : 'Loading contacts…'}
+            </p>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2 mt-3">
           <SaveButton pending={reminderMut.isPending} />
           <SaveOk visible={reminderSaved} />
         </div>

@@ -2581,8 +2581,14 @@ async def api_settings_reminder_settings(
     request: Request,
     reminder_enabled: str = Form("false"),
     reminder_days: str = Form("7"),
+    reminder_contacts: str = Form("[]"),
 ):
-    """Persist reminder timer settings."""
+    """Persist reminder timer settings.
+
+    ``reminder_contacts`` is a JSON-encoded list of handle strings.
+    An empty list (the default) means "watch all contacts".
+    """
+    import json as _json  # noqa: PLC0415
     enabled = reminder_enabled.lower() in ("true", "1", "on", "yes")
     try:
         days = int(reminder_days)
@@ -2590,10 +2596,18 @@ async def api_settings_reminder_settings(
             raise ValueError
     except (ValueError, TypeError):
         raise HTTPException(400, "reminder_days must be 1–365")
+    try:
+        contacts_raw = _json.loads(reminder_contacts)
+        if not isinstance(contacts_raw, list):
+            raise ValueError
+        contacts = [str(h).strip() for h in contacts_raw if str(h).strip()]
+    except (ValueError, TypeError):
+        raise HTTPException(400, "reminder_contacts must be a JSON array of handle strings")
     cfg = _bridge_config.load_config()
     web = cfg.setdefault("web", {})
     web["reminder_enabled"] = enabled
     web["reminder_days"] = days
+    web["reminder_contacts"] = contacts
     _bridge_config.save_config(cfg)
     return {"ok": True}
 
