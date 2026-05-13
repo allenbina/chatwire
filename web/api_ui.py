@@ -1287,16 +1287,22 @@ async def ui_settings_api_key():
 
 @router.get("/settings/notifications")
 async def ui_settings_notifications():
-    """Return notification-related settings."""
+    """Return notification-related settings.
+
+    Note: hiatus and reminder settings live in cfg["web"] (saved by
+    /api/settings/hiatus_settings and /api/settings/reminder_settings).
+    Push-notification settings (detail, depth) live in cfg["notifications"].
+    """
     import config as _cfg  # noqa: PLC0415
     cfg = _cfg.load_config()
     notif = cfg.get("notifications") or {}
+    web = cfg.get("web") or {}
     return {
         "notification_detail": notif.get("detail", "rich"),
-        "hiatus_enabled": bool(notif.get("hiatus_enabled", False)),
-        "hiatus_duration_minutes": int(notif.get("hiatus_duration_minutes", 10)),
-        "reminder_enabled": bool(notif.get("reminder_enabled", False)),
-        "reminder_days": int(notif.get("reminder_days", 7)),
+        "hiatus_enabled": bool(web.get("hiatus_enabled", False)),
+        "hiatus_duration_minutes": int(web.get("hiatus_duration_minutes", 30)),
+        "reminder_enabled": bool(web.get("reminder_enabled", False)),
+        "reminder_days": int(web.get("reminder_days", 7)),
         "notification_depth": notif.get("notification_depth") or {},
     }
 
