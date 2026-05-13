@@ -1,52 +1,55 @@
-# Handoff — Phase 40: Hiatus mode sidebar indicator
+# Handoff — Phase 41: Hiatus dismiss button
 
-> Phase 40 session shipped (2026-05-12, commit 7a84495).
-> 1010 pytest + 179 Vitest — all green. Deployed to mbair (v1.14.0).
+> Phase 41 session shipped (2026-05-12, commit 3235214).
+> 1010 pytest + 181 Vitest — all green. Deployed to mbair (v1.14.0).
 
 ## §1 Current state
 
-- **mbair**: commit 7a84495 deployed and healthy (`/healthz` → ok, v1.14.0).
+- **mbair**: commit 3235214 deployed and healthy (`/healthz` → ok, v1.14.0).
 - **chatwire-theme-rosepine**: installed on mbair from git+ssh;
   `GET /api/ui/plugin-themes` returns all 3 variants (rose-pine, rose-pine-moon, rose-pine-dawn).
-- **Tests**: 1010 pytest / 179 Vitest — all green.
+- **Tests**: 1010 pytest / 181 Vitest — all green.
 - **PyPI**: v1.14.0 (no version bump — feature is pure frontend, deploy via git+ssh).
 - **Deploy pipeline**: `dist/` committed to git. Deploy via pip --force-reinstall
   --no-deps from git+ssh works end-to-end.
 - **Open bugs**: 0.
 
-## §2 What shipped in Phase 40 (2026-05-12)
+## §2 What shipped in Phase 41 (2026-05-12)
 
-### Feature: Hiatus mode sidebar indicator
+### Feature: Hiatus dismiss — "End" button in sidebar banner
 
-When hiatus mode is active (`hiatus_enabled: true` in config), a small amber
-"Hiatus ON" banner appears in the sidebar above the offline banner.
+The amber "Hiatus ON" sidebar banner now has a small **"End"** button on the
+right side. Clicking it immediately turns off hiatus mode without navigating
+to Settings.
 
 **Behavior:**
-- Banner is hidden by default (fetch pending or `hiatus_enabled: false`).
-- Shows immediately when the page loads if hiatus is already on.
-- Refreshes on window focus (`refetchOnWindowFocus: true`), no background polling.
-- Sits above the existing "Offline" banner; both can show simultaneously.
+- Button POSTs `hiatus_enabled=false` (preserving `hiatus_duration_minutes`)
+  to `POST /api/settings/hiatus_settings`.
+- On success, invalidates `['hiatus-status']` query — banner disappears
+  without a page reload.
+- Button is `disabled` while the mutation is in flight (`isPending`).
+- No UX change when hiatus is already off (banner is still hidden).
 
 **Frontend (`web/frontend/src/components/Layout.tsx`):**
-- Added `PauseCircle` import from lucide-react.
-- Added `useQuery` for `/api/ui/settings/notifications` with `staleTime: Infinity`
-  and `refetchOnWindowFocus: true`; derives `hiatusEnabled: boolean`.
-- Conditionally renders amber banner (`bg-warning/10 border-warning/20 text-warning`)
-  between the conversation list and the offline banner.
+- Extended `useQuery` type to include `hiatus_duration_minutes: number`.
+- Extracted `hiatusDurationMinutes` from `notifData` (default 30).
+- Added `endHiatusMutation` (`useMutation`) that builds a `FormData` body
+  and POSTs to `/api/settings/hiatus_settings`.
+- Banner layout: `flex-1` on the "Hiatus ON" span pushes "End" button to
+  the right; button uses `text-warning/70 hover:text-warning underline`.
 
-**Tests (`web/frontend/src/components/Layout.test.tsx`, 3 new tests → 179 total):**
-- `shows "Hiatus ON" banner when hiatus_enabled is true`
-- `does NOT show "Hiatus ON" banner when hiatus_enabled is false`
-- `does NOT show "Hiatus ON" banner before the fetch resolves`
+**Tests (`web/frontend/src/components/Layout.test.tsx`, 2 new tests → 181 total):**
+- `shows "End" button in the hiatus banner when hiatus is active`
+- `clicking "End" button POSTs hiatus_enabled=false and invalidates the cache`
 
-**Visual QA note:** Requires an interactive session on mbair to verify amber
-color rendering and banner position — skip in headless sessions.
+**Visual QA note:** Requires an interactive session on mbair to verify the
+button placement and that the banner collapses after clicking "End".
 
 ## §3 Open bugs
 
 None.
 
-## §4 Follow-ups (Phase 41+ candidates)
+## §4 Follow-ups (Phase 42+ candidates)
 
 **Theme ecosystem**:
 - Publish `chatwire-theme-rosepine` to PyPI (needs `TWINE_TOKEN` or `~/.pypirc`).
@@ -56,7 +59,7 @@ None.
 - Visual QA of theme picker dropdown with Rose Pine plugin schemes.
 - Visual QA of hover action bar, tapback tooltips, mark-all-read icon (Phase 33).
 - Visual QA of reminder contacts picker (Phase 39).
-- Visual QA of hiatus sidebar indicator (Phase 40).
+- Visual QA of hiatus sidebar indicator + End button (Phases 40–41).
 
 **Other features**:
 - #41 Demo app on chatwire.app
@@ -74,9 +77,20 @@ None.
 
 **Infrastructure**:
 - Set up plinux-local test env (chat.db snapshot, separate port)
-- Public repo sync: chatwire-dev → chatwire (Phases 13-40 not synced)
+- Public repo sync: chatwire-dev → chatwire (Phases 13-41 not synced)
 
 ## §5 Architecture notes
+
+### Hiatus dismiss (added Phase 41)
+
+- Mutation key: n/a (useMutation, no key needed)
+- Endpoint: `POST /api/settings/hiatus_settings` (same as SettingsPage uses)
+- Payload: `FormData { hiatus_enabled: "false", hiatus_duration_minutes: "<N>" }`
+  where `<N>` comes from the cached `['hiatus-status']` query data (default 30).
+- On success: `qc.invalidateQueries({ queryKey: ['hiatus-status'] })` — the query
+  re-fetches with `hiatus_enabled: false`, causing the banner to unmount.
+- Button is disabled during `isPending` to prevent double-submit.
+- Visual: `text-warning/70 hover:text-warning underline` — subtle, amber-tinted.
 
 ### Hiatus sidebar indicator (added Phase 40)
 
@@ -88,7 +102,6 @@ None.
   inside `SidebarContent` in `Layout.tsx`
 - Color: `bg-warning/10 border-warning/20 text-warning` (amber; defined CSS var)
 - Icon: `PauseCircle` from lucide-react (w-3.5 h-3.5)
-- No dismiss button — reflects live config state, not a notification
 
 ### Reminder contacts filter (added Phase 39)
 
@@ -252,11 +265,10 @@ Two distinct config sections:
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Phase 40 complete (commit 7a84495). 1010 pytest, 179 Vitest — all green.
-Feature: Hiatus mode sidebar indicator. When hiatus_enabled=true, an amber
-"Hiatus ON" banner (PauseCircle icon + text) appears in the sidebar above
-the offline banner. Fetched once at mount from /api/ui/settings/notifications,
-refreshed on window focus, no polling.
+STATE: Phase 41 complete (commit 3235214). 1010 pytest, 181 Vitest — all green.
+Feature: Hiatus dismiss button. The amber "Hiatus ON" sidebar banner now has a
+small "End" button on the right. Clicking it POSTs hiatus_enabled=false (keeping
+the duration), invalidates ['hiatus-status'], and the banner disappears instantly.
 Deployed to mbair (v1.14.0, healthy).
 PyPI publish still blocked (needs TWINE_TOKEN or ~/.pypirc).
 
@@ -268,21 +280,21 @@ Option A — Publish chatwire-theme-rosepine to PyPI so marketplace Install work
   Upload: TWINE_TOKEN=<token> python3 -m twine upload --non-interactive \
     /home/mediafront/git/chatwire-dev/chatwire-plugins/chatwire-theme-rosepine/dist/*
 
-Option B — Public repo sync: chatwire-dev → chatwire (Phases 13-40 not synced).
+Option B — Public repo sync: chatwire-dev → chatwire (Phases 13-41 not synced).
 
 Option C — #36 Pinnable settings: let users pin specific settings toggles to the
   sidebar footer for one-click access without navigating to Settings.
 
 Option D — #38 Photo CDN or #14 theme plugin registration.
 
-Option E — Hiatus dismiss: add an optional "End Hiatus" button to the sidebar
-  banner that fires POST /api/settings/hiatus_settings with hiatus_enabled=false,
-  then invalidates the ['hiatus-status'] query.
+Option E — Hiatus auto-off timer: show remaining time in the banner (e.g. "Hiatus ON
+  · 14m left") and auto-hide the banner when the timer expires. Requires tracking
+  when hiatus was activated (new config key: hiatus_started_at epoch).
 
-VISUAL QA NOTE: hiatus sidebar indicator, reminder contacts picker, per-theme
-custom CSS editor, theme skin ZIP buttons, hover action bar, tapback tooltips,
-mark-all-read icon, and Rose Pine theme picker all require an interactive session
-on mbair — skip and note if headless.
+VISUAL QA NOTE: hiatus sidebar indicator + dismiss button, reminder contacts picker,
+per-theme custom CSS editor, theme skin ZIP buttons, hover action bar, tapback
+tooltips, mark-all-read icon, and Rose Pine theme picker all require an interactive
+session on mbair — skip and note if headless.
 
 Run: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 Run: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
@@ -296,7 +308,7 @@ DEPLOY:
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
 After work — commit, push, deploy, and notify:
-  curl -s -d "Phase 41 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+  curl -s -d "Phase 42 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 
 NOTE: Run pytest as: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 NOTE: npm test command works — use: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
