@@ -101,6 +101,27 @@ PUSH_SUBS_FILE = STATE_DIR / "push_subs.json"
 CONTACTS = load_contacts()
 IMAGE_INDEX = load_image_index()
 
+
+def _synthetic_group_name(conn, chat_rowid: int, chat_identifier: str = "") -> str:
+    """Build a human-readable name for an unnamed group chat from participants."""
+    participants = [
+        row["id"] for row in conn.execute(
+            "SELECT h.id AS id FROM chat_handle_join chj "
+            "JOIN handle h ON h.ROWID = chj.handle_id "
+            "WHERE chj.chat_id = ?",
+            (chat_rowid,),
+        ).fetchall()
+    ]
+    names = []
+    for h in participants:
+        cname = CONTACTS.get(h.lower()) or CONTACTS.get(h)
+        names.append(cname.split()[0] if cname else h)
+    if names:
+        return ", ".join(names)
+    fallback = (chat_identifier or "").removeprefix("chat")[-6:]
+    return f"Group {fallback}" if fallback else "(unnamed group)"
+
+
 def _compute_build_id() -> str:
     """Cache-busting identifier for static assets. Changes whenever the
     code does (commit hash if git is available, mtime otherwise)."""
@@ -1094,14 +1115,32 @@ def _list_group_convos() -> list[dict]:
     conn = _snapshot()
     try:
         rows = conn.execute(sql, list(guids)).fetchall()
+        # Resolve chat ROWIDs for unnamed group name synthesis
+        rowid_map: dict[str, int] = {}
+        for r in rows:
+            if not r["name"]:
+                row2 = conn.execute("SELECT ROWID FROM chat WHERE guid = ?", (r["guid"],)).fetchone()
+                if row2:
+                    rowid_map[r["guid"]] = row2[0]
     finally:
         conn.close()
     from read_state import get_all_last_seen  # noqa: PLC0415
     last_seen_map = get_all_last_seen()
     out: list[dict] = []
     for r in rows:
-        fallback = (r["chat_identifier"] or "").removeprefix("chat")[-6:]
-        name = r["name"] or (f"Group {fallback}" if fallback else "(unnamed group)")
+        if r["name"]:
+            name = r["name"]
+        else:
+            rid = rowid_map.get(r["guid"])
+            if rid:
+                conn2 = _snapshot()
+                try:
+                    name = _synthetic_group_name(conn2, rid, r["chat_identifier"])
+                finally:
+                    conn2.close()
+            else:
+                fallback = (r["chat_identifier"] or "").removeprefix("chat")[-6:]
+                name = f"Group {fallback}" if fallback else "(unnamed group)"
         raw_preview = r["preview"] or ""
         has_media = "￼" in raw_preview or "\ufffd" in raw_preview
         clean_preview = raw_preview.replace("￼", "").replace("\ufffd", "").strip()
@@ -1125,13 +1164,13 @@ def _list_group_convos() -> list[dict]:
 
 def _group_info(guid: str) -> dict:
     """Resolve a group GUID to {name, members} via chat.db. Unnamed groups
-    get a synthetic short tag from chat_identifier so the header still shows
-    something user-identifiable."""
+    get a synthetic name built from participant contact names."""
     conn = _snapshot()
     try:
         row = conn.execute(
             """
-            SELECT COALESCE(c.display_name, '') AS name,
+            SELECT c.ROWID AS rowid,
+                   COALESCE(c.display_name, '') AS name,
                    c.chat_identifier AS chat_identifier,
                    (SELECT COUNT(DISTINCT chj.handle_id)
                       FROM chat_handle_join chj
@@ -1142,13 +1181,12 @@ def _group_info(guid: str) -> dict:
             """,
             (guid,),
         ).fetchone()
+        if not row:
+            return {"name": "(unknown group)", "members": 0}
+        name = row["name"] or _synthetic_group_name(conn, row["rowid"], row["chat_identifier"])
+        return {"name": name, "members": int(row["members"] or 0)}
     finally:
         conn.close()
-    if not row:
-        return {"name": "(unknown group)", "members": 0}
-    fallback = (row["chat_identifier"] or "").removeprefix("chat")[-6:]
-    name = row["name"] or (f"Group {fallback}" if fallback else "(unnamed group)")
-    return {"name": name, "members": int(row["members"] or 0)}
 
 
 # 3 seconds expressed as Apple nanoseconds (epoch relative to 2001-01-01).
@@ -2225,24 +2263,7 @@ def _list_named_groups() -> list[dict]:
         ).fetchall()
         out = []
         for r in rows:
-            name = r["name"]
-            if not name:
-                # Build synthetic name from participant contact names
-                participants = [
-                    row["id"] for row in conn.execute(
-                        """
-                        SELECT h.id AS id FROM chat_handle_join chj
-                        JOIN handle h ON h.ROWID = chj.handle_id
-                        WHERE chj.chat_id = ?
-                        """,
-                        (r["rowid"],),
-                    ).fetchall()
-                ]
-                names = []
-                for h in participants:
-                    cname = CONTACTS.get(h.lower()) or CONTACTS.get(h)
-                    names.append(cname.split()[0] if cname else h)
-                name = ", ".join(names) if names else r["guid"]
+            name = r["name"] or _synthetic_group_name(conn, r["rowid"], r["chat_identifier"])
             out.append({
                 "guid": r["guid"],
                 "chat_identifier": r["chat_identifier"],
