@@ -1,88 +1,64 @@
-# Handoff — Phase 33 Chunk 5: Rose Pine extracted to plugin
+# Handoff — Phase 34: plugin-themes hardened, Rose Pine live on mbair
 
-> Phase 33 Chunk 5 shipped (2026-05-12, commit aa00392).
-> 900 pytest + 169 Vitest — all green. Deployed to mbair.
+> Phase 34 session shipped (2026-05-12, commit 273684d).
+> 908 pytest + 169 Vitest — all green. Deployed to mbair.
 
 ## §1 Current state
 
-- **mbair**: commit aa00392 deployed and healthy (`/healthz` → ok, v1.14.0).
-- **Tests**: 900 pytest / 169 Vitest — all green.
+- **mbair**: commit 273684d deployed and healthy (`/healthz` → ok, v1.14.0).
+- **chatwire-theme-rosepine**: installed on mbair (`pip install` from git+ssh);
+  `GET /api/ui/plugin-themes` returns all 3 variants (rose-pine, rose-pine-moon, rose-pine-dawn).
+- **Tests**: 908 pytest / 169 Vitest — all green.
 - **PyPI**: v1.14.0 (no version bump — feature work, deploy from git+ssh).
 - **Deploy pipeline**: `dist/` committed to git. Deploy via pip --force-reinstall
   --no-deps from git+ssh works end-to-end.
 - **Open bugs**: 0.
 
-## §2 What shipped in Phase 33 Chunk 5 (2026-05-12)
+## §2 What shipped in Phase 34 (2026-05-12)
 
-### Theme plugin system (new)
+### Python 3.8 compat fix in api_ui.py
 
-- **Entry-point group**: `chatwire.themes` — third-party packages register via:
-  ```toml
-  [project.entry-points."chatwire.themes"]
-  my_module = "my_module"
-  ```
-  Module must expose `SCHEMES: list[dict]` and `CSS: str`.
+- `str | None` → `Optional[str]` in `ThemePackSaveBody` fields and
+  three `Query(None)` params (contact-info, whitelist GET/DELETE).
+- `list[str]` / `dict[str, str]` → `List[str]` / `Dict[str, str]` in
+  `ApiKeyCreateBody`, `ApiKeyUpdateBody`, `NotificationDepthBody`.
+- Added `List, Dict` to `from typing import ...`.
+- Root cause: pydantic v2 evaluates annotations even under
+  `from __future__ import annotations` when the runtime is Python 3.8.
+- Production unaffected (mbair runs Python 3.11), but test env on
+  plinux (Python 3.8) was unable to import `web.api_ui`.
 
-- **`GET /api/ui/plugin-themes`** (new endpoint in `api_ui.py`):
-  Discovers all `chatwire.themes` entry points, validates and collects
-  `{schemes, css}`, returns merged JSON. Called on frontend startup.
+### New test coverage — test_plugin_themes.py (8 tests)
 
-- **`useTheme.ts`** changes:
-  - `allSchemes` (static constant) reduced from 20 → 17 (rose-pine family removed).
-  - `pluginSchemes: SchemeInfo[]` state added to the hook.
-  - Mount effect fetches `/api/ui/plugin-themes`, injects CSS as
-    `<style id="chatwire-plugin-themes">`, merges plugin schemes into hook's
-    returned `allSchemes`.
-  - Fallback: if selected dark/light scheme disappears (plugin uninstalled),
-    resets to dracula/github-light automatically.
-  - `restorePluginThemes()` exported as standalone function for early injection.
+- `TestPluginThemes.test_empty_when_no_plugins_installed`
+- `test_single_plugin_returned`
+- `test_multiple_variants_merged`
+- `test_multiple_plugins_merged` — CSS from two plugins concatenated
+- `test_entry_point_load_failure_is_skipped` — broken EP doesn't crash endpoint
+- `test_scheme_missing_required_key_is_skipped`
+- `test_module_without_schemes_attribute_skipped`
+- `test_no_css_attribute_is_ok`
 
-- **`main.tsx`**: calls `restorePluginThemes()` before React mounts to avoid
-  FOUC when a plugin scheme is the active theme.
+### chatwire-theme-rosepine installed on mbair
 
-### chatwire-theme-rosepine plugin
-
-- **`chatwire-plugins/chatwire-theme-rosepine/`**: ships three variants:
-  `rose-pine` (dark), `rose-pine-moon` (dark), `rose-pine-dawn` (light).
-- `SCHEMES` provides picker metadata; `CSS` contains the full variable blocks.
-- Added to `plugins.json` with icon "🎨", tags `["ui", "theme"]`, `signed: true`.
-
-### Template plugins for community authors
-
-- **`chatwire-plugins/chatwire-theme-example/`**: heavily commented starter
-  with full variable reference, color format guide, and publish steps.
-- **`chatwire-plugins/chatwire-theme-template/`**: alternate starter with
-  detailed inline documentation and all required variables pre-filled.
-
-### Built-in schemes.css
-
-- Rose Pine family (3 blocks, 126 lines) removed from `schemes.css`.
-- 17 built-in schemes remain.
+- Installed from git+ssh subdirectory on mbair.
+- Services restarted; `GET /api/ui/plugin-themes` verified → 3 schemes + full CSS.
+- Rose Pine family is now live in the theme picker on mbair (pending visual QA).
 
 ## §3 Open bugs
 
 None.
 
-## §4 Follow-ups (Phase 34+ candidates)
+## §4 Follow-ups (Phase 35+ candidates)
 
 **Theme ecosystem**:
-- **Install chatwire-theme-rosepine on mbair** to restore Rose Pine in the UI:
-  ```
-  ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install \
-    --no-cache-dir 'chatwire-theme-rosepine @ git+ssh://git@github.com-chatwire/allenbina/chatwire-dev.git@main#subdirectory=chatwire-plugins/chatwire-theme-rosepine'"
-  ```
-  Then restart to pick up the entry point.
-- Visual QA of theme picker dropdown with plugin schemes — needs interactive session.
-- Visual QA of hover action bar, tapback tooltips, mark-all-read icon
-  (Phase 33 Chunks 1-3) — requires interactive session on mbair, skip headless.
-- Publish chatwire-theme-rosepine to PyPI so it can be installed via marketplace.
+- Visual QA of theme picker dropdown with Rose Pine plugin schemes — needs interactive session on mbair.
+- Visual QA of hover action bar, tapback tooltips, mark-all-read icon (Phase 33) — requires interactive session.
+- Publish `chatwire-theme-rosepine` to PyPI so marketplace "Install" button works.
+- Marketplace UI: add "Theme" filter tab to PluginsPage for `tag="theme"` entries.
 - #53 Hiatus mode + reminders
 - #43 Downloadable theme packages (Winamp sharing)
 - #15 Per-theme custom CSS scoping (auto-prefix to `[data-theme="X"]`)
-
-**Plugin marketplace**:
-- `plugins.json` tag `"theme"` is new — may want to add a "Theme" filter tab
-  in the Marketplace UI (currently only filters by installed/not-installed).
 
 **Other features**:
 - #41 Demo app on chatwire.app
@@ -99,7 +75,7 @@ None.
 
 **Infrastructure**:
 - Set up plinux-local test env (chat.db snapshot, separate port)
-- Public repo sync: chatwire-dev → chatwire (Phases 13-33 not synced)
+- Public repo sync: chatwire-dev → chatwire (Phases 13-34 not synced)
 
 ## §5 Architecture notes
 
@@ -113,6 +89,7 @@ None.
   CSS; `useTheme` hook fetches again on mount to populate `pluginSchemes` state.
 - Fallback: if active scheme is missing from merged list → resets to dracula/github-light.
 - Style element ID: `chatwire-plugin-themes`
+- chatwire-theme-rosepine installed on mbair at v1.0.0 (from git+ssh).
 
 ### Hover action bar (added Phase 33)
 - Triggered by `group/bubble` hover (desktop) or 500ms long-press (mobile).
@@ -200,26 +177,27 @@ None.
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Phase 33 Chunk 5 complete (commit aa00392). 900 pytest, 169 Vitest — all green.
-Theme plugin system shipped. Rose Pine moved to chatwire-theme-rosepine plugin.
+STATE: Phase 34 complete (commit 273684d). 908 pytest, 169 Vitest — all green.
+Theme plugin system fully operational. chatwire-theme-rosepine installed on mbair
+and serving 3 Rose Pine variants via GET /api/ui/plugin-themes.
 
 PRIORITY (pick one):
 
-Option A — Install chatwire-theme-rosepine on mbair to restore Rose Pine:
-  ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install \
-    --no-cache-dir 'chatwire-theme-rosepine @ git+ssh://git@github.com-chatwire/allenbina/chatwire-dev.git@main#subdirectory=chatwire-plugins/chatwire-theme-rosepine'"
-  Verify GET /api/ui/plugin-themes returns 3 schemes.
-  Restart services and health-check.
+Option A — Marketplace UI: add "Theme" filter tab to PluginsPage for tag="theme" entries.
+  Currently only installed/not-installed filter exists. Add a "Themes" tab that shows
+  only plugins with tags containing "theme".
 
-Option B — Marketplace UI: add "Theme" filter tab to PluginsPage for tag="theme" entries.
+Option B — Publish chatwire-theme-rosepine to PyPI so marketplace Install button works.
+  Currently installed from git+ssh. To publish: cd chatwire-plugins/chatwire-theme-rosepine
+  && python -m build && twine upload dist/*, then update plugins.json signed:true.
 
-Option C — Public repo sync: chatwire-dev → chatwire (Phases 13-33 not synced).
+Option C — Next feature: hiatus mode (#53), photo CDN (#38), or pinnable settings (#36).
 
-Option D — Next feature: hiatus mode (#53), photo CDN (#38), or pinnable settings (#36).
+Option D — Public repo sync: chatwire-dev → chatwire (Phases 13-34 not synced).
 
 VISUAL QA NOTE: hover action bar, tapback tooltips, mark-all-read icon, and
-theme picker with plugin schemes require interactive session on mbair — skip and
-note if headless.
+Rose Pine theme picker with plugin schemes require interactive session on mbair
+— skip and note if headless.
 
 Run: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 Run: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
@@ -233,7 +211,7 @@ DEPLOY:
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
 After work — commit, push, deploy, and notify:
-  curl -s -d "Phase 34 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+  curl -s -d "Phase 35 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 
 NOTE: Run pytest as: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 ```
