@@ -189,8 +189,14 @@ None.
 - Plugin denials: XMPP, Telegram, MQTT outbound, API, MCP should all get a
   clear error message with remaining lockout time when fuse is active.
   Catch BroadcastBlockedError / RateLimitError in each integration's send path.
-- Unlock code entry: add to Settings page (not as a magic message). Admin
-  generates code, user enters it in Settings → Unlock section.
+- Unlock flow (two codes, public Google Form):
+  Challenge code (CW-XXXX-XXXX) shown on lockout banner + unlock code field.
+  Request form is a public Google Form: challenge code, email, justification.
+  One URL used everywhere — web banner, Telegram, XMPP, API all show same
+  message: "Chatwire locked. Code: CW-XXXX-XXXX. Request unlock: <form URL>".
+  Admin checks Google Sheet, generates unlock code (UL-XXXX-XXXX via existing
+  HMAC _compute_unlock_response), sends to user's email. User enters it on
+  the lockout banner or Settings → Unlock.
 - All entry points must return the same info: reason (broadcast/rate-limit),
   remaining time, and unlock instructions for permanent lockout.
 
