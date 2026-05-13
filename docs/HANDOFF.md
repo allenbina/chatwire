@@ -1,21 +1,53 @@
-# Handoff — Phase 68: schedule trigger type for automation rules
+# Handoff — Phase 69: reply ghost bubble sender-name hidden in 1:1 threads
 
-> Phase 68 session shipped (2026-05-13, commit 530386e).
-> 1384 pytest / 218 Vitest — all green (+58 new tests).
-> mbair running v1.14.0 (git+ssh, Phase 68 code, healthy).
+> Phase 69 session shipped (2026-05-13, commit dd016f7).
+> 1384 pytest / 223 Vitest — all green (+5 new Vitest tests).
+> mbair running v1.14.0 (git+ssh, Phase 69 code, healthy).
 
 ## §1 Current state
 
-- **mbair**: commit 530386e (Phase 68) deployed and healthy (`/healthz` → ok, v1.14.0).
+- **mbair**: commit dd016f7 (Phase 69) deployed and healthy (`/healthz` → ok, v1.14.0).
 - **chatwire-theme-rosepine**: installed on mbair from git+ssh;
   `GET /api/ui/plugin-themes` returns all 3 variants.
 - **chatwire-plugins registry**: 9 plugins live on GitHub (`allenbina/chatwire-plugins`).
-- **Tests**: 1384 pytest / 218 Vitest — all green.
+- **Tests**: 1384 pytest / 223 Vitest — all green.
   Pre-existing failures: test_mcp.py (3), test_tinfoil.py (1), test_transform_pipeline.py (4) —
   all caused by test_mcp.py closing the asyncio event loop; unrelated to this phase.
 - **PyPI**: v1.14.0 (plugins not yet on PyPI).
-- **Public repo (allenbina/chatwire)**: synced to Phase 68 (commit 795a595, 2026-05-13).
+- **Public repo (allenbina/chatwire)**: synced to Phase 69 (commit d3381ea, 2026-05-13).
 - **Open bugs**: 0.
+
+## §2 What shipped in Phase 69 (2026-05-13)
+
+### feat: hide sender name in iOS reply ghost bubble for 1:1 threads (#69)
+
+**What**: In 1-to-1 conversations the sender name inside the iOS-style reply
+ghost bubble is redundant — there are only two people in the chat. The name
+now appears **only in group chats**.
+
+**Behaviour**:
+- `isGroup=false` (default, 1:1 threads): sender name paragraph is not rendered.
+  The ghost bubble still shows the quoted text / photo thumbnail.
+  The `aria-label` on the button still includes the sender name for accessibility.
+- `isGroup=true` (group chats): sender name paragraph renders as before.
+- "You" label for replies to your own messages follows the same rule: hidden in
+  1:1, shown in groups.
+
+**Files changed**:
+- `web/frontend/src/components/MessageBubble.tsx`:
+  - `ReplyQuote`: adds `isGroup?: boolean` prop; introduces `showSenderName = isGroup`;
+    wraps sender-name `<p>` in `{showSenderName && ...}`.
+  - `MessageBubbleProps`: adds `isGroup?: boolean` (default `false`).
+  - `MessageBubble`: destructures `isGroup`; passes to `<ReplyQuote>`.
+- `web/frontend/src/components/MessageList.tsx`:
+  - Passes `isGroup={isGroup}` to `<MessageBubble>`.
+- `web/frontend/src/components/MessageBubble.test.tsx`:
+  - 5 new tests: 1:1 hides name, group shows name, "You" hidden in 1:1,
+    "You" shown in group, default omission hides name.
+  - Updated 2 existing ghost-bubble tests to pass `isGroup={true}` (they were
+    testing group-chat behaviour but relied on the old always-show default).
+
+**Tests**: 223 Vitest (+5 new), 1384 pytest — all green.
 
 ## §2 What shipped in Phase 68 (2026-05-13)
 
@@ -186,8 +218,7 @@ None.
 - Set up plinux-local test env (chat.db snapshot, separate port)
 
 **UI polish**:
-- Reply ghost bubble: hide sender name in 1:1 threads (redundant — only two
-  people). Show sender name only in group chats.
+- (done Phase 69) Reply ghost bubble: sender name hidden in 1:1, shown in groups.
 
 **Visual QA** (requires interactive mbair session):
 - Schedule trigger: confirm "Schedule (cron)" option in dropdown + cron input
@@ -202,7 +233,7 @@ None.
 - Reminder contacts picker (Phase 39)
 - Hiatus sidebar indicator + End button + countdown (Phases 40–42), SettingsPage countdown (Phase 43)
 - Pinnable settings pin icons + sidebar toggle buttons (Phase 44)
-- iOS reply ghost bubble (Phase 45)
+- iOS reply ghost bubble sender-name logic (Phase 69) — verify group-vs-1:1 rendering
 - Accordion animation (Phase 46)
 - Theme picker refresh after install/uninstall (Phase 47)
 - HEIC img_cache warmer behavior (Phase 49)
@@ -265,10 +296,10 @@ Read docs/HANDOFF.md in full. This is your state file.
 
 git pull first — there may be commits from an interactive session.
 
-STATE: Phase 68 shipped (schedule trigger type for automation rules).
-1384 pytest / 218 Vitest — all green (+58 new tests).
-mbair running v1.14.0 (git+ssh, Phase 68 code, healthy).
-Public repo allenbina/chatwire: synced through Phase 68 (commit 795a595).
+STATE: Phase 69 shipped (reply ghost bubble sender-name hidden in 1:1 threads).
+1384 pytest / 223 Vitest — all green (+5 new Vitest tests).
+mbair running v1.14.0 (git+ssh, Phase 69 code, healthy).
+Public repo allenbina/chatwire: synced through Phase 69 (commit d3381ea).
 
 Key blockers:
   - Edit history popover (#59 follow-up): mbair is macOS 12 — no date_edited column.
@@ -279,17 +310,12 @@ Key blockers:
 
 Pick a task from §4 options:
 
-Option A — Reply ghost bubble: hide sender name in 1:1 threads.
-  In iOS reply ghost bubble, sender name is redundant in 1-to-1 threads.
-  Show sender name only in group chats.
-  Likely a small frontend-only change in the message thread component.
-
-Option B — Publish plugins to PyPI (theme-rosepine + mqtt + ha + xmpp).
+Option A — Publish plugins to PyPI (theme-rosepine + mqtt + ha + xmpp).
   Requires TWINE_TOKEN env var or ~/.pypirc.
   Build: python3 -m build <plugin-dir>
   Upload: TWINE_TOKEN=<token> python3 -m twine upload --non-interactive <dist>/*
 
-Option C — Any remaining §4 follow-up that fits in one session.
+Option B — Any remaining §4 follow-up that fits in one session.
 
 VISUAL QA NOTE: Schedule trigger UI (cron input, syntax hint), on_send trigger UI,
 Automations UI (DSL mode toggle, reorder ↑/↓ buttons), data exposure modal,
