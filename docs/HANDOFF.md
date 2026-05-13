@@ -1,7 +1,7 @@
-# Handoff — Phase 84: StatsWidget Vitest tests
+# Handoff — Phase 85: PopoutPage Vitest tests
 
-> Phase 84 session shipped (2026-05-13, commit edab0f1).
-> 1409 pytest / 447 Vitest / 29 mobile jest — all green.
+> Phase 85 session shipped (2026-05-13, commit d0e2847).
+> 1409 pytest / 466 Vitest / 29 mobile jest — all green.
 > mbair running v1.14.0 (git+ssh, Phase 73 code, healthy). No code change — no redeploy needed.
 
 ## §1 Current state
@@ -10,35 +10,38 @@
 - **chatwire-theme-rosepine**: installed on mbair from git+ssh;
   `GET /api/ui/plugin-themes` returns all 3 variants.
 - **chatwire-plugins registry**: 9 plugins live on GitHub (`allenbina/chatwire-plugins`).
-- **Tests**: 1409 pytest / 447 Vitest / 29 mobile jest — all green.
+- **Tests**: 1409 pytest / 466 Vitest / 29 mobile jest — all green.
 - **PyPI**: v1.14.0 (plugins not yet on PyPI).
 - **Public repo (allenbina/chatwire)**: synced through Phase 77 (commit 21e947a, 2026-05-13).
-  Phases 78–84 are test-only — public sync deferred (no user-facing change).
+  Phases 78–85 are test-only — public sync deferred (no user-facing change).
+
+## §2 What shipped in Phase 85 (2026-05-13)
+
+### test: PopoutPage — 19 Vitest tests for popout chat view (#85)
+
+Adds `web/frontend/src/pages/PopoutPage.test.tsx`. No production code changed.
+
+**Tests cover:**
+- No handle: shows "No conversation specified" message, no MessageList/ComposeBox rendered
+- `?handle=X`: header shows handle, MessageList + ComposeBox receive correct handle; isGroup=false
+- `?chat=X`: isGroup=true, header shows chat value
+- Group handle (semicolons in `?handle`): isGroup=true, header shows last segment after split
+- `?chat=X` with semicolons: header shows last segment
+- Theme: applyTheme called with stored localStorage theme on mount
+- Theme: falls back to `'dracula'` when no theme saved in localStorage
+- SSE matching handle: invalidates queries + clears optimistic when rowid present
+- SSE different handle: no query invalidation, no clearOptimistic
+- SSE no rowid: invalidates queries but no clearOptimistic call
+- SSE URL-encoded handle: `decodeURIComponent` comparison works
+
+Vitest: 447 → 466 (+19). All 1409 pytest + 29 mobile jest still green.
 
 ## §2 What shipped in Phase 84 (2026-05-13)
 
 ### test: StatsWidget — 21 Vitest tests for stats sidebar panel (#84)
 
 Adds `web/frontend/src/plugins/StatsWidget.test.tsx`. No production code changed.
-
-**Tests cover:**
-- Returns null while loading (never-resolving fetch)
-- Returns null on API error (non-ok response)
-- Returns null when enabled is false
-- Renders panel with role="complementary" + aria-label when enabled
-- Shows "Stats" heading
-- Date range label mapping: 30d → "Last 30 days", 90d, 365d, all + raw fallback for unknowns
-- Total message count display
-- Sent count (↑) and received count (↓)
-- Progress bar renders when total > 0; aria-label includes percentage + correct width style
-- Progress bar omitted when total is 0
-- Top 3 contacts rendered in order with correct counts
-- top_contacts clipped to 3 even when more are provided
-- Contacts section omitted when top_contacts is empty or absent
-- sent_total / received_total default to 0 when absent from response
-- Fetch called with `/api/ui/stats` and `credentials: same-origin`
-
-Vitest: 426 → 447 (+21). All 1409 pytest + 29 mobile jest still green.
+Vitest: 426 → 447 (+21). All tests green.
 
 ## §2 What shipped in Phase 83 (2026-05-13)
 
@@ -46,40 +49,14 @@ Vitest: 426 → 447 (+21). All 1409 pytest + 29 mobile jest still green.
 
 Adds `web/frontend/src/plugins/SlotRenderer.test.tsx` and
 `web/frontend/src/plugins/PluginFrame.test.tsx`. No production code changed.
-
-**SlotRenderer.test.tsx (16 tests):**
-- Returns null for empty slot (no DOM footprint)
-- Renders core/official/default-tier components directly in the React tree
-- Forwards extra SlotRenderer props; merges registration props
-- Routes ui/notify-tier plugins with a src URL to PluginFrame (sandboxed)
-- Falls back to direct render for ui/notify without a src URL
-- PluginFrame receives correct pluginKey, src, slot, and slotProps
-- Multiple registrations rendered in registration order
-- PluginErrorBoundary catches crashes, shows "Plugin error: key" alert
-- Crashing plugin does not prevent sibling registrations from rendering
-
-**PluginFrame.test.tsx (19 tests):**
-- Renders iframe with sandbox="allow-scripts", correct title and aria-label
-- srcDoc embeds the plugin script src URL
-- onLoad sends slot-render (with slot + slotProps) and theme-changed messages
-- Handles default empty slotProps
-- get-theme message triggers a theme-changed reply
-- register-css injects `<style>` into document.head with data attributes
-- register-css same key replaces textContent (no duplicate elements)
-- Ignores register-css with non-string key or css values
-- Unknown message type silently ignored; message from wrong source ignored
-- Message with no type field ignored
-- Injected `<style>` removed from DOM on unmount
-- Window message listener cleaned up on unmount
-
-Vitest: 391 → 426 (+35). All 1409 pytest + 29 mobile jest still green.
+Vitest: 391 → 426 (+35). All tests green.
 
 ## §2 What shipped in Phase 82 (2026-05-13)
 
 ### test: useSounds — 19 Vitest tests for audio playback utilities (#82)
 
 Adds `web/frontend/src/hooks/useSounds.test.ts`. No production code changed.
-Vitest: 372 → 391 (+19). All 1409 pytest + 29 mobile jest still green.
+Vitest: 372 → 391 (+19). All tests green.
 
 ## §2 What shipped in earlier phases
 
@@ -89,7 +66,7 @@ Vitest: 372 → 391 (+19). All 1409 pytest + 29 mobile jest still green.
 
 None.
 
-## §4 Follow-ups (Phase 84+ candidates)
+## §4 Follow-ups (Phase 85+ candidates)
 
 **Edited messages — history popover** (research needed):
 - Blocker: mbair is macOS 12 — no `date_edited` column. Needs macOS 13+ hardware
@@ -105,10 +82,9 @@ None.
 - `SettingsPage.tsx` — complex; skip or mock heavily
 - `ChatPage.tsx` — complex; skip or mock heavily
 - `AutomationsDslMode.test.tsx` already exists — check coverage gaps
-- `pages/PopoutPage.tsx` — needs MemoryRouter + SSE mock + store setup
 
-**Public repo sync** (deferred from Phases 78–84 — test-only changes):
-- When next code change ships, sync allenbina/chatwire including Phase 78–84 commits.
+**Public repo sync** (deferred from Phases 78–85 — test-only changes):
+- When next code change ships, sync allenbina/chatwire including Phase 78–85 commits.
 
 **Other features**:
 - #41 Demo app on chatwire.app
@@ -148,6 +124,20 @@ None.
 - ChatPage header visibility during lockout (Phase 73) — verify header stays visible.
 
 ## §5 Architecture notes
+
+### PopoutPage test patterns (added Phase 85)
+
+- Mock `../components/MessageList` and `../components/ComposeBox` with divs exposing
+  `data-handle` and `data-is-group` attributes for assertion.
+- Mock `../hooks/useTheme` to spy on `applyTheme`; assert called with `localStorage` value
+  or `'dracula'` fallback.
+- Mock `../hooks/useSSE` with `vi.fn()`. Capture the `onEvent` callback from
+  `mockedUseSSE.mock.calls[calls.length-1][0].onEvent`. Call it inside `act()`.
+- Mock `../store` (`useChatStore`) as a `vi.fn()` that calls the selector with a
+  `{ clearOptimistic: mockClearOptimistic }` stub state.
+- Wrap with `MemoryRouter` (`initialEntries`) + `QueryClientProvider`. Use percent-encoding
+  (`%3B` → `;`, `%40` → `@`) in `initialEntries` to pass special chars in URL params.
+- Spy on `qc.invalidateQueries` after `makeQC()` to assert cache invalidation.
 
 ### StatsWidget test patterns (added Phase 84)
 
@@ -244,7 +234,7 @@ None.
 - **Layout mock**: `vi.mock('../components/Layout', ...)` renders children directly. Avoids
   Layout's sidebar fetches and `act()` warnings from uncontrolled state updates.
 - **EventSource mock**: `globalThis.EventSource = MockEventSource` captures the latest
-  instance in `lastEs`. Tests call `lastEs?.onopen?.()`, `lastEs?.onmessage?.(ev)`, etc.
+  instance in `lastEs`. Tests call `lastEs?.onopen?.()`, `lastEs?.onerror?.(ev)`, etc.
   Wrap in `act()` to flush React state updates synchronously.
 
 ### ExportDropdown test patterns (added Phase 78)
@@ -299,11 +289,11 @@ Read docs/HANDOFF.md in full. This is your state file.
 
 git pull first — there may be commits from an interactive session.
 
-STATE: Phase 84 shipped (StatsWidget — 21 Vitest tests for stats sidebar panel).
-1409 pytest / 447 Vitest / 29 mobile jest — all green.
+STATE: Phase 85 shipped (PopoutPage — 19 Vitest tests for popout chat view).
+1409 pytest / 466 Vitest / 29 mobile jest — all green.
 mbair running v1.14.0 (git+ssh, Phase 73 code, healthy). No redeploy needed.
 Public repo allenbina/chatwire: synced through Phase 77 (commit 21e947a).
-Phases 78–84 were test-only — sync public repo when next code change ships.
+Phases 78–85 were test-only — sync public repo when next code change ships.
 
 Key blockers:
   - Edit history popover (#59 follow-up): mbair is macOS 12 — no date_edited column.
@@ -313,7 +303,7 @@ Key blockers:
     Marketplace Install button will fail at pip until published.
 
 Good next candidates (no blockers):
-  - pages/PopoutPage.tsx — popout window tests (needs MemoryRouter + SSE mock + store setup)
+  - SettingsPage.tsx or ChatPage.tsx tests (complex — mock heavily or pick sub-sections)
   - Any §4 item that fits in one session.
 
 VISUAL QA NOTE: LockoutTopBanner, CooldownBanner icon, LockoutFooterNote,
@@ -332,7 +322,7 @@ DEPLOY (only needed if code changed):
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
 After work — commit, push, deploy (if code changed), sync public repo, and notify:
-  curl -s -d "Phase 84 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+  curl -s -d "Phase 85 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 
 Public repo sync (when next code change ships):
   rsync -a --checksum --exclude='dist/' --exclude='node_modules/' --exclude='__pycache__/' --exclude='.git/' --exclude='*.pyc' --exclude='*.egg-info/' /home/mediafront/git/chatwire-dev/ /tmp/chatwire-public/
@@ -342,7 +332,7 @@ Public repo sync (when next code change ships):
 NOTE: Run pytest as: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 NOTE: npm test command works — use: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
 NOTE: Mobile jest: npm --prefix /home/mediafront/git/chatwire-dev/packages/mobile test
-NOTE: All 1409 pytest tests pass. 447 Vitest tests pass. 29 mobile jest pass.
+NOTE: All 1409 pytest tests pass. 466 Vitest tests pass. 29 mobile jest pass.
 NOTE: Tests mirror web/main.py helpers locally (never import web.main directly —
   module-level side-effects and Python-3.10+ annotation syntax breaks on Python 3.8).
 NOTE: mbair is macOS 12.7.6 — date_edited column does not exist in chat.db there.
@@ -396,4 +386,9 @@ NOTE: StatsWidget test patterns — QueryClientProvider with retry:false. Loadin
   Null checks (error/disabled): setTimeout(r, 50) to let react-query settle.
   Rendered assertions: use waitFor. Progress bar: getByLabelText(/% sent/), check style.width.
   Date ranges: for...of loop over cases array (not it.each) to avoid template literal issues.
+NOTE: PopoutPage test patterns — mock MessageList/ComposeBox with data-handle/data-is-group
+  divs. Mock useTheme.applyTheme, useSSE (vi.fn()), useChatStore (vi.fn() with selector).
+  Wrap MemoryRouter initialEntries + QueryClientProvider. Capture onEvent from
+  mockedUseSSE.mock.calls[last][0].onEvent; call inside act(). Spy qc.invalidateQueries
+  before renderPage() to assert cache invalidation.
 ```
