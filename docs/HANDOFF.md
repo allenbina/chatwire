@@ -1,20 +1,39 @@
-# Handoff — Phase 71: anti-spam UI polish
+# Handoff — Phase 72: LockoutTopBanner test coverage
 
-> Phase 71 session shipped (2026-05-13, commit b55ce4a).
-> 1409 pytest / 223 Vitest — all green (pre-existing 8 failures now resolved).
-> mbair running v1.14.0 (git+ssh, Phase 71 code, healthy).
+> Phase 72 session shipped (2026-05-13, commit 669928e).
+> 1409 pytest / 228 Vitest — all green.
+> mbair still running v1.14.0 (git+ssh, Phase 71 code, healthy — no code changes this phase).
 
 ## §1 Current state
 
 - **mbair**: commit b55ce4a (Phase 71) deployed and healthy (`/healthz` → ok, v1.14.0).
+  Phase 72 was test-only; no new code deployed.
 - **chatwire-theme-rosepine**: installed on mbair from git+ssh;
   `GET /api/ui/plugin-themes` returns all 3 variants.
 - **chatwire-plugins registry**: 9 plugins live on GitHub (`allenbina/chatwire-plugins`).
-- **Tests**: 1409 pytest / 223 Vitest — all green.
-  Pre-existing failures from Phase 70 (8 tests: test_mcp.py/test_tinfoil.py/test_transform_pipeline.py)
-  are now resolved — all 1409 tests pass.
+- **Tests**: 1409 pytest / 228 Vitest — all green.
 - **PyPI**: v1.14.0 (plugins not yet on PyPI).
 - **Public repo (allenbina/chatwire)**: synced through Phase 71 (commit a512f34, 2026-05-13).
+  Phase 72 is test-only; public sync not required.
+
+## §2 What shipped in Phase 72 (2026-05-13)
+
+### test: LockoutTopBanner — 5 Vitest tests (#72)
+
+Added a new `describe('Layout — LockoutTopBanner')` block to
+`web/frontend/src/components/Layout.test.tsx`:
+
+- Shows banner with "cooling down" message when `locked=true, step=4`.
+- Shows "permanently locked" message when `step=6`.
+- Hidden when `locked=false`.
+- Hidden when `step < 4` (even if `locked=true`).
+- Contains a `"Settings"` link when shown.
+
+Also added two helpers (`stubFetchWithFuse`, `renderLayoutFuse`) that stub
+global `fetch` to return a configurable `FuseStatusStub` payload at
+`/api/ui/fuse-status`.
+
+Vitest count: 223 → 228 (+5). All pass.
 
 ## §2 What shipped in Phase 71 (2026-05-13)
 
@@ -41,33 +60,16 @@
 **fix: update unlock fallback URL**
 - `chatwireapp.com/unlock` → `chatwire.app/unlock` in `chat_send.py`,
   `LockoutOverlay.tsx`, and `test_lockout_hardening.py`.
-  (These were uncommitted changes from a prior interactive session.)
-
-**Files changed**:
-- `web/frontend/src/components/ComposeBox.tsx`: `TriangleAlert` icon in `CooldownBanner`.
-- `web/frontend/src/components/Layout.tsx`: `LockoutTopBanner` component + layout restructure.
-- `web/frontend/src/components/LockoutOverlay.tsx`: fallback URL fix.
-- `chat_send.py`: fallback URL fix.
-- `tests/test_lockout_hardening.py`: URL assertion fix.
-- `web/frontend/dist/`: rebuilt.
-
-**Tests**: 1409 pytest (all pass), 223 Vitest — all green.
-
-## §2 What shipped in Phase 70 (2026-05-13)
-
-### feat: anti-spam lockout hardening (#70)
-
-(See Phase 70 notes in git history for full details.)
 
 ## §2 What shipped in earlier phases
 
-(See git history for Phases 62–69 details.)
+(See git history for Phases 62–70 details.)
 
 ## §3 Open bugs
 
 None.
 
-## §4 Follow-ups (Phase 72+ candidates)
+## §4 Follow-ups (Phase 73+ candidates)
 
 **Anti-spam lockout — remaining UI items**:
 - ComposeBox: for step 4-5 (LockoutOverlay visible in chat view), show a subtle
@@ -94,6 +96,7 @@ None.
 
 **Infrastructure**:
 - Set up plinux-local test env (chat.db snapshot, separate port)
+- Public repo sync for Phase 72 (test-only — low priority; sync when next code phase ships)
 
 **Visual QA** (requires interactive mbair session):
 - Schedule trigger: confirm "Schedule (cron)" option in dropdown + cron input
@@ -121,6 +124,15 @@ None.
 
 ## §5 Architecture notes
 
+### LockoutTopBanner test helpers (added Phase 72)
+
+- `stubFetchWithFuse(fuseStatus)` — stubs global `fetch` returning a full
+  `FuseStatusStub` at `/api/ui/fuse-status` plus standard hiatus/auth stubs.
+- `renderLayoutFuse(fuseStatus)` — wraps `Layout` in `QueryClientProvider` +
+  `MemoryRouter` with the fuse-status stub active.
+- `FuseStatusStub` interface: `{ locked, step, cooldown_remaining_s, unlock_code }`.
+- Located in `Layout.test.tsx` above the `LockoutTopBanner` describe block.
+
 ### anti-spam UI polish (added Phase 71)
 
 - **`ComposeBox.tsx` — `CooldownBanner`**: `TriangleAlert` icon from lucide-react
@@ -130,10 +142,6 @@ None.
   banner disappears within ~30 s after lockout clears (user stays on Settings etc.).
   Layout outer div: `flex flex-col h-screen w-screen overflow-hidden`.
   Inner app shell div: `flex flex-1 min-h-0 overflow-hidden`.
-
-### anti-spam lockout hardening (added Phase 70)
-
-(See Phase 70 §5 in git history.)
 
 ### Deploy pipeline (updated 2026-05-12)
 
@@ -154,10 +162,11 @@ Read docs/HANDOFF.md in full. This is your state file.
 
 git pull first — there may be commits from an interactive session.
 
-STATE: Phase 71 shipped (anti-spam UI polish: TriangleAlert icon + persistent lockout banner).
-1409 pytest / 223 Vitest — all green (all pre-existing failures resolved).
-mbair running v1.14.0 (git+ssh, Phase 71 code, healthy).
+STATE: Phase 72 shipped (LockoutTopBanner test coverage — 5 new Vitest tests).
+1409 pytest / 228 Vitest — all green.
+mbair running v1.14.0 (git+ssh, Phase 71 code, healthy — Phase 72 was test-only).
 Public repo allenbina/chatwire: synced through Phase 71 (commit a512f34).
+  Phase 72 test-only — sync whenever next code phase ships.
 
 Key blockers:
   - Edit history popover (#59 follow-up): mbair is macOS 12 — no date_edited column.
@@ -168,19 +177,13 @@ Key blockers:
 
 Pick a task from §4 options:
 
-Option A — LockoutTopBanner test coverage:
-  - Add Vitest tests to Layout.test.tsx for LockoutTopBanner:
-    * Shows when fuseStatus.locked=true, step=4.
-    * Shows permanent message when step=6.
-    * Hidden when locked=false or step<4.
-    * Contains a "Settings" link.
-
-Option B — ComposeBox lockout footer note (step 4-5 guidance):
+Option A — ComposeBox lockout footer note (step 4-5 guidance):
   - When fuse step 4-5 and LockoutOverlay is shown, add a subtle footer
     in the compose area: "Messaging locked — enter unlock code in Settings".
-  - This requires checking how LockoutOverlay and ComposeBox interact in ChatPage.
+  - Requires checking how LockoutOverlay and ComposeBox interact in ChatPage.
+  - Add Vitest tests in ComposeBox.test.tsx covering the new footer note.
 
-Option C — Any other §4 follow-up that fits in one session.
+Option B — Public repo sync + any other §4 follow-up that fits in one session.
 
 VISUAL QA NOTE: LockoutTopBanner, CooldownBanner icon, all prior items — all
 require interactive mbair session.
@@ -191,13 +194,13 @@ After frontend changes: npm --prefix /home/mediafront/git/chatwire-dev/web/front
 Commit dist/ with source changes.
 All tests must pass before committing.
 
-DEPLOY:
+DEPLOY (only needed if code changed):
   ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install --no-cache-dir --force-reinstall --no-deps 'chatwire @ git+ssh://git@github.com-chatwire/allenbina/chatwire-dev.git@main'"
   ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.web && /bin/launchctl kickstart -k gui/501/dev.chatwire.bridge"
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
 After work — commit, push, deploy (if code changed), sync public repo, and notify:
-  curl -s -d "Phase 71 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+  curl -s -d "Phase 72 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 
 Public repo sync (after future code phases):
   rsync -a --checksum --exclude='dist/' --exclude='node_modules/' --exclude='__pycache__/' --exclude='.git/' --exclude='*.pyc' --exclude='*.egg-info/' /home/mediafront/git/chatwire-dev/ /tmp/chatwire-public/
@@ -206,7 +209,7 @@ Public repo sync (after future code phases):
 
 NOTE: Run pytest as: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 NOTE: npm test command works — use: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
-NOTE: All 1409 pytest tests now pass (no pre-existing failures).
+NOTE: All 1409 pytest tests pass. 228 Vitest tests pass.
 NOTE: Tests mirror web/main.py helpers locally (never import web.main directly —
   module-level side-effects and Python-3.10+ annotation syntax breaks on Python 3.8).
 NOTE: mbair is macOS 12.7.6 — date_edited column does not exist in chat.db there.
