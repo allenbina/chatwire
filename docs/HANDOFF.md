@@ -82,6 +82,11 @@ None.
 - #25 Uninstaller testing
 - #1 Mac DMG, #2 Custom marketplaces
 
+**UI polish**:
+- Accordion expand/collapse in Settings — smoother animation (ease-out
+  timing, height transition instead of instant snap). Radix accordion
+  supports CSS animation via data-state; alternatively use Motion.
+
 **Shared libraries for plugins** (post-RC):
 - Expose Motion (Framer Motion) on `window.__chatwire` so plugins can use
   animations without bundling their own copy. ~34KB addition to core.
