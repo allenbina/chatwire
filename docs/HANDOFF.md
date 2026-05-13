@@ -259,13 +259,38 @@ Bug 6 — Tinfoil Hat settings section text overflows its container.
   The description/settings for Tinfoil Hat extend beyond the card boundary.
   Add overflow-wrap / word-break / truncation as needed.
 
+Bug 7 — _build_push_payload() crash.
+  Push tailer is crashing with: TypeError: _build_push_payload() got an
+  unexpected keyword argument 'notify_mode'. Check web/main.py ~line 1918
+  and fix the function signature to accept notify_mode.
+
+Bug 8 — Photo gallery loads all full-size images at once.
+  Contact info media grid and grouped photo messages load full-resolution
+  images, causing 15+ second load times. Fix:
+  a) Gallery/grid views should request thumbnails (720px), not full-size.
+  b) Lightbox (click-to-expand) loads full-size on demand.
+  c) Lazy-load images below the fold (IntersectionObserver or loading="lazy").
+  d) Thumbnails exist via _thumb_for() in main.py — make sure the frontend
+     is requesting the thumbnail endpoint, not the raw attachment path.
+
+Bug 9 — Grouped photo messages need individual reactions.
+  When multiple photos are grouped in one message, users need to react to
+  individual photos. Design:
+  a) Below grouped photos, show a horizontal scrollable thumbnail strip.
+  b) Clicking a thumbnail opens it in the lightbox.
+  c) On hover/hold over a thumbnail, show the reaction bar at the top of
+     that thumbnail (same merged bar from Bug 3).
+
 THEN pick from remaining options (do as many as time allows):
 
-Option A — Next feature: hiatus mode (#53), photo CDN (#38), or pinnable settings (#36).
+Option A — Enable uvicorn access logging so we can see request timing.
+  Add --access-log to the uvicorn args, or configure in main.py startup.
 
-Option B — Public repo sync: chatwire-dev → chatwire (Phases 13-36 not synced).
+Option B — Next feature: hiatus mode (#53), photo CDN (#38), or pinnable settings (#36).
 
-Option C — #15 Per-theme custom CSS scoping: auto-prefix user custom CSS to
+Option C — Public repo sync: chatwire-dev → chatwire (Phases 13-36 not synced).
+
+Option D — #15 Per-theme custom CSS scoping: auto-prefix user custom CSS to
   [data-theme="X"] { ... } so it only applies to the active theme.
 
 Run: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
