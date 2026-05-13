@@ -1,7 +1,7 @@
-# Handoff — Phase 79: LogsPage Vitest tests
+# Handoff — Phase 80: api.ts Vitest tests
 
-> Phase 79 session shipped (2026-05-13, commit 545fc29).
-> 1409 pytest / 296 Vitest / 29 mobile jest — all green.
+> Phase 80 session shipped (2026-05-13, commit 46b56de).
+> 1409 pytest / 332 Vitest / 29 mobile jest — all green.
 > mbair running v1.14.0 (git+ssh, Phase 73 code, healthy). No code change — no redeploy needed.
 
 ## §1 Current state
@@ -10,48 +10,48 @@
 - **chatwire-theme-rosepine**: installed on mbair from git+ssh;
   `GET /api/ui/plugin-themes` returns all 3 variants.
 - **chatwire-plugins registry**: 9 plugins live on GitHub (`allenbina/chatwire-plugins`).
-- **Tests**: 1409 pytest / 296 Vitest / 29 mobile jest — all green.
+- **Tests**: 1409 pytest / 332 Vitest / 29 mobile jest — all green.
 - **PyPI**: v1.14.0 (plugins not yet on PyPI).
 - **Public repo (allenbina/chatwire)**: synced through Phase 77 (commit 21e947a, 2026-05-13).
-  Phases 78 and 79 are test-only — public sync deferred (no user-facing change).
+  Phases 78, 79, and 80 are test-only — public sync deferred (no user-facing change).
+
+## §2 What shipped in Phase 80 (2026-05-13)
+
+### test: api.ts — 36 Vitest tests for pure utilities and fetch wrappers (#80)
+
+Adds `web/frontend/src/api.test.ts` with 36 tests.
+No production code changed; no frontend rebuild needed.
+
+**Coverage:**
+- `convRouteKey`: handle with/without display name, group with/without name,
+  accented characters stripped (André → andre), special characters → hyphens,
+  whitespace-only name treated as absent, empty slug falls back to "conversation"
+- `resolveConvoHandle`: empty param → null, raw phone (+)/email (@)/group-GUID (;)
+  returned as-is without a list lookup, slug matched → handle or guid, no match → null,
+  empty conversations list → null
+- `fetchJson` (via wrappers): 401 → redirects `window.location.href` to `/login?next=...`
+  and throws `Unauthenticated`, non-ok → throws Error with status, ok → parsed JSON
+- `fetchConversations`: calls `GET /api/ui/conversations`, returns conversations array
+- `fetchMessages`: `handle` vs `guid` query param for 1:1 vs group, `since` + `limit`
+- `fetchOlderMessages`: `before_date` + `before_rowid` + `limit` params
+- `sendMessage`: 1:1 sends `handle` + `text`; group sends `guid` + `handle: ''` + `text`
+- `markSeen`: `conversation_id` + `last_rowid` in POST body to `/api/ui/read-state`
+- `markAllSeen`: POST to `/api/ui/read-state/all`
+- `sendTapback`: `rowid` + `type` to `/api/ui/tapback`
+- `editMessage`: `rowid` + `text` to `/api/ui/edit`
+- `unsendMessage`: `rowid` to `/api/ui/unsend`
+- `sendFile` (handle path): `handle` in FormData, file attached
+- `sendFile` (group path): `guid` in FormData, no `handle`
+- `sendFile` 401 → redirects to `/login?next=...` and throws
+- `sendFile` non-ok → throws Error with status code
+
+Vitest: 296 → 332 (+36). All 1409 pytest + 29 mobile jest still green.
 
 ## §2 What shipped in Phase 79 (2026-05-13)
 
 ### test: LogsPage — 25 Vitest tests for structured log viewer (#79)
 
 Adds `web/frontend/src/pages/LogsPage.test.tsx` with 25 tests.
-No production code changed; no frontend rebuild needed.
-
-**Coverage:**
-- Renders "Logs" heading and connecting status indicator
-- Shows "No log entries yet." when no history is loaded
-- Fetches history from `/api/ui/logs?limit=500` on mount
-- Renders history entries returned by the API
-- SSE `onopen` fires → `"● live"` status indicator
-- SSE `onerror` fires (with entries present) → `"○ history"` status
-- SSE `onmessage` appends a new entry to the list
-- EventSource created with `withCredentials: true`
-- EventSource closed on unmount (cleanup)
-- Pause/Resume toggle: paused notice banner, button label change
-- SSE messages are ignored while the stream is paused
-- Resume hides the paused notice banner
-- Source selector shows "All sources" by default
-- Level selector shows "All levels" by default
-- Text search filters entries; shows "No entries match the current filter."
-- Level min-filter hides entries below the selected threshold
-- Export button disabled when no entries; enabled when entries present
-- Export triggers blob URL creation + anchor click + URL revocation
-- Footer shows total entry count; filtered count with "of N" when active
-
-**Key mock patterns:**
-- `vi.mock('@tanstack/react-virtual', ...)` — returns all virtual items regardless
-  of jsdom's zero-height scroll element, so entries render in the DOM.
-- `vi.mock('../components/Layout', ...)` — renders children directly; avoids Layout's
-  sidebar fetches and sidebar state updates.
-- `globalThis.EventSource = MockEventSource` — captures the instance so tests can
-  fire `onopen`, `onerror`, and `onmessage` callbacks manually.
-- Wrap SSE callback calls in `act()` so React processes state updates synchronously.
-
 Vitest: 271 → 296 (+25). All 1409 pytest + 29 mobile jest still green.
 
 ## §2 What shipped in Phase 78 (2026-05-13)
@@ -77,7 +77,7 @@ Public repo (allenbina/chatwire) synced — commit 21e947a.
 
 None.
 
-## §4 Follow-ups (Phase 80+ candidates)
+## §4 Follow-ups (Phase 81+ candidates)
 
 **Edited messages — history popover** (research needed):
 - Blocker: mbair is macOS 12 — no `date_edited` column. Needs macOS 13+ hardware
@@ -93,9 +93,15 @@ None.
 - `SettingsPage.tsx` — complex; skip or mock heavily
 - `ChatPage.tsx` — complex; skip or mock heavily
 - `AutomationsDslMode.test.tsx` already exists — check coverage gaps
+- `hooks/useSSE.ts` — reconnect logic testable with mocked EventSource
+- `hooks/useOnline.ts` — simple online/offline event tracking
+- `hooks/usePinnedSettings.ts` — localStorage-backed pinned settings
+- `useSounds.ts` — audio playback utilities
+- `plugins/PluginFrame.tsx`, `plugins/SlotRenderer.tsx`, `plugins/StatsWidget.tsx`
+- `pages/PopoutPage.tsx`
 
-**Public repo sync** (deferred from Phases 78–79 — test-only changes):
-- When next code change ships, sync allenbina/chatwire including Phase 78 + 79 commits.
+**Public repo sync** (deferred from Phases 78–80 — test-only changes):
+- When next code change ships, sync allenbina/chatwire including Phase 78–80 commits.
 
 **Other features**:
 - #41 Demo app on chatwire.app
@@ -136,6 +142,19 @@ None.
 
 ## §5 Architecture notes
 
+### api.test.ts patterns (added Phase 80)
+
+- No component rendering needed — import functions directly from `./api`.
+- `window.location` mock: `Object.defineProperty(window, 'location', ...)` in `beforeEach`
+  to intercept `window.location.href` assignments (jsdom blocks direct assignment).
+- `vi.stubGlobal('fetch', vi.fn().mockResolvedValue({...}))` for all fetch-based tests.
+  Restore via `vi.restoreAllMocks()` in `afterEach`.
+- For `sendFile`: pass a real `File` object; assert `FormData.get('handle')` /
+  `FormData.get('guid')` / `FormData.get('file')`.
+- For URL param assertions: capture `fetchMock.mock.calls[0][0]` as a string and use
+  `.toContain('param=value')` — avoids URL encoding surprises.
+- For POST body assertions: `JSON.parse(fetchMock.mock.calls[0][1].body)`.
+
 ### LogsPage test patterns (added Phase 79)
 
 - **Virtualizer mock**: `vi.mock('@tanstack/react-virtual', ...)` returns all `count` items
@@ -146,13 +165,6 @@ None.
 - **EventSource mock**: `globalThis.EventSource = MockEventSource` captures the latest
   instance in `lastEs`. Tests call `lastEs?.onopen?.()`, `lastEs?.onmessage?.(ev)`, etc.
   Wrap in `act()` to flush React state updates synchronously.
-- **Paused SSE test**: set pause, fire SSE event, then `await setTimeout(50)` before
-  asserting `queryByText` is null. The `pausedRef.current` check is synchronous so no
-  entry reaches state; the 50ms wait confirms React has settled.
-- **Export test**: spy `document.createElement('a')` to intercept anchor click; mock
-  `URL.createObjectURL` / `URL.revokeObjectURL` directly on `URL`.
-- **Footer count**: rendered as `{count} entries` or `{filtered} of {total} entries`;
-  match with `/2 entries/i` and `/1 of 2/i` respectively.
 
 ### ExportDropdown test patterns (added Phase 78)
 
@@ -206,11 +218,11 @@ Read docs/HANDOFF.md in full. This is your state file.
 
 git pull first — there may be commits from an interactive session.
 
-STATE: Phase 79 shipped (LogsPage — 25 Vitest tests).
-1409 pytest / 296 Vitest / 29 mobile jest — all green.
+STATE: Phase 80 shipped (api.ts — 36 Vitest tests).
+1409 pytest / 332 Vitest / 29 mobile jest — all green.
 mbair running v1.14.0 (git+ssh, Phase 73 code, healthy). No redeploy needed.
 Public repo allenbina/chatwire: synced through Phase 77 (commit 21e947a).
-Phases 78 and 79 were test-only — sync public repo when next code change ships.
+Phases 78, 79, and 80 were test-only — sync public repo when next code change ships.
 
 Key blockers:
   - Edit history popover (#59 follow-up): mbair is macOS 12 — no date_edited column.
@@ -220,9 +232,10 @@ Key blockers:
     Marketplace Install button will fail at pip until published.
 
 Good next candidates (no blockers):
-  - Any other untested web component in web/frontend/src/pages/ or src/components/.
-  - #41 Demo app on chatwire.app
-  - Any other §4 item that fits in one session.
+  - hooks/useSSE.ts — reconnect logic, enabled flag (~15 tests, mocked EventSource)
+  - hooks/useOnline.ts — online/offline events (~6 tests)
+  - hooks/usePinnedSettings.ts — localStorage-backed state (~10 tests)
+  - Any §4 item that fits in one session.
 
 VISUAL QA NOTE: LockoutTopBanner, CooldownBanner icon, LockoutFooterNote,
 ChatPage header during lockout, and all prior items — require interactive mbair session.
@@ -240,7 +253,7 @@ DEPLOY (only needed if code changed):
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
 After work — commit, push, deploy (if code changed), sync public repo, and notify:
-  curl -s -d "Phase 79 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+  curl -s -d "Phase 80 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 
 Public repo sync (when next code change ships):
   rsync -a --checksum --exclude='dist/' --exclude='node_modules/' --exclude='__pycache__/' --exclude='.git/' --exclude='*.pyc' --exclude='*.egg-info/' /home/mediafront/git/chatwire-dev/ /tmp/chatwire-public/
@@ -250,7 +263,7 @@ Public repo sync (when next code change ships):
 NOTE: Run pytest as: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 NOTE: npm test command works — use: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
 NOTE: Mobile jest: npm --prefix /home/mediafront/git/chatwire-dev/packages/mobile test
-NOTE: All 1409 pytest tests pass. 296 Vitest tests pass. 29 mobile jest pass.
+NOTE: All 1409 pytest tests pass. 332 Vitest tests pass. 29 mobile jest pass.
 NOTE: Tests mirror web/main.py helpers locally (never import web.main directly —
   module-level side-effects and Python-3.10+ annotation syntax breaks on Python 3.8).
 NOTE: mbair is macOS 12.7.6 — date_edited column does not exist in chat.db there.
@@ -269,4 +282,9 @@ NOTE: LogsPage test patterns — virtualizer mock: vi.mock('@tanstack/react-virt
   all items. Layout mock: vi.mock('../components/Layout') renders children directly.
   EventSource mock: globalThis.EventSource = MockEventSource, captures lastEs instance.
   Wrap SSE callbacks in act(). Export: spy document.createElement('a') + mock URL methods.
+NOTE: api.test.ts patterns — no component rendering. window.location mocked via
+  Object.defineProperty in beforeEach. vi.stubGlobal('fetch', vi.fn().mockResolvedValue(...))
+  for fetch mocks. URL param assertions: fetchMock.mock.calls[0][0].toContain('param=val').
+  POST body assertions: JSON.parse(fetchMock.mock.calls[0][1].body). FormData assertions:
+  fd.get('handle') / fd.get('guid') / fd.get('file').
 ```
