@@ -83,6 +83,16 @@ None.
   Build: `python3 -m build <plugin-dir>`
   Upload: `TWINE_TOKEN=<token> python3 -m twine upload --non-interactive <dist>/*`
 
+**Bugs from interactive QA (2026-05-13)**:
+- Video attachment not serving: attachment endpoint returns HTML (1028 bytes)
+  instead of the actual file for some videos (e.g. ROWID 40122, IMG_2047.mov,
+  12MB). The DB stores path with `~` prefix (`~/Library/Messages/...`) — may
+  need `expanduser()` in the path resolution. Other videos work fine.
+- Edited messages: show bold "edited" label next to timestamp. On click,
+  expand the bubble (animated) to show all previous edit versions. Check
+  how iMessage stores edit history in chat.db (likely in `message` table
+  with same `thread_originator_guid` or via `edited_message` association).
+
 **Plugin gaps**:
 - `chatwire-mqtt`: Add outbound relay (MQTT→iMessage) so automations can send replies.
 
