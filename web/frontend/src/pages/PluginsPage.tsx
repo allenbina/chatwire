@@ -581,6 +581,9 @@ function InstallOverlay({
         setDone(true)
         queryClient.invalidateQueries({ queryKey: ['plugins'] })
         queryClient.invalidateQueries({ queryKey: ['plugin-updates'] })
+        // Theme plugins register CSS via a separate entry-point group — notify
+        // the theme hook to re-fetch plugin-themes so the picker updates immediately.
+        window.dispatchEvent(new CustomEvent('chatwire-plugin-themes-changed'))
       })
       .catch((e) => {
         setError(e.message ?? 'Install failed')
@@ -858,6 +861,8 @@ export function PluginsPage() {
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['plugins'] })
+      // If a theme plugin was removed, refresh the theme picker immediately.
+      window.dispatchEvent(new CustomEvent('chatwire-plugin-themes-changed'))
       toast.success('Plugin removed.')
       setRemoveFor(null)
     },

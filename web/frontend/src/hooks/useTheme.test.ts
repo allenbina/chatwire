@@ -181,6 +181,7 @@ describe('useTheme hook', () => {
     localStorage.clear()
     document.getElementById('chatwire-accent-override')?.remove()
     document.getElementById('chatwire-custom-css')?.remove()
+    document.getElementById('chatwire-plugin-themes')?.remove()
     vi.spyOn(global, 'fetch').mockResolvedValue({
       ok: true,
       json: async () => ({ theme_mode: 'auto', accent_color: '', custom_css: '', css: '', themes: {} }),
@@ -191,6 +192,7 @@ describe('useTheme hook', () => {
     vi.restoreAllMocks()
     document.getElementById('chatwire-accent-override')?.remove()
     document.getElementById('chatwire-custom-css')?.remove()
+    document.getElementById('chatwire-plugin-themes')?.remove()
   })
 
   it('setThemeMode("dark") applies the autoDark scheme to data-theme', async () => {
@@ -257,5 +259,48 @@ describe('useTheme hook', () => {
     })
     expect(document.getElementById('chatwire-custom-css')).toBeNull()
     expect(result.current.customCss).toBe('')
+  })
+
+  it('re-fetches plugin schemes when chatwire-plugin-themes-changed fires', async () => {
+    // Arrange: first call returns 1 plugin scheme; second returns 2.
+    let callCount = 0
+    vi.spyOn(global, 'fetch').mockImplementation(async (url: RequestInfo | URL) => {
+      const urlStr = String(url)
+      if (urlStr.includes('/api/ui/plugin-themes')) {
+        callCount++
+        const schemes =
+          callCount === 1
+            ? [{ name: 'rose-pine', label: 'Rosé Pine', isLight: false, swatch: '#ebbcba' }]
+            : [
+                { name: 'rose-pine', label: 'Rosé Pine', isLight: false, swatch: '#ebbcba' },
+                { name: 'rose-pine-moon', label: 'Rosé Pine Moon', isLight: false, swatch: '#ea9a97' },
+              ]
+        return { ok: true, json: async () => ({ schemes, css: '' }) } as Response
+      }
+      return {
+        ok: true,
+        json: async () => ({ theme_mode: 'auto', accent_color: '', css: '', themes: {} }),
+      } as Response
+    })
+
+    const { result } = renderHook(() => useTheme())
+
+    // Wait for the init effect (pluginThemesP) to resolve.
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 10))
+    })
+
+    // After mount: 17 built-in + 1 plugin scheme
+    expect(result.current.allSchemes).toHaveLength(18)
+
+    // Act: simulate the user installing a second theme variant (e.g. rose-pine-moon).
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent('chatwire-plugin-themes-changed'))
+      await new Promise((r) => setTimeout(r, 10))
+    })
+
+    // Assert: theme picker now shows 17 built-in + 2 plugin schemes
+    expect(result.current.allSchemes).toHaveLength(19)
+    expect(result.current.allSchemes.map((s) => s.name)).toContain('rose-pine-moon')
   })
 })

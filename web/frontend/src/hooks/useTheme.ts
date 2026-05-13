@@ -9,7 +9,7 @@
  *   2. Server setting from GET /api/ui/themes (reconciled on mount)
  *   3. Fall back to "dracula"
  */
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 
 const LS_KEY_THEME = 'chatwire-theme'
 const LS_KEY_STYLE = 'chatwire-style'
@@ -440,6 +440,67 @@ export function useTheme() {
   const [pluginSchemes, setPluginSchemes] = useState<SchemeInfo[]>([])
   const [loading, setLoading] = useState(true)
 
+  // Stable ref to state setters so the callback below never needs them as deps.
+  const _setAutoDarkState = useRef(setAutoDarkState)
+  const _setAutoLightState = useRef(setAutoLightState)
+  _setAutoDarkState.current = setAutoDarkState
+  _setAutoLightState.current = setAutoLightState
+
+  /**
+   * Fetch the latest plugin-themes data, re-inject the CSS <style> element,
+   * and update `pluginSchemes` state.  Called once on mount and again whenever
+   * a `chatwire-plugin-themes-changed` event is dispatched (e.g. after the
+   * user installs or removes a theme plugin from the marketplace).
+   */
+  const refreshPluginThemes = useCallback(async () => {
+    try {
+      const r = await fetch('/api/ui/plugin-themes', { credentials: 'same-origin' })
+      if (!r.ok) return
+      const data = (await r.json()) as { schemes: SchemeInfo[]; css: string }
+      let el = document.getElementById(_PLUGIN_THEMES_STYLE_ID) as HTMLStyleElement | null
+      if (data.css) {
+        if (!el) {
+          el = document.createElement('style')
+          el.id = _PLUGIN_THEMES_STYLE_ID
+          document.head.appendChild(el)
+        }
+        el.textContent = data.css
+      } else {
+        el?.remove()
+      }
+      const valid = (data.schemes ?? []).filter(
+        (s) => s && typeof s.name === 'string' && typeof s.label === 'string',
+      )
+      setPluginSchemes(valid)
+      // Fallback: if the stored dark/light scheme is not in the merged list,
+      // reset to a built-in default so the UI doesn't get stuck on a missing theme.
+      const effectiveNames = new Set([
+        ...allSchemes.map((s) => s.name),
+        ...valid.map((s) => s.name),
+      ])
+      const storedDark = localStorage.getItem(LS_KEY_AUTO_DARK) ?? 'dracula'
+      const storedLight = localStorage.getItem(LS_KEY_AUTO_LIGHT) ?? 'github-light'
+      if (!effectiveNames.has(storedDark)) {
+        localStorage.setItem(LS_KEY_AUTO_DARK, 'dracula')
+        _setAutoDarkState.current('dracula')
+      }
+      if (!effectiveNames.has(storedLight)) {
+        localStorage.setItem(LS_KEY_AUTO_LIGHT, 'github-light')
+        _setAutoLightState.current('github-light')
+      }
+    } catch {
+      // offline — skip
+    }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Listen for theme plugin install/uninstall events so the picker refreshes
+  // without a full page reload.
+  useEffect(() => {
+    const handler = () => { void refreshPluginThemes() }
+    window.addEventListener('chatwire-plugin-themes-changed', handler)
+    return () => window.removeEventListener('chatwire-plugin-themes-changed', handler)
+  }, [refreshPluginThemes])
+
   // Apply the correct scheme based on themeMode, reacting to autoDark/autoLight changes
   // and OS preference changes when in auto mode.
   useEffect(() => {
@@ -518,49 +579,7 @@ export function useTheme() {
     const overrideP = restoreThemeOverride().catch(() => {/* best-effort */})
 
     // Load CSS and scheme metadata contributed by installed theme plugins.
-    // The CSS is injected once; if a plugin is uninstalled on next reload the
-    // <style> element won't be present and any plugin-only scheme selected by
-    // the user falls back to the default (dracula / github-light).
-    const pluginThemesP = fetch('/api/ui/plugin-themes', { credentials: 'same-origin' })
-      .then((r) => r.json())
-      .then((data: { schemes: SchemeInfo[]; css: string }) => {
-        // Inject plugin CSS into <head>
-        let el = document.getElementById(_PLUGIN_THEMES_STYLE_ID) as HTMLStyleElement | null
-        if (data.css) {
-          if (!el) {
-            el = document.createElement('style')
-            el.id = _PLUGIN_THEMES_STYLE_ID
-            document.head.appendChild(el)
-          }
-          el.textContent = data.css
-        } else {
-          el?.remove()
-        }
-        // Register plugin schemes
-        const valid = (data.schemes ?? []).filter(
-          (s) => s && typeof s.name === 'string' && typeof s.label === 'string',
-        )
-        if (valid.length > 0) {
-          setPluginSchemes(valid)
-        }
-        // Fallback: if the stored dark/light scheme is not in the merged list,
-        // reset to a built-in default so the UI doesn't get stuck on a missing theme.
-        const effectiveNames = new Set([
-          ...allSchemes.map((s) => s.name),
-          ...valid.map((s) => s.name),
-        ])
-        const storedDark = localStorage.getItem(LS_KEY_AUTO_DARK) ?? 'dracula'
-        const storedLight = localStorage.getItem(LS_KEY_AUTO_LIGHT) ?? 'github-light'
-        if (!effectiveNames.has(storedDark)) {
-          localStorage.setItem(LS_KEY_AUTO_DARK, 'dracula')
-          setAutoDarkState('dracula')
-        }
-        if (!effectiveNames.has(storedLight)) {
-          localStorage.setItem(LS_KEY_AUTO_LIGHT, 'github-light')
-          setAutoLightState('github-light')
-        }
-      })
-      .catch(() => {/* offline — skip */})
+    const pluginThemesP = refreshPluginThemes()
 
     Promise.all([themeModeP, accentP, customCssP, overrideP, pluginThemesP]).finally(() => setLoading(false))
   // eslint-disable-next-line react-hooks/exhaustive-deps
