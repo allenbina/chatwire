@@ -1,0 +1,176 @@
+/**
+ * Vitest unit tests for Layout / SidebarContent — hiatus indicator.
+ *
+ * Covers:
+ *   - "Hiatus ON" banner is shown when hiatus_enabled is true
+ *   - "Hiatus ON" banner is hidden when hiatus_enabled is false
+ *   - "Hiatus ON" banner is hidden while the notifications fetch is pending
+ */
+import { render, screen, waitFor } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router-dom'
+import { Layout } from './Layout'
+
+// ---------------------------------------------------------------------------
+// Mocks
+// ---------------------------------------------------------------------------
+
+// ConversationList makes its own fetch — stub it out.
+vi.mock('./ConversationList', () => ({
+  ConversationList: () => <div data-testid="mock-conv-list" />,
+}))
+
+// SlotRenderer renders nothing in tests.
+vi.mock('../plugins/SlotRenderer', () => ({
+  SlotRenderer: () => null,
+}))
+
+// SlidingHighlight uses requestAnimationFrame/DOM measurement — render children.
+vi.mock('./SlidingHighlight', () => ({
+  SlidingHighlight: ({ children, className }: { children: React.ReactNode; className?: string }) => (
+    <div className={className}>{children}</div>
+  ),
+}))
+
+// useOnline — default online so the "Offline" banner doesn't interfere.
+vi.mock('../hooks/useOnline', () => ({
+  useOnline: () => true,
+}))
+
+// useTheme — minimal stub.
+vi.mock('../hooks/useTheme', () => ({
+  useTheme: () => ({ themeMode: 'light', setThemeMode: vi.fn() }),
+}))
+
+// Zustand store — handle both selector and no-arg calling conventions.
+// SidebarContent: useChatStore((s) => s.setSidebarOpen)  → selector form
+// Layout:         const { sidebarOpen, setSidebarOpen } = useChatStore()  → no selector
+vi.mock('../store', () => {
+  const state = { setSidebarOpen: vi.fn(), sidebarOpen: false }
+  return {
+    useChatStore: (selector?: (s: typeof state) => unknown) =>
+      selector ? selector(state) : state,
+  }
+})
+
+// Radix Sheet — render children so jsdom sees sidebar content.
+vi.mock('@/components/ui/sheet', () => ({
+  Sheet: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  SheetContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  SheetTitle: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+}))
+
+// ../api — stub fetchConversations (used in SidebarContent for hasUnseen).
+vi.mock('../api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../api')>()
+  return {
+    ...actual,
+    fetchConversations: vi.fn().mockResolvedValue([]),
+    markAllSeen: vi.fn(),
+  }
+})
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+/** Build a QueryClient with retries disabled (fast failure in tests). */
+function makeQC() {
+  return new QueryClient({ defaultOptions: { queries: { retry: false } } })
+}
+
+/**
+ * Stub global `fetch` so that:
+ * - /api/ui/settings/notifications → { hiatus_enabled }
+ * - /api/ui/auth/has-password      → { has_password: false }
+ * - everything else                → empty object
+ */
+function stubFetch(hiatusEnabled: boolean) {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string) => {
+      let body: object = {}
+      if (url.includes('settings/notifications')) {
+        body = {
+          hiatus_enabled: hiatusEnabled,
+          hiatus_duration_minutes: 30,
+          reminder_enabled: false,
+          reminder_days: 7,
+          reminder_contacts: [],
+          notification_detail: 'rich',
+          notification_depth: {},
+        }
+      } else if (url.includes('auth/has-password')) {
+        body = { has_password: false }
+      }
+      return Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve(body),
+      } as Response)
+    }),
+  )
+}
+
+function renderLayout(hiatusEnabled: boolean) {
+  stubFetch(hiatusEnabled)
+  const qc = makeQC()
+  return render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter>
+        <Layout>
+          <div data-testid="mock-child" />
+        </Layout>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+beforeEach(() => {
+  vi.clearAllMocks()
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('Layout — hiatus indicator', () => {
+  it('shows "Hiatus ON" banner when hiatus_enabled is true', async () => {
+    renderLayout(true)
+    await waitFor(() => {
+      expect(screen.getAllByText('Hiatus ON').length).toBeGreaterThan(0)
+    })
+  })
+
+  it('does NOT show "Hiatus ON" banner when hiatus_enabled is false', async () => {
+    renderLayout(false)
+    // Wait for the query to resolve before asserting absence.
+    await waitFor(() => {
+      expect(vi.mocked(fetch)).toHaveBeenCalled()
+    })
+    expect(screen.queryByText('Hiatus ON')).not.toBeInTheDocument()
+  })
+
+  it('does NOT show "Hiatus ON" banner before the fetch resolves', () => {
+    // Use a fetch that never resolves to simulate pending state.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise(() => {})),
+    )
+    const qc = makeQC()
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <Layout>
+            <div />
+          </Layout>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    expect(screen.queryByText('Hiatus ON')).not.toBeInTheDocument()
+  })
+})

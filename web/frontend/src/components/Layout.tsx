@@ -13,7 +13,7 @@
 import { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { LogOut, Settings, Puzzle, Palette, ScrollText, Sun, Moon, CheckCheck } from 'lucide-react'
+import { LogOut, Settings, Puzzle, Palette, ScrollText, Sun, Moon, CheckCheck, PauseCircle } from 'lucide-react'
 import { useChatStore } from '../store'
 import { useTheme } from '../hooks/useTheme'
 import { SlidingHighlight } from './SlidingHighlight'
@@ -53,6 +53,17 @@ function SidebarContent() {
   })
   const hasUnseen = convos?.some((c) => c.unseen) ?? false
 
+  // Hiatus status — fetched once at mount, refreshed on window focus.
+  // staleTime:Infinity prevents background polling (hiatus rarely changes).
+  const { data: notifData } = useQuery<{ hiatus_enabled: boolean }>({
+    queryKey: ['hiatus-status'],
+    queryFn: () =>
+      fetch('/api/ui/settings/notifications', { credentials: 'same-origin' }).then((r) => r.json()),
+    staleTime: Infinity,
+    refetchOnWindowFocus: true,
+  })
+  const hiatusEnabled = notifData?.hiatus_enabled ?? false
+
   const markAllMutation = useMutation({
     mutationFn: markAllSeen,
     onSuccess: () => {
@@ -80,6 +91,13 @@ function SidebarContent() {
         <ConversationList />
         <SlotRenderer slot="sidebar.panel" />
       </div>
+      {/* Hiatus banner — shown when hiatus mode is active */}
+      {hiatusEnabled && (
+        <div className="px-3 py-1.5 bg-warning/10 border-t border-warning/20 flex items-center gap-1.5">
+          <PauseCircle className="w-3.5 h-3.5 text-warning flex-shrink-0" aria-hidden="true" />
+          <span className="text-xs text-warning font-medium">Hiatus ON</span>
+        </div>
+      )}
       {/* Offline banner */}
       {!isOnline && (
         <div className="px-3 py-1.5 bg-destructive/10 border-t border-destructive/20 flex items-center gap-1.5">
