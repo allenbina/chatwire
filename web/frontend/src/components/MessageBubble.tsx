@@ -485,10 +485,10 @@ function HoverActionBar({ msg, fromMe, ventura, onReply, onClose }: HoverActionB
 
   return (
     <div
-      className={['absolute bottom-full mb-1 z-30 flex items-center gap-1', fromMe ? 'right-0' : 'left-0'].join(' ')}
+      className={['absolute bottom-full mb-1 z-30', fromMe ? 'right-0' : 'left-0'].join(' ')}
     >
-      {/* Reaction pills */}
       <div className={barClass}>
+        {/* Tapback reactions */}
         {QUICK_REACTIONS.map((emoji) => (
           <button
             key={emoji}
@@ -501,37 +501,50 @@ function HoverActionBar({ msg, fromMe, ventura, onReply, onClose }: HoverActionB
             {emoji}
           </button>
         ))}
-      </div>
-      {/* Action pills */}
-      <div className={barClass}>
+
+        {/* Divider */}
+        <div className="w-px h-5 bg-border mx-0.5" />
+
+        {/* Reply */}
         <button
           type="button"
           onClick={handleReply}
-          className="px-2 py-1 rounded-lg text-xs text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
+          className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-accent transition-colors"
           title="Reply"
+          aria-label="Reply"
         >
-          Reply
+          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" strokeLinecap="round" strokeLinejoin="round">
+            <polyline points="9 17 4 12 9 7" /><path d="M20 18v-2a4 4 0 0 0-4-4H4" />
+          </svg>
         </button>
-        {fromMe && (
+
+        {/* Edit — only on Ventura+ and own messages */}
+        {fromMe && ventura && (
           <button
             type="button"
             onClick={handleEdit}
-            disabled={!ventura}
-            className="px-2 py-1 rounded-lg text-xs text-muted-foreground hover:text-foreground hover:bg-accent transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-            title={ventura ? 'Edit message' : 'Requires macOS 13 (Ventura)'}
+            className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-accent transition-colors"
+            title="Edit message"
+            aria-label="Edit"
           >
-            Edit
+            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" /><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+            </svg>
           </button>
         )}
-        {fromMe && (
+
+        {/* Unsend — only on Ventura+ and own messages */}
+        {fromMe && ventura && (
           <button
             type="button"
             onClick={handleUnsend}
-            disabled={!ventura}
-            className="px-2 py-1 rounded-lg text-xs text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-            title={ventura ? 'Unsend message' : 'Requires macOS 13 (Ventura)'}
+            className="w-7 h-7 flex items-center justify-center rounded-lg text-destructive hover:bg-destructive/10 transition-colors"
+            title="Unsend message"
+            aria-label="Unsend"
           >
-            Unsend
+            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+            </svg>
           </button>
         )}
       </div>
@@ -612,9 +625,16 @@ export function MessageBubble({
 
   const handleClose = useCallback(() => setShowBar(false), [])
 
-  // Desktop: show bar on hover. Hide when mouse leaves the entire bubble group.
-  function handleMouseEnter() { setShowBar(true) }
-  function handleMouseLeave() { setShowBar(false) }
+  // Desktop: show bar on hover. Delay hide so the mouse can cross the gap
+  // between the bubble and the action bar without it vanishing.
+  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  function handleMouseEnter() {
+    if (hideTimer.current) { clearTimeout(hideTimer.current); hideTimer.current = null }
+    setShowBar(true)
+  }
+  function handleMouseLeave() {
+    hideTimer.current = setTimeout(() => setShowBar(false), 300)
+  }
 
   // Mobile: 500 ms long-press
   function handleTouchStart() {
