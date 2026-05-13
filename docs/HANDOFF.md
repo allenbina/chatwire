@@ -1,21 +1,50 @@
-# Handoff — Phase 54: MQTT TLS + README + public repo sync
+# Handoff — Phase 55: chatwire-ha allowed_senders + ha.md README
 
-> Phase 54 session shipped (2026-05-13, commits f27d836, 4d86e14 in chatwire-dev).
-> 1083 pytest (1075 pass + 8 pre-existing failures) + 190 Vitest — all green.
-> mbair redeployed — healthy at v1.14.0 (git+ssh, Phase 54 code).
+> Phase 55 session shipped (2026-05-13, commits a621b5b, 0a388c9 in chatwire-dev).
+> 1090 pytest (1082 pass + 8 pre-existing failures) + 190 Vitest — all green.
+> mbair redeployed — healthy at v1.14.0 (git+ssh, Phase 55 code).
 
 ## §1 Current state
 
-- **mbair**: commit 4d86e14 deployed and healthy (`/healthz` → ok, v1.14.0).
+- **mbair**: commit 0a388c9 deployed and healthy (`/healthz` → ok, v1.14.0).
 - **chatwire-theme-rosepine**: installed on mbair from git+ssh;
   `GET /api/ui/plugin-themes` returns all 3 variants (rose-pine, rose-pine-moon, rose-pine-dawn).
 - **chatwire-plugins registry**: 9 plugins live on GitHub (`allenbina/chatwire-plugins`).
-- **Tests**: 1083 collected (1075 pass + 8 pre-existing failures) / 190 Vitest — all green.
+- **Tests**: 1090 collected (1082 pass + 8 pre-existing failures) / 190 Vitest — all green.
   Pre-existing failures: test_mcp.py (3), test_tinfoil.py (1), test_transform_pipeline.py (4) —
-  all caused by test_mcp.py closing the asyncio event loop; unrelated to Phase 54 changes.
-- **PyPI**: v1.14.0 (no version bump — no public API changes).
-- **Public repo (allenbina/chatwire)**: synced to Phase 54 (commit 6879d85).
+  all caused by test_mcp.py closing the asyncio event loop; unrelated to Phase 55 changes.
+- **PyPI**: v1.14.0 (no version bump — no public API changes; plugins not yet on PyPI).
+- **Public repo (allenbina/chatwire)**: NOT yet synced to Phase 55 (last sync: Phase 54 / 6879d85).
 - **Open bugs**: 0.
+
+## §2 What shipped in Phase 55 (2026-05-13)
+
+### chatwire-ha: per-command allowed_senders filter
+
+**Problem**: Any iMessage sender could trigger HA commands, even unknown numbers.
+
+**Fix** (`chatwire-plugins/chatwire-ha/chatwire_ha/__init__.py`):
+
+- **New per-command field**: `allowed_senders` — optional list of handles (phone numbers or
+  email addresses). When non-empty, only senders in the list trigger the command.
+  Empty or absent = any sender (backward compatible).
+- **`__init__`**: stores `allowed_senders` as a `frozenset` of lowercased handles for O(1) lookup.
+- **`on_inbound`**: after keyword match, checks `msg.handle.lower()` against the frozenset.
+  If not in set, logs at DEBUG and silently returns — no reply, no HA call.
+- **Matching**: case-insensitive (lowercased both sides); exact on phone numbers.
+- **`SETTINGS_SCHEMA`**: new `allowed_senders` array field per command item.
+- **Docstring**: updated with per-sender filter example and explanation.
+- **7 new tests** in `TestAllowedSenders` class (`tests/test_ha_integration.py`).
+  Total HA tests: 22.
+
+### docs/plugins/ha.md
+
+**New file**: `docs/plugins/ha.md`
+
+Covers: what it does, install command, configuration walkthrough, settings reference
+table (all fields including `allowed_senders`), minimal config, full config with
+`allowed_senders`, how the per-sender filter works, keyword matching rules, HA automation
++ scene config examples, troubleshooting FAQ.
 
 ## §2 What shipped in Phase 54 (2026-05-13)
 
@@ -45,54 +74,14 @@ minimal config, full TLS config, Home Assistant automation YAML example, trouble
 
 ### Public repo sync (allenbina/chatwire) — Phases 52–54
 
-Synced `allenbina/chatwire` public repo from Phase 51 → Phase 54 (commit 6879d85):
-- `chatwire-plugins/plugins.json`: +3 registry entries (mqtt, ha, xmpp)
-- `chatwire-plugins/chatwire-mqtt/`: full MQTT plugin source
-- `docs/plugins/mqtt.md`: new README
-- `tests/test_mqtt_integration.py`: 31 tests (TLS tests included)
-- `docs/HANDOFF.md`: updated Phase 53 state
-
-## §2 What shipped in Phase 53 (2026-05-13)
-
-### chatwire-mqtt plugin — closes #27 MQTT output
-
-**Problem**: No MQTT output for home automation pipelines.
-
-**Fix** (`chatwire-plugins/chatwire-mqtt/`):
-
-- **`MQTTIntegration`** class in `chatwire_mqtt/__init__.py`:
-  - Publishes every inbound iMessage as JSON (v=1) to a paho-mqtt broker.
-  - Topic layout: `<base>/<sanitized_handle>` for 1:1, `<base>/group/<sanitized_chat_id>` for groups.
-  - MQTT-reserved chars (`+`, `#`, `/`, NUL) replaced with `_` via `_sanitize_topic_segment()`.
-  - Payload: `{v, rowid, handle, text, is_from_me, chat: {guid, identifier, name, is_group}}`.
-  - Config: `host` (required), `port` (1883), `topic` ("chatwire/messages"), `username`, `password`,
-    `qos` (0/1/2), `client_id` ("chatwire"), `use_tls` (false), `ca_cert` ("").
-  - paho-mqtt guard: lazy import with `_PAHO_AVAILABLE` flag.
-- **`pyproject.toml`**: name=chatwire-mqtt, version=1.0.0, dep=paho-mqtt>=1.6.
-
-**Tests** (`tests/test_mqtt_integration.py`): 31 tests total, all pass.
-
-### Plugin registry expansion
-
-**`chatwire-plugins/plugins.json`** — three new entries: mqtt, ha, xmpp.
-Registry now has 9 entries.
-
-## §2 What shipped in Phase 51 (2026-05-12)
-
-### `chatwire status` subcommand
-
-Prints version, config path+port, launchd agent status (macOS), installed plugins.
-`cmd_status()` in `chatwire_cli.py`; always exits 0; 21 tests in `tests/test_status.py`.
-
-### img_cache in uninstall paths (Phase 48 gap)
-
-`_uninstall_paths()` now includes `img_cache`; `scripts/uninstall.sh` Step 6 updated.
+Synced `allenbina/chatwire` public repo from Phase 51 → Phase 54 (commit 6879d85).
+**Not yet synced to Phase 55** — do this in the next session or a dedicated sync pass.
 
 ## §3 Open bugs
 
 None.
 
-## §4 Follow-ups (Phase 55+ candidates)
+## §4 Follow-ups (Phase 56+ candidates)
 
 **PyPI publishing** (needs `TWINE_TOKEN` or `~/.pypirc`):
 - Publish `chatwire-theme-rosepine` to PyPI — marketplace Install button currently fails at pip.
@@ -100,11 +89,13 @@ None.
   Build: `python3 -m build <plugin-dir>`
   Upload: `TWINE_TOKEN=<token> python3 -m twine upload --non-interactive <dist>/*`
 
+**Public repo sync**:
+- Sync `allenbina/chatwire` to Phase 55 (commits a621b5b, 0a388c9).
+  Use rsync method from §6 notes. Remember to restore .gitignore after rsync.
+
 **Plugin gaps**:
-- `chatwire-ha`: Allow per-keyword allowed-sender filters (restrict commands to specific handles).
 - `chatwire-mqtt`: Add outbound relay (MQTT→iMessage) so automations can send replies.
-- Write `docs/plugins/ha.md` README (matches pattern of mqtt.md).
-- Write `docs/plugins/xmpp.md` README.
+- Write `docs/plugins/xmpp.md` README (matches pattern of mqtt.md / ha.md).
 
 **Other features**:
 - #41 Demo app on chatwire.app
@@ -116,23 +107,8 @@ None.
 - #21, #22 Documentation
 - #1 Mac DMG, #2 Custom marketplaces
 
-**Observability**:
-- Action audit logging: log user-initiated actions at INFO level with the
-  calling method/UI entry point. Format: `action — <what> (via <source>)`.
-  Examples: `action — mark_all_read (via sidebar icon)`,
-  `action — plugin_disable name=chatwire-telegram (via PluginsPage toggle)`.
-  Cover: mark-all-read, plugin enable/disable/install/uninstall, settings
-  changes, whitelist add/remove, hiatus on/off, send message. No contact
-  names in logs (per Bug 11 privacy rule — use handle or hash).
-- Enable uvicorn access logging for request timing visibility.
-
 **Infrastructure**:
 - Set up plinux-local test env (chat.db snapshot, separate port)
-
-**UI polish**:
-- Contact info sheet (user pane) should slide in with a smooth transition
-  when clicking the user icon — same animation style as the accordion
-  (ease-out, height/transform transition). Currently snaps open instantly.
 
 **Visual QA** (requires interactive mbair session):
 - Per-theme custom CSS editor, theme skin ZIP buttons, theme picker with Rose Pine schemes
@@ -150,6 +126,20 @@ None.
   without bundling their own copy. ~34KB addition to core.
 
 ## §5 Architecture notes
+
+### chatwire-ha plugin (updated Phase 55)
+
+- **Package**: `chatwire-plugins/chatwire-ha/` — `chatwire_ha/__init__.py` + `pyproject.toml`.
+- **Class**: `HAIntegration` — `NAME = "chatwire_ha"`, `TIER = "notify"`.
+- **Dependency**: `httpx` (declared in pyproject.toml).
+- **Lifecycle**: `start(ctx)` → creates `httpx.AsyncClient` with Bearer auth. `stop()` → `aclose()`.
+- **Keyword matching**: `text.strip().lower()` → exact lookup in `self._commands` dict.
+- **allowed_senders** (new Phase 55): per-command `frozenset` of lowercased handles.
+  `on_inbound` checks `msg.handle.lower() in allowed` before firing. Empty set = unrestricted.
+- **HA call**: `POST {ha_url}/api/services/{domain}/{service}` with `{"entity_id": ...}`.
+- **Reply**: `ctx.send_text(SendTarget(...), f"Done: {description}")`.
+- **22 tests** in `tests/test_ha_integration.py`.
+- **README**: `docs/plugins/ha.md`.
 
 ### chatwire-mqtt plugin (updated Phase 54)
 
@@ -268,10 +258,10 @@ Read docs/HANDOFF.md in full. This is your state file.
 
 git pull first — there may be commits from an interactive session.
 
-STATE: Phase 54 shipped (MQTT TLS support, mqtt README, public repo sync to 6879d85).
-1083 pytest (1075 pass + 8 pre-existing), 190 Vitest — all green.
-mbair running v1.14.0 (git+ssh, Phase 54 code, healthy).
-Public repo allenbina/chatwire: synced to Phase 54 (commit 6879d85).
+STATE: Phase 55 shipped (chatwire-ha allowed_senders filter + ha.md README).
+1090 pytest (1082 pass + 8 pre-existing), 190 Vitest — all green.
+mbair running v1.14.0 (git+ssh, Phase 55 code, healthy).
+Public repo allenbina/chatwire: NOT yet synced to Phase 55 (last sync: Phase 54 / 6879d85).
 
 Key blocker for PyPI publish of plugins:
   chatwire-theme-rosepine, chatwire-mqtt, chatwire-ha, chatwire-xmpp are NOT on PyPI.
@@ -285,14 +275,14 @@ Option A — Publish plugins to PyPI (theme-rosepine + mqtt + ha + xmpp).
   Build: python3 -m build <plugin-dir>
   Upload: TWINE_TOKEN=<token> python3 -m twine upload --non-interactive <dist>/*
 
-Option B — chatwire-ha allowed-sender filters (restrict HA commands to specific handles).
-  Small feature, ~40 lines in chatwire-ha/__init__.py + tests. No PyPI token needed.
+Option B — Sync public repo allenbina/chatwire to Phase 55.
+  Use rsync method from HANDOFF notes. Remember to restore .gitignore after rsync.
 
-Option C — #20 Automation engine / #28 trigger grammar (larger, plan first).
+Option C — docs/plugins/xmpp.md README (matches pattern of mqtt.md / ha.md).
 
-Option D — docs/plugins/ha.md README (matches pattern of mqtt.md).
+Option D — chatwire-mqtt outbound relay (MQTT→iMessage), so automations can send replies.
 
-Option E — docs/plugins/xmpp.md README.
+Option E — #20 Automation engine / #28 trigger grammar (larger, plan first).
 
 VISUAL QA NOTE: pin icons in SettingsPage, sidebar toggle buttons for hiatus/reminder,
 hiatus sidebar indicator + dismiss button + countdown, hiatus SettingsPage countdown,
@@ -314,7 +304,7 @@ DEPLOY:
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
 After work — commit, push, deploy, and notify:
-  curl -s -d "Phase 55 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+  curl -s -d "Phase 56 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 
 NOTE: Run pytest as: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 NOTE: npm test command works — use: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
