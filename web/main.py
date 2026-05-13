@@ -738,6 +738,13 @@ THUMB_CACHE_DIR = (STATE_DIR / "thumb_cache").resolve()
 THUMB_MAX_EDGE = 720  # px; covers retina at the chat's ~280–360 displayed size
 THUMB_TTL_DAYS = 180
 
+# Full-size converted image cache (e.g. HEIC→JPEG). Keeps converted files
+# out of ~/Library/Messages/Attachments so Messages.app never sees extras.
+FULL_IMG_CACHE_DIR = (STATE_DIR / "img_cache").resolve()
+FULL_IMG_TTL_DAYS = 90
+
+_ATTACHMENT_CACHE_CONTROL = "public, max-age=2592000"  # 30 days
+
 
 def _thumb_for(orig: Path) -> Path | None:
     """Return a cached JPEG thumbnail for `orig`, generating if needed.
@@ -766,18 +773,52 @@ def _thumb_for(orig: Path) -> Path | None:
     return cached if cached.exists() else None
 
 
-async def _thumb_cache_evictor():
-    """Daily sweep: drop thumbs whose files are older than THUMB_TTL_DAYS.
+def _full_img_for(orig: Path) -> Path | None:
+    """Return a cached full-size JPEG for HEIC/HEIF originals.
 
-    Re-viewing an old chat regenerates the thumb on demand; this just bounds
-    disk use. Originals in ~/Library/Messages/Attachments are never touched.
+    Stores the converted file in FULL_IMG_CACHE_DIR instead of alongside
+    the original in ~/Library/Messages/Attachments (Messages.app never sees
+    the extra file). Returns None on failure — caller serves the raw original.
+    Keyed by (path, mtime) so a replacement file invalidates the cache entry.
+    """
+    try:
+        st = orig.stat()
+    except OSError:
+        return None
+    import hashlib
+    key = hashlib.sha1(f"{orig}:{int(st.st_mtime)}".encode()).hexdigest()[:16]
+    FULL_IMG_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    cached = FULL_IMG_CACHE_DIR / f"{key}.jpg"
+    if cached.exists() and cached.stat().st_mtime >= st.st_mtime:
+        return cached
+    try:
+        subprocess.run(
+            ["sips", "-s", "format", "jpeg", str(orig), "--out", str(cached)],
+            check=True, capture_output=True, timeout=30,
+        )
+    except Exception:
+        return None
+    return cached if cached.exists() else None
+
+
+async def _attachment_cache_evictor():
+    """Daily sweep: evict thumb_cache and img_cache entries beyond their TTL.
+
+    Re-viewing an old attachment regenerates the cached version on demand;
+    this just bounds disk use. Originals in ~/Library/Messages/Attachments
+    are never touched.
     """
     while True:
         try:
-            if THUMB_CACHE_DIR.exists():
-                cutoff = time.time() - THUMB_TTL_DAYS * 86400
+            for cache_dir, ttl_days, label in [
+                (THUMB_CACHE_DIR, THUMB_TTL_DAYS, "thumb cache"),
+                (FULL_IMG_CACHE_DIR, FULL_IMG_TTL_DAYS, "img cache"),
+            ]:
+                if not cache_dir.exists():
+                    continue
+                cutoff = time.time() - ttl_days * 86400
                 pruned = 0
-                for f in THUMB_CACHE_DIR.iterdir():
+                for f in cache_dir.iterdir():
                     try:
                         if f.is_file() and f.stat().st_mtime < cutoff:
                             f.unlink()
@@ -785,10 +826,10 @@ async def _thumb_cache_evictor():
                     except OSError:
                         continue
                 if pruned:
-                    log.info("thumb cache: evicted %d files older than %dd",
-                             pruned, THUMB_TTL_DAYS)
+                    log.info("%s: evicted %d files older than %dd",
+                             label, pruned, ttl_days)
         except Exception as e:
-            log.warning("thumb cache evictor: %s", e)
+            log.warning("attachment cache evictor: %s", e)
         await asyncio.sleep(86400)
 
 
@@ -1768,21 +1809,26 @@ async def attachment(path: str, size: str = "", dl: str = ""):
             if thumb is not None:
                 return FileResponse(
                     thumb, media_type="image/jpeg",
-                    headers={"Cache-Control": "public, max-age=2592000"},
+                    headers={"Cache-Control": _ATTACHMENT_CACHE_CONTROL},
                 )
         # fall through to full-size on unknown ext or sips failure
     # Convert HEIC to JPEG on the fly so browsers can render it.
+    # Cached in FULL_IMG_CACHE_DIR (not alongside the original) so
+    # Messages.app never sees the extra file.
     if p.suffix.lower() in (".heic", ".heif"):
-        cached = p.with_suffix(".jpg")
-        if not (cached.exists() and cached.stat().st_mtime >= p.stat().st_mtime):
-            try:
-                subprocess.run(["sips", "-s", "format", "jpeg", str(p),
-                                "--out", str(cached)],
-                               check=True, capture_output=True, timeout=30)
-            except Exception:
-                return FileResponse(p)
+        cached = await asyncio.to_thread(_full_img_for, p)
+        if cached is None:
+            # sips unavailable or failed — serve raw HEIC; most browsers will
+            # show a broken image but the file is still downloadable.
+            return FileResponse(
+                p, filename=(dl or p.name),
+                headers={"Cache-Control": _ATTACHMENT_CACHE_CONTROL},
+            )
         fname = (Path(dl).stem + ".jpg") if dl else cached.name
-        return FileResponse(cached, media_type="image/jpeg", filename=fname)
+        return FileResponse(
+            cached, media_type="image/jpeg", filename=fname,
+            headers={"Cache-Control": _ATTACHMENT_CACHE_CONTROL},
+        )
     # iPhone .mov: relabel as video/mp4 so Chrome/Safari will play inline.
     # Firefox often still rejects (HEVC / QT container), falls back to the
     # download link in the template. See README "Firefox-compatible video
@@ -1791,11 +1837,15 @@ async def attachment(path: str, size: str = "", dl: str = ""):
         if dl:
             # Explicit download requested — set Content-Disposition: attachment
             fname = Path(dl).stem + ".mp4"
-            return FileResponse(p, media_type="video/mp4", filename=fname)
+            return FileResponse(
+                p, media_type="video/mp4", filename=fname,
+                headers={"Cache-Control": _ATTACHMENT_CACHE_CONTROL},
+            )
         # Inline playback — no filename so browser plays instead of downloading
         return FileResponse(
             p, media_type="video/mp4",
-            headers={"Content-Disposition": "inline"},
+            headers={"Content-Disposition": "inline",
+                     "Cache-Control": _ATTACHMENT_CACHE_CONTROL},
         )
     # pluginPayloadAttachment files have no extension — sniff magic bytes.
     if "pluginPayloadAttachment" in p.name:
@@ -1806,9 +1856,12 @@ async def attachment(path: str, size: str = "", dl: str = ""):
             fname = (dl + ext) if dl else p.name
             return FileResponse(
                 p, media_type=mt, filename=fname,
-                headers={"Cache-Control": "public, max-age=2592000"},
+                headers={"Cache-Control": _ATTACHMENT_CACHE_CONTROL},
             )
-    return FileResponse(p, filename=dl or p.name)
+    return FileResponse(
+        p, filename=dl or p.name,
+        headers={"Cache-Control": _ATTACHMENT_CACHE_CONTROL},
+    )
 
 
 @app.get("/avatar")
@@ -2027,12 +2080,12 @@ async def _start_push_tailer():
     _ls.info("core", f"chatwire web started v{RELEASE_VERSION}")
     asyncio.create_task(_push_tailer())
     asyncio.create_task(_reminder_checker())
+    asyncio.create_task(_attachment_cache_evictor())
 
 
 @app.on_event("shutdown")
 async def _log_shutdown():
     _ls.info("core", "chatwire web shutting down")
-    asyncio.create_task(_thumb_cache_evictor())
 
 
 @app.post("/refresh_contacts")
