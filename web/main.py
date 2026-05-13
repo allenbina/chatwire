@@ -743,6 +743,10 @@ THUMB_TTL_DAYS = 180
 FULL_IMG_CACHE_DIR = (STATE_DIR / "img_cache").resolve()
 FULL_IMG_TTL_DAYS = 90
 
+# Startup img_cache warmup: look back this many days and convert at most this many files.
+_WARMUP_DAYS = 30
+_WARMUP_MAX = 200
+
 _ATTACHMENT_CACHE_CONTROL = "public, max-age=2592000"  # 30 days
 
 
@@ -831,6 +835,66 @@ async def _attachment_cache_evictor():
         except Exception as e:
             log.warning("attachment cache evictor: %s", e)
         await asyncio.sleep(86400)
+
+
+_WARMUP_HEIC_SQL = """
+SELECT DISTINCT a.filename
+FROM message m
+JOIN message_attachment_join maj ON maj.message_id = m.ROWID
+JOIN attachment a ON a.ROWID = maj.attachment_id
+WHERE m.date > ?
+  AND a.transfer_state = 5
+  AND (
+    LOWER(a.filename) LIKE '%.heic'
+    OR LOWER(a.filename) LIKE '%.heif'
+    OR LOWER(a.mime_type) LIKE 'image/heic%'
+    OR LOWER(a.mime_type) LIKE 'image/heif%'
+  )
+ORDER BY m.date DESC
+LIMIT ?
+"""
+
+
+async def _img_cache_warmer():
+    """On startup, pre-convert recent HEIC attachments into img_cache.
+
+    Runs once after a short delay (lets the app become responsive first).
+    Best-effort: any failure is logged and skipped. Already-cached files
+    return instantly from _full_img_for so re-running is harmless.
+    """
+    await asyncio.sleep(10)  # let the server finish binding before we start sips
+    try:
+        cutoff_apple_ns = int(
+            (time.time() - _WARMUP_DAYS * 86400 - APPLE_EPOCH_OFFSET) * 1_000_000_000
+        )
+        db = await asyncio.to_thread(_snapshot)
+        rows = db.execute(_WARMUP_HEIC_SQL, (cutoff_apple_ns, _WARMUP_MAX)).fetchall()
+        db.close()
+    except Exception as e:
+        log.warning("img_cache warmer: db query failed: %s", e)
+        return
+
+    total = len(rows)
+    warmed = skipped = 0
+    for row in rows:
+        raw = row["filename"] if hasattr(row, "keys") else row[0]
+        p = Path(raw).expanduser() if raw else None
+        if not p or p.suffix.lower() not in (".heic", ".heif"):
+            skipped += 1
+            continue
+        try:
+            result = await asyncio.to_thread(_full_img_for, p)
+            if result is not None:
+                warmed += 1
+            else:
+                skipped += 1
+        except Exception as e:
+            log.debug("img_cache warmer: skipping %s: %s", p.name, e)
+            skipped += 1
+        await asyncio.sleep(0.05)  # gentle — don't monopolise sips on startup
+
+    log.info("img_cache warmer: %d/%d HEIC files warmed (%d skipped)",
+             warmed, total, skipped)
 
 
 def _selected_time_format() -> str:
@@ -2081,6 +2145,7 @@ async def _start_push_tailer():
     asyncio.create_task(_push_tailer())
     asyncio.create_task(_reminder_checker())
     asyncio.create_task(_attachment_cache_evictor())
+    asyncio.create_task(_img_cache_warmer())
 
 
 @app.on_event("shutdown")
