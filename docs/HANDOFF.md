@@ -119,6 +119,11 @@ None.
 **Infrastructure**:
 - Set up plinux-local test env (chat.db snapshot, separate port)
 
+**UI polish**:
+- Contact info sheet (user pane) should slide in with a smooth transition
+  when clicking the user icon — same animation style as the accordion
+  (ease-out, height/transform transition). Currently snaps open instantly.
+
 **Visual QA** (requires interactive mbair session):
 - Per-theme custom CSS editor, theme skin ZIP buttons, theme picker with Rose Pine schemes
 - Hover action bar, tapback tooltips, mark-all-read icon (Phase 33)
