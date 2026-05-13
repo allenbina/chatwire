@@ -1,11 +1,11 @@
-# Handoff — Phase 43: Hiatus settings live countdown + timer reset
+# Handoff — Phase 44: Pinnable settings sidebar toggles
 
-> Phase 43 session shipped (2026-05-12, commit 338a52f).
+> Phase 44 session shipped (2026-05-12, commit 580c0e1).
 > 1016 pytest + 183 Vitest — all green. Deployed to mbair (v1.14.0).
 
 ## §1 Current state
 
-- **mbair**: commit 338a52f deployed and healthy (`/healthz` → ok, v1.14.0).
+- **mbair**: commit 580c0e1 deployed and healthy (`/healthz` → ok, v1.14.0).
 - **chatwire-theme-rosepine**: installed on mbair from git+ssh;
   `GET /api/ui/plugin-themes` returns all 3 variants (rose-pine, rose-pine-moon, rose-pine-dawn).
 - **Tests**: 1016 pytest / 183 Vitest — all green.
@@ -14,48 +14,47 @@
   --no-deps from git+ssh works end-to-end.
 - **Open bugs**: 0.
 
-## §2 What shipped in Phase 43 (2026-05-12)
+## §2 What shipped in Phase 44 (2026-05-12)
 
-### Feature: Hiatus settings — live countdown + timer always resets on save
+### Feature: Pinnable settings — sidebar toggle shortcuts (#36)
 
-SettingsPage Notifications section now shows a live "Active — Xm left" status line
-when hiatus is running (same `minutesLeft` formula as the sidebar banner, 30-second
-ticker). Saving the hiatus form while active always restarts the timer from now —
-useful when changing the silence window duration mid-hiatus.
+Users can now pin "Hiatus mode" and "Reminder timers" to the sidebar footer
+for one-click toggling without navigating to Settings.
 
-**Backend (`web/main.py`):**
-- `POST /api/settings/hiatus_settings` now uses a direct assignment
-  `web["hiatus_started_at"] = time.time()` instead of `setdefault()`.
-- Saving while hiatus is already active always resets the timer anchor to now.
-- Disable path unchanged: `web["hiatus_started_at"] = 0`.
+**New hook (`web/frontend/src/hooks/usePinnedSettings.ts`):**
+- `usePinnedSettings()` — manages `PinnableKey[]` in localStorage
+  key `chatwire-pinned-settings`.
+- Exports: `{ pinnedKeys, togglePin, isPinned }`.
+- `PinnableKey = 'hiatus_enabled' | 'reminder_enabled'`.
 
-**Frontend (`web/frontend/src/pages/SettingsPage.tsx`):**
-- Query type extended with `hiatus_started_at: number`.
-- `hiatusNow` state (`useState(() => Date.now())`) drives the countdown.
-- `useEffect` with 30 s `setInterval` (same pattern as `Layout.tsx`); only active
-  when `data?.hiatus_enabled && hiatusStartedAt > 0`.
-- `hiatusEndsAt` / `minutesLeft` computed from `hiatusStartedAt + duration`.
-- Status line appears above the checkbox when hiatus is active:
-  `"Active — {minutesLeft}m left · Saving will restart the timer from now."`
+**Layout.tsx:**
+- `notifData` type extended to include `reminder_enabled`, `reminder_days`,
+  `reminder_contacts` — all read from the existing `['hiatus-status']` query
+  at no extra network cost.
+- Two new mutations: `toggleHiatusMutation` and `toggleReminderMutation`
+  — each takes a boolean and POSTs to the relevant endpoint, then
+  invalidates both `['hiatus-status']` and `['settings-notifications']`.
+- Sidebar footer: renders a `PauseCircle` (hiatus) or `Bell` (reminder)
+  button for each pinned key. Button colour reflects live state
+  (`text-warning` when hiatus ON, `text-success` when reminder ON,
+  `text-muted-foreground` when OFF). `aria-pressed` set correctly.
 
-**Tests (`tests/test_hiatus_reminder_settings.py`, +6 → 1016 total):**
-- New helper `_hiatus_post_logic()` replicates POST handler logic.
-- New class `TestHiatusStartedAtReset` (6 tests):
-  - `test_first_enable_sets_started_at`
-  - `test_re_enable_same_duration_resets_started_at`
-  - `test_re_enable_new_duration_resets_started_at`
-  - `test_disable_clears_started_at`
-  - `test_disable_sets_hiatus_enabled_false`
-  - `test_enable_sets_hiatus_enabled_true`
+**SettingsPage.tsx:**
+- `PinButton` helper component: small `Pin`/`PinOff` icon button rendered
+  inline next to pinnable section labels.
+  - `text-primary` when pinned; `text-muted-foreground/40` when not.
+  - Title: "Pin to sidebar" / "Remove from sidebar".
+- Added `PinButton settingKey="hiatus_enabled"` to Hiatus mode section.
+- Added `PinButton settingKey="reminder_enabled"` to Reminder timers section.
 
-**Visual QA note:** SettingsPage hiatus countdown requires an interactive session on
-mbair to verify the "Active — Xm left" text appears and updates.
+**Visual QA note:** Pin icons and sidebar toggle buttons require an interactive
+session on mbair to verify appearance and click behaviour.
 
 ## §3 Open bugs
 
 None.
 
-## §4 Follow-ups (Phase 44+ candidates)
+## §4 Follow-ups (Phase 45+ candidates)
 
 **Theme ecosystem**:
 - Publish `chatwire-theme-rosepine` to PyPI (needs `TWINE_TOKEN` or `~/.pypirc`).
@@ -67,11 +66,12 @@ None.
 - Visual QA of reminder contacts picker (Phase 39).
 - Visual QA of hiatus sidebar indicator + End button + countdown (Phases 40–42).
 - Visual QA of hiatus SettingsPage countdown (Phase 43).
+- Visual QA of pinnable settings pin icons + sidebar toggle buttons (Phase 44).
 
 **Other features**:
 - #41 Demo app on chatwire.app
 - #38 Photo CDN
-- #36 Pinnable settings
+- #36 Pinnable settings — SHIPPED Phase 44; extend to more toggle settings if useful
 - #20 Automation engine + #28 trigger grammar
 - #27 MQTT output + #23 data exposure warning
 - #65 Offline mode — already fully implemented (useOnline hook, sidebar banner,
@@ -89,9 +89,24 @@ None.
 
 **Infrastructure**:
 - Set up plinux-local test env (chat.db snapshot, separate port)
-- Public repo sync: chatwire-dev → chatwire (Phases 13-43 not synced)
+- Public repo sync: chatwire-dev → chatwire (Phases 13-44 not synced)
 
 ## §5 Architecture notes
+
+### Pinnable settings (added Phase 44)
+
+- Hook: `usePinnedSettings` in `hooks/usePinnedSettings.ts`
+- Storage: localStorage key `chatwire-pinned-settings` = JSON `PinnableKey[]`
+- `PinnableKey = 'hiatus_enabled' | 'reminder_enabled'`
+- Pin UI: `PinButton` component in SettingsPage.tsx — inline next to section labels.
+  Uses lucide-react `Pin` / `PinOff` icons (w-3 h-3).
+- Sidebar: `SidebarContent` in Layout.tsx reads `isPinned()` to conditionally
+  render toggle buttons. Uses `PauseCircle` (hiatus) and `Bell` (reminder) icons.
+- Mutations: `toggleHiatusMutation` / `toggleReminderMutation` in `SidebarContent`,
+  each taking a boolean `enable` argument.
+- No backend changes — purely client-side localStorage + existing POST endpoints.
+- Invalidates both `['hiatus-status']` and `['settings-notifications']` on success,
+  keeping Layout and SettingsPage in sync.
 
 ### Hiatus settings countdown (added Phase 43)
 
@@ -300,11 +315,11 @@ Two distinct config sections:
 ```
 Read docs/HANDOFF.md in full. This is your state file.
 
-STATE: Phase 43 complete (commit 338a52f). 1016 pytest, 183 Vitest — all green.
-Feature: Hiatus settings live countdown. SettingsPage now shows "Active — Xm left"
-when hiatus is running (same minutesLeft formula as the sidebar banner, 30s ticker).
-Saving the form while hiatus is active always resets the timer to now (changed
-setdefault → direct assign in POST handler). Deployed to mbair (v1.14.0, healthy).
+STATE: Phase 44 complete (commit 580c0e1). 1016 pytest, 183 Vitest — all green.
+Feature: Pinnable settings (#36). Users can now pin "Hiatus mode" and
+"Reminder timers" toggles to the sidebar footer. Pin icons appear next to
+section labels in SettingsPage. Toggling from the sidebar calls the appropriate
+POST endpoint and invalidates both query caches. Deployed to mbair (v1.14.0, healthy).
 PyPI publish still blocked (needs TWINE_TOKEN or ~/.pypirc).
 
 PRIORITY (pick one):
@@ -315,20 +330,21 @@ Option A — Publish chatwire-theme-rosepine to PyPI so marketplace Install work
   Upload: TWINE_TOKEN=<token> python3 -m twine upload --non-interactive \
     /home/mediafront/git/chatwire-dev/chatwire-plugins/chatwire-theme-rosepine/dist/*
 
-Option B — Public repo sync: chatwire-dev → chatwire (Phases 13-43 not synced).
+Option B — Public repo sync: chatwire-dev → chatwire (Phases 13-44 not synced).
 
-Option C — #36 Pinnable settings: let users pin specific settings toggles to the
-  sidebar footer for one-click access without navigating to Settings.
+Option C — #38 Photo CDN: serve user-sent photos from a local CDN endpoint
+  so images load in the web UI without re-querying the bridge.
 
-Option D — #38 Photo CDN or #14 theme plugin registration.
+Option D — #20 Automation engine / #28 trigger grammar (larger, plan first).
 
-Option E — #20 Automation engine / #28 trigger grammar (larger, plan first).
+Option E — #14 Theme plugin registration in the marketplace (update plugins.json
+  to declare theme-plugin entries, test the install/uninstall flow).
 
-VISUAL QA NOTE: hiatus sidebar indicator + dismiss button + countdown, hiatus
-SettingsPage countdown, reminder contacts picker, per-theme custom CSS editor,
-theme skin ZIP buttons, hover action bar, tapback tooltips, mark-all-read icon,
-and Rose Pine theme picker all require an interactive session on mbair — skip and
-note if headless.
+VISUAL QA NOTE: pin icons in SettingsPage, sidebar toggle buttons for hiatus/reminder,
+hiatus sidebar indicator + dismiss button + countdown, hiatus SettingsPage countdown,
+reminder contacts picker, per-theme custom CSS editor, theme skin ZIP buttons, hover
+action bar, tapback tooltips, mark-all-read icon, and Rose Pine theme picker all
+require an interactive session on mbair — skip and note if headless.
 
 Run: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 Run: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
@@ -342,7 +358,7 @@ DEPLOY:
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
 After work — commit, push, deploy, and notify:
-  curl -s -d "Phase 44 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+  curl -s -d "Phase 45 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 
 NOTE: Run pytest as: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 NOTE: npm test command works — use: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
