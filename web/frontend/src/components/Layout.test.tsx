@@ -82,11 +82,11 @@ function makeQC() {
 
 /**
  * Stub global `fetch` so that:
- * - /api/ui/settings/notifications → { hiatus_enabled }
+ * - /api/ui/settings/notifications → { hiatus_enabled, hiatus_started_at }
  * - /api/ui/auth/has-password      → { has_password: false }
  * - everything else                → empty object
  */
-function stubFetch(hiatusEnabled: boolean) {
+function stubFetch(hiatusEnabled: boolean, hiatusStartedAt = 0) {
   vi.stubGlobal(
     'fetch',
     vi.fn((url: string) => {
@@ -95,6 +95,7 @@ function stubFetch(hiatusEnabled: boolean) {
         body = {
           hiatus_enabled: hiatusEnabled,
           hiatus_duration_minutes: 30,
+          hiatus_started_at: hiatusStartedAt,
           reminder_enabled: false,
           reminder_days: 7,
           reminder_contacts: [],
@@ -112,8 +113,8 @@ function stubFetch(hiatusEnabled: boolean) {
   )
 }
 
-function renderLayout(hiatusEnabled: boolean) {
-  stubFetch(hiatusEnabled)
+function renderLayout(hiatusEnabled: boolean, hiatusStartedAt = 0) {
+  stubFetch(hiatusEnabled, hiatusStartedAt)
   const qc = makeQC()
   return render(
     <QueryClientProvider client={qc}>
@@ -180,6 +181,28 @@ describe('Layout — hiatus indicator', () => {
       expect(screen.getAllByText('Hiatus ON').length).toBeGreaterThan(0)
     })
     expect(screen.getAllByRole('button', { name: /end hiatus/i }).length).toBeGreaterThan(0)
+  })
+
+  it('shows "Xm left" in banner when hiatus_started_at is set', async () => {
+    // Started 5 minutes ago, duration 30 min → ~25m left.
+    const startedAt = (Date.now() - 5 * 60 * 1000) / 1000
+    renderLayout(true, startedAt)
+    await waitFor(() => {
+      const banners = screen.getAllByText(/Hiatus ON/)
+      expect(banners.length).toBeGreaterThan(0)
+      expect(banners[0].textContent).toMatch(/·\s*\d+m left/)
+    })
+  })
+
+  it('does NOT show "Xm left" in banner when hiatus_started_at is 0', async () => {
+    renderLayout(true, 0)
+    await waitFor(() => {
+      expect(screen.getAllByText(/Hiatus ON/).length).toBeGreaterThan(0)
+    })
+    const banners = screen.getAllByText(/Hiatus ON/)
+    for (const banner of banners) {
+      expect(banner.textContent).not.toMatch(/m left/)
+    }
   })
 
   it('clicking "End" button POSTs hiatus_enabled=false and invalidates the cache', async () => {

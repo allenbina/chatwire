@@ -10,7 +10,7 @@
  *  - Mobile Sheet uses a Radix Dialog — focus-trapping and aria-modal
  *    are inherited from Radix automatically.
  */
-import { ReactNode } from 'react'
+import { ReactNode, useState, useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { LogOut, Settings, Puzzle, Palette, ScrollText, Sun, Moon, CheckCheck, PauseCircle } from 'lucide-react'
@@ -55,7 +55,11 @@ function SidebarContent() {
 
   // Hiatus status — fetched once at mount, refreshed on window focus.
   // staleTime:Infinity prevents background polling (hiatus rarely changes).
-  const { data: notifData } = useQuery<{ hiatus_enabled: boolean; hiatus_duration_minutes: number }>({
+  const { data: notifData } = useQuery<{
+    hiatus_enabled: boolean
+    hiatus_duration_minutes: number
+    hiatus_started_at: number
+  }>({
     queryKey: ['hiatus-status'],
     queryFn: () =>
       fetch('/api/ui/settings/notifications', { credentials: 'same-origin' }).then((r) => r.json()),
@@ -64,6 +68,10 @@ function SidebarContent() {
   })
   const hiatusEnabled = notifData?.hiatus_enabled ?? false
   const hiatusDurationMinutes = notifData?.hiatus_duration_minutes ?? 30
+  const hiatusStartedAt = notifData?.hiatus_started_at ?? 0
+
+  // Track current time so the "Xm left" label updates and the timer can auto-expire.
+  const [now, setNow] = useState(() => Date.now())
 
   const endHiatusMutation = useMutation({
     mutationFn: () => {
@@ -80,6 +88,37 @@ function SidebarContent() {
       qc.invalidateQueries({ queryKey: ['hiatus-status'] })
     },
   })
+
+  // Keep a ref to the mutate fn so the interval closure is always fresh.
+  const endHiatusMutateRef = useRef(endHiatusMutation.mutate)
+  endHiatusMutateRef.current = endHiatusMutation.mutate
+
+  // Countdown ticker: updates `now` every 30 s while hiatus is active.
+  // When the timer expires, fires the end-hiatus mutation automatically.
+  useEffect(() => {
+    if (!hiatusEnabled || hiatusStartedAt <= 0) return
+    const endsAt = hiatusStartedAt * 1000 + hiatusDurationMinutes * 60_000
+
+    const tick = () => {
+      if (Date.now() >= endsAt) {
+        endHiatusMutateRef.current()
+      } else {
+        setNow(Date.now())
+      }
+    }
+
+    tick() // run once immediately so the label appears right away
+    const id = setInterval(tick, 30_000)
+    return () => clearInterval(id)
+  }, [hiatusEnabled, hiatusStartedAt, hiatusDurationMinutes])
+
+  // Compute remaining minutes for the banner label (0 means no timestamp available).
+  const hiatusEndsAt = hiatusStartedAt > 0
+    ? hiatusStartedAt * 1000 + hiatusDurationMinutes * 60_000
+    : 0
+  const minutesLeft = hiatusEndsAt > 0
+    ? Math.max(1, Math.ceil((hiatusEndsAt - now) / 60_000))
+    : 0
 
   const markAllMutation = useMutation({
     mutationFn: markAllSeen,
@@ -112,7 +151,9 @@ function SidebarContent() {
       {hiatusEnabled && (
         <div className="px-3 py-1.5 bg-warning/10 border-t border-warning/20 flex items-center gap-1.5">
           <PauseCircle className="w-3.5 h-3.5 text-warning flex-shrink-0" aria-hidden="true" />
-          <span className="text-xs text-warning font-medium flex-1">Hiatus ON</span>
+          <span className="text-xs text-warning font-medium flex-1">
+            Hiatus ON{minutesLeft > 0 ? ` · ${minutesLeft}m left` : ''}
+          </span>
           <button
             onClick={() => endHiatusMutation.mutate()}
             disabled={endHiatusMutation.isPending}
