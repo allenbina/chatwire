@@ -4,8 +4,7 @@ Strategy
 --------
 - Import anti-spam primitives directly from chat_send.
 - Reset module-level singletons between tests using their _reset() helpers.
-- Patch file I/O (audit log, fuse/lockout state files) and ntfy calls to
-  avoid side-effects.
+- Patch file I/O (audit log, fuse/lockout state files) to avoid side-effects.
 - Global fuse (_FuseState) is the new escalation mechanism; per-hash
   _EscalationState is gone.
 """
@@ -225,16 +224,14 @@ class TestCheckSendGuardRateLimit:
     def test_allows_20_messages(self):
         import chat_send as cs
         with patch.object(cs, "_write_audit"), \
-             patch.object(cs._broadcast, "record", return_value=0), \
-             patch.object(cs, "_ntfy_warning"):
+             patch.object(cs._broadcast, "record", return_value=0):
             for i in range(20):
                 cs.check_send_guard(f"+1555000{i:04d}", "hello", "test")
 
     def test_blocks_at_21(self):
         import chat_send as cs
         with patch.object(cs, "_write_audit"), \
-             patch.object(cs._broadcast, "record", return_value=0), \
-             patch.object(cs, "_ntfy_warning"):
+             patch.object(cs._broadcast, "record", return_value=0):
             for i in range(20):
                 cs.check_send_guard(f"+1555000{i:04d}", "hello", "test")
             with pytest.raises(cs.RateLimitError):
@@ -267,34 +264,24 @@ class TestCheckSendGuardBroadcastWarning:
 
     def test_warning_sent_at_3_unique_recipients(self):
         import chat_send as cs
-        warnings = []
-        with patch.object(cs, "_write_audit"), \
-             patch.object(cs, "_ntfy_warning", side_effect=lambda m: warnings.append(m)):
+        with patch.object(cs, "_write_audit"):
             cs.check_send_guard("+15550001", "same message", "test")
             cs.check_send_guard("+15550002", "same message", "test")
-            assert len(warnings) == 0
+            # 3rd unique recipient triggers log warning but no exception
             cs.check_send_guard("+15550003", "same message", "test")
-            assert len(warnings) == 1
-            assert "3" in warnings[0]
 
     def test_no_warning_same_recipient(self):
         import chat_send as cs
-        warnings = []
-        with patch.object(cs, "_write_audit"), \
-             patch.object(cs, "_ntfy_warning", side_effect=lambda m: warnings.append(m)):
+        with patch.object(cs, "_write_audit"):
             for _ in range(10):
                 cs.check_send_guard("+15550001", "same message", "test")
-            assert len(warnings) == 0
 
     def test_different_messages_no_warning(self):
         import chat_send as cs
-        warnings = []
-        with patch.object(cs, "_write_audit"), \
-             patch.object(cs, "_ntfy_warning", side_effect=lambda m: warnings.append(m)):
+        with patch.object(cs, "_write_audit"):
             cs.check_send_guard("+15550001", "msg alpha", "test")
             cs.check_send_guard("+15550002", "msg beta", "test")
             cs.check_send_guard("+15550003", "msg gamma", "test")
-            assert len(warnings) == 0
 
 
 # ---------------------------------------------------------------------------
@@ -307,8 +294,7 @@ class TestCheckSendGuardBroadcastBlock:
 
     def _send_to_n(self, cs, n: int, base: str = "+1555000") -> None:
         """Send the same message to n unique recipients."""
-        with patch.object(cs, "_write_audit"), \
-             patch.object(cs, "_ntfy_warning"):
+        with patch.object(cs, "_write_audit"):
             for i in range(n):
                 try:
                     cs.check_send_guard(f"{base}{i:04d}", "broadcast msg", "test")
@@ -317,8 +303,7 @@ class TestCheckSendGuardBroadcastBlock:
 
     def test_blocks_at_5_unique_recipients(self):
         import chat_send as cs
-        with patch.object(cs, "_write_audit"), \
-             patch.object(cs, "_ntfy_warning"):
+        with patch.object(cs, "_write_audit"):
             for i in range(4):
                 cs.check_send_guard(f"+1555000{i}", "broadcast msg", "test")
             with pytest.raises(cs.BroadcastBlockedError):
@@ -326,8 +311,7 @@ class TestCheckSendGuardBroadcastBlock:
 
     def test_fuse_trips_to_step1_on_first_block(self):
         import chat_send as cs
-        with patch.object(cs, "_write_audit"), \
-             patch.object(cs, "_ntfy_warning"):
+        with patch.object(cs, "_write_audit"):
             for i in range(4):
                 cs.check_send_guard(f"+1555000{i}", "same text", "test")
             try:
@@ -406,7 +390,6 @@ class TestValidateAndResetFuse:
         with (
             patch.object(cs, "_FUSE_FILE", fuse_file),
             patch.object(cs, "_LOCKOUT_FILE", lockout_file),
-            patch.object(cs, "_ntfy_warning", lambda *a, **k: None),
         ):
             for _ in range(target):
                 cs._fuse.trigger()

@@ -2362,11 +2362,6 @@ def _installed_plugins() -> list[dict]:
 
 
 
-def _ntfy_topic() -> str:
-    """Return the configured ntfy topic (empty string if not set)."""
-    return str(_bridge_config.load_config().get("web", {}).get("ntfy_topic", "") or "")
-
-
 _VALID_NOTIFICATION_DETAILS = ("rich", "sender_only", "private")
 
 
@@ -2451,18 +2446,6 @@ async def api_settings_custom_css(request: Request):
         raise HTTPException(400, "custom_css must be a string")
     cfg = _bridge_config.load_config()
     cfg.setdefault("web", {})["custom_css"] = css
-    _bridge_config.save_config(cfg)
-    return {"ok": True}
-
-
-@app.post("/api/settings/ntfy_topic")
-async def api_settings_ntfy_topic(
-    request: Request, ntfy_topic: str = Form(""),
-):
-    """Persist the ntfy topic for spam-alert notifications to web.ntfy_topic."""
-    topic = ntfy_topic.strip()
-    cfg = _bridge_config.load_config()
-    cfg.setdefault("web", {})["ntfy_topic"] = topic
     _bridge_config.save_config(cfg)
     return {"ok": True}
 

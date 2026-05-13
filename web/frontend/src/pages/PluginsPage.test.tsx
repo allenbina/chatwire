@@ -70,9 +70,6 @@ function mockFetch(plugins: ReturnType<typeof makePlugin>[]) {
     if (url.includes('/api/ui/plugins')) {
       return Promise.resolve({ ok: true, json: async () => ({ plugins }) } as Response)
     }
-    if (url.includes('/api/ui/settings/antispam')) {
-      return Promise.resolve({ ok: true, json: async () => ({ ntfy_topic: '' }) } as Response)
-    }
     return Promise.resolve({ ok: true, json: async () => ({}) } as Response)
   }) as unknown as typeof fetch
 }

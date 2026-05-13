@@ -2,12 +2,12 @@
   {
     "name": "chatwire-apprise",
     "pypi": "chatwire-apprise",
-    "description": "Push notifications to ntfy, Slack, Discord, Pushover, and 80+ services via Apprise. Replaces chatwire-ntfy.",
+    "description": "Push notifications to ntfy, Slack, Discord, Pushover, and 80+ services via Apprise.",
     "author": "allenbina",
     "signed": true,
     "homepage": "https://github.com/allenbina/chatwire-apprise",
     "icon": "📣",
-    "tags": ["notify"]
+    "tags": ["action"]
   },
   {
     "name": "chatwire-telegram",
@@ -17,7 +17,7 @@
     "signed": true,
     "homepage": "https://github.com/allenbina/chatwire-telegram",
     "icon": "💬",
-    "tags": ["bridge", "notify"]
+    "tags": ["bridge"]
   },
   {
     "name": "chatwire-webhook",
@@ -27,17 +27,17 @@
     "signed": true,
     "homepage": "https://github.com/allenbina/chatwire-webhook",
     "icon": "🔗",
-    "tags": ["action", "notify"]
+    "tags": ["action"]
   },
   {
     "name": "chatwire-stats",
     "pypi": "chatwire-stats",
     "description": "Message statistics dashboard — charts for message volume, response times, and top contacts.",
     "author": "allenbina",
-    "signed": false,
+    "signed": true,
     "homepage": "https://github.com/allenbina/chatwire-stats",
     "icon": "📊",
-    "tags": ["ui"]
+    "tags": ["ui", "official"]
   },
   {
     "name": "chatwire-theme-rosepine",

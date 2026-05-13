@@ -10,7 +10,7 @@ before reaching the AppleScript layer.  The guard enforces:
 1. **Global rate limit** — 20 messages / 60 s (token bucket).  Raises
    ``RateLimitError`` when exhausted.
 2. **Broadcast detection** — maintains ``{hash → set(recipients)}`` with a
-   1-hour rolling window.  At 3 unique recipients sends an ntfy warning.  At
+   1-hour rolling window.  At 3 unique recipients logs a warning.  At
    5 trips the global escalating fuse (5 min → 30 min → 2 h → 24 h → 24 h →
    permanent).  Fuse state is persisted to ``~/.chatwire/fuse_state.json``
    so restarts don't reset escalation.  On step 4+ a machine-bound unlock
@@ -48,7 +48,7 @@ log = logging.getLogger("chat_send")
 _RATE_LIMIT_COUNT = 20       # max messages per window
 _RATE_LIMIT_WINDOW_S = 60.0  # window duration in seconds
 
-_BROADCAST_WARN_AT = 3       # unique recipients → ntfy warning
+_BROADCAST_WARN_AT = 3       # unique recipients → log warning
 _BROADCAST_BLOCK_AT = 5      # unique recipients → trip global fuse
 _BROADCAST_WINDOW_S = 3600   # rolling window (1 hour)
 
@@ -493,26 +493,6 @@ def _msg_hash(normalized: str) -> str:
     return hashlib.sha256(normalized.encode()).hexdigest()
 
 
-def _ntfy_warning(message: str) -> None:
-    """Fire-and-forget ntfy notification.  Never raises."""
-    try:
-        from config import load_config as _load
-        cfg = _load()
-        topic = (cfg.get("web", {}).get("ntfy_topic") or
-                 os.environ.get("NTFY_TOPIC", "")).strip()
-        if not topic:
-            log.warning("no ntfy_topic configured; dropping spam warning: %s", message)
-            return
-        import urllib.request
-        req = urllib.request.Request(
-            f"https://ntfy.sh/{topic}",
-            data=message.encode(),
-            method="POST",
-            headers={"Content-Type": "text/plain"},
-        )
-        urllib.request.urlopen(req, timeout=5)
-    except Exception:
-        log.exception("ntfy warning failed")
 
 
 def _write_audit(recipient: str, source: str, msg_hash: str) -> None:
@@ -567,10 +547,6 @@ def check_send_guard(recipient: str, body: str, source: str = "unknown") -> str:
             log.warning("broadcast warning: same message to %d recipients hash=%s",
                         unique_count, h[:8])
             _ls.warn("anti_spam", f"broadcast warning — same message to {unique_count} recipients")
-            _ntfy_warning(
-                f"chatwire anti-spam: same message sent to {unique_count} "
-                "different recipients. Possible broadcast spam."
-            )
 
         if unique_count >= _BROADCAST_BLOCK_AT:
             cooldown_s = _fuse.trigger()
@@ -582,10 +558,6 @@ def check_send_guard(recipient: str, body: str, source: str = "unknown") -> str:
             log.warning("broadcast block: hash=%s unique=%d step=%d action=%s",
                         h[:8], unique_count, current_step, detail)
             _ls.error("anti_spam", f"broadcast blocked — {unique_count} recipients, step {current_step}: {detail}")
-            _ntfy_warning(
-                f"chatwire anti-spam: broadcast blocked. Same message to "
-                f"{unique_count} recipients. Sending {detail}."
-            )
             _call_trigger_notify_hooks()
             raise BroadcastBlockedError(
                 f"Broadcast detected ({unique_count} recipients). Sending {detail}.",

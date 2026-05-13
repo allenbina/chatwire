@@ -36,7 +36,7 @@ import {
 // ---------------------------------------------------------------------------
 
 type PluginStatus = 'healthy' | 'degraded' | 'failing'
-type PluginTier = 'core' | 'official' | 'notify' | 'ui'
+type PluginTier = 'core' | 'official' | 'ui'
 
 interface PluginHealth {
   last_run: string | null
@@ -119,11 +119,6 @@ const TIER_META: Record<PluginTier, { label: string; badge: string; info: string
     badge: 'bg-blue-500/10 text-blue-400',
     info: 'Reviewed & signed — message forwarding',
   },
-  notify: {
-    label: 'notify',
-    badge: 'bg-yellow-500/10 text-yellow-400',
-    info: 'Notifications only (sender name, no message content)',
-  },
   ui: {
     label: 'ui',
     badge: 'bg-green-500/10 text-green-400',
@@ -134,7 +129,6 @@ const TIER_META: Record<PluginTier, { label: string; badge: string; info: string
 const TIER_ICON: Record<PluginTier, string> = {
   core: '⚙️',
   official: '🔵',
-  notify: '🟡',
   ui: '🟢',
 }
 
@@ -219,26 +213,6 @@ function ConsentDialog({
             Phone numbers and email addresses are never exposed. Plugins receive
             display names only.
           </p>
-          <DialogFooter>
-            <Button variant="outline" size="sm" onClick={onCancel}>Cancel</Button>
-            <Button size="sm" onClick={onConfirm}>Enable</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    )
-  }
-  if (plugin.tier === 'notify') {
-    return (
-      <Dialog open onOpenChange={(open) => { if (!open) onCancel() }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Enable {plugin.display_name}?</DialogTitle>
-            <DialogDescription>
-              This plugin receives notification events. It only sees the sender's
-              display name — it cannot read message content, phone numbers, or
-              email addresses.
-            </DialogDescription>
-          </DialogHeader>
           <DialogFooter>
             <Button variant="outline" size="sm" onClick={onCancel}>Cancel</Button>
             <Button size="sm" onClick={onConfirm}>Enable</Button>
@@ -680,68 +654,12 @@ function RemoveDialog({
   )
 }
 
-// ---------------------------------------------------------------------------
-// ntfy alerts section — spam-alert push notifications
-// ---------------------------------------------------------------------------
-
-function NtfyAlertsSection() {
-  const { data } = useQuery<{ ntfy_topic: string }>({
-    queryKey: ['settings-antispam'],
-    queryFn: () =>
-      fetch('/api/ui/settings/antispam', { credentials: 'same-origin' }).then((r) => r.json()),
-    staleTime: 30_000,
-  })
-  const queryClient = useQueryClient()
-  const [saved, setSaved] = useState(false)
-
-  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault()
-    const fd = new FormData(e.currentTarget)
-    const r = await fetch('/api/settings/ntfy_topic', {
-      method: 'POST',
-      credentials: 'same-origin',
-      body: fd,
-    })
-    if (r.ok) {
-      queryClient.invalidateQueries({ queryKey: ['settings-antispam'] })
-      setSaved(true)
-      setTimeout(() => setSaved(false), 2000)
-    } else {
-      toast.error('Failed to save ntfy topic.')
-    }
-  }
-
-  return (
-    <section>
-      <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">
-        ntfy (spam alerts)
-      </h2>
-      <div className="p-4 rounded-lg border border-border bg-card space-y-3">
-        <p className="text-xs text-muted-foreground">
-          Push an alert to your ntfy.sh topic when the anti-spam fuse trips.
-          Leave blank to suppress alerts.
-        </p>
-        <form onSubmit={handleSubmit} className="flex items-center gap-2">
-          <Input
-            type="text"
-            name="ntfy_topic"
-            defaultValue={data?.ntfy_topic ?? ''}
-            placeholder="my-topic-id"
-            className="flex-1"
-          />
-          <Button type="submit" size="sm">Save</Button>
-          {saved && <span className="text-xs text-success">✓ Saved</span>}
-        </form>
-      </div>
-    </section>
-  )
-}
 
 // ---------------------------------------------------------------------------
 // Marketplace section
 // ---------------------------------------------------------------------------
 
-const ALL_TAGS = ['notify', 'action', 'theme', 'color', 'ui', 'bridge']
+const ALL_TAGS = ['action', 'theme', 'color', 'ui', 'bridge', 'official']
 
 function MarketplaceSection({ installedNames }: { installedNames: Set<string> }) {
   const [search, setSearch] = useState('')
@@ -950,7 +868,7 @@ export function PluginsPage() {
   })
 
   function handleToggle(plugin: Plugin, targetEnabled: boolean) {
-    if (targetEnabled && (plugin.tier === 'official' || plugin.tier === 'notify')) {
+    if (targetEnabled && plugin.tier === 'official') {
       setConsentFor(plugin)
       setPendingToggle(targetEnabled)
     } else {
@@ -1040,8 +958,6 @@ export function PluginsPage() {
               )}
             </section>
 
-            {/* ntfy spam-alert alerts */}
-            <NtfyAlertsSection />
 
             {/* Marketplace section */}
             <MarketplaceSection installedNames={installedNames} />

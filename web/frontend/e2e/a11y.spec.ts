@@ -29,7 +29,6 @@ test.describe('Accessibility (@axe-core)', () => {
           history_limit: 500,
           thumbnail_max_size: 800,
           custom_css: '',
-          ntfy_topic: '',
           notification_detail: 'full',
           notify_mode: 'all',
           hiatus_active: false,

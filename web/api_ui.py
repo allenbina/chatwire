@@ -1277,13 +1277,6 @@ async def ui_settings_notification_depth_set(body: NotificationDepthBody):
     return {"ok": True, "notification_depth": body.depths}
 
 
-@router.get("/settings/antispam")
-async def ui_settings_antispam():
-    """Return anti-spam / ntfy alert settings."""
-    from web.main import _ntfy_topic  # noqa: PLC0415
-    return {"ntfy_topic": _ntfy_topic()}
-
-
 @router.get("/fuse-status")
 async def ui_fuse_status():
     """Return the current anti-spam fuse status.
