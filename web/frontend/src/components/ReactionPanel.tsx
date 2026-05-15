@@ -48,15 +48,21 @@ export function ReactionPanel({
   // Long-press timer (mobile)
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
+  // Track recent touches — suppresses synthetic mouse events on mobile.
+  // Mobile browsers fire mouseenter ~300ms after touchend; without this guard
+  // the 200ms hover timer opens the panel on every plain tap.
+  const recentTouchRef = useRef(false)
+  const recentTouchTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
   const closePanel = useCallback(() => {
     setOpen(false)
     setShowPicker(false)
     setEditMode(false)
   }, [])
 
-  // --- Desktop hover handlers ---
+  // --- Desktop hover handlers (suppressed after touch) ---
   function handleMouseEnter() {
-    if (pending) return
+    if (pending || recentTouchRef.current) return
     if (hoverCloseTimer.current) {
       clearTimeout(hoverCloseTimer.current)
       hoverCloseTimer.current = null
@@ -65,6 +71,7 @@ export function ReactionPanel({
   }
 
   function handleMouseLeave() {
+    if (recentTouchRef.current) return
     if (hoverOpenTimer.current) {
       clearTimeout(hoverOpenTimer.current)
       hoverOpenTimer.current = null
@@ -78,6 +85,10 @@ export function ReactionPanel({
   // --- Mobile long-press handlers ---
   function handleTouchStart() {
     if (pending) return
+    // Mark that a touch happened — suppress synthetic mouse events for 500ms
+    recentTouchRef.current = true
+    if (recentTouchTimer.current) clearTimeout(recentTouchTimer.current)
+    recentTouchTimer.current = setTimeout(() => { recentTouchRef.current = false }, 500)
     longPressTimer.current = setTimeout(() => setOpen(true), 500)
   }
 
