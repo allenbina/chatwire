@@ -2,6 +2,26 @@
 @import "./styles/themes.css";
 @import "./styles/schemes.css";
 
+/* Body font family — driven by structural theme */
+body {
+  font-family: var(--font-family);
+}
+
+/* Themed scrollbar — respects scheme colors */
+::-webkit-scrollbar {
+  width: var(--scrollbar-width, 8px);
+}
+::-webkit-scrollbar-track {
+  background: hsl(var(--muted));
+}
+::-webkit-scrollbar-thumb {
+  background: hsl(var(--border));
+  border-radius: var(--radius);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: hsl(var(--muted-foreground));
+}
+
 /* Screen-reader-only utility — hides element visually but keeps it in the a11y tree */
 .sr-only {
   position: absolute;

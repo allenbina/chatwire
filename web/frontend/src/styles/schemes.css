@@ -55,6 +55,16 @@
   --success:                     135 94% 65%;
   --warning:                     65 92% 76%;
   --info:                        191 97% 77%;
+  /* Tapback tooltip — defaults match the tapback bar (bg-card, border-border/60).
+   * Themes can override independently. Uses hsl() wrappers because components
+   * reference these via arbitrary value syntax (--tapback-tooltip-bg). */
+  --tapback-tooltip-bg:          hsl(var(--card));
+  --tapback-tooltip-text:        hsl(var(--card-foreground));
+  --tapback-tooltip-border:      hsl(var(--border) / 0.6);
+  /* Reaction panel — independently themeable popover for message actions */
+  --reaction-panel-bg:           color-mix(in hsl, hsl(var(--card)), white 12%);
+  --reaction-panel-text:         hsl(var(--card-foreground));
+  --reaction-panel-border:       hsl(var(--border) / 0.6);
   /* Legacy bridge — components using --color-* arbitrary syntax.
    * Defined only in :root; inherits correct values from [data-theme] blocks
    * at use-time because CSS var() is resolved at computed-style time.

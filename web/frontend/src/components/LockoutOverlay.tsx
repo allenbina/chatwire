@@ -57,7 +57,7 @@ function ChatwireLogo() {
         x="16"
         y="23"
         textAnchor="middle"
-        fontFamily="Inter, system-ui, sans-serif"
+        fontFamily="var(--font-family, 'Inter, system-ui, sans-serif')"
         fontWeight="700"
         fontSize="22"
         fill="#282a36"

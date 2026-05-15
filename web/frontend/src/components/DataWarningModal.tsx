@@ -37,7 +37,7 @@ export function DataWarningModal() {
       >
         <DialogHeader>
           <div className="flex items-center gap-2 mb-1">
-            <ShieldAlert className="w-5 h-5 text-warning flex-shrink-0" aria-hidden="true" />
+            <ShieldAlert className="w-5 h-5 text-warning flex-shrink-0" style={{ width: 'var(--icon-size-lg)', height: 'var(--icon-size-lg)' }} aria-hidden="true" />
             <DialogTitle>Your messages are accessible over the network</DialogTitle>
           </div>
           <DialogDescription asChild>

@@ -73,10 +73,11 @@ function MediaGrid({ media }: { media: ContactInfo['media'] }) {
             ) : (
               <div className="flex flex-col items-center gap-0.5">
                 <svg
-                  className="w-5 h-5 text-muted-foreground"
+                  className="text-muted-foreground"
+                  style={{ width: 'var(--icon-size-lg)', height: 'var(--icon-size-lg)' }}
                   fill="none"
                   stroke="currentColor"
-                  strokeWidth={1.5}
+                  strokeWidth="var(--icon-stroke)"
                   viewBox="0 0 24 24"
                   aria-hidden="true"
                 >

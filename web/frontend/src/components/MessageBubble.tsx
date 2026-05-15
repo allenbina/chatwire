@@ -12,14 +12,13 @@
  * Accessibility: each bubble has role="article" and an aria-label with
  * sender name + timestamp, matching the Jinja2 _messages.html template.
  */
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect } from 'react'
 import DOMPurify from 'dompurify'
-import { toast } from 'sonner'
 import type { Message, Attachment, LinkPreview } from '../api'
-import { sendTapback, unsendMessage, editMessage } from '../api'
 import { MediaGallery, PendingAttachment } from './MediaGallery'
 import { SlotRenderer } from '../plugins/SlotRenderer'
 import { Badge } from '@/components/ui/badge'
+import { ReactionPanel } from './ReactionPanel'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -57,10 +56,11 @@ function VideoAttachment({ att }: { att: Attachment }) {
                    text-xs text-foreground hover:text-primary transition-colors"
       >
         <svg
-          className="w-4 h-4 shrink-0 text-muted-foreground"
+          className="shrink-0 text-muted-foreground"
+          style={{ width: 'var(--icon-size-md)', height: 'var(--icon-size-md)' }}
           fill="none"
           stroke="currentColor"
-          strokeWidth={2}
+          strokeWidth="var(--icon-stroke)"
           viewBox="0 0 24 24"
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -115,10 +115,11 @@ function FileAttachment({ att }: { att: Attachment }) {
                  text-xs text-foreground hover:text-primary transition-colors"
     >
       <svg
-        className="w-4 h-4 shrink-0 text-muted-foreground"
+        className="shrink-0 text-muted-foreground"
+        style={{ width: 'var(--icon-size-md)', height: 'var(--icon-size-md)' }}
         fill="none"
         stroke="currentColor"
-        strokeWidth={2}
+        strokeWidth="var(--icon-stroke)"
         viewBox="0 0 24 24"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -387,172 +388,6 @@ function ReplyQuote({
 }
 
 // ---------------------------------------------------------------------------
-// Hover action bar — reactions + reply + edit + unsend
-// ---------------------------------------------------------------------------
-
-const QUICK_REACTIONS = ['❤️', '👍', '👎', '😂', '‼️', '❓'] as const
-
-interface HoverActionBarProps {
-  msg: Message
-  fromMe: boolean
-  ventura: boolean
-  onReply: () => void
-  onClose: () => void
-}
-
-function HoverActionBar({ msg, fromMe, ventura, onReply, onClose }: HoverActionBarProps) {
-  const [editMode, setEditMode] = useState(false)
-  const [editText, setEditText] = useState(msg.text || '')
-
-  async function handleTapback(emoji: string) {
-    try {
-      await sendTapback(msg.rowid, emoji)
-    } catch {
-      toast.error('Tapback failed — check macOS version and Messages.app access.')
-    }
-    onClose()
-  }
-
-  async function handleUnsend() {
-    if (!confirm('Unsend this message? It will be retracted for everyone.')) return
-    try {
-      await unsendMessage(msg.rowid)
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Unsend failed')
-    }
-    onClose()
-  }
-
-  async function handleEdit() {
-    if (!editMode) {
-      setEditMode(true)
-      return
-    }
-    const trimmed = editText.trim()
-    if (!trimmed || trimmed === msg.text) {
-      setEditMode(false)
-      return
-    }
-    try {
-      await editMessage(msg.rowid, trimmed)
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Edit failed')
-    }
-    setEditMode(false)
-    onClose()
-  }
-
-  function handleReply() {
-    onReply()
-    onClose()
-  }
-
-  const barClass = [
-    'flex items-center gap-0.5 rounded-xl px-1.5 py-1',
-    'bg-popover border border-border shadow-lg text-sm',
-  ].join(' ')
-
-  if (editMode) {
-    return (
-      <div className={['absolute bottom-full mb-1 z-30 flex gap-1', fromMe ? 'right-0' : 'left-0'].join(' ')}>
-        <input
-          autoFocus
-          className="rounded-lg border border-border bg-input px-2 py-1 text-sm text-foreground min-w-[200px]"
-          value={editText}
-          onChange={(e) => setEditText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') { e.preventDefault(); handleEdit() }
-            if (e.key === 'Escape') { setEditMode(false); onClose() }
-          }}
-        />
-        <button
-          type="button"
-          onClick={handleEdit}
-          className="px-2 py-1 rounded-lg bg-primary text-primary-foreground text-xs hover:opacity-90"
-        >
-          Save
-        </button>
-        <button
-          type="button"
-          onClick={() => { setEditMode(false); onClose() }}
-          className="px-2 py-1 rounded-lg bg-muted text-muted-foreground text-xs hover:text-foreground"
-        >
-          Cancel
-        </button>
-      </div>
-    )
-  }
-
-  return (
-    <div
-      className={['absolute bottom-full mb-1 z-30', fromMe ? 'right-0' : 'left-0'].join(' ')}
-    >
-      <div className={barClass}>
-        {/* Tapback reactions */}
-        {QUICK_REACTIONS.map((emoji) => (
-          <button
-            key={emoji}
-            type="button"
-            onClick={() => handleTapback(emoji)}
-            className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-accent transition-colors leading-none"
-            title={emoji}
-            aria-label={`React with ${emoji}`}
-          >
-            {emoji}
-          </button>
-        ))}
-
-        {/* Divider */}
-        <div className="w-px h-5 bg-border mx-0.5" />
-
-        {/* Reply */}
-        <button
-          type="button"
-          onClick={handleReply}
-          className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-accent transition-colors"
-          title="Reply"
-          aria-label="Reply"
-        >
-          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" strokeLinecap="round" strokeLinejoin="round">
-            <polyline points="9 17 4 12 9 7" /><path d="M20 18v-2a4 4 0 0 0-4-4H4" />
-          </svg>
-        </button>
-
-        {/* Edit — only on Ventura+ and own messages */}
-        {fromMe && ventura && (
-          <button
-            type="button"
-            onClick={handleEdit}
-            className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-accent transition-colors"
-            title="Edit message"
-            aria-label="Edit"
-          >
-            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" /><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-            </svg>
-          </button>
-        )}
-
-        {/* Unsend — only on Ventura+ and own messages */}
-        {fromMe && ventura && (
-          <button
-            type="button"
-            onClick={handleUnsend}
-            className="w-7 h-7 flex items-center justify-center rounded-lg text-destructive hover:bg-destructive/10 transition-colors"
-            title="Unsend message"
-            aria-label="Unsend"
-          >
-            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-            </svg>
-          </button>
-        )}
-      </div>
-    </div>
-  )
-}
-
-// ---------------------------------------------------------------------------
 // Tapback reactions — iMessage-style corner overlay
 // ---------------------------------------------------------------------------
 
@@ -569,18 +404,20 @@ function TapbackBar({
       className={[
         'absolute -bottom-3 z-10',
         'flex items-center gap-0.5 rounded-full px-1.5 py-0.5',
-        'bg-card shadow-sm border border-border/60 text-sm leading-none',
+        'shadow-sm border text-sm leading-none',
         fromMe ? 'right-1' : 'left-1',
       ].join(' ')}
+      style={{
+        backgroundColor: 'var(--reaction-panel-bg)',
+        borderColor: 'var(--reaction-panel-border)',
+      }}
     >
       {tapbacks.map((tb) => {
         const count = tb.senders.length
-        const tooltip = tb.senders.map((s) => (s.time ? `${s.name} · ${s.time}` : s.name)).join('\n')
         return (
           <span
             key={tb.type}
             className="inline-flex items-center gap-[2px] cursor-default"
-            title={tooltip}
             aria-label={`${tb.type} ${count}`}
           >
             {tb.type}
@@ -620,33 +457,6 @@ export function MessageBubble({
   ventura = false,
   isGroup = false,
 }: MessageBubbleProps) {
-  const [showBar, setShowBar] = useState(false)
-  const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  const handleClose = useCallback(() => setShowBar(false), [])
-
-  // Desktop: show bar on hover. Delay hide so the mouse can cross the gap
-  // between the bubble and the action bar without it vanishing.
-  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  function handleMouseEnter() {
-    if (hideTimer.current) { clearTimeout(hideTimer.current); hideTimer.current = null }
-    setShowBar(true)
-  }
-  function handleMouseLeave() {
-    hideTimer.current = setTimeout(() => setShowBar(false), 300)
-  }
-
-  // Mobile: 500 ms long-press
-  function handleTouchStart() {
-    longPressTimer.current = setTimeout(() => setShowBar(true), 500)
-  }
-  function handleTouchEnd() {
-    if (longPressTimer.current) {
-      clearTimeout(longPressTimer.current)
-      longPressTimer.current = null
-    }
-  }
-
   // In a self-chat every message is from_me, but we alternate alignment by
   // rowid parity so odd-rowid bubbles appear on the left as if from another "you".
   const isMine = msg.from_me && !selfChatAlt
@@ -668,90 +478,59 @@ export function MessageBubble({
         isMine ? 'self-end items-end' : 'self-start items-start',
         pending ? 'opacity-60' : '',
       ].join(' ')}
-      onMouseEnter={handleMouseEnter}
-      onMouseLeave={handleMouseLeave}
-      onTouchStart={handleTouchStart}
-      onTouchEnd={handleTouchEnd}
-      onTouchMove={handleTouchEnd}
     >
       {/* Inline reply quote */}
       {msg.reply_to && (
         <ReplyQuote reply={msg.reply_to} fromMe={isMine} isGroup={isGroup} onScrollTo={onScrollToRowid} />
       )}
 
-      {/* Main content area — wrapped in relative so tapbacks can overlay the corner */}
-      <div className={['relative', msg.tapbacks && msg.tapbacks.length > 0 ? 'mb-3' : ''].join(' ')}>
+      {/* Main content area — wrapped in ReactionPanel for hover/long-press popover */}
+      <ReactionPanel
+        msg={msg}
+        fromMe={isMine}
+        ventura={ventura}
+        onReply={() => onReply?.(msg)}
+        pending={pending}
+      >
+        <div className={['relative', msg.tapbacks && msg.tapbacks.length > 0 ? 'mb-3' : ''].join(' ')}>
 
-        {/* Gallery grid for ready images */}
-        {readyImages.length > 0 && (
-          <MediaGallery
-            images={readyImages}
-            senderName={senderLabel}
-            fromMe={isMine}
-          />
-        )}
-
-        {/* Non-image / pending attachments */}
-        {otherAtts.length > 0 && (
-          <div
-            className="overflow-hidden flex flex-col gap-0.5 max-w-xs"
-            style={{
-              borderRadius: 'var(--radius-bubble)',
-              ...(isMine
-                ? { borderBottomRightRadius: 'var(--bubble-tail)' }
-                : { borderBottomLeftRadius: 'var(--bubble-tail)' }),
-            }}
-          >
-            {otherAtts.map((a: Attachment, i: number) => (
-              <NonImageAttachment key={i} att={a} />
-            ))}
-          </div>
-        )}
-
-        {/* Text bubble */}
-        {msg.text && !msg.link_preview && (
-          <div
-            className={[
-              'px-4 py-2 break-words',
-              isMine && msg.service === 'SMS'
-                ? 'bg-msg-sms text-msg-sms-text'
-                : isMine
-                  ? 'bg-primary text-primary-foreground'
-                  : 'bg-msg-them text-foreground',
-            ].join(' ')}
-            style={{
-              fontSize: 'var(--font-size-message)',
-              borderRadius: 'var(--radius-bubble)',
-              boxShadow: 'var(--bubble-shadow)',
-              ...(isMine
-                ? { borderBottomRightRadius: 'var(--bubble-tail)' }
-                : { borderBottomLeftRadius: 'var(--bubble-tail)' }),
-            }}
-          >
-            <p
-              className="whitespace-pre-wrap"
-              dangerouslySetInnerHTML={{ __html: linkify(msg.text) }}
+          {/* Gallery grid for ready images */}
+          {readyImages.length > 0 && (
+            <MediaGallery
+              images={readyImages}
+              senderName={senderLabel}
+              fromMe={isMine}
             />
-          </div>
-        )}
+          )}
 
-        {/* Link preview — strip the URL from text since the card shows it */}
-        {msg.link_preview && (() => {
-          // Remove the preview URL from message text to avoid showing it twice
-          const strippedText = msg.text && msg.link_preview.url
-            ? msg.text.replace(msg.link_preview.url, '').trim()
-            : (msg.text ?? '')
-          const bubbleClass = [
-            'overflow-hidden break-words',
-            isMine && msg.service === 'SMS'
-              ? 'bg-msg-sms text-msg-sms-text'
-              : isMine
-                ? 'bg-primary text-primary-foreground'
-                : 'bg-msg-them text-foreground',
-          ].join(' ')
-          return (
+          {/* Non-image / pending attachments */}
+          {otherAtts.length > 0 && (
             <div
-              className={bubbleClass}
+              className="overflow-hidden flex flex-col gap-0.5 max-w-xs"
+              style={{
+                borderRadius: 'var(--radius-bubble)',
+                ...(isMine
+                  ? { borderBottomRightRadius: 'var(--bubble-tail)' }
+                  : { borderBottomLeftRadius: 'var(--bubble-tail)' }),
+              }}
+            >
+              {otherAtts.map((a: Attachment, i: number) => (
+                <NonImageAttachment key={i} att={a} />
+              ))}
+            </div>
+          )}
+
+          {/* Text bubble */}
+          {msg.text && !msg.link_preview && (
+            <div
+              className={[
+                'px-4 py-2 break-words',
+                isMine && msg.service === 'SMS'
+                  ? 'bg-msg-sms text-msg-sms-text'
+                  : isMine
+                    ? 'bg-primary text-primary-foreground'
+                    : 'bg-msg-them text-foreground',
+              ].join(' ')}
               style={{
                 fontSize: 'var(--font-size-message)',
                 borderRadius: 'var(--radius-bubble)',
@@ -761,38 +540,61 @@ export function MessageBubble({
                   : { borderBottomLeftRadius: 'var(--bubble-tail)' }),
               }}
             >
-              {strippedText && (
-                <p
-                  className="whitespace-pre-wrap px-4 py-2"
-                  dangerouslySetInnerHTML={{ __html: linkify(strippedText) }}
-                />
-              )}
-              <PreviewCard preview={msg.link_preview} />
+              <p
+                className="whitespace-pre-wrap"
+                dangerouslySetInnerHTML={{ __html: linkify(msg.text) }}
+              />
             </div>
-          )
-        })()}
+          )}
 
-        {/* Location share card */}
-        {msg.location && (
-          <LocationCard location={msg.location} />
-        )}
+          {/* Link preview — strip the URL from text since the card shows it */}
+          {msg.link_preview && (() => {
+            // Remove the preview URL from message text to avoid showing it twice
+            const strippedText = msg.text && msg.link_preview.url
+              ? msg.text.replace(msg.link_preview.url, '').trim()
+              : (msg.text ?? '')
+            const bubbleClass = [
+              'overflow-hidden break-words',
+              isMine && msg.service === 'SMS'
+                ? 'bg-msg-sms text-msg-sms-text'
+                : isMine
+                  ? 'bg-primary text-primary-foreground'
+                  : 'bg-msg-them text-foreground',
+            ].join(' ')
+            return (
+              <div
+                className={bubbleClass}
+                style={{
+                  fontSize: 'var(--font-size-message)',
+                  borderRadius: 'var(--radius-bubble)',
+                  boxShadow: 'var(--bubble-shadow)',
+                  ...(isMine
+                    ? { borderBottomRightRadius: 'var(--bubble-tail)' }
+                    : { borderBottomLeftRadius: 'var(--bubble-tail)' }),
+                }}
+              >
+                {strippedText && (
+                  <p
+                    className="whitespace-pre-wrap px-4 py-2"
+                    dangerouslySetInnerHTML={{ __html: linkify(strippedText) }}
+                  />
+                )}
+                <PreviewCard preview={msg.link_preview} />
+              </div>
+            )
+          })()}
 
-        {/* Hover action bar — reactions + reply + edit + unsend */}
-        {showBar && !pending && (
-          <HoverActionBar
-            msg={msg}
-            fromMe={isMine}
-            ventura={ventura}
-            onReply={() => onReply?.(msg)}
-            onClose={handleClose}
-          />
-        )}
+          {/* Location share card */}
+          {msg.location && (
+            <LocationCard location={msg.location} />
+          )}
 
-        {/* Tapback reactions — iMessage-style corner overlay */}
-        {msg.tapbacks && msg.tapbacks.length > 0 && (
-          <TapbackBar tapbacks={msg.tapbacks} fromMe={isMine} />
-        )}
-      </div>
+          {/* Tapback reactions — iMessage-style corner overlay */}
+          {msg.tapbacks && msg.tapbacks.length > 0 && (
+            <TapbackBar tapbacks={msg.tapbacks} fromMe={isMine} />
+          )}
+        </div>
+      </ReactionPanel>
 
       {/* Timestamp + status */}
       <div

@@ -22,71 +22,8 @@ import { SlotRenderer } from '../plugins/SlotRenderer'
 import { useOnline } from '../hooks/useOnline'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
-
-// ---------------------------------------------------------------------------
-// Lightweight emoji picker — common emoji in a popover grid
-// ---------------------------------------------------------------------------
-
-const EMOJI_SECTIONS: { label: string; emojis: string[] }[] = [
-  { label: 'Smileys', emojis: ['😀','😂','🥹','😍','🤩','😘','😊','🥺','😭','😤','🤔','🙄','😱','🤯','🥴','😴','🤮','💀','👻','🤡'] },
-  { label: 'Gestures', emojis: ['👍','👎','👋','🤝','🙏','💪','🤞','✌️','🤙','👊','👏','🫶','❤️','🔥','💯','⭐','✨','💥','🎉','🫡'] },
-  { label: 'Objects', emojis: ['☕','🍕','🍺','🎂','🎵','📱','💻','🏠','🚗','✈️','🌙','☀️','🌊','🌺','🍀','🐶','🐱','🦋','🐝','🦄'] },
-]
-
-function EmojiPickerButton({ disabled, onSelect }: { disabled?: boolean; onSelect: (emoji: string) => void }) {
-  const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
-
-  // Close on outside click
-  useEffect(() => {
-    if (!open) return
-    function handleClick(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
-    }
-    document.addEventListener('mousedown', handleClick)
-    return () => document.removeEventListener('mousedown', handleClick)
-  }, [open])
-
-  return (
-    <div ref={ref} className="relative">
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        onClick={() => setOpen((v) => !v)}
-        disabled={disabled}
-        aria-label="Insert emoji"
-        title="Insert emoji"
-        className="flex-shrink-0 h-7 w-7 text-muted-foreground hover:text-primary hover:bg-transparent"
-      >
-        <Smile className="h-4 w-4" />
-      </Button>
-      {open && (
-        <div className="absolute bottom-full mb-2 left-0 z-40 w-64 max-h-56 overflow-y-auto
-                        rounded-xl border border-border bg-popover shadow-lg p-2">
-          {EMOJI_SECTIONS.map((sec) => (
-            <div key={sec.label}>
-              <p className="text-[10px] text-muted-foreground font-medium px-1 pt-1 pb-0.5">{sec.label}</p>
-              <div className="grid grid-cols-8 gap-0.5">
-                {sec.emojis.map((e) => (
-                  <button
-                    key={e}
-                    type="button"
-                    onClick={() => { onSelect(e); setOpen(false) }}
-                    className="w-7 h-7 flex items-center justify-center rounded-md hover:bg-accent transition-colors text-base leading-none"
-                  >
-                    {e}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
-
+import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
+import { EmojiPicker } from './emoji'
 interface ComposeBoxProps {
   handle: string
   isGroup?: boolean
@@ -108,7 +45,7 @@ function CooldownBanner({ countdown }: { countdown: number | null }) {
   return (
     <div className="rounded-lg border border-amber-500/40 bg-amber-50/5 px-4 py-3 text-sm">
       <p className="font-medium text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
-        <TriangleAlert className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
+        <TriangleAlert className="w-4 h-4 flex-shrink-0" style={{ width: 'var(--icon-size-md)', height: 'var(--icon-size-md)' }} aria-hidden="true" />
         Sends paused{countdown != null && countdown > 0 ? ` for ${formatCountdown(countdown)}` : ''} — chatwire detected a broadcast pattern.
       </p>
       <p className="text-xs text-muted-foreground mt-1">Normal chatting resumes soon.</p>
@@ -124,7 +61,7 @@ function LockoutFooterNote({ step }: { step: number }) {
       data-testid="lockout-footer-note"
     >
       <p className="text-destructive/80 flex items-center gap-1.5">
-        <TriangleAlert className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
+        <TriangleAlert className="w-4 h-4 flex-shrink-0" style={{ width: 'var(--icon-size-md)', height: 'var(--icon-size-md)' }} aria-hidden="true" />
         {isPermanent
           ? <>Messaging permanently locked — enter unlock code in <a href="/settings" className="underline font-medium">Settings</a>.</>
           : <>Messaging locked — cooling down. View status in <a href="/settings" className="underline font-medium">Settings</a>.</>
@@ -356,27 +293,51 @@ export function ComposeBox({ handle, isGroup = false, replyToGuid = '', replyToT
               className="flex-shrink-0 h-7 w-7 text-muted-foreground hover:text-primary
                          hover:bg-transparent"
             >
-              <ImagePlus className="h-4 w-4" />
+              <ImagePlus className="h-4 w-4" style={{ width: 'var(--icon-size-md)', height: 'var(--icon-size-md)' }} />
             </Button>
 
-            {/* Emoji picker button + popover (hidden unless enabled in settings) */}
-            {localStorage.getItem('chatwire:emoji-picker') === 'true' && <EmojiPickerButton
-              disabled={sending}
-              onSelect={(emoji) => {
-                const ta = textareaRef.current
-                if (!ta) return
-                const start = ta.selectionStart ?? text.length
-                const end = ta.selectionEnd ?? text.length
-                const next = text.slice(0, start) + emoji + text.slice(end)
-                setText(next)
-                // Restore cursor position after the inserted emoji
-                requestAnimationFrame(() => {
-                  ta.focus()
-                  const pos = start + emoji.length
-                  ta.setSelectionRange(pos, pos)
-                })
-              }}
-            />}
+            {/* Emoji picker */}
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  disabled={sending}
+                  aria-label="Insert emoji"
+                  title="Insert emoji"
+                  className="flex-shrink-0 h-7 w-7 text-muted-foreground hover:text-primary hover:bg-transparent"
+                >
+                  <Smile style={{ width: 'var(--icon-size-md)', height: 'var(--icon-size-md)' }} />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent
+                side="top"
+                align="start"
+                className="p-0 border shadow-lg rounded-xl overflow-hidden"
+                style={{
+                  backgroundColor: 'var(--reaction-panel-bg)',
+                  borderColor: 'var(--reaction-panel-border)',
+                  width: 350,
+                }}
+              >
+                <EmojiPicker
+                  onSelect={(emoji) => {
+                    const ta = textareaRef.current
+                    if (!ta) return
+                    const start = ta.selectionStart ?? text.length
+                    const end = ta.selectionEnd ?? text.length
+                    const next = text.slice(0, start) + emoji + text.slice(end)
+                    setText(next)
+                    requestAnimationFrame(() => {
+                      ta.focus()
+                      const pos = start + emoji.length
+                      ta.setSelectionRange(pos, pos)
+                    })
+                  }}
+                />
+              </PopoverContent>
+            </Popover>
 
             {/* Message textarea */}
             <Textarea
@@ -403,7 +364,7 @@ export function ComposeBox({ handle, isGroup = false, replyToGuid = '', replyToT
               size="icon"
               className="flex-shrink-0 h-8 w-8 rounded-lg"
             >
-              <Send className="h-4 w-4" />
+              <Send className="h-4 w-4" style={{ width: 'var(--icon-size-md)', height: 'var(--icon-size-md)' }} />
             </Button>
           </div>
           <p className="mt-1 text-[10px] text-muted-foreground">

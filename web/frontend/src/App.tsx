@@ -19,6 +19,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { ChatPage } from './pages/ChatPage'
 import { LoginPage } from './pages/LoginPage'
 import { Toaster } from '@/components/ui/sonner'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { DataWarningModal } from './components/DataWarningModal'
 
 // Lazy chunks — split out of the main bundle
@@ -33,6 +34,9 @@ const PluginsPage = lazy(() =>
 )
 const LogsPage = lazy(() =>
   import('./pages/LogsPage').then((m) => ({ default: m.LogsPage }))
+)
+const DebugPage = lazy(() =>
+  import('./pages/DebugPage').then((m) => ({ default: m.DebugPage }))
 )
 
 const queryClient = new QueryClient({
@@ -57,6 +61,7 @@ function PageLoading() {
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
+      <TooltipProvider delayDuration={300}>
       <BrowserRouter basename="/">
         <Routes>
           <Route path="/login" element={<LoginPage />} />
@@ -94,11 +99,20 @@ export default function App() {
               </Suspense>
             }
           />
+          <Route
+            path="/debug"
+            element={
+              <Suspense fallback={<PageLoading />}>
+                <DebugPage />
+              </Suspense>
+            }
+          />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
       <DataWarningModal />
       <Toaster />
+      </TooltipProvider>
     </QueryClientProvider>
   )
 }

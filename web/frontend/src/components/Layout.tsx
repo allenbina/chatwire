@@ -196,7 +196,7 @@ function SidebarContent() {
       {/* Hiatus banner — shown when hiatus mode is active */}
       {hiatusEnabled && (
         <div className="px-3 py-1.5 bg-warning/10 border-t border-warning/20 flex items-center gap-1.5">
-          <PauseCircle className="w-3.5 h-3.5 text-warning flex-shrink-0" aria-hidden="true" />
+          <PauseCircle className="text-warning flex-shrink-0" style={{ width: 'var(--icon-size-sm)', height: 'var(--icon-size-sm)' }} aria-hidden="true" />
           <span className="text-xs text-warning font-medium flex-1">
             Hiatus ON{minutesLeft > 0 ? ` · ${minutesLeft}m left` : ''}
           </span>
@@ -227,7 +227,7 @@ function SidebarContent() {
             title="Settings"
             aria-label="Settings"
           >
-            <Settings className="w-5 h-5" />
+            <Settings className="w-5 h-5" style={{ width: 'var(--icon-size-lg)', height: 'var(--icon-size-lg)' }} />
           </Link>
           <Link
             to="/plugins"
@@ -236,7 +236,7 @@ function SidebarContent() {
             title="Plugins"
             aria-label="Plugins"
           >
-            <Puzzle className="w-5 h-5" />
+            <Puzzle className="w-5 h-5" style={{ width: 'var(--icon-size-lg)', height: 'var(--icon-size-lg)' }} />
           </Link>
           <Link
             to="/settings#appearance"
@@ -245,7 +245,7 @@ function SidebarContent() {
             title="Appearance"
             aria-label="Appearance"
           >
-            <Palette className="w-5 h-5" />
+            <Palette className="w-5 h-5" style={{ width: 'var(--icon-size-lg)', height: 'var(--icon-size-lg)' }} />
           </Link>
           <Link
             to="/logs"
@@ -254,7 +254,7 @@ function SidebarContent() {
             title="Logs"
             aria-label="Logs"
           >
-            <ScrollText className="w-5 h-5" />
+            <ScrollText className="w-5 h-5" style={{ width: 'var(--icon-size-lg)', height: 'var(--icon-size-lg)' }} />
           </Link>
           {/* Pinned setting toggles — only rendered when that key is pinned */}
           {isPinned('hiatus_enabled') && (
@@ -272,7 +272,7 @@ function SidebarContent() {
               aria-label={hiatusEnabled ? 'Disable hiatus mode' : 'Enable hiatus mode'}
               aria-pressed={hiatusEnabled}
             >
-              <PauseCircle className="w-4 h-4" />
+              <PauseCircle className="w-4 h-4" style={{ width: 'var(--icon-size-md)', height: 'var(--icon-size-md)' }} />
             </button>
           )}
           {isPinned('reminder_enabled') && (
@@ -290,7 +290,7 @@ function SidebarContent() {
               aria-label={reminderEnabled ? 'Disable reminders' : 'Enable reminders'}
               aria-pressed={reminderEnabled}
             >
-              <Bell className="w-4 h-4" />
+              <Bell className="w-4 h-4" style={{ width: 'var(--icon-size-md)', height: 'var(--icon-size-md)' }} />
             </button>
           )}
           {hasUnseen && (
@@ -303,7 +303,7 @@ function SidebarContent() {
               title="Mark all read"
               aria-label="Mark all read"
             >
-              <CheckCheck className="w-4 h-4" />
+              <CheckCheck className="w-4 h-4" style={{ width: 'var(--icon-size-md)', height: 'var(--icon-size-md)' }} />
             </button>
           )}
           {themeMode === 'auto' && (
@@ -320,8 +320,8 @@ function SidebarContent() {
               aria-label="Toggle day/night"
             >
               {window.matchMedia('(prefers-color-scheme: dark)').matches
-                ? <Sun className="w-4 h-4" />
-                : <Moon className="w-4 h-4" />}
+                ? <Sun className="w-4 h-4" style={{ width: 'var(--icon-size-md)', height: 'var(--icon-size-md)' }} />
+                : <Moon className="w-4 h-4" style={{ width: 'var(--icon-size-md)', height: 'var(--icon-size-md)' }} />}
             </button>
           )}
           {/* Sun/Moon toggle only visible when Day/Night is enabled */}
@@ -333,7 +333,7 @@ function SidebarContent() {
               title="Sign out"
               aria-label="Sign out"
             >
-              <LogOut className="w-3.5 h-3.5" />
+              <LogOut className="w-3.5 h-3.5" style={{ width: 'var(--icon-size-sm)', height: 'var(--icon-size-sm)' }} />
             </a>
           )}
         </SlidingHighlight>
@@ -369,7 +369,7 @@ function LockoutTopBanner() {
                  bg-destructive/10 border-b border-destructive/20 text-destructive"
       data-testid="lockout-top-banner"
     >
-      <TriangleAlert className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" />
+      <TriangleAlert className="flex-shrink-0" style={{ width: 'var(--icon-size-sm)', height: 'var(--icon-size-sm)' }} aria-hidden="true" />
       <span className="flex-1">
         {isPermanent
           ? 'Outbound messaging permanently locked — enter unlock code in Settings to restore.'
@@ -408,8 +408,10 @@ export function Layout({ children }: LayoutProps) {
       <div className="flex flex-1 min-h-0 overflow-hidden">
 
       {/* ── Desktop sidebar (always visible on md+) ── */}
-      <aside className="hidden md:flex flex-col flex-shrink-0 w-[var(--sidebar-width)] h-full
-                        bg-sidebar-bg border-r-[var(--border-width)] border-border">
+      <aside
+        className="hidden md:flex flex-col flex-shrink-0 w-[var(--sidebar-width)] h-full
+                        bg-sidebar-bg border-r-[var(--border-width)] border-border"
+        style={{ backgroundImage: 'var(--sidebar-bg-image)' }}>
         <SidebarContent />
       </aside>
 
