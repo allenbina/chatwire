@@ -296,7 +296,7 @@ export function ComposeBox({ handle, isGroup = false, replyToGuid = '', replyToT
               <ImagePlus className="h-4 w-4" style={{ width: 'var(--icon-size-md)', height: 'var(--icon-size-md)' }} />
             </Button>
 
-            {/* Emoji picker */}
+            {/* Emoji picker — hidden on mobile (saves real estate, iOS keyboard has emoji) */}
             <Popover>
               <PopoverTrigger asChild>
                 <Button
@@ -306,7 +306,7 @@ export function ComposeBox({ handle, isGroup = false, replyToGuid = '', replyToT
                   disabled={sending}
                   aria-label="Insert emoji"
                   title="Insert emoji"
-                  className="flex-shrink-0 h-7 w-7 text-muted-foreground hover:text-primary hover:bg-transparent"
+                  className="flex-shrink-0 h-7 w-7 text-muted-foreground hover:text-primary hover:bg-transparent hidden md:inline-flex"
                 >
                   <Smile style={{ width: 'var(--icon-size-md)', height: 'var(--icon-size-md)' }} />
                 </Button>
@@ -367,7 +367,7 @@ export function ComposeBox({ handle, isGroup = false, replyToGuid = '', replyToT
               <Send className="h-4 w-4" style={{ width: 'var(--icon-size-md)', height: 'var(--icon-size-md)' }} />
             </Button>
           </div>
-          <p className="mt-1 text-[10px] text-muted-foreground">
+          <p className="mt-1 text-[10px] text-muted-foreground hidden md:block">
             Enter to send &nbsp;&#183;&nbsp; Shift+Enter for newline
           </p>
         </>
