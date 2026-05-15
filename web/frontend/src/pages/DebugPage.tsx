@@ -264,10 +264,10 @@ export function DebugPage() {
       <div className="flex items-center gap-3 px-4 py-3 border-b border-border bg-background md:border-0 md:px-8 md:pt-8 md:pb-0">
         <Link
           to="/"
-          className="md:hidden p-1 -ml-2 text-muted-foreground hover:text-foreground transition-colors"
+          className="md:hidden p-2 -ml-3 -my-1 text-muted-foreground hover:text-foreground transition-colors"
           aria-label="Back to conversations"
         >
-          <ChevronLeft style={{ width: 'var(--icon-size-md)', height: 'var(--icon-size-md)' }} />
+          <ChevronLeft className="w-6 h-6" />
         </Link>
         <h1 className="text-2xl font-bold">Style Guide</h1>
       </div>

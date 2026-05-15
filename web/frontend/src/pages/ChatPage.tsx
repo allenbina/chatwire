@@ -57,11 +57,14 @@ function EmptyState() {
 }
 
 /**
- * Shown on the index route (`/`). Waits for the conversations list to load,
- * then immediately redirects to the most-recent conversation. Falls back to
- * EmptyState when the list is empty (new installs, no messages yet).
+ * Shown on the index route (`/`). On desktop, waits for the conversations list
+ * to load, then redirects to the most-recent conversation (sidebar is always
+ * visible so the user needs a chat open). On mobile, returns null — the Layout
+ * renders the full-screen conversations list at `/` instead.
  */
 function AutoRedirect() {
+  const isMobile = typeof window !== 'undefined' && window.innerWidth < 768
+
   const { data: conversations, isLoading } = useQuery({
     queryKey: ['conversations'],
     queryFn: fetchConversations,
@@ -70,6 +73,9 @@ function AutoRedirect() {
 
   if (isLoading || !conversations) return null
   if (conversations.length === 0) return <EmptyState />
+
+  // On mobile, the conversations list is the home screen — don't auto-redirect
+  if (isMobile) return null
 
   const first = conversations[0]
   return (
@@ -102,10 +108,10 @@ function ConversationHeader({ handle, isGroup, conversations, onInfoClick }: Hea
       {/* Mobile back button */}
       <Link
         to="/"
-        className="md:hidden p-1 -ml-2 text-muted-foreground hover:text-foreground transition-colors"
+        className="md:hidden p-2 -ml-3 -my-1 text-muted-foreground hover:text-foreground transition-colors"
         aria-label="Back to conversations"
       >
-        <ChevronLeft style={{ width: 'var(--icon-size-md)', height: 'var(--icon-size-md)' }} />
+        <ChevronLeft className="w-6 h-6" />
       </Link>
       {/* Clickable avatar + name → opens contact info sheet */}
       <button

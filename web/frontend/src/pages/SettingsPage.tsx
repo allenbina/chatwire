@@ -2961,10 +2961,10 @@ export function SettingsPage() {
                            bg-muted flex-shrink-0">
           <Link
             to="/"
-            className="md:hidden p-1 -ml-2 text-muted-foreground hover:text-foreground transition-colors"
+            className="md:hidden p-2 -ml-3 -my-1 text-muted-foreground hover:text-foreground transition-colors"
             aria-label="Back to conversations"
           >
-            <ChevronLeft style={{ width: 'var(--icon-size-md)', height: 'var(--icon-size-md)' }} />
+            <ChevronLeft className="w-6 h-6" />
           </Link>
           <h2 className="text-sm font-semibold text-foreground">Settings</h2>
         </header>
