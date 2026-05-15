@@ -212,7 +212,7 @@ export function ReactionPanel({
             onMouseEnter={handleContentMouseEnter}
             onMouseLeave={handleContentMouseLeave}
             onOpenAutoFocus={(e) => e.preventDefault()}
-            className="z-50 rounded-xl border shadow-md overflow-hidden animate-in fade-in-0 zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[side=bottom]:slide-in-from-top-2 data-[side=top]:slide-in-from-bottom-2"
+            className="z-50 rounded-xl border shadow-md overflow-hidden reaction-panel-enter"
             style={{
               backgroundColor: 'var(--reaction-panel-bg)',
               color: 'var(--reaction-panel-text)',
