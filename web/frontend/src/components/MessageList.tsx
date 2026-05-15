@@ -176,7 +176,7 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0, ventur
   useEffect(() => {
     if (allMessages.length === 0) return
     if (initialLoadRef.current || atBottomRef.current) {
-      bottomRef.current?.scrollIntoView?.({ block: 'end' })
+      if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight
       const lastRowid = allMessages[allMessages.length - 1]?.rowid
       if (lastRowid) markSeen(handle, lastRowid)
     }
@@ -192,7 +192,8 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0, ventur
     if (!el) return
     const observer = new ResizeObserver(() => {
       if (initialLoadRef.current || atBottomRef.current) {
-        bottomRef.current?.scrollIntoView?.({ block: 'end' })
+        const s = scrollRef.current
+        if (s) s.scrollTop = s.scrollHeight
       }
     })
     observer.observe(el)
@@ -213,7 +214,8 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0, ventur
   }, [handle])
 
   function scrollToBottom() {
-    bottomRef.current?.scrollIntoView?.({ block: 'end' })
+    const el = scrollRef.current
+    if (el) el.scrollTop = el.scrollHeight
     atBottomRef.current = true
     setShowScrollBtn(false)
   }
