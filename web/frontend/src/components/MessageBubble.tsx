@@ -520,11 +520,12 @@ export function MessageBubble({
             </div>
           )}
 
-          {/* Text bubble */}
+          {/* Text bubble — select-none on mobile so long-press triggers
+               reaction panel only (Copy button in panel handles clipboard) */}
           {msg.text && !msg.link_preview && (
             <div
               className={[
-                'px-4 py-2 break-words',
+                'px-4 py-2 break-words select-none md:select-auto',
                 isMine && msg.service === 'SMS'
                   ? 'bg-msg-sms text-msg-sms-text'
                   : isMine
@@ -554,7 +555,7 @@ export function MessageBubble({
               ? msg.text.replace(msg.link_preview.url, '').trim()
               : (msg.text ?? '')
             const bubbleClass = [
-              'overflow-hidden break-words',
+              'overflow-hidden break-words select-none md:select-auto',
               isMine && msg.service === 'SMS'
                 ? 'bg-msg-sms text-msg-sms-text'
                 : isMine
