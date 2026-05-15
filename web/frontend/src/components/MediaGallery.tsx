@@ -163,7 +163,7 @@ export function MediaGallery({ images, senderName, fromMe }: MediaGalleryProps) 
           const thumbSrc = `/attachment?path=${encodeURIComponent(att.path)}&size=thumb`
           const altText = `Image sent by ${senderName ?? 'You'}`
           return (
-            <div key={i} className="relative aspect-square overflow-hidden bg-card">
+            <div key={i} className="relative aspect-square overflow-hidden bg-card min-h-[100px]">
               <button
                 type="button"
                 className="block w-full h-full"
