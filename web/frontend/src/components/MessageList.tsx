@@ -96,16 +96,21 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0, ventur
     if (data) setHasMore(data.has_more)
   }, [data])
 
-  // Reset state when the conversation changes
-  // Track whether this is the first data load for the current handle —
-  // always scroll to bottom on first load regardless of atBottomRef.
-  const firstLoadRef = useRef(true)
+  // Reset state when the conversation changes.
+  // initialLoadRef stays true for 3s after opening a conversation — during
+  // this window, scroll-to-bottom is forced on every resize (image load)
+  // and message change, overriding atBottomRef.
+  const initialLoadRef = useRef(true)
+  const initialLoadTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
     setOlderMsgs([])
     setHasMore(false)
     atBottomRef.current = true
-    firstLoadRef.current = true
+    initialLoadRef.current = true
+    if (initialLoadTimer.current) clearTimeout(initialLoadTimer.current)
+    initialLoadTimer.current = setTimeout(() => { initialLoadRef.current = false }, 3000)
+    return () => { if (initialLoadTimer.current) clearTimeout(initialLoadTimer.current) }
   }, [handle])
 
   const recentMessages: Message[] = data?.messages ?? []
@@ -166,12 +171,11 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0, ventur
   }
 
   // ---------------------------------------------------------------------------
-  // Scroll to bottom on new messages (and always on first load)
+  // Scroll to bottom on new messages (and always during initial load window)
   // ---------------------------------------------------------------------------
   useEffect(() => {
     if (allMessages.length === 0) return
-    if (firstLoadRef.current || atBottomRef.current) {
-      firstLoadRef.current = false
+    if (initialLoadRef.current || atBottomRef.current) {
       bottomRef.current?.scrollIntoView?.({ block: 'end' })
       const lastRowid = allMessages[allMessages.length - 1]?.rowid
       if (lastRowid) markSeen(handle, lastRowid)
@@ -187,7 +191,7 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0, ventur
     const el = contentRef.current
     if (!el) return
     const observer = new ResizeObserver(() => {
-      if (atBottomRef.current) {
+      if (initialLoadRef.current || atBottomRef.current) {
         bottomRef.current?.scrollIntoView?.({ block: 'end' })
       }
     })
