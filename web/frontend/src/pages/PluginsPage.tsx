@@ -396,9 +396,9 @@ function PluginRow({
   const health = plugin.health
 
   return (
-    <AccordionItem value={plugin.name} className="border-b border-border last:border-0">
+    <AccordionItem value={plugin.name} className="border-b border-border last:border-0 overflow-hidden">
       <AccordionTrigger className="py-3 hover:no-underline [&>svg]:ml-2">
-        <div className="flex items-center gap-3 flex-1 min-w-0 text-left">
+        <div className="flex items-center gap-3 flex-1 min-w-0 text-left overflow-hidden">
           {/* Icon */}
           <PluginIcon icon={plugin.icon} name={plugin.name} />
 
@@ -477,8 +477,8 @@ function PluginRow({
         </div>
       </AccordionTrigger>
 
-      <AccordionContent className="pb-4">
-        <div className="pl-11 space-y-4">
+      <AccordionContent className="pb-4 overflow-hidden">
+        <div className="pl-4 md:pl-11 space-y-4">
           {/* Health details */}
           {health.total_runs > 0 && (
             <div className="text-[11px] text-muted-foreground space-y-0.5">
@@ -748,14 +748,14 @@ function MarketplaceSection({ installedNames }: { installedNames: Set<string> })
             return (
               <div
                 key={pkg.pypi}
-                className="flex items-start gap-3 py-2 border-b border-border last:border-0"
+                className="flex items-start gap-3 py-2 border-b border-border last:border-0 overflow-hidden"
               >
                 <span className="text-xl flex-shrink-0" aria-hidden="true">
                   {pkg.icon || '🔌'}
                 </span>
-                <div className="flex-1 min-w-0">
+                <div className="flex-1 min-w-0 overflow-hidden">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-sm font-medium text-foreground">{pkg.name}</span>
+                    <span className="text-sm font-medium text-foreground truncate">{pkg.name}</span>
                     {!pkg.signed && (
                       <span className="text-[10px] text-yellow-500 font-mono">unsigned</span>
                     )}
@@ -906,8 +906,8 @@ export function PluginsPage() {
         </div>
 
         {/* Scrollable content */}
-        <div className="flex-1 overflow-y-auto overscroll-contain">
-          <div className="max-w-2xl mx-auto px-4 py-6 space-y-8">
+        <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain">
+          <div className="max-w-2xl mx-auto px-4 py-6 space-y-8 overflow-hidden">
 
             {/* Installed section */}
             <section>

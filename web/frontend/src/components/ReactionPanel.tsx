@@ -9,7 +9,7 @@
  *  - [+] button to expand the full emoji picker inline
  *  - Action rows: Copy, Reply, Edit (fromMe+ventura), Unsend (fromMe+ventura)
  */
-import { useState, useRef, useCallback, type ReactNode } from 'react'
+import { useState, useRef, useCallback, useEffect, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import * as PopoverPrimitive from '@radix-ui/react-popover'
 import type { Message } from '../api'
@@ -59,6 +59,14 @@ export function ReactionPanel({
     setShowPicker(false)
     setEditMode(false)
   }, [])
+
+  // Close on scroll — message list scrolling should dismiss the panel
+  useEffect(() => {
+    if (!open) return
+    const handler = () => closePanel()
+    window.addEventListener('scroll', handler, { capture: true, passive: true })
+    return () => window.removeEventListener('scroll', handler, { capture: true })
+  }, [open, closePanel])
 
   // --- Desktop hover handlers (suppressed after touch) ---
   function handleMouseEnter() {
@@ -204,6 +212,13 @@ export function ReactionPanel({
 
       {open && (
         <PopoverPrimitive.Portal>
+          {/* Invisible backdrop — tapping outside the panel closes it */}
+          <div
+            className="fixed inset-0 z-40"
+            onClick={closePanel}
+            onTouchStart={closePanel}
+            aria-hidden="true"
+          />
           <PopoverPrimitive.Content
             side="top"
             align={fromMe ? 'end' : 'start'}
