@@ -9,6 +9,7 @@
  */
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { Link } from 'react-router-dom'
+import { ChevronLeft } from 'lucide-react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Layout } from '../components/Layout'
 import { cn } from '@/lib/utils'
@@ -215,10 +216,10 @@ export function LogsPage() {
         <div className="flex items-center gap-3 px-4 py-3 border-b border-border bg-background flex-shrink-0">
           <Link
             to="/"
-            className="text-xs text-muted-foreground hover:text-foreground transition-colors md:hidden"
-            aria-label="Back"
+            className="md:hidden p-1 -ml-2 text-muted-foreground hover:text-foreground transition-colors"
+            aria-label="Back to conversations"
           >
-            ← Back
+            <ChevronLeft style={{ width: 'var(--icon-size-md)', height: 'var(--icon-size-md)' }} />
           </Link>
           <h1 className="text-sm font-semibold text-foreground flex-1">Logs</h1>
           <span

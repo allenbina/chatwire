@@ -9,7 +9,8 @@
  * The isGroup flag is derived from the decoded handle and passed down to
  * MessageList and ComposeBox so they route API calls correctly.
  */
-import { useParams, Navigate, useNavigate } from 'react-router-dom'
+import { useParams, Navigate, useNavigate, Link } from 'react-router-dom'
+import { ChevronLeft } from 'lucide-react'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { useQueryClient, useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState, useCallback } from 'react'
@@ -98,6 +99,14 @@ function ConversationHeader({ handle, isGroup, conversations, onInfoClick }: Hea
                  shadow-[var(--header-shadow)] bg-background flex-shrink-0"
       style={{ backgroundImage: 'var(--header-bg-image)' }}
     >
+      {/* Mobile back button */}
+      <Link
+        to="/"
+        className="md:hidden p-1 -ml-2 text-muted-foreground hover:text-foreground transition-colors"
+        aria-label="Back to conversations"
+      >
+        <ChevronLeft style={{ width: 'var(--icon-size-md)', height: 'var(--icon-size-md)' }} />
+      </Link>
       {/* Clickable avatar + name → opens contact info sheet */}
       <button
         onClick={onInfoClick}

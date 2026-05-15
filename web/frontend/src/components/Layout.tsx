@@ -1,39 +1,32 @@
 /**
  * Two-pane shell: fixed sidebar on the left, scrollable main area on
- * the right. On narrow viewports the sidebar collapses into a shadcn
- * Sheet (slide-over drawer) toggled by the hamburger button.
+ * the right. On mobile (< 768px), uses stack-based full-screen navigation:
+ * conversations list is the home screen, sub-pages render full-screen with
+ * a back button in their header. See docs/MOBILE_NAV_SPEC.md.
  *
  * Accessibility:
  *  - Skip-nav link at top (visible on focus via .sr-only:focus)
  *  - Sidebar is <nav aria-label="Conversations"> (inside ConversationList)
  *  - Main content area is <main aria-label="Chat">
- *  - Mobile Sheet uses a Radix Dialog — focus-trapping and aria-modal
- *    are inherited from Radix automatically.
  */
 import { ReactNode, useState, useEffect, useRef } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { LogOut, Settings, Puzzle, Palette, ScrollText, Sun, Moon, CheckCheck, PauseCircle, Bell, TriangleAlert } from 'lucide-react'
-import { useChatStore } from '../store'
 import { useTheme } from '../hooks/useTheme'
 import { usePinnedSettings } from '../hooks/usePinnedSettings'
+import { useSwipeBack } from '../hooks/useSwipeBack'
 import { SlidingHighlight } from './SlidingHighlight'
 import { ConversationList } from './ConversationList'
 import { SlotRenderer } from '../plugins/SlotRenderer'
 import { useOnline } from '../hooks/useOnline'
 import { fetchConversations, markAllSeen, getFuseStatus } from '../api'
-import {
-  Sheet,
-  SheetContent,
-  SheetTitle,
-} from '@/components/ui/sheet'
 
 interface LayoutProps {
   children: ReactNode
 }
 
 function SidebarContent() {
-  const setSidebarOpen = useChatStore((s) => s.setSidebarOpen)
   const isOnline = useOnline()
   const { themeMode, setThemeMode } = useTheme()
   const qc = useQueryClient()
@@ -180,14 +173,6 @@ function SidebarContent() {
 
   return (
     <div className="flex flex-col h-full bg-sidebar-bg">
-      {/* Mobile close button — hidden on desktop, sits in top-right corner */}
-      <button
-        className="md:hidden self-end mt-2 mr-3 text-muted-foreground hover:text-foreground"
-        onClick={() => setSidebarOpen(false)}
-        aria-label="Close sidebar"
-      >
-        &#x2715;
-      </button>
       {/* Conversation list — starts immediately, no header */}
       <div className="flex-1 overflow-y-auto overscroll-contain">
         <ConversationList />
@@ -386,7 +371,11 @@ function LockoutTopBanner() {
 }
 
 export function Layout({ children }: LayoutProps) {
-  const { sidebarOpen, setSidebarOpen } = useChatStore()
+  const location = useLocation()
+  const isHome = location.pathname === '/'
+
+  // Swipe-from-left-edge navigates back to '/' on mobile sub-pages
+  useSwipeBack(!isHome)
 
   return (
     <div className="flex flex-col h-screen w-screen overflow-hidden bg-background text-foreground">
@@ -415,36 +404,21 @@ export function Layout({ children }: LayoutProps) {
         <SidebarContent />
       </aside>
 
-      {/* ── Mobile sidebar — shadcn Sheet ── */}
-      <Sheet open={sidebarOpen} onOpenChange={setSidebarOpen}>
-        <SheetContent
-          side="left"
-          className="p-0 w-[var(--sidebar-width)] border-r-[var(--border-width)] border-border bg-sidebar-bg
-                     [&>button]:hidden"
+      {/* ── Mobile: full-screen conversations list when at / ── */}
+      {isHome && (
+        <div
+          className="md:hidden flex flex-col flex-1 min-w-0 h-full overflow-hidden bg-sidebar-bg"
+          style={{ backgroundImage: 'var(--sidebar-bg-image)' }}
         >
-          {/* SheetTitle is required by Radix for aria-labelledby */}
-          <SheetTitle className="sr-only">Conversations</SheetTitle>
           <SidebarContent />
-        </SheetContent>
-      </Sheet>
+        </div>
+      )}
 
-      {/* ── Main content area ── */}
+      {/* ── Main content area (desktop always, mobile only on sub-pages) ── */}
       <main
         aria-label="Chat"
-        className="flex-1 flex flex-col min-w-0 h-full overflow-hidden"
+        className={`flex-1 flex flex-col min-w-0 h-full overflow-hidden ${isHome ? 'hidden md:flex' : ''}`}
       >
-        {/* Mobile top bar */}
-        <div className="md:hidden flex items-center px-3 py-2 bg-sidebar-bg border-b border-border">
-          <button
-            className="text-muted-foreground hover:text-foreground mr-3"
-            onClick={() => setSidebarOpen(true)}
-            aria-label="Open sidebar"
-          >
-            &#9776;
-          </button>
-          <span className="font-semibold text-primary">Chatwire</span>
-        </div>
-
         {children}
       </main>
       </div>{/* end app shell */}

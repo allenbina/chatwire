@@ -7,7 +7,8 @@
  * and /api/ui/* endpoints.
  */
 import { useState, useRef, useEffect } from 'react'
-import { LogOut, Pin, PinOff } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { ChevronLeft, LogOut, Pin, PinOff } from 'lucide-react'
 import { usePinnedSettings, type PinnableKey } from '../hooks/usePinnedSettings'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useLocation } from 'react-router-dom'
@@ -2958,16 +2959,13 @@ export function SettingsPage() {
         {/* Header */}
         <header className="flex items-center gap-2 px-4 py-3 border-b border-border
                            bg-muted flex-shrink-0">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => navigate(-1)}
-            aria-label="back to conversations"
-            className="p-2 md:hidden"
+          <Link
+            to="/"
+            className="md:hidden p-1 -ml-2 text-muted-foreground hover:text-foreground transition-colors"
+            aria-label="Back to conversations"
           >
-            ‹
-          </Button>
+            <ChevronLeft style={{ width: 'var(--icon-size-md)', height: 'var(--icon-size-md)' }} />
+          </Link>
           <h2 className="text-sm font-semibold text-foreground">Settings</h2>
         </header>
 

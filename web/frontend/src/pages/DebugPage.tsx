@@ -6,8 +6,9 @@
  * Route: /debug  (lazy-loaded from App.tsx)
  */
 
+import { Link } from 'react-router-dom'
 import {
-  Bell, Check, ChevronDown, ChevronRight, ChevronUp, Circle,
+  Bell, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Circle,
   CircleCheck, ImagePlus, Info, LoaderCircle, LogOut, Moon,
   OctagonX, Palette, PauseCircle, Pin, PinOff, Puzzle,
   ScrollText, Send, Settings, ShieldAlert, Smile, Sun,
@@ -258,8 +259,19 @@ export function DebugPage() {
   const tapbackEmojis = ['❤️', '👍', '👎', '😂', '‼️', '❓']
 
   return (
-    <div className="min-h-screen bg-background text-foreground p-8 max-w-5xl mx-auto">
-      <h1 className="text-2xl font-bold mb-2">Style Guide</h1>
+    <div className="min-h-screen bg-background text-foreground max-w-5xl mx-auto">
+      {/* Header with mobile back button */}
+      <div className="flex items-center gap-3 px-4 py-3 border-b border-border bg-background md:border-0 md:px-8 md:pt-8 md:pb-0">
+        <Link
+          to="/"
+          className="md:hidden p-1 -ml-2 text-muted-foreground hover:text-foreground transition-colors"
+          aria-label="Back to conversations"
+        >
+          <ChevronLeft style={{ width: 'var(--icon-size-md)', height: 'var(--icon-size-md)' }} />
+        </Link>
+        <h1 className="text-2xl font-bold">Style Guide</h1>
+      </div>
+      <div className="p-8 pt-4 md:pt-2">
       <p className="text-sm text-muted-foreground mb-8">
         Current scheme: <code className="text-primary">{document.documentElement.getAttribute('data-theme') ?? 'dracula'}</code>
         {' '}&middot;{' '}
@@ -905,6 +917,7 @@ export function DebugPage() {
       <div className="mt-12 pt-4 border-t border-border text-xs text-muted-foreground">
         Switch themes from <a href="/settings" className="text-primary underline">Settings</a> to see this page update live.
       </div>
+      </div>{/* end content wrapper */}
     </div>
   )
 }
