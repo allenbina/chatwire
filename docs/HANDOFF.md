@@ -1,8 +1,52 @@
-# Handoff — Phase 86: SettingsPage Vitest tests
+# Handoff — Phase 87: Debug page refresh + mobile nav spec
 
-> Phase 86 session shipped (2026-05-13, commit 153e48c).
-> 1409 pytest / 511 Vitest / 29 mobile jest — all green.
-> mbair running v1.14.0 (git+ssh, Phase 73 code, healthy). No code change — no redeploy needed.
+> Phase 87 session shipped (2026-05-15).
+> 1409 pytest / 511 Vitest / 29 mobile jest — all green (no test changes this phase).
+> mbair running v1.14.0 (git+ssh, Phase 73 code, healthy). Frontend-only change — redeploy needed.
+
+## §0 What shipped in Phase 87 (2026-05-15)
+
+### Debug page: reaction panel refresh
+
+Updated the Reaction Panel section in `DebugPage.tsx` to match the real
+`ReactionPanel.tsx` component:
+
+- 8-column grid layout (was flex)
+- `1.75rem` emoji size with `aspect-square` (was `var(--font-size-message)` + `2.2em`)
+- `☺` for "more reactions" button (was `+`)
+- `var(--icon-size-md)` / `var(--icon-stroke)` on all action SVGs (was hardcoded)
+- Font size on action rows uses `var(--font-size-message)` (was `text-sm`)
+- Added existing reactions summary section (Loved, Laughed with sample senders)
+- Added edit mode panel (input + Save/Cancel)
+
+### Mobile navigation spec
+
+Wrote `docs/MOBILE_NAV_SPEC.md` — full design spec for replacing the hamburger +
+Sheet drawer mobile navigation with a stack-based full-screen model:
+
+- Conversations list = home screen (full-screen, no header)
+- Every sub-page (chat, settings, logs, plugins, debug) gets a `←` back button
+  in its header on mobile (`md:hidden`), navigating to `/`
+- Swipe-from-left-edge gesture as alternative back action
+- Remove hamburger, "Chatwire" branding bar, Sheet drawer, and inconsistent
+  `← Back` text links
+- Desktop layout unchanged
+- Route-based navigation (not state-based) — browser back button works for free
+
+### CF routing investigation (not resolved)
+
+Investigated why `messages.allenbina.uk` shows "Failed to load conversations"
+while Tailscale direct works fine. Findings:
+
+- mbair port 8723 (dev.chatwire.web) serves React SPA correctly
+- mbair port 8725 (rogue dev server since May 7) serves old htmx v0.5.1
+- Cloudflared config points to 8723 (correct)
+- CF Access policy is correct (allenbina@gmail.com, allenfrijole@gmail.com)
+- Server returns correct JSON for `/healthz` and `/api/ui/conversations`
+- Most likely cause: CF edge caching stale `/sw.js` (service worker served
+  without Cache-Control headers). Needs cache purge (CF API token lacks
+  purge permission) + adding `Cache-Control: no-cache` to SW response.
+- The rogue 8725 server should be killed: `ssh mbair "kill 28802"`
 
 ## §1 Current state
 
@@ -82,7 +126,22 @@ Vitest: 391 → 426 (+35). All tests green.
 
 None.
 
-## §4 Follow-ups (Phase 87+ candidates)
+## §4 Follow-ups (Phase 88+ candidates)
+
+**Mobile navigation redesign** (spec ready — `docs/MOBILE_NAV_SPEC.md`):
+- Stack-based full-screen nav for mobile: conversations list as home, back button
+  in every sub-page header, swipe-from-left-edge gesture.
+- Changes: Layout.tsx (remove hamburger/Sheet, route-based mobile view switching),
+  ChatPage/SettingsPage/LogsPage/PluginsPage/DebugPage (add MobileBackButton),
+  new useSwipeBack hook.
+- Desktop layout unchanged.
+
+**CF routing fix for messages.allenbina.uk**:
+- Add `Cache-Control: no-cache` to `/sw.js` and `/registerSW.js` responses in
+  `web/main.py` (the `_make_pwa_route` loop, ~line 3560 in pipx version).
+- Purge CF cache for messages.allenbina.uk (need CF API token with purge permission,
+  or do it manually in the CF dashboard).
+- Kill rogue dev server: `ssh mbair "kill 28802"` (port 8725, old htmx v0.5.1).
 
 **Edited messages — history popover** (research needed):
 - Blocker: mbair is macOS 12 — no `date_edited` column. Needs macOS 13+ hardware
@@ -337,12 +396,18 @@ Read docs/HANDOFF.md in full. This is your state file.
 
 git pull first — there may be commits from an interactive session.
 
-STATE: Phase 86 shipped (SettingsPage — 45 Vitest tests for automation rules +
-AccentColorPicker + PasswordSection).
+STATE: Phase 87 shipped (debug page reaction panel refresh + mobile nav spec).
 1409 pytest / 511 Vitest / 29 mobile jest — all green.
-mbair running v1.14.0 (git+ssh, Phase 73 code, healthy). No redeploy needed.
+mbair running v1.14.0 (git+ssh, Phase 73 code, healthy). Redeploy needed for
+debug page changes.
 Public repo allenbina/chatwire: synced through Phase 77 (commit 21e947a).
-Phases 78–86 were test-only — sync public repo when next code change ships.
+Phases 78–87: test-only + debug page + spec — sync public repo when next
+user-facing code change ships.
+
+PRIORITY: Mobile navigation redesign (spec at docs/MOBILE_NAV_SPEC.md).
+  Read the spec first. Implementation touches Layout.tsx, ChatPage, SettingsPage,
+  LogsPage, PluginsPage, DebugPage, and adds a useSwipeBack hook.
+  Desktop layout is unchanged.
 
 Key blockers:
   - Edit history popover (#59 follow-up): mbair is macOS 12 — no date_edited column.
@@ -350,8 +415,11 @@ Key blockers:
   - PyPI plugin publishing: requires TWINE_TOKEN env var or ~/.pypirc with API token.
     chatwire-theme-rosepine, chatwire-mqtt, chatwire-ha, chatwire-xmpp not on PyPI.
     Marketplace Install button will fail at pip until published.
+  - CF routing (messages.allenbina.uk): needs CF cache purge + Cache-Control on SW
+    responses. See §4 for details.
 
 Good next candidates (no blockers):
+  - Mobile nav redesign (spec ready, high priority)
   - ChatPage.tsx tests (complex — mock heavily or pick sub-sections)
   - SettingsPage remaining sections (AutomationsSection dialog/form UI, ThemeSection, etc.)
   - Any §4 item that fits in one session.
