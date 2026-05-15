@@ -97,10 +97,15 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0, ventur
   }, [data])
 
   // Reset state when the conversation changes
+  // Track whether this is the first data load for the current handle —
+  // always scroll to bottom on first load regardless of atBottomRef.
+  const firstLoadRef = useRef(true)
+
   useEffect(() => {
     setOlderMsgs([])
     setHasMore(false)
     atBottomRef.current = true
+    firstLoadRef.current = true
   }, [handle])
 
   const recentMessages: Message[] = data?.messages ?? []
@@ -161,10 +166,12 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0, ventur
   }
 
   // ---------------------------------------------------------------------------
-  // Scroll to bottom on new messages
+  // Scroll to bottom on new messages (and always on first load)
   // ---------------------------------------------------------------------------
   useEffect(() => {
-    if (atBottomRef.current && allMessages.length > 0) {
+    if (allMessages.length === 0) return
+    if (firstLoadRef.current || atBottomRef.current) {
+      firstLoadRef.current = false
       bottomRef.current?.scrollIntoView?.({ block: 'end' })
       const lastRowid = allMessages[allMessages.length - 1]?.rowid
       if (lastRowid) markSeen(handle, lastRowid)

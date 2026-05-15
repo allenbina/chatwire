@@ -53,6 +53,7 @@ export function ReactionPanel({
   // the 200ms hover timer opens the panel on every plain tap.
   const recentTouchRef = useRef(false)
   const recentTouchTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const cleanupRef = useRef<(() => void) | null>(null)
 
   const closePanel = useCallback(() => {
     setOpen(false)
@@ -60,12 +61,32 @@ export function ReactionPanel({
     setEditMode(false)
   }, [])
 
-  // Close on scroll — message list scrolling should dismiss the panel
+  // Close on outside tap or scroll
   useEffect(() => {
     if (!open) return
-    const handler = () => closePanel()
-    window.addEventListener('scroll', handler, { capture: true, passive: true })
-    return () => window.removeEventListener('scroll', handler, { capture: true })
+    // Small delay so the opening touch doesn't immediately dismiss
+    const timer = setTimeout(() => {
+      function handleOutsideTouch(e: TouchEvent | MouseEvent) {
+        // If the tap is inside the popover content, let it through
+        const target = e.target as HTMLElement
+        if (target.closest?.('[data-reaction-panel-content]')) return
+        closePanel()
+      }
+      function handleScroll() { closePanel() }
+      document.addEventListener('touchstart', handleOutsideTouch, { passive: true })
+      document.addEventListener('mousedown', handleOutsideTouch)
+      window.addEventListener('scroll', handleScroll, { capture: true, passive: true })
+      cleanupRef.current = () => {
+        document.removeEventListener('touchstart', handleOutsideTouch)
+        document.removeEventListener('mousedown', handleOutsideTouch)
+        window.removeEventListener('scroll', handleScroll, { capture: true })
+      }
+    }, 100)
+    return () => {
+      clearTimeout(timer)
+      cleanupRef.current?.()
+      cleanupRef.current = null
+    }
   }, [open, closePanel])
 
   // --- Desktop hover handlers (suppressed after touch) ---
@@ -212,14 +233,8 @@ export function ReactionPanel({
 
       {open && (
         <PopoverPrimitive.Portal>
-          {/* Invisible backdrop — tapping outside the panel closes it */}
-          <div
-            className="fixed inset-0 z-40"
-            onClick={closePanel}
-            onTouchStart={closePanel}
-            aria-hidden="true"
-          />
           <PopoverPrimitive.Content
+            data-reaction-panel-content
             side="top"
             align={fromMe ? 'end' : 'start'}
             collisionPadding={16}
