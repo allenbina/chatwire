@@ -17,6 +17,7 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
+import { toast } from 'sonner'
 import { EmojiPicker } from '@/components/emoji'
 
 // ---------------------------------------------------------------------------
@@ -910,6 +911,38 @@ export function DebugPage() {
               {getComputedStyle(document.documentElement).getPropertyValue('--header-bg-image').trim() || '(empty)'}
             </span>
           </div>
+        </div>
+      </Section>
+
+      {/* ── Toasts (Sonner) ── */}
+      <Section title="Toasts (Sonner)">
+        <p className="text-xs text-muted-foreground mb-3">
+          Themed via scheme vars: bg-background, text-foreground, border-border.
+          Action button uses bg-primary / text-primary-foreground.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" onClick={() => toast.success('Settings saved.')}>
+            Success
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => toast.error('Failed to send message.')}>
+            Error
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => toast.info('3 new messages')}>
+            Info
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => toast.warning('Connection unstable')}>
+            Warning
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => toast('App updated in background', {
+            description: 'Reload to activate the new version.',
+            duration: Infinity,
+            action: { label: 'Reload', onClick: () => {} },
+          })}>
+            Persistent + Action
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => toast('Copied to clipboard')}>
+            Default
+          </Button>
         </div>
       </Section>
 
