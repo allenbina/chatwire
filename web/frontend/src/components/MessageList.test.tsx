@@ -162,7 +162,7 @@ describe('MessageList', () => {
       expect(screen.getByText('Check spacing')).toBeInTheDocument()
     })
 
-    const rowDiv = container.querySelector('[data-index="0"]')
+    const rowDiv = container.querySelector('[data-rowid]')
     expect(rowDiv).not.toBeNull()
     const style = rowDiv!.getAttribute('style')!
     expect(style).toContain('--spacing-message')

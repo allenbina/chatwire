@@ -14,6 +14,10 @@
 import { render, screen, waitFor, fireEvent } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+
+const { mockedToast } = vi.hoisted(() => ({ mockedToast: vi.fn() }))
+vi.mock('sonner', () => ({ toast: mockedToast }))
+
 import { UpdateBanner } from './UpdateBanner'
 
 // ---------------------------------------------------------------------------
@@ -229,60 +233,39 @@ describe('UpdateBanner — service-worker update banner', () => {
     })
   }
 
-  it('shows the SW update banner after controllerchange fires', async () => {
+  it('fires a persistent toast after controllerchange', async () => {
     stubFetch('1.14.0', null)
     renderBanner()
     fireSWControllerChange()
     await waitFor(() =>
-      expect(screen.getByText(/app updated in background/i)).toBeTruthy(),
+      expect(mockedToast).toHaveBeenCalledWith(
+        'App updated in background',
+        expect.objectContaining({ duration: Infinity }),
+      ),
     )
   })
 
-  it('SW banner shows a Reload button', async () => {
+  it('toast includes a Reload action', async () => {
     stubFetch('1.14.0', null)
     renderBanner()
     fireSWControllerChange()
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: /reload/i })).toBeTruthy(),
+      expect(mockedToast).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({
+          action: expect.objectContaining({ label: 'Reload' }),
+        }),
+      ),
     )
   })
 
-  it('Reload button calls window.location.reload', async () => {
-    stubFetch('1.14.0', null)
-    const reloadSpy = vi.fn()
-    Object.defineProperty(window, 'location', {
-      value: { reload: reloadSpy },
-      writable: true,
-      configurable: true,
-    })
-    renderBanner()
-    fireSWControllerChange()
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: /reload/i })).toBeTruthy(),
-    )
-    fireEvent.click(screen.getByRole('button', { name: /reload/i }))
-    expect(reloadSpy).toHaveBeenCalledOnce()
-  })
-
-  it('SW banner has role="status" for accessibility', async () => {
+  it('fires toast only once even if controllerchange fires twice', async () => {
     stubFetch('1.14.0', null)
     renderBanner()
     fireSWControllerChange()
-    await waitFor(() =>
-      expect(screen.getByRole('status')).toBeTruthy(),
-    )
-  })
-
-  it('SW banner takes priority over the GitHub release banner', async () => {
-    stubFetch('1.14.0', 'v1.15.0')
-    renderBanner()
-    // Wait for both queries to settle, then fire the SW event
-    await new Promise((r) => setTimeout(r, 50))
     fireSWControllerChange()
     await waitFor(() =>
-      expect(screen.getByText(/app updated in background/i)).toBeTruthy(),
+      expect(mockedToast).toHaveBeenCalledOnce(),
     )
-    // GitHub release text should not be visible
-    expect(screen.queryByText(/1\.15\.0 is available/i)).toBeNull()
   })
 })
