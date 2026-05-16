@@ -127,7 +127,7 @@ class ContentFilterIntegration:
     """Built-in integration that replaces filtered words with emoji."""
 
     NAME = "content_filter"
-    TIER = "official"  # Ships built-in but is optional — user can disable.
+    TIER = "core"  # System-level text transform; needs raw text before other plugins.
     DISPLAY_NAME = "Content Filter"
     DESCRIPTION = (
         "Replace words/phrases in inbound messages with emoji. "
