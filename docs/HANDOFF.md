@@ -106,14 +106,16 @@ while Tailscale direct works fine. Findings:
 
 ## §1 Current state
 
-- **mbair**: commit e45cdf4 (Phase 73) deployed and healthy (`/healthz` → ok, v1.14.0).
-- **chatwire-theme-rosepine**: installed on mbair from git+ssh;
-  `GET /api/ui/plugin-themes` returns all 3 variants.
+- **mbair**: commit 6aa473f (Phase 90) deployed and healthy (`/healthz` → ok, v1778912535).
+- **chatwire-theme-rosepine**: installed on mbair from git+ssh.
 - **chatwire-plugins registry**: 9 plugins live on GitHub (`allenbina/chatwire-plugins`).
-- **Tests**: 1409 pytest / 511 Vitest / 29 mobile jest — all green.
+- **Tests**: 1409 pytest / 459 Vitest / 29 mobile jest — all green (1 pre-existing App.test.tsx jsdom failure: HTMLMediaElement.play).
 - **PyPI**: v1.14.0 (plugins not yet on PyPI).
 - **Public repo (allenbina/chatwire)**: synced through Phase 77 (commit 21e947a, 2026-05-13).
-  Phases 78–86 are test-only — public sync deferred (no user-facing change).
+  Phases 78–90 not yet synced.
+- **Settings accordion (7 sections)**: Self handles, Whitelist, Appearance, Notifications, Content Filter, Advanced (port/bind/proxy + API keys + image cache), Password.
+- **Core integrations (hidden from Plugins page)**: content_filter (Settings section built), mcp (Settings section NOT yet built — see §4).
+- **Content filter word lists**: 1,834 words across 12 categories (expanded from ~150 via words/cuss MIT).
 
 ## §2 What shipped in Phase 86 (2026-05-13)
 
@@ -180,23 +182,26 @@ Vitest: 391 → 426 (+35). All tests green.
 
 ## §3 Open bugs
 
-None.
+- Ghost bubble reply quote rendering regression — 0.75em border-radius fix deployed
+  but user reported it "went back to the original issue." Needs screenshot + re-examination.
 
-## §4 Follow-ups (Phase 88+ candidates)
+## §4 Follow-ups (Phase 91+ candidates)
 
-**Mobile navigation redesign** (spec ready — `docs/MOBILE_NAV_SPEC.md`):
-- Stack-based full-screen nav for mobile: conversations list as home, back button
-  in every sub-page header, swipe-from-left-edge gesture.
-- Changes: Layout.tsx (remove hamburger/Sheet, route-based mobile view switching),
-  ChatPage/SettingsPage/LogsPage/PluginsPage/DebugPage (add MobileBackButton),
-  new useSwipeBack hook.
-- Desktop layout unchanged.
+**MCP Settings section** (designed, not built — see memory/project_chatwire_mcp_flesh_out.md):
+- Add dedicated Settings accordion section for MCP (like Content Filter)
+- Stdio transport exists; add HTTP/SSE transport (~150 lines using mcp package)
+- API key auth for HTTP; per-tool enable/disable toggles
+- Show endpoint info + optional client setup snippets (Claude Code/Desktop/claude.ai)
+- Shares existing web server port (8723), inherits bind/proxy settings
+
+**Image performance Phase 2** (discussed, not started):
+- LQIP blur placeholders (20px inline base64, ~200 bytes each)
+- MEDIA_BASE_URL env var for configurable media origin (~35 lines)
+- WebP output from sips
 
 **CF routing fix for messages.allenbina.uk**:
-- Add `Cache-Control: no-cache` to `/sw.js` and `/registerSW.js` responses in
-  `web/main.py` (the `_make_pwa_route` loop, ~line 3560 in pipx version).
-- Purge CF cache for messages.allenbina.uk (need CF API token with purge permission,
-  or do it manually in the CF dashboard).
+- SW no-cache headers now set (Phase 89). May self-resolve after CF cache TTL expires.
+- Purge CF cache manually if still broken (dashboard or API token with purge permission).
 - Kill rogue dev server: `ssh mbair "kill 28802"` (port 8725, old htmx v0.5.1).
 
 **Edited messages — history popover** (research needed):
@@ -452,34 +457,28 @@ Read docs/HANDOFF.md in full. This is your state file.
 
 git pull first — there may be commits from an interactive session.
 
-STATE: Phase 89 shipped (image optimization + SW caching + cache management UI).
+STATE: Phase 90 shipped (settings consolidation + content filter + MCP tier change).
 1409 pytest / 459 Vitest / 29 mobile jest — all green (1 pre-existing jsdom failure).
-mbair running v1778908887 (git+ssh), healthy.
+mbair running v1778912535 (git+ssh), healthy.
 Public repo allenbina/chatwire: synced through Phase 77 (commit 21e947a).
-Phases 78–89 not yet synced — sync public repo when ready.
+Phases 78–90 not yet synced.
 
-IMAGE PERFORMANCE NEXT STEPS (from user discussion):
-  Phase 2 (medium-term):
-  - LQIP blur placeholders: generate tiny 20px blur-up placeholder as inline base64
-  - MEDIA_BASE_URL setting: env var for configurable media origin (~35 lines total)
-  - WebP output: switch sips thumbnail output to WebP for ~30% smaller files
-  Phase 3 (nice-to-have):
-  - S3/R2 upload support for CDN-grade performance (boto3)
-  - Pre-generate thumbnails on message ingest (via SSE/poll trigger)
+Settings accordion (7 sections): Self handles, Whitelist, Appearance, Notifications,
+Content Filter, Advanced (port/bind/proxy + API keys + image cache), Password.
+Core integrations hidden from Plugins page: content_filter (Settings built),
+mcp (Settings NOT yet built — see §4 and memory/project_chatwire_mcp_flesh_out.md).
+
+PRIORITY ITEMS (from user discussion):
+  1. MCP Settings section: Settings accordion with enable/disable, stdio + HTTP/SSE
+     transport, API key auth, per-tool toggles, endpoint display, client setup
+     snippets. Design doc at memory/project_chatwire_mcp_flesh_out.md.
+  2. Image perf Phase 2: LQIP blur placeholders, MEDIA_BASE_URL env var, WebP output.
+  3. RC1 gate: security audit + tech debt audit (memory/project_chatwire_rc1_gate.md).
 
 Key blockers:
-  - Edit history popover (#59 follow-up): mbair is macOS 12 — no date_edited column.
+  - Edit history popover (#59): mbair is macOS 12 — no date_edited column.
   - PyPI plugin publishing: requires TWINE_TOKEN.
-  - CF routing (messages.allenbina.uk): SW no-cache headers now set (Phase 89),
-    but CF cache purge still needed. May be resolved after next CF cache TTL expires.
-  - Ghost bubble reply quote rendering: 0.75em border-radius fix deployed but user
-    reported regression — needs re-examination with screenshot.
-
-Good next candidates (no blockers):
-  - LQIP blur placeholders (image perf Phase 2)
-  - MEDIA_BASE_URL env var (image perf Phase 2)
-  - ChatPage.tsx tests
-  - Any §4 item that fits in one session
+  - Ghost bubble reply quote: regression needs re-examination with screenshot.
 
 VISUAL QA NOTE: LockoutTopBanner, CooldownBanner icon, LockoutFooterNote,
 ChatPage header during lockout — require interactive mbair session.
