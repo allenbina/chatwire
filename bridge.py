@@ -72,6 +72,10 @@ SELF_HANDLES = {
 
 POLL_INTERVAL_S = float(os.environ.get("POLL_INTERVAL_S", "2"))
 
+# Heartbeat file — written each poll iteration so the web server can report
+# bridge liveness. Contains a single unix timestamp string.
+_HEARTBEAT_FILE = Path.home() / ".chatwire" / "bridge_heartbeat"
+
 # Optional observer/debug log: when set, every relayed inbound message and
 # successful outbound send is appended as one JSONL line. Not touched by
 # normal operation; safe to `tail -f` from a separate SSH session.
@@ -822,6 +826,16 @@ async def poll_loop(reader: ChatDBReader, integrations: list, conv_map: Conversa
                 await _fan_out(integrations, msg, conv_map, _contacts_ref, CFG)
         except Exception:
             log.exception("poll iteration failed; sleeping and retrying")
+
+        # Write heartbeat so /api/heartbeat can report bridge liveness.
+        try:
+            _HEARTBEAT_FILE.parent.mkdir(parents=True, exist_ok=True)
+            tmp = _HEARTBEAT_FILE.with_suffix(".tmp")
+            tmp.write_text(str(time.time()))
+            tmp.replace(_HEARTBEAT_FILE)
+        except Exception:
+            pass  # best-effort; don't crash the poll loop
+
         await asyncio.sleep(POLL_INTERVAL_S)
 
 

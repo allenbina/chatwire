@@ -282,6 +282,53 @@ async def healthz():
     return {"ok": True, "version": APP_VERSION, "release": RELEASE_VERSION}
 
 
+@app.get("/api/heartbeat")
+async def api_heartbeat():
+    """Detailed health check: web server alive + bridge liveness + last message."""
+    import time as _time
+    heartbeat_file = Path.home() / ".chatwire" / "bridge_heartbeat"
+    bridge_alive = False
+    last_heartbeat = None
+    try:
+        if heartbeat_file.exists():
+            ts = float(heartbeat_file.read_text().strip())
+            last_heartbeat = ts
+            # Bridge is alive if heartbeat was written within last 10 seconds
+            # (2× default poll interval of 2s, with generous margin)
+            bridge_alive = (_time.time() - ts) < 10.0
+    except (ValueError, OSError):
+        pass
+
+    # Last message timestamp from mirror.jsonl (tail last line)
+    last_message_ts = None
+    mirror_path = Path.home() / ".chatwire" / "mirror.jsonl"
+    try:
+        if mirror_path.exists() and mirror_path.stat().st_size > 0:
+            with open(mirror_path, "rb") as f:
+                # Seek to near end, read last line
+                f.seek(0, 2)
+                size = f.tell()
+                pos = max(0, size - 4096)
+                f.seek(pos)
+                lines = f.readlines()
+                if lines:
+                    last_line = lines[-1].strip()
+                    if last_line:
+                        import json as _json
+                        entry = _json.loads(last_line)
+                        last_message_ts = entry.get("ts") or entry.get("date")
+    except (OSError, ValueError, KeyError):
+        pass
+
+    return {
+        "ok": True,
+        "ts": _time.time(),
+        "bridge_alive": bridge_alive,
+        "last_heartbeat": last_heartbeat,
+        "last_message_ts": last_message_ts,
+    }
+
+
 @app.get("/version")
 async def version():
     return {"release": RELEASE_VERSION, "build": BUILD_ID}
