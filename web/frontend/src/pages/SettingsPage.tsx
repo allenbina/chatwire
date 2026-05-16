@@ -3239,17 +3239,10 @@ export function SettingsPage() {
                 </AccordionTrigger>
                 <AccordionContent className="px-5 py-4 bg-background text-sm text-foreground">
                   <AdvancedSection />
-                </AccordionContent>
-              </AccordionItem>
-
-              <AccordionItem value="api">
-                <AccordionTrigger className="px-5 py-4 font-medium text-sm text-foreground bg-muted hover:bg-accent hover:no-underline transition-colors">
-                  <span className="flex items-center gap-2">
-                    <CodeIcon />
-                    API
-                  </span>
-                </AccordionTrigger>
-                <AccordionContent className="px-5 py-4 bg-background text-sm text-foreground">
+                  <hr className="my-5 border-border" />
+                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">
+                    API Keys
+                  </p>
                   <ApiKeySection />
                 </AccordionContent>
               </AccordionItem>
