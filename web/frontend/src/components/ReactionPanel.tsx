@@ -217,8 +217,9 @@ export function ReactionPanel({
     }, 300)
   }
 
-  // On macOS < 13 (Ventura), no tapbacks/edit/unsend — skip the panel entirely
-  if (!ventura) return <>{children}</>
+  // On macOS < 13 (Ventura), tapback sending / edit / unsend are unavailable,
+  // but Copy and Reply still work — so we keep the panel and just hide
+  // the emoji row + edit/unsend actions (gated individually below).
 
   return (
     <PopoverPrimitive.Root open={open} onOpenChange={(v) => { if (!v) closePanel() }}>
@@ -283,7 +284,7 @@ export function ReactionPanel({
               </div>
             ) : (
               <>
-                {showPicker ? (
+                {ventura && showPicker ? (
                   /* --- Full emoji picker (replaces entire panel) --- */
                   <div>
                     <div className="flex items-center justify-between px-3 pt-2 pb-1">
@@ -305,7 +306,8 @@ export function ReactionPanel({
                   </div>
                 ) : (
                 <>
-                {/* --- Quick reactions row --- */}
+                {/* --- Quick reactions row (macOS 13+ only) --- */}
+                {ventura && (
                 <div
                   className="grid gap-0.5 px-1.5 pt-2 pb-1"
                   style={{ gridTemplateColumns: 'repeat(8, 1fr)' }}
@@ -334,6 +336,7 @@ export function ReactionPanel({
                   </button>
                   {/* Empty 8th cell for grid alignment */}
                 </div>
+                )}
 
                 {/* --- Action rows --- */}
                 <div className="flex flex-col py-1 min-w-[160px]" style={{ fontSize: 'var(--font-size-message)' }}>
