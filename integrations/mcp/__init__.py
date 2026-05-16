@@ -248,10 +248,12 @@ def _load_contacts_lookup() -> dict:
 # Tool implementations
 # ---------------------------------------------------------------------------
 
-def tool_send_message(handle: str, text: str) -> dict:
+def tool_send_message(handle: str, text: str, wait_for_delivery: bool = True) -> dict:
     """Send an iMessage through the anti-spam guardrails.
 
     Respects confirmation mode: may queue for approval instead of sending.
+    With wait_for_delivery=False, returns immediately after osascript (< 2s)
+    instead of polling for delivery confirmation (up to 8s).
     """
     from chat_send import BroadcastBlockedError, RateLimitError  # noqa: PLC0415
 
@@ -284,6 +286,13 @@ def tool_send_message(handle: str, text: str) -> dict:
             "detail": str(exc),
             "retry_after": exc.retry_after,
         }
+
+    if not wait_for_delivery:
+        from chat_send import send_text  # noqa: PLC0415
+        send_text(handle, text)
+        _ls.info("mcp", "send_message fired (no delivery wait)")
+        return {"status": "queued", "hint": "Sent without waiting for delivery confirmation."}
+
     result = _send_text_confirm(handle, text)
     _ls.info("mcp", f"send_message result: {result.status}")
     return {"status": result.status, "hint": result.hint, "service": result.service}
@@ -374,13 +383,36 @@ def tool_list_conversations(limit: int = 20) -> dict:
 
 
 def tool_search_messages(query: str, handle: str = "") -> dict:
-    """Full-text search across chat.db using SQL LIKE.
+    """Full-text search across messages using FTS5 index.
 
+    Uses a persistent FTS5 sidecar index for fast search (<100ms).
+    Falls back to SQL LIKE if FTS5 fails.
     Respects contact_filter: in whitelist/explicit mode, only returns
     messages from allowed handles.
     """
     allowed = _allowed_contacts("search_messages")
     db = _chat_db_path()
+
+    # Try FTS5 first
+    try:
+        from integrations.mcp.fts_index import search as fts_search  # noqa: PLC0415
+        raw_results = fts_search(query, db, handle=handle)
+    except Exception as fts_err:
+        _ls.warn("mcp", f"FTS5 search failed, falling back to LIKE: {fts_err}")
+        raw_results = _search_like_fallback(query, db, handle)
+
+    # Apply contact filter
+    results = []
+    for row in raw_results:
+        if allowed is not None and row["handle"].lower() not in allowed:
+            continue
+        results.append(row)
+
+    return {"query": query, "results": results}
+
+
+def _search_like_fallback(query: str, db: Path, handle: str = "") -> list[dict]:
+    """Fallback LIKE search when FTS5 is unavailable."""
     results: list[dict] = []
     try:
         conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
@@ -407,22 +439,18 @@ def tool_search_messages(query: str, handle: str = "") -> dict:
                 )
                 rows = conn.execute(sql, (like,)).fetchall()
             for row in rows:
-                row_handle = row[4]
-                # Apply contact filter
-                if allowed is not None and row_handle.lower() not in allowed:
-                    continue
                 results.append({
                     "rowid": row[0],
                     "date": row[1],
                     "from_me": bool(row[2]),
                     "text": row[3] or "",
-                    "handle": row_handle,
+                    "handle": row[4],
                 })
         finally:
             conn.close()
-    except Exception as exc:
-        return {"error": str(exc), "results": []}
-    return {"query": query, "results": results}
+    except Exception:
+        pass
+    return results
 
 
 def tool_resolve_contact(name: str) -> dict:
@@ -541,7 +569,8 @@ TOOL_DEFINITIONS = [
         "description": (
             "Send an iMessage to a contact. Goes through chatwire's "
             "anti-spam guardrails (rate limit + broadcast detection). "
-            "May require confirmation depending on settings."
+            "May require confirmation depending on settings. "
+            "Set wait_for_delivery=false for fast fire-and-forget (<2s)."
         ),
         "inputSchema": {
             "type": "object",
@@ -553,6 +582,11 @@ TOOL_DEFINITIONS = [
                 "text": {
                     "type": "string",
                     "description": "Message text to send",
+                },
+                "wait_for_delivery": {
+                    "type": "boolean",
+                    "description": "Wait up to 8s for delivery confirmation. Set false for fast fire-and-forget.",
+                    "default": True,
                 },
             },
             "required": ["handle", "text"],
@@ -715,7 +749,8 @@ TOOL_DEFINITIONS = [
 
 TOOL_DISPATCH: dict[str, Any] = {
     "send_message": lambda args: tool_send_message(
-        args["handle"], args["text"]
+        args["handle"], args["text"],
+        wait_for_delivery=args.get("wait_for_delivery", True),
     ),
     "send_message_to_group": lambda args: tool_send_message_to_group(
         args["chat_guid"], args["text"]

@@ -363,10 +363,20 @@ _src_conn: sqlite3.Connection | None = None
 
 _src_lock = __import__("threading").Lock()
 
+# Snapshot pooling: reuse the same in-memory copy for 2 seconds.
+# Eliminates redundant .backup() calls when multiple MCP tools fire
+# back-to-back in a single agent turn (~50ms per backup saved).
+_SNAPSHOT_TTL = 2.0
+_cached_snapshot: sqlite3.Connection | None = None
+_cached_snapshot_ts: float = 0.0
+
 
 def _snapshot() -> sqlite3.Connection:
-    global _src_conn
+    global _src_conn, _cached_snapshot, _cached_snapshot_ts
     with _src_lock:
+        now = time.time()
+        if _cached_snapshot is not None and (now - _cached_snapshot_ts) < _SNAPSHOT_TTL:
+            return _cached_snapshot
         if _src_conn is None:
             _src_conn = sqlite3.connect(
                 f"file:{CHAT_DB}?mode=ro", uri=True, check_same_thread=False
@@ -374,6 +384,8 @@ def _snapshot() -> sqlite3.Connection:
         mem = sqlite3.connect(":memory:")
         mem.row_factory = sqlite3.Row
         _src_conn.backup(mem)
+        _cached_snapshot = mem
+        _cached_snapshot_ts = now
         return mem
 
 

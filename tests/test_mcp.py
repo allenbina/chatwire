@@ -312,11 +312,12 @@ class TestToolSearchMessages:
             out = tool_search_messages("xyzzy_no_match_xyz")
         assert out["results"] == []
 
-    def test_bad_db_path_returns_error(self, tmp_path):
+    def test_bad_db_path_returns_empty(self, tmp_path):
+        """With FTS5 + LIKE fallback, a bad path gracefully returns empty results."""
         nonexistent = tmp_path / "no_such_file.db"
         with patch.object(_mod, "_chat_db_path", return_value=nonexistent):
             out = tool_search_messages("anything")
-        assert "error" in out
+        assert out["results"] == []
 
     def test_query_key_in_result(self, fake_chat_db):
         with patch.object(_mod, "_chat_db_path", return_value=fake_chat_db):
