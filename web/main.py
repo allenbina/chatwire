@@ -3476,10 +3476,18 @@ if _react_dist.is_dir():
                 if filename.endswith(".webmanifest")
                 else "application/javascript"
             )
+            # sw.js and registerSW.js must never be cached — stale SW
+            # causes white-page on hard refresh (precached index.html
+            # references asset hashes that no longer exist).
+            hdrs = (
+                {"Cache-Control": "no-cache, must-revalidate"}
+                if filename.endswith(".js")
+                else {}
+            )
 
             @app.get(f"/{filename}")
             async def _pwa_static_file() -> FileResponse:
-                return FileResponse(path, media_type=mime)
+                return FileResponse(path, media_type=mime, headers=hdrs)
             _pwa_static_file.__name__ = f"pwa_{filename.replace('.', '_')}"
 
         _make_pwa_route(_pwa_path, _pwa_file)
@@ -3487,8 +3495,13 @@ if _react_dist.is_dir():
     @app.get("/{path:path}")
     async def react_spa(request: Request, path: str = "") -> FileResponse:
         """Serve React SPA — all unmatched routes return index.html,
-        letting React Router handle client-side routing."""
-        return FileResponse(_react_dist / "index.html")
+        letting React Router handle client-side routing.
+        no-cache ensures the SW and browser always revalidate the shell
+        so a new build's asset hashes are picked up immediately."""
+        return FileResponse(
+            _react_dist / "index.html",
+            headers={"Cache-Control": "no-cache, must-revalidate"},
+        )
 
 
 def main():
