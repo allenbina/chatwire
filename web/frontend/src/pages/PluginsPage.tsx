@@ -878,7 +878,9 @@ export function PluginsPage() {
     (updatesData?.updates ?? []).map((u) => [u.name, u])
   )
 
-  const plugins = data?.plugins ?? []
+  // Core plugins (e.g. content_filter) have dedicated Settings sections —
+  // hide them from the Plugins page so only installable plugins appear.
+  const plugins = (data?.plugins ?? []).filter((p) => p.tier !== 'core')
   const filteredPlugins =
     installedFilter === 'theme'
       ? plugins.filter((p) => p.tags.includes('theme'))
