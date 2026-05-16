@@ -348,11 +348,11 @@ function ReplyQuote({
         onClick={() => onScrollTo?.(reply.rowid)}
         aria-label={`Reply to ${senderLabel}: ${reply.text || 'Photo'}`}
         className={[
-          'text-left rounded-lg px-3 py-1.5 max-w-[85%]',
+          'text-left px-4 py-2 max-w-[85%]',
           'hover:opacity-80 active:opacity-70 transition-opacity',
           ghostBg,
         ].join(' ')}
-        style={{ fontSize: '0.8em' }}
+        style={{ fontSize: '0.8em', borderRadius: 'var(--radius-bubble)' }}
       >
         {showSenderName && (
           <p className={['font-semibold truncate mb-0.5 text-[0.75em]', senderColor].join(' ')}>
