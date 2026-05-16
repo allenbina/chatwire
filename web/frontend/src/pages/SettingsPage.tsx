@@ -3475,10 +3475,11 @@ function McpSection() {
             </details>
             <details className="group">
               <summary className="text-sm cursor-pointer text-muted-foreground hover:text-foreground">
-                Claude Desktop
+                Claude Desktop / ChatGPT Desktop
               </summary>
               <div className="mt-2 bg-muted rounded-md p-3 font-mono text-xs overflow-x-auto whitespace-pre">
-{`// claude_desktop_config.json
+{`// Claude: claude_desktop_config.json
+// ChatGPT: settings → MCP servers
 {
   "mcpServers": {
     "chatwire": {
@@ -3491,10 +3492,12 @@ function McpSection() {
             </details>
             <details className="group">
               <summary className="text-sm cursor-pointer text-muted-foreground hover:text-foreground">
-                Cursor
+                Cursor / Windsurf / VS Code Copilot
               </summary>
               <div className="mt-2 bg-muted rounded-md p-3 font-mono text-xs overflow-x-auto whitespace-pre">
-{`// .cursor/mcp.json
+{`// Cursor:   .cursor/mcp.json
+// Windsurf: ~/.codeium/windsurf/mcp_config.json
+// VS Code:  settings → MCP servers
 {
   "mcpServers": {
     "chatwire": {
@@ -3503,6 +3506,24 @@ function McpSection() {
     }
   }
 }`}
+              </div>
+            </details>
+            <details className="group">
+              <summary className="text-sm cursor-pointer text-muted-foreground hover:text-foreground">
+                LM Studio / Local LLMs
+              </summary>
+              <div className="mt-2 bg-muted rounded-md p-3 font-mono text-xs overflow-x-auto whitespace-pre">
+{`// LM Studio: settings → MCP → add server
+// Same config shape:
+{
+  "mcpServers": {
+    "chatwire": {
+      "command": "chatwire",
+      "args": ["mcp"]
+    }
+  }
+}
+// Ollama: no native MCP — needs a bridge library`}
               </div>
             </details>
           </div>
