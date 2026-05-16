@@ -6,6 +6,35 @@
 
 ## §0 What shipped
 
+### Phase 90: Settings consolidation + content filter + MCP (2026-05-15)
+
+**Settings accordion consolidation:**
+- Merged API keys into Advanced section
+- Merged Plugins + Image Cache into Advanced section
+- Then removed Plugins from Settings entirely (dedicated /plugins page exists)
+- Final accordion: Self handles, Whitelist, Appearance, Notifications, Content Filter, Advanced, Password
+
+**Content filter → dedicated Settings section:**
+- Moved from Plugins page to its own Settings accordion with shield icon
+- 12 category checkboxes with descriptions and word counts
+- Custom words textarea, emoji pool, matching mode, scope selector
+- Expanded word lists from ~150 to ~1,834 total words (merged words/cuss MIT list + hand-curated topic supplements)
+- Added nested object rendering to SchemaForm (PluginsPage) for category toggles
+- Content filter stays core tier — hidden from Plugins page
+
+**MCP → core tier:**
+- Moved from official to core (needs raw chat.db access, too privileged for plugin tier)
+- Hidden from Plugins page alongside content_filter
+- Full MCP Settings section (transport, auth, tool gating) designed but not yet built — see memory/project_chatwire_mcp_flesh_out.md
+
+**Bug fixes:**
+- Missing inline SVG icons in SettingsPage causing white screen (ReferenceError on lazy-loaded chunk)
+- Reaction panel hidden on macOS <13 — now shows Copy/Reply, hides emoji row + Edit/Unsend
+- Installed plugin cards overflowing on narrow viewports
+- Core plugins hidden from Plugins page (only installable/uninstallable plugins shown)
+
+**RC1 gate established:** Security audit (first) + tech debt/consistency audit (second) — see memory/project_chatwire_rc1_gate.md
+
 ### Phase 89: Image optimization + SW caching (2026-05-15)
 
 **White page on hard refresh fix** (`afdcbcc`):
