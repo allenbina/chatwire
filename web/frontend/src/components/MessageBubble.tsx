@@ -572,9 +572,6 @@ export function MessageBubble({
                   fontSize: 'var(--font-size-message)',
                   borderRadius: 'var(--radius-bubble)',
                   boxShadow: 'var(--bubble-shadow)',
-                  ...(isMine
-                    ? { borderBottomRightRadius: 'var(--bubble-tail)' }
-                    : { borderBottomLeftRadius: 'var(--bubble-tail)' }),
                 }}
               >
                 {strippedText && (
