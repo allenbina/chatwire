@@ -3158,9 +3158,45 @@ export function CacheSection() {
 
 interface McpConfig {
   enabled: boolean
-  enabled_tools: string[]
   http_enabled: boolean
-  all_tools: string[]
+  contact_filter: string
+  confirmation_mode: string
+  send_allowed_contacts: string[]
+  read_window_days: number | null
+  pause_sends: boolean
+  scopes: string[]
+  tools: Record<string, { enabled?: boolean; confirmation?: string; contact_filter?: string }>
+  all_tools: { name: string; description: string }[]
+  available_scopes: string[]
+}
+
+// Send tools that show confirmation override
+const SEND_TOOLS = new Set(['send_message', 'send_message_to_group', 'confirm_send'])
+
+function McpToggle({ checked, onChange, label, description }: {
+  checked: boolean; onChange: () => void; label: string; description?: string
+}) {
+  return (
+    <div className="flex items-center justify-between">
+      <div>
+        <p className="text-sm font-medium">{label}</p>
+        {description && <p className="text-xs text-muted-foreground">{description}</p>}
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        onClick={onChange}
+        className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+          checked ? 'bg-primary' : 'bg-muted-foreground/30'
+        }`}
+      >
+        <span className={`inline-block h-4 w-4 rounded-full bg-white transition-transform ${
+          checked ? 'translate-x-6' : 'translate-x-1'
+        }`} />
+      </button>
+    </div>
+  )
 }
 
 function McpSection() {
@@ -3172,13 +3208,6 @@ function McpSection() {
       fetch('/api/ui/integrations/mcp/config', { credentials: 'same-origin' }).then((r) => r.json()),
     staleTime: 15_000,
   })
-
-  const [localTools, setLocalTools] = useState<string[] | null>(null)
-
-  // Sync local state when data loads
-  useEffect(() => {
-    if (data && localTools === null) setLocalTools(data.enabled_tools)
-  }, [data, localTools])
 
   const saveMutation = useMutation({
     mutationFn: (body: Partial<McpConfig>) =>
@@ -3195,141 +3224,239 @@ function McpSection() {
     onError: () => toast.error('Failed to save MCP settings.'),
   })
 
+  const [expandedTool, setExpandedTool] = useState<string | null>(null)
+
   if (isLoading || !data) return <p className="text-muted-foreground text-sm">Loading…</p>
 
-  const tools = localTools ?? data.enabled_tools
-  const allTools = data.all_tools
+  const save = (body: Partial<McpConfig>) => saveMutation.mutate(body)
 
-  const toggleTool = (name: string) => {
-    const next = tools.includes(name) ? tools.filter((t) => t !== name) : [...tools, name]
-    setLocalTools(next)
-    saveMutation.mutate({ enabled_tools: next })
+  const toggleScope = (scope: string) => {
+    const next = data.scopes.includes(scope)
+      ? data.scopes.filter((s) => s !== scope)
+      : [...data.scopes, scope]
+    save({ scopes: next })
   }
 
-  const toggleEnabled = () => {
-    saveMutation.mutate({ enabled: !data.enabled })
-  }
+  const toolConfig = (name: string) => data.tools[name] || {}
+  const isToolEnabled = (name: string) => toolConfig(name).enabled !== false
 
-  // Tool descriptions for display
-  const toolDescriptions: Record<string, string> = {
-    send_message: 'Send iMessages through anti-spam guardrails',
-    read_messages: 'Read recent messages for a conversation',
-    list_conversations: 'List active conversations with previews',
-    search_messages: 'Full-text search across message history',
+  const setToolConfig = (name: string, patch: Record<string, unknown>) => {
+    const updated = { ...data.tools, [name]: { ...toolConfig(name), ...patch } }
+    save({ tools: updated })
   }
 
   return (
     <div className="space-y-5">
-      {/* Enable/disable */}
-      <div className="flex items-center justify-between">
-        <div>
-          <p className="text-sm font-medium">Enable MCP server</p>
-          <p className="text-xs text-muted-foreground">
-            Expose chatwire as MCP tools for LLM agents
-          </p>
-        </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={data.enabled}
-          onClick={toggleEnabled}
-          className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-            data.enabled ? 'bg-primary' : 'bg-muted-foreground/30'
-          }`}
-        >
-          <span
-            className={`inline-block h-4 w-4 rounded-full bg-white transition-transform ${
-              data.enabled ? 'translate-x-6' : 'translate-x-1'
-            }`}
-          />
-        </button>
-      </div>
+      {/* Master enable */}
+      <McpToggle
+        checked={data.enabled}
+        onChange={() => save({ enabled: !data.enabled })}
+        label="Enable MCP server"
+        description="Expose chatwire as MCP tools for LLM agents"
+      />
 
       {data.enabled && (
         <>
-          {/* Tool toggles */}
-          <div className="space-y-2">
+          {/* ── MASTER DEFAULTS ── */}
+          <div className="space-y-4 border-t border-border pt-4">
             <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-              Exposed tools
+              Master defaults
             </p>
-            {allTools.map((name) => (
-              <label key={name} className="flex items-start gap-3 py-1.5 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={tools.includes(name)}
-                  onChange={() => toggleTool(name)}
-                  className="mt-0.5 rounded border-border"
-                />
-                <div>
-                  <p className="text-sm font-medium">{name}</p>
-                  {toolDescriptions[name] && (
-                    <p className="text-xs text-muted-foreground">{toolDescriptions[name]}</p>
-                  )}
-                </div>
-              </label>
-            ))}
-          </div>
 
-          {/* Stdio transport info */}
-          <div className="space-y-2">
-            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-              Transport — stdio
-            </p>
-            <p className="text-xs text-muted-foreground">
-              Local transport for Claude Code, Claude Desktop, Cursor, and other MCP clients.
-              Always available when MCP is enabled.
-            </p>
-            <div className="bg-muted rounded-md p-3 font-mono text-xs overflow-x-auto">
-              chatwire mcp
+            {/* Scopes */}
+            <div className="space-y-1.5">
+              <p className="text-xs text-muted-foreground">Granted scopes</p>
+              <div className="flex flex-wrap gap-2">
+                {data.available_scopes.map((scope) => (
+                  <label key={scope} className="flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={data.scopes.includes(scope)}
+                      onChange={() => toggleScope(scope)}
+                      className="rounded border-border"
+                    />
+                    <span className="text-xs font-mono">{scope}</span>
+                    {scope === 'mcp:send' && !data.scopes.includes(scope) && (
+                      <span className="text-[10px] text-amber-500 font-medium">OFF</span>
+                    )}
+                  </label>
+                ))}
+              </div>
             </div>
-          </div>
 
-          {/* HTTP/SSE transport */}
-          <div className="space-y-2">
-            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-              Transport — HTTP/SSE
-            </p>
-            <p className="text-xs text-muted-foreground">
-              Remote transport for web-based MCP clients. Requires an API key with the
-              &ldquo;mcp&rdquo; scope. Restart required after toggling.
-            </p>
+            {/* Contact filter */}
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium">Enable HTTP/SSE transport</p>
-                <p className="text-xs text-muted-foreground">
-                  Mount SSE endpoint at <code className="text-xs">/mcp/sse</code>
-                </p>
+                <p className="text-sm font-medium">Contact access</p>
+                <p className="text-xs text-muted-foreground">Which contacts MCP tools can see</p>
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={data.http_enabled}
-                onClick={() => saveMutation.mutate({ http_enabled: !data.http_enabled })}
-                className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                  data.http_enabled ? 'bg-primary' : 'bg-muted-foreground/30'
-                }`}
+              <select
+                value={data.contact_filter}
+                onChange={(e) => save({ contact_filter: e.target.value })}
+                className="text-sm bg-muted border border-border rounded-md px-2 py-1"
               >
-                <span
-                  className={`inline-block h-4 w-4 rounded-full bg-white transition-transform ${
-                    data.http_enabled ? 'translate-x-6' : 'translate-x-1'
-                  }`}
-                />
-              </button>
+                <option value="whitelist">Whitelist only</option>
+                <option value="all">All contacts</option>
+                <option value="explicit">Explicit list</option>
+              </select>
             </div>
+
+            {/* Confirmation mode */}
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium">Send confirmation</p>
+                <p className="text-xs text-muted-foreground">Require approval before sending</p>
+              </div>
+              <select
+                value={data.confirmation_mode}
+                onChange={(e) => save({ confirmation_mode: e.target.value })}
+                className="text-sm bg-muted border border-border rounded-md px-2 py-1"
+              >
+                <option value="never">Never (send immediately)</option>
+                <option value="contacts_only">Auto-approve allowed contacts</option>
+                <option value="always">Always require approval</option>
+              </select>
+            </div>
+
+            {/* Pause sends */}
+            <McpToggle
+              checked={data.pause_sends}
+              onChange={() => save({ pause_sends: !data.pause_sends })}
+              label="Pause all sends"
+              description="Emergency kill switch — blocks all MCP sends instantly"
+            />
+          </div>
+
+          {/* ── TRANSPORT ── */}
+          <div className="space-y-3 border-t border-border pt-4">
+            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+              Transport
+            </p>
+            <div className="space-y-1">
+              <p className="text-xs text-muted-foreground">stdio (always on)</p>
+              <div className="bg-muted rounded-md p-2 font-mono text-xs">chatwire mcp</div>
+            </div>
+            <McpToggle
+              checked={data.http_enabled}
+              onChange={() => save({ http_enabled: !data.http_enabled })}
+              label="HTTP/SSE transport"
+              description="Remote access — requires API key with mcp scope. Restart after toggling."
+            />
             {data.http_enabled && (
-              <div className="bg-muted rounded-md p-3 font-mono text-xs overflow-x-auto space-y-1">
-                <p>SSE: <code>{window.location.origin}/mcp/sse</code></p>
-                <p>POST: <code>{window.location.origin}/mcp/messages</code></p>
+              <div className="bg-muted rounded-md p-2 font-mono text-xs space-y-0.5">
+                <p>SSE: {window.location.origin}/mcp/sse</p>
+                <p>POST: {window.location.origin}/mcp/messages</p>
               </div>
             )}
           </div>
 
-          {/* Client setup snippets */}
-          <div className="space-y-2">
+          {/* ── TOOLS ── */}
+          <div className="space-y-1 border-t border-border pt-4">
+            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+              Tools
+            </p>
+            <p className="text-xs text-muted-foreground mb-2">
+              Enable/disable per tool. Expand for per-tool overrides.
+            </p>
+
+            {data.all_tools.map(({ name, description }) => {
+              const enabled = isToolEnabled(name)
+              const expanded = expandedTool === name
+              const tc = toolConfig(name)
+              return (
+                <div key={name} className="border border-border rounded-md overflow-hidden">
+                  {/* Tool header row */}
+                  <div className="flex items-center gap-2 px-3 py-2 bg-card">
+                    <button
+                      type="button"
+                      onClick={() => setExpandedTool(expanded ? null : name)}
+                      className="text-muted-foreground hover:text-foreground text-xs w-4"
+                      aria-label={expanded ? 'Collapse' : 'Expand'}
+                    >
+                      {expanded ? '▾' : '▸'}
+                    </button>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-mono truncate">{name}</p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={enabled}
+                      onClick={() => setToolConfig(name, { enabled: !enabled })}
+                      className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors shrink-0 ${
+                        enabled ? 'bg-primary' : 'bg-muted-foreground/30'
+                      }`}
+                    >
+                      <span className={`inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform ${
+                        enabled ? 'translate-x-[18px]' : 'translate-x-[3px]'
+                      }`} />
+                    </button>
+                  </div>
+
+                  {/* Expanded per-tool overrides */}
+                  {expanded && (
+                    <div className="px-3 py-2 bg-muted/50 border-t border-border space-y-2">
+                      <p className="text-xs text-muted-foreground">{description}</p>
+
+                      {/* Contact filter override */}
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs">Contact access</span>
+                        <select
+                          value={tc.contact_filter || 'inherit'}
+                          onChange={(e) => {
+                            const val = e.target.value
+                            if (val === 'inherit') {
+                              const { contact_filter: _, ...rest } = tc
+                              const updated = { ...data.tools, [name]: rest }
+                              save({ tools: updated })
+                            } else {
+                              setToolConfig(name, { contact_filter: val })
+                            }
+                          }}
+                          className="text-xs bg-background border border-border rounded px-1.5 py-0.5"
+                        >
+                          <option value="inherit">Inherit ({data.contact_filter})</option>
+                          <option value="whitelist">Whitelist only</option>
+                          <option value="all">All contacts</option>
+                        </select>
+                      </div>
+
+                      {/* Confirmation override (send tools only) */}
+                      {SEND_TOOLS.has(name) && (
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs">Confirmation</span>
+                          <select
+                            value={tc.confirmation || 'inherit'}
+                            onChange={(e) => {
+                              const val = e.target.value
+                              if (val === 'inherit') {
+                                const { confirmation: _, ...rest } = tc
+                                const updated = { ...data.tools, [name]: rest }
+                                save({ tools: updated })
+                              } else {
+                                setToolConfig(name, { confirmation: val })
+                              }
+                            }}
+                            className="text-xs bg-background border border-border rounded px-1.5 py-0.5"
+                          >
+                            <option value="inherit">Inherit ({data.confirmation_mode})</option>
+                            <option value="always">Always</option>
+                            <option value="never">Never</option>
+                          </select>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+
+          {/* ── CLIENT SETUP ── */}
+          <div className="space-y-2 border-t border-border pt-4">
             <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
               Client setup
             </p>
-
             <details className="group">
               <summary className="text-sm cursor-pointer text-muted-foreground hover:text-foreground">
                 Claude Code
@@ -3346,7 +3473,6 @@ function McpSection() {
 }`}
               </div>
             </details>
-
             <details className="group">
               <summary className="text-sm cursor-pointer text-muted-foreground hover:text-foreground">
                 Claude Desktop
@@ -3363,7 +3489,6 @@ function McpSection() {
 }`}
               </div>
             </details>
-
             <details className="group">
               <summary className="text-sm cursor-pointer text-muted-foreground hover:text-foreground">
                 Cursor
