@@ -32,31 +32,72 @@ def create_mcp_sse_app():
         /sse       — GET, SSE stream
         /messages  — POST, JSON-RPC input
 
+    Auth: every request must carry ``Authorization: Bearer cwk_...`` with
+    the ``mcp`` scope.  This is enforced by Starlette middleware on the
+    sub-app, independent of the global auth gate (so MCP HTTP always
+    requires a key, even when no password is configured).
+
     Raises ImportError if the ``mcp`` package is not installed.
     """
     from mcp.server import Server
     from mcp.server.sse import SseServerTransport
     import mcp.types as mcp_types
     from starlette.applications import Starlette
+    from starlette.middleware import Middleware
+    from starlette.requests import Request as StarletteRequest
+    from starlette.responses import JSONResponse as StarletteJSON
     from starlette.routing import Route
+    from starlette.types import ASGIApp, Receive, Scope, Send
 
-    from integrations.mcp import TOOL_DEFINITIONS, TOOL_DISPATCH
+    from integrations.mcp import (
+        TOOL_DEFINITIONS, TOOL_DISPATCH,
+        _is_tool_enabled, check_scope, _granted_scopes,
+    )
+
+    # ----- Auth middleware: require Bearer cwk_ with mcp scope -----
+    class _McpAuthMiddleware:
+        """ASGI middleware that rejects requests without a valid mcp-scoped key."""
+
+        def __init__(self, app: ASGIApp):
+            self.app = app
+
+        async def __call__(self, scope: Scope, receive: Receive, send: Send):
+            if scope["type"] not in ("http", "websocket"):
+                await self.app(scope, receive, send)
+                return
+            req = StarletteRequest(scope, receive, send)
+            auth_header = req.headers.get("authorization", "")
+            if not auth_header.startswith("Bearer "):
+                resp = StarletteJSON(
+                    {"detail": "MCP HTTP requires an API key."},
+                    status_code=401,
+                )
+                await resp(scope, receive, send)
+                return
+            from web.api_keys import authenticate_bearer
+            key = auth_header[len("Bearer "):]
+            entry = authenticate_bearer(key)
+            if entry is None:
+                resp = StarletteJSON({"detail": "Invalid API key."}, status_code=401)
+                await resp(scope, receive, send)
+                return
+            if "mcp" not in entry.scopes:
+                resp = StarletteJSON(
+                    {"detail": "API key lacks 'mcp' scope."},
+                    status_code=403,
+                )
+                await resp(scope, receive, send)
+                return
+            await self.app(scope, receive, send)
 
     server = Server("chatwire")
     # The endpoint arg tells the SSE stream where clients should POST.
     # After mounting at /mcp, the full path is /mcp/messages.
     sse = SseServerTransport("/mcp/messages")
 
-    def _enabled_tools() -> set:
-        """Read the currently-enabled tool list from config (hot-reload safe)."""
-        import config as _cfg
-        cfg = _cfg.load_config()
-        mcp = cfg.get("integrations", {}).get("mcp", {})
-        return set(mcp.get("enabled_tools", [t["name"] for t in TOOL_DEFINITIONS]))
-
     @server.list_tools()
     async def _list_tools():
-        enabled = _enabled_tools()
+        granted = _granted_scopes()
         return [
             mcp_types.Tool(
                 name=t["name"],
@@ -64,16 +105,19 @@ def create_mcp_sse_app():
                 inputSchema=t["inputSchema"],
             )
             for t in TOOL_DEFINITIONS
-            if t["name"] in enabled
+            if _is_tool_enabled(t["name"]) and check_scope(t["name"], granted) is None
         ]
 
     @server.call_tool()
     async def _call_tool(name: str, arguments: dict):
-        enabled = _enabled_tools()
-        if name not in enabled:
+        if not _is_tool_enabled(name):
             return [
                 mcp_types.TextContent(type="text", text=f"Tool disabled: {name}")
             ]
+        granted = _granted_scopes()
+        scope_err = check_scope(name, granted)
+        if scope_err:
+            return [mcp_types.TextContent(type="text", text=scope_err)]
         handler = TOOL_DISPATCH.get(name)
         if handler is None:
             return [

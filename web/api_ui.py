@@ -1888,6 +1888,13 @@ class McpConfigBody(BaseModel):
     enabled: Optional[bool] = None
     enabled_tools: Optional[List[str]] = None
     http_enabled: Optional[bool] = None
+    contact_filter: Optional[str] = None
+    confirmation_mode: Optional[str] = None
+    send_allowed_contacts: Optional[List[str]] = None
+    read_window_days: Optional[int] = None
+    pause_sends: Optional[bool] = None
+    scopes: Optional[List[str]] = None
+    tools: Optional[dict] = None
 
 
 @router.get("/integrations/mcp/config")
@@ -1897,14 +1904,20 @@ async def ui_mcp_config_get():
         import config as _cfg  # noqa: PLC0415
         cfg = _cfg.load_config()
         mcp = cfg.get("integrations", {}).get("mcp", {})
-        # Merge defaults
-        from integrations.mcp import TOOL_DEFINITIONS  # noqa: PLC0415
-        all_tools = [t["name"] for t in TOOL_DEFINITIONS]
+        from integrations.mcp import TOOL_DEFINITIONS, SCOPES  # noqa: PLC0415
+        all_tools = [{"name": t["name"], "description": t["description"]} for t in TOOL_DEFINITIONS]
         return {
             "enabled": mcp.get("enabled", False),
-            "enabled_tools": mcp.get("enabled_tools", all_tools),
             "http_enabled": mcp.get("http_enabled", False),
+            "contact_filter": mcp.get("contact_filter", "whitelist"),
+            "confirmation_mode": mcp.get("confirmation_mode", "never"),
+            "send_allowed_contacts": mcp.get("send_allowed_contacts", []),
+            "read_window_days": mcp.get("read_window_days", None),
+            "pause_sends": mcp.get("pause_sends", False),
+            "scopes": mcp.get("scopes", ["mcp:read", "mcp:contacts", "mcp:meta"]),
+            "tools": mcp.get("tools", {}),
             "all_tools": all_tools,
+            "available_scopes": list(SCOPES.keys()),
         }
 
     try:
@@ -1927,6 +1940,20 @@ async def ui_mcp_config_set(body: McpConfigBody):
             mcp["enabled_tools"] = body.enabled_tools
         if body.http_enabled is not None:
             mcp["http_enabled"] = body.http_enabled
+        if body.contact_filter is not None:
+            mcp["contact_filter"] = body.contact_filter
+        if body.confirmation_mode is not None:
+            mcp["confirmation_mode"] = body.confirmation_mode
+        if body.send_allowed_contacts is not None:
+            mcp["send_allowed_contacts"] = body.send_allowed_contacts
+        if body.read_window_days is not None:
+            mcp["read_window_days"] = body.read_window_days if body.read_window_days > 0 else None
+        if body.pause_sends is not None:
+            mcp["pause_sends"] = body.pause_sends
+        if body.scopes is not None:
+            mcp["scopes"] = body.scopes
+        if body.tools is not None:
+            mcp["tools"] = body.tools
         _cfg.save_config(cfg)
 
     try:
