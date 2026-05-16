@@ -183,7 +183,7 @@ describe('ExportDropdown', () => {
   })
 
   it('mousedown outside the dropdown closes the menu', () => {
-    const { container } = renderDropdown()
+    renderDropdown()
     fireEvent.click(screen.getByRole('button', { name: /export conversation/i }))
     expect(screen.getByRole('menu')).toBeTruthy()
 

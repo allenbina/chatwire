@@ -11,7 +11,7 @@ import { Link } from 'react-router-dom'
 import { ChevronLeft, LogOut, Pin, PinOff } from 'lucide-react'
 import { usePinnedSettings, type PinnableKey } from '../hooks/usePinnedSettings'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useNavigate, useLocation } from 'react-router-dom'
+import { useLocation } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Layout } from '../components/Layout'
 import {
@@ -80,7 +80,8 @@ function SettingsIcon() {
     </svg>
   )
 }
-function CodeIcon() {
+/** Code bracket icon — reserved for MCP/developer sections. */
+export function CodeIcon() {
   return (
     <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" strokeLinecap="round" strokeLinejoin="round">
       <polyline points="16 18 22 12 16 6" /><polyline points="8 6 2 12 8 18" />
@@ -2755,7 +2756,8 @@ const TIER_META: Record<PluginTier, { label: string; badge: string; dot: string;
   },
 }
 
-function TierBadge({ tier }: { tier: PluginTier }) {
+/** Plugin tier badge — reserved for future Settings use. */
+export function TierBadge({ tier }: { tier: PluginTier }) {
   const m = TIER_META[tier] ?? TIER_META.core
   return (
     <span
@@ -2890,11 +2892,11 @@ export function ContentFilterSection() {
   if (isLoading || !effective) return <p className="text-xs text-muted-foreground">Loading…</p>
 
   function updateField<K extends keyof ContentFilterConfig>(key: K, value: ContentFilterConfig[K]) {
-    setLocal((prev) => ({ ...effective, ...prev, [key]: value }))
+    setLocal((prev) => ({ ...effective, ...prev, [key]: value } as ContentFilterConfig))
   }
 
   function toggleCategory(cat: string) {
-    const cats = { ...(effective.categories ?? {}) }
+    const cats = { ...((effective as ContentFilterConfig).categories ?? {}) }
     cats[cat] = !cats[cat]
     updateField('categories', cats)
   }
@@ -3157,6 +3159,8 @@ export function CacheSection() {
 // ---------------------------------------------------------------------------
 
 interface McpConfig {
+  mcp_available: boolean
+  python_version: string
   enabled: boolean
   http_enabled: boolean
   contact_filter: string
@@ -3227,6 +3231,24 @@ function McpSection() {
   const [expandedTool, setExpandedTool] = useState<string | null>(null)
 
   if (isLoading || !data) return <p className="text-muted-foreground text-sm">Loading…</p>
+
+  if (!data.mcp_available) {
+    return (
+      <div className="space-y-3">
+        <div className="rounded-md border border-amber-500/30 bg-amber-500/10 p-3">
+          <p className="text-sm font-medium text-amber-700 dark:text-amber-400">
+            MCP requires the <code className="text-xs bg-muted px-1 py-0.5 rounded">mcp</code> package
+          </p>
+          <p className="text-xs text-muted-foreground mt-1">
+            Install it with: <code className="bg-muted px-1 py-0.5 rounded">pip install 'chatwire[mcp]'</code>
+          </p>
+          <p className="text-xs text-muted-foreground mt-1">
+            Python {data.python_version} detected. MCP requires Python 3.10+.
+          </p>
+        </div>
+      </div>
+    )
+  }
 
   const save = (body: Partial<McpConfig>) => saveMutation.mutate(body)
 
@@ -3538,7 +3560,6 @@ function McpSection() {
 // ---------------------------------------------------------------------------
 
 export function SettingsPage() {
-  const navigate = useNavigate()
   const location = useLocation()
 
   // Open the accordion section matching the URL hash on first render.

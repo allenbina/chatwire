@@ -103,6 +103,7 @@ beforeEach(() => {
   mockedApplyTheme.mockReset()
   mockedUseChatStore.mockReset()
   mockedUseChatStore.mockImplementation(
+    // @ts-expect-error — minimal mock: only clearOptimistic needed for this test
     (selector: (s: { clearOptimistic: typeof mockClearOptimistic }) => unknown) =>
       selector({ clearOptimistic: mockClearOptimistic }),
   )

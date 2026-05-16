@@ -59,6 +59,7 @@ interface SchemaProperty {
   'x-ui-placeholder'?: string
   minimum?: number
   maximum?: number
+  properties?: Record<string, SchemaProperty>
 }
 
 interface JsonSchema {
@@ -269,7 +270,7 @@ function SchemaForm({
             {def.type === 'object' && def.properties ? (
               /* Nested object — render each sub-property inline */
               <div className="space-y-2 pl-2 border-l-2 border-border">
-                {Object.entries(def.properties as Record<string, JsonSchema>).map(([subKey, subDef]) => {
+                {Object.entries(def.properties as Record<string, SchemaProperty>).map(([subKey, subDef]) => {
                   const subValue = ((value as Record<string, unknown> | undefined) ?? {})[subKey]
                   const subLabel = subDef.title ?? subKey
                   const subHint = subDef.description

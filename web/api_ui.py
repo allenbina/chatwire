@@ -1900,13 +1900,28 @@ class McpConfigBody(BaseModel):
 @router.get("/integrations/mcp/config")
 async def ui_mcp_config_get():
     """Return the current MCP integration config from config.json."""
+    def _mcp_available():
+        try:
+            import mcp as _mcp_pkg  # noqa: F401, PLC0415
+            return True
+        except ImportError:
+            return False
+
     def _get():
         import config as _cfg  # noqa: PLC0415
         cfg = _cfg.load_config()
         mcp = cfg.get("integrations", {}).get("mcp", {})
-        from integrations.mcp import TOOL_DEFINITIONS, SCOPES  # noqa: PLC0415
-        all_tools = [{"name": t["name"], "description": t["description"]} for t in TOOL_DEFINITIONS]
+        available = _mcp_available()
+        # Tool/scope metadata only available if mcp package is installed
+        all_tools = []
+        available_scopes = []
+        if available:
+            from integrations.mcp import TOOL_DEFINITIONS, SCOPES  # noqa: PLC0415
+            all_tools = [{"name": t["name"], "description": t["description"]} for t in TOOL_DEFINITIONS]
+            available_scopes = list(SCOPES.keys())
         return {
+            "mcp_available": available,
+            "python_version": f"{sys.version_info.major}.{sys.version_info.minor}",
             "enabled": mcp.get("enabled", False),
             "http_enabled": mcp.get("http_enabled", False),
             "contact_filter": mcp.get("contact_filter", "whitelist"),
@@ -1917,7 +1932,7 @@ async def ui_mcp_config_get():
             "scopes": mcp.get("scopes", ["mcp:read", "mcp:contacts", "mcp:meta"]),
             "tools": mcp.get("tools", {}),
             "all_tools": all_tools,
-            "available_scopes": list(SCOPES.keys()),
+            "available_scopes": available_scopes,
         }
 
     try:

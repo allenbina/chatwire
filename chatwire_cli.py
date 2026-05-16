@@ -39,7 +39,7 @@ DEFAULT_LOG_DIR = Path.home() / "Library" / "Logs" / "chatwire"
 LAUNCH_AGENTS_DIR = Path.home() / "Library" / "LaunchAgents"
 TEMPLATE_DIR = Path(__file__).resolve().parent / "templates" / "launchd"
 
-PLIST_NAMES = ("bridge", "web", "keepawake")
+PLIST_NAMES = ("bridge", "web")
 
 
 def _require_macos() -> None:
@@ -181,6 +181,12 @@ def cmd_install_agents(args: argparse.Namespace) -> int:
                 print(f"launchctl load failed for {path}: {stderr}", file=sys.stderr)
         else:
             print(f"loaded {path.name}")
+
+    print()
+    print("Keep-awake: chatwire needs your Mac awake to relay messages.")
+    print("Without a keep-awake tool, macOS will sleep and you can't chat,")
+    print("wire, or chatwire. We recommend Amphetamine (free, Mac App Store):")
+    print("https://apps.apple.com/app/amphetamine/id937984704")
     return 0
 
 
@@ -308,7 +314,18 @@ def run_doctor_checks() -> dict:
             "detail": f"{py_str} is below the 3.10 minimum — upgrade Python",
         })
 
-    # 3. Full Disk Access (critical)
+    # 3. MCP package (informational)
+    try:
+        import mcp as _mcp  # noqa: F401, PLC0415
+        checks.append({"label": "MCP package", "status": "ok", "detail": "installed"})
+    except ImportError:
+        checks.append({
+            "label": "MCP package",
+            "status": "info",
+            "detail": "not installed — install with: pip install 'chatwire[mcp]'",
+        })
+
+    # 4. Full Disk Access (critical)
     fda = probe_fda()
     checks.append({
         "label": "Full Disk Access",
@@ -628,13 +645,15 @@ def cmd_mcp(args: argparse.Namespace) -> int:
         sys.path.insert(0, str(repo_root))
     try:
         from integrations.mcp import run_stdio_server  # noqa: PLC0415
-    except ImportError as exc:
-        print(f"chatwire mcp: import error: {exc}", file=sys.stderr)
+    except ImportError:
+        print("chatwire mcp: MCP support requires the 'mcp' package.", file=sys.stderr)
+        print("Install it with: pip install 'chatwire[mcp]'", file=sys.stderr)
         return 1
     try:
         run_stdio_server()
     except ImportError as exc:
         print(f"chatwire mcp: {exc}", file=sys.stderr)
+        print("Install with: pip install 'chatwire[mcp]'", file=sys.stderr)
         return 1
     return 0
 

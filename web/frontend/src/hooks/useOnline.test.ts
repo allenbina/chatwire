@@ -9,7 +9,7 @@
  *   - Event listeners removed on unmount (no state update after unmount)
  *   - navigator.onLine=false at mount returns false initially
  */
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { useOnline } from './useOnline'
 
