@@ -1,10 +1,49 @@
-# Handoff — Phase 92: MCP v2
+# Handoff — Phase 93: Onboarding & Installation
 
-> Phase 92 session shipped (2026-05-16).
+> Phase 93 session shipped (2026-05-16).
 > 1161 pytest / 459 Vitest / 29 mobile jest — all green (1 pre-existing App.test.tsx jsdom failure: HTMLMediaElement.play).
 > mbair running v1778952714 (git+ssh), healthy.
 
 ## §0 What shipped
+
+### Phase 93: Onboarding & Installation (2026-05-16)
+
+**MCP version gating:**
+- `mcp` is now an optional extra: `pip install chatwire[mcp]`
+- API endpoint returns `mcp_available` + `python_version` fields
+- Frontend: amber warning banner when MCP package unavailable, all controls disabled
+- CLI: `chatwire mcp` prints helpful install message and exits 1 if package missing
+- `chatwire doctor` reports MCP package status (info level, not critical)
+
+**Keepawake service removed:**
+- Deleted `templates/launchd/keepawake.plist.template`
+- `PLIST_NAMES = ("bridge", "web")` — removed keepawake
+- `chatwire_toolbar.py` SERVICES updated to match
+- Amphetamine recommendation printed during `chatwire install-agents`
+
+**First-run wizard (`chatwire init`):**
+- Detects first run (no config.json) — prompts for self_handles
+- Auto-generates VAPID EC P-256 keypair via cryptography library
+- Writes config.json with 0o600 permissions
+- On macOS: offers to install launchd agents
+- Prints Amphetamine note, doctor hint, web UI URL
+- `chatwire setup` aliases to `chatwire init`
+- `main()` suggests `chatwire init` when no subcommand + no config
+
+**Plugin publishing:**
+- 4 plugins published to PyPI: chatwire-mqtt, chatwire-ha, chatwire-xmpp, chatwire-ntfy
+- Created minimal READMEs for plugins missing them (required for PyPI build)
+
+**Install testing doc:**
+- `docs/INSTALL_TESTING.md` — prerequisites per machine, test scripts per install method,
+  verification checklist, macOS compatibility matrix
+
+**Tests:**
+- `tests/test_cli_init.py` — 12 tests covering VAPID generation, handle parsing,
+  config structure, file permissions, existing config detection
+- Updated test_doctor.py (7 checks), test_toolbar.py (2 services)
+
+**Commits:** 92f6c18, a3465ed, 9571434, b5d8498
 
 ### Phase 92: MCP v2 — full rewrite (2026-05-16)
 
@@ -185,44 +224,37 @@ while Tailscale direct works fine. Findings:
 
 ## §1 Current state
 
-- **mbair**: commit e09d756 (Phase 92) deployed and healthy (`/healthz` → ok, v1778952714).
+- **mbair**: commit e09d756 (Phase 92) deployed and healthy (`/healthz` → ok, v1778952714). Phase 93 committed but not yet deployed.
 - **Tests**: 1161 pytest / 459 Vitest / 29 mobile jest — all green (1 pre-existing App.test.tsx jsdom failure). test_rules_dsl.py excluded.
-- **MCP v2**: 10 tools, 4 scopes (send OFF by default), contact filter, confirmation flow, FTS5 search, snapshot pooling, Streamable HTTP + legacy SSE transports. Full spec at `~/.claude/plans/linear-crafting-teapot.md`.
+- **MCP v2**: 10 tools, 4 scopes (send OFF by default), contact filter, confirmation flow, FTS5 search, snapshot pooling, Streamable HTTP + legacy SSE transports.
+- **MCP version gating**: optional extra `chatwire[mcp]`, grey-out UI when unavailable, doctor check.
+- **Onboarding**: `chatwire init` wizard (self_handles + VAPID auto-gen), keepawake removed, Amphetamine recommended.
 - **Settings accordion (8 sections)**: Self handles, Whitelist, Appearance, Notifications, Content Filter, MCP Server (v2 — master defaults + per-tool accordion), Advanced, Password.
-- **Core integrations**: content_filter (Settings built), mcp (Settings built, v2 with full scope/filter/confirmation UI).
 - **Command palette**: Cmd+K / Ctrl+K from any page.
-- **LQIP**: Blur placeholders for chat images. 20px JEPGs cached in small_cache/.
-- **PyPI**: v1.14.0. **Public repo**: synced through Phase 77. Phases 78–92 not yet synced.
+- **LQIP**: Blur placeholders for chat images. 20px JPEGs cached in small_cache/.
+- **PyPI**: v1.14.0 + 4 plugins published. **Public repo**: synced through Phase 77. Phases 78–93 not yet synced.
 
-## §1.1 Next up: Installation & packaging
+## §1.1 Next up: Install methods & packaging (Chunk C)
 
-The MCP v2 work surfaced key distribution questions that need to be addressed before RC1. This is the next body of work:
+**RC1 install methods:**
+- pip/pipx (works today)
+- `uv tool install chatwire` (needs end-to-end verification on mbair)
+- Homebrew formula + tap (allenbina/homebrew-tap)
+- Tauri DMG (post-RC1, scaffold in packages/tauri/)
 
-**Python version gating:**
-- chatwire core runs on Python 3.8+
-- MCP server requires Python 3.10+ (mcp package uses modern syntax)
-- If Python < 3.10: grey out MCP Settings section with "Requires Python 3.10+" message
-- `chatwire mcp` CLI prints the same message and exits cleanly
-- Add version check to config API response (`python_version`, `mcp_available`)
+**In progress (loop):**
+- Install-method detection (pipx/uv/brew/standalone/dev)
+- Duplicate-install warning (multiple chatwire on PATH)
+- `chatwire uninstall --purge` command
+- Uninstall logic per method
+- Homebrew formula
+- Tauri scaffold
 
-**Installation methods to unify:**
-- pipx (current) — requires user to have Python 3.10+ already
-- `uv tool install chatwire` — auto-downloads Python if needed (recommended path)
-- PyApp binary — standalone executable, bundles Python runtime (~30MB), zero-friction Mac DMG
-- Docker — `docker run chatwire/chatwire` for homelab users
-- Homebrew formula — `brew install chatwire`
-
-**First-run experience:**
-- Detect first run (no config.json exists)
-- Setup wizard already exists — verify it covers MCP opt-in
-- Document which services need to run (web, bridge) and which are optional (MCP stdio)
-
-**What to decide:**
-- Which install methods to support for RC1 vs. post-launch
-- Whether PyApp binary is worth the build complexity for initial release
-- How to handle system Python conflicts (isolated venv is the answer — pipx/uv/PyApp all do this)
-
-**Reference:** Memory files `project_chatwire_rc1_gate.md` (3-gate audit), `project_chatwire_mcp_v2_spec.md` (MCP spec).
+**Needs macOS testing (deferred):**
+- `uv tool install chatwire` end-to-end
+- `brew install chatwire` from tap
+- Tauri build (needs Rust on mbair)
+- launchd agent install/uninstall per method
 
 ## §2 What shipped in Phase 86 (2026-05-13)
 
