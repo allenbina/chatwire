@@ -397,15 +397,15 @@ function PluginRow({
 
   return (
     <AccordionItem value={plugin.name} className="border-b border-border last:border-0 overflow-hidden">
-      <AccordionTrigger className="py-3 hover:no-underline [&>svg]:ml-2">
+      <AccordionTrigger className="py-3 hover:no-underline [&>svg]:ml-2 overflow-hidden">
         <div className="flex items-center gap-3 flex-1 min-w-0 text-left overflow-hidden">
           {/* Icon */}
           <PluginIcon icon={plugin.icon} name={plugin.name} />
 
           {/* Info */}
-          <div className="flex-1 min-w-0">
+          <div className="flex-1 min-w-0 overflow-hidden">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-sm font-medium text-foreground">{plugin.display_name}</span>
+              <span className="text-sm font-medium text-foreground truncate">{plugin.display_name}</span>
               <TierBadge tier={plugin.tier} />
               {plugin.version && (
                 <span className="text-[10px] text-muted-foreground">v{plugin.version}</span>
