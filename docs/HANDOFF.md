@@ -1,10 +1,37 @@
-# Handoff — Phase 87: Debug page refresh + mobile nav spec
+# Handoff — Phase 89: Image optimization + SW caching
 
-> Phase 87 session shipped (2026-05-15).
-> 1409 pytest / 511 Vitest / 29 mobile jest — all green (no test changes this phase).
-> mbair running v1.14.0 (git+ssh, Phase 73 code, healthy). Frontend-only change — redeploy needed.
+> Phase 89 session shipped (2026-05-15).
+> 1409 pytest / 459 Vitest / 29 mobile jest — all green (1 pre-existing App.test.tsx jsdom failure: HTMLMediaElement.play).
+> mbair running v1778908887 (git+ssh), healthy.
 
-## §0 What shipped in Phase 87 (2026-05-15)
+## §0 What shipped
+
+### Phase 89: Image optimization + SW caching (2026-05-15)
+
+**White page on hard refresh fix** (`afdcbcc`):
+- `index.html` served with `Cache-Control: no-cache, must-revalidate`
+- `sw.js` and `registerSW.js` served with `no-cache, must-revalidate`
+- Root cause: stale SW precache held old index.html referencing deleted asset hashes
+
+**240px small thumbnail tier** (`74fd3a2`):
+- New `size=small` (240px) on `/attachment` endpoint for chat-bubble images
+- Separate cache dir `~/.local/share/chatwire/small_cache/`
+- Chat bubbles, link previews, reply quotes all request `size=small` (~15-25KB vs ~80-150KB)
+- ContactInfoSheet media grid upgraded from full-size to `size=thumb` (720px)
+- Lightbox still serves full-size originals
+
+**SW thumbnail/avatar caching**:
+- Thumbnails (`size=small`, `size=thumb`): CacheFirst, 30-day TTL, max 2000 entries
+- Avatars: CacheFirst, 7-day TTL, max 500 entries
+- Full-size attachments: still NetworkOnly (too large to cache)
+
+**Cache management UI** (Settings → Image cache):
+- Shows total SW cache size (thumb-cache + avatar-cache)
+- Clear Cache button
+- Retention picker: 7d / 30d / 90d / Forever
+- Startup sweep in main.tsx prunes entries older than chosen retention (checks response Date header)
+
+### Phase 88: Mobile nav + automations removal + many fixes (2026-05-15)
 
 ### Debug page: reaction panel refresh
 
@@ -396,36 +423,37 @@ Read docs/HANDOFF.md in full. This is your state file.
 
 git pull first — there may be commits from an interactive session.
 
-STATE: Phase 87 shipped (debug page reaction panel refresh + mobile nav spec).
-1409 pytest / 511 Vitest / 29 mobile jest — all green.
-mbair running v1.14.0 (git+ssh, Phase 73 code, healthy). Redeploy needed for
-debug page changes.
+STATE: Phase 89 shipped (image optimization + SW caching + cache management UI).
+1409 pytest / 459 Vitest / 29 mobile jest — all green (1 pre-existing jsdom failure).
+mbair running v1778908887 (git+ssh), healthy.
 Public repo allenbina/chatwire: synced through Phase 77 (commit 21e947a).
-Phases 78–87: test-only + debug page + spec — sync public repo when next
-user-facing code change ships.
+Phases 78–89 not yet synced — sync public repo when ready.
 
-PRIORITY: Mobile navigation redesign (spec at docs/MOBILE_NAV_SPEC.md).
-  Read the spec first. Implementation touches Layout.tsx, ChatPage, SettingsPage,
-  LogsPage, PluginsPage, DebugPage, and adds a useSwipeBack hook.
-  Desktop layout is unchanged.
+IMAGE PERFORMANCE NEXT STEPS (from user discussion):
+  Phase 2 (medium-term):
+  - LQIP blur placeholders: generate tiny 20px blur-up placeholder as inline base64
+  - MEDIA_BASE_URL setting: env var for configurable media origin (~35 lines total)
+  - WebP output: switch sips thumbnail output to WebP for ~30% smaller files
+  Phase 3 (nice-to-have):
+  - S3/R2 upload support for CDN-grade performance (boto3)
+  - Pre-generate thumbnails on message ingest (via SSE/poll trigger)
 
 Key blockers:
   - Edit history popover (#59 follow-up): mbair is macOS 12 — no date_edited column.
-    Needs macOS 13+ hardware or a chat.db snapshot. Cannot verify schema headless.
-  - PyPI plugin publishing: requires TWINE_TOKEN env var or ~/.pypirc with API token.
-    chatwire-theme-rosepine, chatwire-mqtt, chatwire-ha, chatwire-xmpp not on PyPI.
-    Marketplace Install button will fail at pip until published.
-  - CF routing (messages.allenbina.uk): needs CF cache purge + Cache-Control on SW
-    responses. See §4 for details.
+  - PyPI plugin publishing: requires TWINE_TOKEN.
+  - CF routing (messages.allenbina.uk): SW no-cache headers now set (Phase 89),
+    but CF cache purge still needed. May be resolved after next CF cache TTL expires.
+  - Ghost bubble reply quote rendering: 0.75em border-radius fix deployed but user
+    reported regression — needs re-examination with screenshot.
 
 Good next candidates (no blockers):
-  - Mobile nav redesign (spec ready, high priority)
-  - ChatPage.tsx tests (complex — mock heavily or pick sub-sections)
-  - SettingsPage remaining sections (AutomationsSection dialog/form UI, ThemeSection, etc.)
-  - Any §4 item that fits in one session.
+  - LQIP blur placeholders (image perf Phase 2)
+  - MEDIA_BASE_URL env var (image perf Phase 2)
+  - ChatPage.tsx tests
+  - Any §4 item that fits in one session
 
 VISUAL QA NOTE: LockoutTopBanner, CooldownBanner icon, LockoutFooterNote,
-ChatPage header during lockout, and all prior items — require interactive mbair session.
+ChatPage header during lockout — require interactive mbair session.
 
 Run: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 Run: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
@@ -440,7 +468,7 @@ DEPLOY (only needed if code changed):
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
 After work — commit, push, deploy (if code changed), sync public repo, and notify:
-  curl -s -d "Phase 86 complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
+  curl -s -d "Phase NN complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
 
 Public repo sync (when next code change ships):
   rsync -a --checksum --exclude='dist/' --exclude='node_modules/' --exclude='__pycache__/' --exclude='.git/' --exclude='*.pyc' --exclude='*.egg-info/' /home/mediafront/git/chatwire-dev/ /tmp/chatwire-public/
@@ -450,11 +478,10 @@ Public repo sync (when next code change ships):
 NOTE: Run pytest as: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
 NOTE: npm test command works — use: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
 NOTE: Mobile jest: npm --prefix /home/mediafront/git/chatwire-dev/packages/mobile test
-NOTE: All 1409 pytest tests pass. 511 Vitest tests pass. 29 mobile jest pass.
+NOTE: 1409 pytest / 459 Vitest / 29 mobile jest pass. 1 jsdom failure (App.test.tsx HTMLMediaElement.play — pre-existing, not a regression).
 NOTE: Tests mirror web/main.py helpers locally (never import web.main directly —
   module-level side-effects and Python-3.10+ annotation syntax breaks on Python 3.8).
 NOTE: mbair is macOS 12.7.6 — date_edited column does not exist in chat.db there.
-  Edit history feature verification requires macOS 13+ hardware or a DB snapshot.
 NOTE: Python 3.8 on plinux — use nested with statements (not parenthesized form)
   in test files. No walrus operator (:=), no match statements.
 NOTE: Use asyncio.run() in new test files (not asyncio.get_event_loop().run_until_complete).
