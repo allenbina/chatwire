@@ -2807,6 +2807,23 @@ async def api_settings_custom_css(request: Request):
     return {"ok": True}
 
 
+@app.post("/api/settings/heartbeat_alert")
+async def api_settings_heartbeat_alert(
+    request: Request, heartbeat_alert_seconds: str = Form("60"),
+):
+    """Set how long the server must be unreachable before alerting."""
+    try:
+        val = int(heartbeat_alert_seconds)
+    except ValueError:
+        raise HTTPException(400, "heartbeat_alert_seconds must be an integer")
+    if val != 0 and val not in (30, 60, 120, 300):
+        raise HTTPException(400, "heartbeat_alert_seconds must be 0 (disabled), 30, 60, 120, or 300")
+    cfg = _bridge_config.load_config()
+    cfg.setdefault("web", {})["heartbeat_alert_seconds"] = val
+    _bridge_config.save_config(cfg)
+    return {"ok": True}
+
+
 @app.post("/api/settings/notification_detail")
 async def api_settings_notification_detail(
     request: Request, notification_detail: str = Form("rich"),

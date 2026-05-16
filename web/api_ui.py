@@ -1308,6 +1308,7 @@ async def ui_settings_notifications():
         "reminder_days": int(web.get("reminder_days", 7)),
         "reminder_contacts": reminder_contacts,
         "notification_depth": notif.get("notification_depth") or {},
+        "heartbeat_alert_seconds": int(web.get("heartbeat_alert_seconds", 60)),
     }
 
 

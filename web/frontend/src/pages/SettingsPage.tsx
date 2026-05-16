@@ -2059,6 +2059,7 @@ function NotificationsSection() {
     reminder_days: number
     reminder_contacts: string[]
     notification_depth: Record<string, string>
+    heartbeat_alert_seconds: number
   }>({
     queryKey: ['settings-notifications'],
     queryFn: () =>
@@ -2118,6 +2119,7 @@ function NotificationsSection() {
   const notifyPlugins = plugins.filter((p) => p.tier === 'notify')
 
   const { mutation: detailMut, saved: detailSaved } = useSettingsMutation('/api/settings/notification_detail')
+  const { mutation: heartbeatMut, saved: heartbeatSaved } = useSettingsMutation('/api/settings/heartbeat_alert')
   const { mutation: hiatusMut, saved: hiatusSaved } = useSettingsMutation('/api/settings/hiatus_settings')
   const { mutation: reminderMut, saved: reminderSaved } = useSettingsMutation('/api/settings/reminder_settings')
 
@@ -2202,6 +2204,32 @@ function NotificationsSection() {
         <div className="flex items-center gap-2 mt-2">
           <SaveButton pending={detailMut.isPending} />
           <SaveOk visible={detailSaved} />
+        </div>
+      </form>
+
+      {/* Server offline alert threshold */}
+      <form onSubmit={(e) => { e.preventDefault(); heartbeatMut.mutate(new FormData(e.currentTarget)) }}>
+        <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">
+          Server offline alert
+        </label>
+        <p className="text-xs text-muted-foreground mb-2">
+          Show alert after server is unreachable for this long
+        </p>
+        <select
+          name="heartbeat_alert_seconds"
+          defaultValue={String(data.heartbeat_alert_seconds)}
+          className="w-full py-2 px-3 text-sm text-foreground bg-muted
+                     border border-border rounded-lg focus:outline-none focus:border-primary"
+        >
+          <option value="30">30 seconds</option>
+          <option value="60">1 minute</option>
+          <option value="120">2 minutes</option>
+          <option value="300">5 minutes</option>
+          <option value="0">Disabled</option>
+        </select>
+        <div className="flex items-center gap-2 mt-2">
+          <SaveButton pending={heartbeatMut.isPending} />
+          <SaveOk visible={heartbeatSaved} />
         </div>
       </form>
 
