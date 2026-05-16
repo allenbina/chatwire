@@ -1,10 +1,59 @@
-# Handoff — Phase 91: Command palette + MCP Settings + LQIP
+# Handoff — Phase 92: MCP v2
 
-> Phase 91 session shipped (2026-05-16).
-> 1135 pytest / 459 Vitest / 29 mobile jest — all green (1 pre-existing App.test.tsx jsdom failure: HTMLMediaElement.play).
-> mbair running v1778914797 (git+ssh), healthy.
+> Phase 92 session shipped (2026-05-16).
+> 1161 pytest / 459 Vitest / 29 mobile jest — all green (1 pre-existing App.test.tsx jsdom failure: HTMLMediaElement.play).
+> mbair running v1778952714 (git+ssh), healthy.
 
 ## §0 What shipped
+
+### Phase 92: MCP v2 — full rewrite (2026-05-16)
+
+**Backend — scope model + 10 tools + safety:**
+- Scope system: `mcp:read` (ON), `mcp:send` (OFF by default), `mcp:contacts` (ON), `mcp:meta` (ON)
+- Contact filter: whitelist (default) / all / explicit — configurable per-tool
+- Confirmation flow: always / contacts_only / never — pending queue with 5min TTL, `confirm_send` tool
+- Send safety: pause_sends kill switch, send_allowed_contacts list, `--read-only` CLI flag
+- `search_messages` now respects contact filter (was leaking all handles)
+- 6 new tools: `send_message_to_group`, `resolve_contact`, `get_unread_summary`, `get_status`, `draft_message`, `confirm_send`
+- `wait_for_delivery` option on `send_message` — false = fire-and-forget in <2s
+
+**Frontend — Settings UI v2:**
+- Master defaults section: scope grants, contact access dropdown, confirmation mode, pause sends kill switch
+- Per-tool accordion rows: enable/disable toggle + expand for per-tool overrides (contact access, confirmation)
+- "Inherit" = use master default; only override keys stored in config
+- Expanded client setup snippets: Claude Code, Claude Desktop / ChatGPT Desktop, Cursor / Windsurf / VS Code Copilot, LM Studio / Local LLMs
+
+**Performance:**
+- Snapshot pooling: 2s cache window for back-to-back MCP tool calls (eliminates redundant 50ms .backup() calls)
+- FTS5 sidecar index: persistent at ~/.chatwire/search_fts.db, incremental sync, MATCH queries <10ms
+- LIKE fallback if FTS5 fails
+
+**Transport:**
+- Streamable HTTP (2025 MCP spec) — single endpoint at /mcp/, stateless, auto-selected
+- Legacy SSE fallback — /mcp/sse + /mcp/messages, auto-selected if Streamable HTTP unavailable
+- Auth middleware on both: Bearer cwk_ with mcp scope required
+- Protocol layer fully delegated to `mcp` Python package — spec evolution = import swap
+
+**Config schema (v2):**
+```json
+{
+  "integrations": {
+    "mcp": {
+      "enabled": true,
+      "http_enabled": true,
+      "contact_filter": "whitelist",
+      "confirmation_mode": "never",
+      "send_allowed_contacts": [],
+      "pause_sends": false,
+      "scopes": ["mcp:read", "mcp:contacts", "mcp:meta"],
+      "tools": {
+        "send_message": { "enabled": true, "confirmation": "always" },
+        "search_messages": { "enabled": true, "contact_filter": "all" }
+      }
+    }
+  }
+}
+```
 
 ### Phase 91: Command palette + MCP Settings + LQIP (2026-05-16)
 
@@ -136,18 +185,44 @@ while Tailscale direct works fine. Findings:
 
 ## §1 Current state
 
-- **mbair**: commit 0288a5a (Phase 91) deployed and healthy (`/healthz` → ok, v1778914797).
-- **chatwire-theme-rosepine**: installed on mbair from git+ssh.
-- **chatwire-plugins registry**: 9 plugins live on GitHub (`allenbina/chatwire-plugins`).
-- **Tests**: 1135 pytest / 459 Vitest / 29 mobile jest — all green (1 pre-existing App.test.tsx jsdom failure: HTMLMediaElement.play). test_rules_dsl.py excluded (pre-existing import error from stashed automations).
-- **PyPI**: v1.14.0 (plugins not yet on PyPI).
-- **Public repo (allenbina/chatwire)**: synced through Phase 77 (commit 21e947a, 2026-05-13).
-  Phases 78–91 not yet synced.
-- **Settings accordion (8 sections)**: Self handles, Whitelist, Appearance, Notifications, Content Filter, MCP Server, Advanced (port/bind/proxy + API keys + image cache), Password.
-- **Core integrations (hidden from Plugins page)**: content_filter (Settings section built), mcp (Settings section built — stdio transport only, HTTP/SSE prepped but not yet implemented).
-- **Content filter word lists**: 1,834 words across 12 categories (expanded from ~150 via words/cuss MIT).
-- **Command palette**: Cmd+K / Ctrl+K accessible from any page, fuzzy search across pages + Settings sections.
-- **LQIP**: Blur placeholders for chat images (MediaGallery + link previews). 20px JEPGs cached in small_cache/.
+- **mbair**: commit e09d756 (Phase 92) deployed and healthy (`/healthz` → ok, v1778952714).
+- **Tests**: 1161 pytest / 459 Vitest / 29 mobile jest — all green (1 pre-existing App.test.tsx jsdom failure). test_rules_dsl.py excluded.
+- **MCP v2**: 10 tools, 4 scopes (send OFF by default), contact filter, confirmation flow, FTS5 search, snapshot pooling, Streamable HTTP + legacy SSE transports. Full spec at `~/.claude/plans/linear-crafting-teapot.md`.
+- **Settings accordion (8 sections)**: Self handles, Whitelist, Appearance, Notifications, Content Filter, MCP Server (v2 — master defaults + per-tool accordion), Advanced, Password.
+- **Core integrations**: content_filter (Settings built), mcp (Settings built, v2 with full scope/filter/confirmation UI).
+- **Command palette**: Cmd+K / Ctrl+K from any page.
+- **LQIP**: Blur placeholders for chat images. 20px JEPGs cached in small_cache/.
+- **PyPI**: v1.14.0. **Public repo**: synced through Phase 77. Phases 78–92 not yet synced.
+
+## §1.1 Next up: Installation & packaging
+
+The MCP v2 work surfaced key distribution questions that need to be addressed before RC1. This is the next body of work:
+
+**Python version gating:**
+- chatwire core runs on Python 3.8+
+- MCP server requires Python 3.10+ (mcp package uses modern syntax)
+- If Python < 3.10: grey out MCP Settings section with "Requires Python 3.10+" message
+- `chatwire mcp` CLI prints the same message and exits cleanly
+- Add version check to config API response (`python_version`, `mcp_available`)
+
+**Installation methods to unify:**
+- pipx (current) — requires user to have Python 3.10+ already
+- `uv tool install chatwire` — auto-downloads Python if needed (recommended path)
+- PyApp binary — standalone executable, bundles Python runtime (~30MB), zero-friction Mac DMG
+- Docker — `docker run chatwire/chatwire` for homelab users
+- Homebrew formula — `brew install chatwire`
+
+**First-run experience:**
+- Detect first run (no config.json exists)
+- Setup wizard already exists — verify it covers MCP opt-in
+- Document which services need to run (web, bridge) and which are optional (MCP stdio)
+
+**What to decide:**
+- Which install methods to support for RC1 vs. post-launch
+- Whether PyApp binary is worth the build complexity for initial release
+- How to handle system Python conflicts (isolated venv is the answer — pipx/uv/PyApp all do this)
+
+**Reference:** Memory files `project_chatwire_rc1_gate.md` (3-gate audit), `project_chatwire_mcp_v2_spec.md` (MCP spec).
 
 ## §2 What shipped in Phase 86 (2026-05-13)
 
