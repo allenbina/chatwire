@@ -217,6 +217,9 @@ export function ReactionPanel({
     }, 300)
   }
 
+  // On macOS < 13 (Ventura), no tapbacks/edit/unsend — skip the panel entirely
+  if (!ventura) return <>{children}</>
+
   return (
     <PopoverPrimitive.Root open={open} onOpenChange={(v) => { if (!v) closePanel() }}>
       <PopoverPrimitive.Anchor asChild>
