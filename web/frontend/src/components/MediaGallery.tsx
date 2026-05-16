@@ -160,7 +160,7 @@ export function MediaGallery({ images, senderName, fromMe }: MediaGalleryProps) 
       >
         {shown.map((att, i) => {
           const isLast = i === 3 && overflow > 0
-          const thumbSrc = `/attachment?path=${encodeURIComponent(att.path)}&size=thumb`
+          const thumbSrc = `/attachment?path=${encodeURIComponent(att.path)}&size=small`
           const altText = `Image sent by ${senderName ?? 'You'}`
           return (
             <div key={i} className="relative aspect-square overflow-hidden bg-card min-h-[100px]">

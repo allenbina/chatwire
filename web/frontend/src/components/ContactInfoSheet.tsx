@@ -65,7 +65,7 @@ function MediaGrid({ media }: { media: ContactInfo['media'] }) {
           >
             {m.kind === 'image' ? (
               <img
-                src={`/attachment?path=${encodeURIComponent(m.path)}`}
+                src={`/attachment?path=${encodeURIComponent(m.path)}&size=thumb`}
                 alt={m.name}
                 className="w-full h-full object-cover"
                 loading="lazy"

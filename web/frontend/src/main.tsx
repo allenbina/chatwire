@@ -40,6 +40,30 @@ if (import.meta.env.DEV) {
   }).catch(() => {/* axe not available — safe to ignore */})
 }
 
+// ---------------------------------------------------------------------------
+// Cache retention sweep — prune cached thumbnails/avatars older than the
+// user's chosen retention period (localStorage 'chatwire-cache-max-age-days').
+// Runs once on startup, non-blocking.
+// ---------------------------------------------------------------------------
+if ('caches' in window) {
+  const maxDays = parseInt(localStorage.getItem('chatwire-cache-max-age-days') ?? '30', 10)
+  if (maxDays > 0) {
+    const cutoff = Date.now() - maxDays * 86_400_000
+    for (const name of ['thumb-cache', 'avatar-cache']) {
+      caches.open(name).then(async (cache) => {
+        for (const req of await cache.keys()) {
+          const resp = await cache.match(req)
+          if (!resp) continue
+          const dateStr = resp.headers.get('date')
+          if (dateStr && new Date(dateStr).getTime() < cutoff) {
+            cache.delete(req)
+          }
+        }
+      }).catch(() => {/* cache doesn't exist yet */})
+    }
+  }
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />

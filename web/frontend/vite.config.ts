@@ -98,13 +98,41 @@ export default defineConfig({
               },
             },
           },
-          // Avatars / attachments — StaleWhileRevalidate.
-          // Use a callback so we match on pathname only (no trailing-slash
-          // requirement that would miss /attachment?path=… queries).
+          // Thumbnail attachments (size=small or size=thumb) — CacheFirst.
+          // These are deterministic resized JPEGs keyed by (path, mtime),
+          // so it's safe to serve from cache. Dramatically speeds up
+          // repeat conversation views, especially on mobile.
           {
             urlPattern: ({ url }: { url: URL }) =>
-              url.pathname.startsWith('/attachment') ||
-              url.pathname.startsWith('/avatar'),
+              url.pathname === '/attachment' &&
+              (url.searchParams.get('size') === 'small' ||
+               url.searchParams.get('size') === 'thumb'),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'thumb-cache',
+              expiration: {
+                maxEntries: 2000,
+                maxAgeSeconds: 30 * 24 * 60 * 60, // 30 days
+              },
+            },
+          },
+          // Avatars — CacheFirst with shorter TTL (avatars change rarely).
+          {
+            urlPattern: ({ url }: { url: URL }) =>
+              url.pathname === '/avatar',
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'avatar-cache',
+              expiration: {
+                maxEntries: 500,
+                maxAgeSeconds: 7 * 24 * 60 * 60, // 7 days
+              },
+            },
+          },
+          // Full-size attachments — NetworkOnly (too large to cache).
+          {
+            urlPattern: ({ url }: { url: URL }) =>
+              url.pathname === '/attachment',
             handler: 'NetworkOnly',
           },
         ],

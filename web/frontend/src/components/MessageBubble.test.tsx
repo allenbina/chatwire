@@ -82,7 +82,7 @@ describe('MessageBubble', () => {
     const img = container.querySelector('img')
     expect(img).not.toBeNull()
     expect(img!.getAttribute('src')).toContain('/attachment?path=')
-    expect(img!.getAttribute('src')).toContain('size=thumb')
+    expect(img!.getAttribute('src')).toContain('size=small')
   })
 
   it('video attachment renders a <video> element with an onError handler', () => {
@@ -223,7 +223,7 @@ describe('MessageBubble', () => {
     const thumb = container.querySelector('img[alt="Photo"]')
     expect(thumb).not.toBeNull()
     expect(thumb!.getAttribute('src')).toContain('/attachment?path=')
-    expect(thumb!.getAttribute('src')).toContain('size=thumb')
+    expect(thumb!.getAttribute('src')).toContain('size=small')
   })
 
   it('ghost bubble has accessible aria-label describing the reply context', () => {

@@ -8,7 +8,7 @@
  */
 import { useState, useRef, useEffect } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronLeft, LogOut, Pin, PinOff } from 'lucide-react'
+import { ChevronLeft, HardDrive, LogOut, Pin, PinOff } from 'lucide-react'
 import { usePinnedSettings, type PinnableKey } from '../hooks/usePinnedSettings'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useLocation } from 'react-router-dom'
@@ -2927,6 +2927,111 @@ function AboutSection() {
 }
 
 // ---------------------------------------------------------------------------
+// CacheSection — SW thumbnail/avatar cache management
+// ---------------------------------------------------------------------------
+
+const CACHE_AGE_KEY = 'chatwire-cache-max-age-days'
+const CACHE_AGE_OPTIONS = [
+  { label: '7 days', days: 7 },
+  { label: '30 days', days: 30 },
+  { label: '90 days', days: 90 },
+  { label: 'Forever', days: 0 },
+] as const
+
+/** Names of Workbox runtime caches that hold media. */
+const MEDIA_CACHES = ['thumb-cache', 'avatar-cache']
+
+export function CacheSection() {
+  const [size, setSize] = useState<string | null>(null)
+  const [clearing, setClearing] = useState(false)
+  const savedDays = parseInt(localStorage.getItem(CACHE_AGE_KEY) ?? '30', 10)
+  const [maxDays, setMaxDays] = useState(savedDays)
+
+  // Measure total size of media caches on mount.
+  const measureSize = async () => {
+    if (!('caches' in window)) { setSize('unavailable'); return }
+    let total = 0
+    for (const name of MEDIA_CACHES) {
+      try {
+        const cache = await caches.open(name)
+        const keys = await cache.keys()
+        for (const req of keys) {
+          const resp = await cache.match(req)
+          if (resp) {
+            const blob = await resp.clone().blob()
+            total += blob.size
+          }
+        }
+      } catch { /* cache doesn't exist yet */ }
+    }
+    if (total < 1024) setSize(`${total} B`)
+    else if (total < 1024 * 1024) setSize(`${(total / 1024).toFixed(1)} KB`)
+    else setSize(`${(total / (1024 * 1024)).toFixed(1)} MB`)
+  }
+
+  useEffect(() => { measureSize() }, [])
+
+  const handleClear = async () => {
+    setClearing(true)
+    try {
+      for (const name of MEDIA_CACHES) {
+        try { await caches.delete(name) } catch { /* ok */ }
+      }
+      toast.success('Image cache cleared.')
+      await measureSize()
+    } finally {
+      setClearing(false)
+    }
+  }
+
+  const handleAgePick = (days: number) => {
+    setMaxDays(days)
+    localStorage.setItem(CACHE_AGE_KEY, String(days))
+    toast.success(`Cache retention set to ${days === 0 ? 'forever' : days + ' days'}.`)
+  }
+
+  return (
+    <div className="space-y-4">
+      <p className="text-muted-foreground">
+        Thumbnails and avatars are cached locally for faster loading.
+      </p>
+
+      {/* Size + clear */}
+      <div className="flex items-center gap-3">
+        <span className="text-sm">
+          Cache size: <strong>{size ?? '…'}</strong>
+        </span>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={clearing}
+          onClick={handleClear}
+        >
+          {clearing ? 'Clearing…' : 'Clear cache'}
+        </Button>
+      </div>
+
+      {/* Retention picker */}
+      <div className="space-y-1">
+        <label className="text-sm font-medium">Auto-delete cached images after</label>
+        <div className="flex gap-2 flex-wrap">
+          {CACHE_AGE_OPTIONS.map((opt) => (
+            <Button
+              key={opt.days}
+              size="sm"
+              variant={maxDays === opt.days ? 'default' : 'outline'}
+              onClick={() => handleAgePick(opt.days)}
+            >
+              {opt.label}
+            </Button>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
 // Main SettingsPage
 // ---------------------------------------------------------------------------
 
@@ -3109,6 +3214,18 @@ export function SettingsPage() {
                 </AccordionTrigger>
                 <AccordionContent className="px-5 py-4 bg-background text-sm text-foreground">
                   <PluginsSection />
+                </AccordionContent>
+              </AccordionItem>
+
+              <AccordionItem value="cache">
+                <AccordionTrigger className="px-5 py-4 font-medium text-sm text-foreground bg-muted hover:bg-accent hover:no-underline transition-colors">
+                  <span className="flex items-center gap-2">
+                    <HardDrive className="w-4 h-4" />
+                    Image cache
+                  </span>
+                </AccordionTrigger>
+                <AccordionContent className="px-5 py-4 bg-background text-sm text-foreground">
+                  <CacheSection />
                 </AccordionContent>
               </AccordionItem>
 

@@ -213,7 +213,7 @@ function PreviewCard({ preview }: { preview: LinkPreview }) {
   // image_url: external OG image (future backends)
   let imgSrc: string | null = null
   if (preview.image_path) {
-    imgSrc = `/attachment?path=${encodeURIComponent(preview.image_path)}&size=thumb`
+    imgSrc = `/attachment?path=${encodeURIComponent(preview.image_path)}&size=small`
   } else if (preview.image_url) {
     imgSrc = preview.image_url
   }
@@ -361,7 +361,7 @@ function ReplyQuote({
         )}
         {reply.image_path ? (
           <img
-            src={`/attachment?path=${encodeURIComponent(reply.image_path)}&size=thumb`}
+            src={`/attachment?path=${encodeURIComponent(reply.image_path)}&size=small`}
             alt="Photo"
             width={32}
             height={32}

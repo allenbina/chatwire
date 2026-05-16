@@ -759,6 +759,12 @@ THUMB_CACHE_DIR = (STATE_DIR / "thumb_cache").resolve()
 THUMB_MAX_EDGE = 720  # px; covers retina at the chat's ~280–360 displayed size
 THUMB_TTL_DAYS = 180
 
+# Smaller thumbnail tier for chat-bubble inline images. 240px covers retina
+# at the ~120px displayed size in message bubbles, producing ~15-25KB JPEGs
+# instead of ~80-150KB at 720px.
+SMALL_CACHE_DIR = (STATE_DIR / "small_cache").resolve()
+SMALL_MAX_EDGE = 240
+
 # Full-size converted image cache (e.g. HEIC→JPEG). Keeps converted files
 # out of ~/Library/Messages/Attachments so Messages.app never sees extras.
 FULL_IMG_CACHE_DIR = (STATE_DIR / "img_cache").resolve()
@@ -790,6 +796,29 @@ def _thumb_for(orig: Path) -> Path | None:
     try:
         subprocess.run(
             ["sips", "-Z", str(THUMB_MAX_EDGE), "-s", "format", "jpeg",
+             str(orig), "--out", str(cached)],
+            check=True, capture_output=True, timeout=30,
+        )
+    except Exception:
+        return None
+    return cached if cached.exists() else None
+
+
+def _small_thumb_for(orig: Path) -> Path | None:
+    """Return a 240px JPEG thumbnail for chat-bubble inline display."""
+    try:
+        st = orig.stat()
+    except OSError:
+        return None
+    import hashlib
+    key = hashlib.sha1(f"{orig}:{int(st.st_mtime)}".encode()).hexdigest()[:16]
+    SMALL_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    cached = SMALL_CACHE_DIR / f"{key}.jpg"
+    if cached.exists() and cached.stat().st_mtime >= st.st_mtime:
+        return cached
+    try:
+        subprocess.run(
+            ["sips", "-Z", str(SMALL_MAX_EDGE), "-s", "format", "jpeg",
              str(orig), "--out", str(cached)],
             check=True, capture_output=True, timeout=30,
         )
@@ -837,6 +866,7 @@ async def _attachment_cache_evictor():
         try:
             for cache_dir, ttl_days, label in [
                 (THUMB_CACHE_DIR, THUMB_TTL_DAYS, "thumb cache"),
+                (SMALL_CACHE_DIR, THUMB_TTL_DAYS, "small cache"),
                 (FULL_IMG_CACHE_DIR, FULL_IMG_TTL_DAYS, "img cache"),
             ]:
                 if not cache_dir.exists():
@@ -1925,18 +1955,20 @@ async def attachment(path: str, size: str = "", dl: str = ""):
         raise HTTPException(403, "outside attachment dir")
     if not p.exists():
         raise HTTPException(404, "missing")
-    # Thumbnail mode for inline chat images. Resizes via sips into a separate
-    # cache dir; falls through to full-size on any failure so the UI still
-    # shows something. Only meaningful for image suffixes — videos/audio
-    # should never request size=thumb (the template doesn't).
-    if size == "thumb":
+    # Thumbnail modes for inline images.
+    # - size=small (240px): chat-bubble thumbnails — small enough for fast
+    #   loading on mobile, covers retina at ~120px displayed size.
+    # - size=thumb (720px): lightbox previews, contact grid — higher quality.
+    # Falls through to full-size on unknown extension or sips failure.
+    if size in ("thumb", "small"):
         suffix = p.suffix.lower()
         is_image = suffix in (".jpg", ".jpeg", ".png", ".gif", ".heic", ".heif", ".webp")
         # pluginPayloadAttachment files have no extension but are images.
         if not is_image and "pluginPayloadAttachment" in p.name:
             is_image = bool(_sniff_image_type(p))
         if is_image:
-            thumb = await asyncio.to_thread(_thumb_for, p)
+            gen_fn = _small_thumb_for if size == "small" else _thumb_for
+            thumb = await asyncio.to_thread(gen_fn, p)
             if thumb is not None:
                 return FileResponse(
                     thumb, media_type="image/jpeg",
