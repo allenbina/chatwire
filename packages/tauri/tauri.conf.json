@@ -1,0 +1,43 @@
+{
+  "$schema": "https://raw.githubusercontent.com/nicehash/tauri/dev/packages/api/schema.json",
+  "productName": "Chatwire",
+  "version": "0.1.0",
+  "identifier": "dev.chatwire.app",
+  "build": {
+    "devUrl": "http://localhost:8723",
+    "frontendDist": "http://localhost:8723"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [
+      {
+        "title": "Chatwire",
+        "width": 1024,
+        "height": 768,
+        "minWidth": 400,
+        "minHeight": 600,
+        "decorations": true,
+        "resizable": true
+      }
+    ],
+    "trayIcon": {
+      "iconPath": "icons/icon.png",
+      "iconAsTemplate": true,
+      "tooltip": "Chatwire"
+    },
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["dmg", "app"],
+    "icon": [
+      "icons/icon.png",
+      "icons/icon.icns"
+    ],
+    "macOS": {
+      "minimumSystemVersion": "12.0"
+    }
+  }
+}
