@@ -368,7 +368,7 @@ function ReplyQuote({
             className="w-8 h-8 rounded object-cover"
           />
         ) : (
-          <p className={['line-clamp-2 whitespace-pre-wrap break-words', bodyColor].join(' ')}>
+          <p className={['line-clamp-2 whitespace-pre-wrap break-normal', bodyColor].join(' ')}>
             {reply.text || '🖼️ Photo'}
           </p>
         )}
