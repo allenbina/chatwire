@@ -204,15 +204,110 @@ def cmd_uninstall_agents(args: argparse.Namespace) -> int:
 
 
 def cmd_setup(args: argparse.Namespace) -> int:
-    """Phase 1 stub: prints the wizard URL. Phase 2 ships the wizard itself."""
-    cfg = config.apply_to_environ()
-    port = int(cfg.get("WEB_PORT") or os.environ.get("WEB_PORT") or 8723)
-    url = f"http://127.0.0.1:{port}/setup"
-    print(f"setup wizard (when implemented): {url}")
-    print("for now, run `chatwire install-agents` and configure via")
-    print(f"~/.chatwire/config.json (chmod 600).")
-    if args.open:
-        webbrowser.open(url)
+    """Alias for cmd_init (kept for backward compat)."""
+    return cmd_init(args)
+
+
+def _generate_vapid_keypair() -> tuple[str, str]:
+    """Return (private_b64url, public_b64url) for VAPID web push keys.
+
+    Private key is DER-encoded PKCS8, base64url-no-pad.
+    Public key is raw uncompressed P-256 point, base64url-no-pad.
+    """
+    import base64
+    from cryptography.hazmat.backends import default_backend
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    priv = ec.generate_private_key(ec.SECP256R1(), default_backend())
+    priv_der = priv.private_bytes(
+        encoding=serialization.Encoding.DER,
+        format=serialization.PrivateFormat.PKCS8,
+        encryption_algorithm=serialization.NoEncryption(),
+    )
+    pub_raw = priv.public_key().public_bytes(
+        encoding=serialization.Encoding.X962,
+        format=serialization.PublicFormat.UncompressedPoint,
+    )
+    priv_b64url = base64.urlsafe_b64encode(priv_der).rstrip(b"=").decode()
+    pub_b64url = base64.urlsafe_b64encode(pub_raw).rstrip(b"=").decode()
+    return priv_b64url, pub_b64url
+
+
+def cmd_init(args: argparse.Namespace) -> int:
+    """Interactive first-run wizard: prompts for handles, generates VAPID keys,
+    writes ~/.chatwire/config.json, and optionally installs launchd agents."""
+
+    # 1. Check for existing config
+    if config.CONFIG_PATH.exists():
+        ans = input("Config already exists. Re-run setup? [y/N] ").strip().lower()
+        if ans != "y":
+            print("Aborted.")
+            return 0
+
+    # 2. Prompt for self handles
+    raw = input("Enter your phone number(s) or Apple ID email(s), comma-separated: ").strip()
+    if not raw:
+        print("Error: at least one handle is required.", file=sys.stderr)
+        return 1
+    self_handles = [h.strip() for h in raw.split(",") if h.strip()]
+    if not self_handles:
+        print("Error: at least one handle is required.", file=sys.stderr)
+        return 1
+
+    # 3. Generate VAPID keys
+    try:
+        vapid_private, vapid_public = _generate_vapid_keypair()
+    except Exception as exc:
+        print(f"Warning: VAPID key generation failed ({exc}); push notifications won't work.", file=sys.stderr)
+        vapid_private = ""
+        vapid_public = ""
+
+    # 4. Build and write config
+    cfg = {
+        "version": config.CURRENT_VERSION,
+        "self_handles": self_handles,
+        "web": {
+            "port": 8723,
+            "vapid": {
+                "private": vapid_private,
+                "public": vapid_public,
+                "contact": "mailto:admin@example.com",
+            },
+        },
+    }
+    config.save_config(cfg)
+    print(f"Config written to {config.CONFIG_PATH}")
+
+    # 5. Offer to install launchd agents (macOS only)
+    if sys.platform == "darwin":
+        agent_ans = input("Install launchd agents now? [Y/n] ").strip().lower()
+        if agent_ans in ("", "y", "yes"):
+            # Build a minimal namespace matching what cmd_install_agents expects
+            agent_args = argparse.Namespace(
+                install_dir=str(_default_install_dir()),
+                venv_python=str(_default_venv_python()),
+                log_dir=str(DEFAULT_LOG_DIR),
+                label_prefix=DEFAULT_LABEL_PREFIX,
+            )
+            cmd_install_agents(agent_args)
+        else:
+            print()
+            print("Keep-awake: chatwire needs your Mac awake to relay messages.")
+            print("Without a keep-awake tool, macOS will sleep and you can't chat,")
+            print("wire, or chatwire. We recommend Amphetamine (free, Mac App Store):")
+            print("https://apps.apple.com/app/amphetamine/id937984704")
+    else:
+        print()
+        print("Keep-awake: chatwire needs your Mac awake to relay messages.")
+        print("Without a keep-awake tool, macOS will sleep and you can't chat,")
+        print("wire, or chatwire. We recommend Amphetamine (free, Mac App Store):")
+        print("https://apps.apple.com/app/amphetamine/id937984704")
+
+    # 6. Final instructions
+    print()
+    print("Run `chatwire doctor` to verify your setup.")
+    print("Web UI will be available at http://localhost:8723 once services start.")
     return 0
 
 
@@ -691,7 +786,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="version",
         version=f"chatwire {_version.__version__}",
     )
-    sub = p.add_subparsers(dest="cmd", required=True)
+    sub = p.add_subparsers(dest="cmd")
 
     sp = sub.add_parser("install-agents", help="render and load launchd agents")
     sp.add_argument("--label-prefix", default=DEFAULT_LABEL_PREFIX)
@@ -704,7 +799,10 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--label-prefix", default=DEFAULT_LABEL_PREFIX)
     sp.set_defaults(func=cmd_uninstall_agents)
 
-    sp = sub.add_parser("setup", help="open the web setup wizard")
+    sp = sub.add_parser("init", help="first-run setup wizard")
+    sp.set_defaults(func=cmd_init)
+
+    sp = sub.add_parser("setup", help="alias for init (first-run setup wizard)")
     sp.add_argument("--no-open", dest="open", action="store_false", default=True)
     sp.set_defaults(func=cmd_setup)
 
@@ -751,6 +849,12 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main() -> int:
     args = build_parser().parse_args()
+    if args.cmd is None:
+        if not config.CONFIG_PATH.exists():
+            print("No config found. Run `chatwire init` to set up chatwire.")
+        else:
+            build_parser().print_help()
+        return 1
     _warn_non_framework_python()
     return args.func(args)
 
