@@ -8,7 +8,7 @@
  */
 import { useState, useRef, useEffect } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronLeft, HardDrive, LogOut, Pin, PinOff } from 'lucide-react'
+import { ChevronLeft, LogOut, Pin, PinOff } from 'lucide-react'
 import { usePinnedSettings, type PinnableKey } from '../hooks/usePinnedSettings'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useLocation } from 'react-router-dom'
@@ -94,14 +94,6 @@ function LockIcon() {
     </svg>
   )
 }
-function PuzzleIcon() {
-  return (
-    <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M19.439 7.85c-.049.322.059.648.289.878l1.568 1.568c.47.47.706 1.087.706 1.704s-.235 1.233-.706 1.704l-1.611 1.611a.98.98 0 0 1-.837.276c-.47-.07-.802-.48-.968-.925a2.501 2.501 0 1 0-3.214 3.214c.446.166.855.497.925.968a.979.979 0 0 1-.276.837l-1.61 1.61a2.404 2.404 0 0 1-1.705.707 2.402 2.402 0 0 1-1.704-.706l-1.568-1.568a1.026 1.026 0 0 0-.877-.29c-.493.074-.84.504-1.02.968a2.5 2.5 0 1 1-3.237-3.237c.464-.18.894-.527.967-1.02a1.026 1.026 0 0 0-.289-.877l-1.568-1.568A2.402 2.402 0 0 1 1.998 12c0-.617.236-1.234.706-1.704L4.315 8.685a.98.98 0 0 1 .837-.276c.47.07.802.48.968.925a2.501 2.501 0 1 0 3.214-3.214c-.446-.166-.855-.497-.925-.968a.979.979 0 0 1 .276-.837l1.61-1.61a2.404 2.404 0 0 1 1.705-.707c.618 0 1.234.236 1.704.706l1.568 1.568c.23.23.556.338.877.29.493-.074.84-.504 1.02-.968a2.5 2.5 0 1 1 3.237 3.237c-.464.18-.894.527-.967 1.02Z" />
-    </svg>
-  )
-}
-
 // ---------------------------------------------------------------------------
 // Shared primitives
 // ---------------------------------------------------------------------------
@@ -2833,114 +2825,6 @@ function ConsentDialog({
   return null
 }
 
-function PluginsSection() {
-  const queryClient = useQueryClient()
-  const [consentFor, setConsentFor] = useState<InstalledPlugin | null>(null)
-
-  const { data: plugins = [], isLoading, isError } = useQuery<InstalledPlugin[]>({
-    queryKey: ['plugins-installed'],
-    queryFn: () => fetch('/api/plugins/installed', { credentials: 'same-origin' }).then((r) => r.json()),
-    staleTime: 30_000,
-  })
-
-  const toggleMutation = useMutation({
-    mutationFn: ({ name, enabled }: { name: string; enabled: boolean }) =>
-      fetch('/api/plugins/configure', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, enabled }),
-      }).then((r) => {
-        if (!r.ok) throw new Error(`${r.status}`)
-        return r.json()
-      }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['plugins-installed'] }),
-    onError: () => toast.error('Failed to update plugin state.'),
-  })
-
-  function handleToggle(plugin: InstalledPlugin, targetEnabled: boolean) {
-    if (targetEnabled && (plugin.tier === 'official' || plugin.tier === 'notify')) {
-      setConsentFor(plugin)
-    } else {
-      toggleMutation.mutate({ name: plugin.name, enabled: targetEnabled })
-    }
-  }
-
-  if (isLoading) return <p className="text-xs text-muted-foreground">Loading…</p>
-  if (isError) return <p className="text-xs text-destructive">Failed to load plugins.</p>
-
-  return (
-    <div className="space-y-3">
-      {plugins.length === 0 && (
-        <p className="text-xs text-muted-foreground">No plugins installed.</p>
-      )}
-      {plugins.map((plugin) => (
-        <div
-          key={plugin.name}
-          className="flex items-start gap-3 py-2 border-b border-border last:border-0"
-        >
-          {/* Icon */}
-          <span className="text-xl flex-shrink-0" aria-hidden="true">{plugin.icon || '🔌'}</span>
-
-          {/* Info */}
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-sm font-medium text-foreground">
-                {plugin.display_name}
-              </span>
-              <TierBadge tier={plugin.tier} />
-              {plugin.installed_version && (
-                <span className="text-[10px] text-muted-foreground">
-                  v{plugin.installed_version}
-                </span>
-              )}
-            </div>
-            <p className="text-xs text-muted-foreground mt-0.5 truncate">{plugin.description}</p>
-            <p className="text-[10px] text-muted-foreground mt-0.5 italic">
-              {TIER_META[plugin.tier]?.info ?? ''}
-            </p>
-          </div>
-
-          {/* Toggle */}
-          {plugin.tier !== 'core' && (
-            <button
-              type="button"
-              role="switch"
-              aria-checked={plugin.enabled}
-              aria-label={`${plugin.enabled ? 'Disable' : 'Enable'} ${plugin.display_name}`}
-              onClick={() => handleToggle(plugin, !plugin.enabled)}
-              disabled={toggleMutation.isPending}
-              className={cn(
-                'flex-shrink-0 w-8 h-4 rounded-full transition-colors mt-1',
-                plugin.enabled ? 'bg-primary' : 'bg-border',
-              )}
-            >
-              <span
-                className={cn(
-                  'block w-3 h-3 rounded-full bg-white transition-transform mx-0.5',
-                  plugin.enabled ? 'translate-x-4' : 'translate-x-0',
-                )}
-              />
-            </button>
-          )}
-        </div>
-      ))}
-
-      {/* Consent dialog */}
-      {consentFor && (
-        <ConsentDialog
-          plugin={consentFor}
-          onConfirm={() => {
-            toggleMutation.mutate({ name: consentFor.name, enabled: true })
-            setConsentFor(null)
-          }}
-          onCancel={() => setConsentFor(null)}
-        />
-      )}
-    </div>
-  )
-}
-
 function AboutSection() {
   const { data } = useQuery({
     queryKey: ['health'],
@@ -3244,11 +3128,6 @@ export function SettingsPage() {
                     API Keys
                   </p>
                   <ApiKeySection />
-                  <hr className="my-5 border-border" />
-                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">
-                    Plugin Settings
-                  </p>
-                  <PluginsSection />
                   <hr className="my-5 border-border" />
                   <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">
                     Image Cache
