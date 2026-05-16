@@ -3244,6 +3244,16 @@ export function SettingsPage() {
                     API Keys
                   </p>
                   <ApiKeySection />
+                  <hr className="my-5 border-border" />
+                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">
+                    Plugin Settings
+                  </p>
+                  <PluginsSection />
+                  <hr className="my-5 border-border" />
+                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">
+                    Image Cache
+                  </p>
+                  <CacheSection />
                 </AccordionContent>
               </AccordionItem>
 
@@ -3256,30 +3266,6 @@ export function SettingsPage() {
                 </AccordionTrigger>
                 <AccordionContent className="px-5 py-4 bg-background text-sm text-foreground">
                   <PasswordSection />
-                </AccordionContent>
-              </AccordionItem>
-
-              <AccordionItem value="plugins">
-                <AccordionTrigger className="px-5 py-4 font-medium text-sm text-foreground bg-muted hover:bg-accent hover:no-underline transition-colors">
-                  <span className="flex items-center gap-2">
-                    <PuzzleIcon />
-                    Plugins
-                  </span>
-                </AccordionTrigger>
-                <AccordionContent className="px-5 py-4 bg-background text-sm text-foreground">
-                  <PluginsSection />
-                </AccordionContent>
-              </AccordionItem>
-
-              <AccordionItem value="cache">
-                <AccordionTrigger className="px-5 py-4 font-medium text-sm text-foreground bg-muted hover:bg-accent hover:no-underline transition-colors">
-                  <span className="flex items-center gap-2">
-                    <HardDrive className="w-4 h-4" />
-                    Image cache
-                  </span>
-                </AccordionTrigger>
-                <AccordionContent className="px-5 py-4 bg-background text-sm text-foreground">
-                  <CacheSection />
                 </AccordionContent>
               </AccordionItem>
 
