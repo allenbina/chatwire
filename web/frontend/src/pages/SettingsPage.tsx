@@ -2825,6 +2825,182 @@ function ConsentDialog({
   return null
 }
 
+// ---------------------------------------------------------------------------
+// ContentFilterSection — first-class Settings UI for the core content filter
+// ---------------------------------------------------------------------------
+
+interface ContentFilterConfig {
+  categories: Record<string, boolean>
+  custom_words: string
+  emoji_pool: string
+  mode: string
+  scope: string
+}
+
+// Category metadata — mirrors integrations/content_filter/__init__.py _CATEGORY_META
+const FILTER_CATEGORIES: { key: string; label: string; desc: string }[] = [
+  { key: 'profanity', label: 'Profanity', desc: 'Swear words and insults (1,243 words)' },
+  { key: 'sex', label: 'Sex', desc: 'Sexual language and innuendo (255 words)' },
+  { key: 'religion', label: 'Religion', desc: 'Religious terminology (82 words)' },
+  { key: 'drugs', label: 'Drugs', desc: 'Drug names and slang (69 words)' },
+  { key: 'politics', label: 'Politics', desc: 'Political terms and hot-button phrases (64 words)' },
+  { key: 'gambling', label: 'Gambling', desc: 'Betting, casino, and sports gambling (54 words)' },
+  { key: 'gaming', label: 'Gaming', desc: 'Gaming insults and toxic language (52 words)' },
+  { key: 'money', label: 'Money', desc: 'Crypto, forex, and finance spam (48 words)' },
+  { key: 'dietary', label: 'Dietary', desc: 'Diet-culture and food-debate terms (45 words)' },
+  { key: 'social_media', label: 'Social Media', desc: 'Platform names and viral slang (42 words)' },
+  { key: 'body', label: 'Body', desc: 'Body-shaming and appearance terms (40 words)' },
+  { key: 'gossip', label: 'Gossip', desc: 'Celebrity gossip and tabloid vocabulary (40 words)' },
+]
+
+export function ContentFilterSection() {
+  const qc = useQueryClient()
+
+  const { data: raw, isLoading } = useQuery<{ config: ContentFilterConfig }>({
+    queryKey: ['content-filter-config'],
+    queryFn: () =>
+      fetch('/api/ui/plugins/content_filter/config', { credentials: 'same-origin' }).then((r) => r.json()),
+    staleTime: 15_000,
+  })
+
+  const config = raw?.config
+  const [local, setLocal] = useState<ContentFilterConfig | null>(null)
+  const effective = local ?? config
+
+  // Sync local state when server data arrives
+  useEffect(() => {
+    if (config && !local) setLocal(config)
+  }, [config, local])
+
+  const saveMutation = useMutation({
+    mutationFn: (data: ContentFilterConfig) =>
+      fetch('/api/ui/plugins/content_filter/config', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ config: data }),
+      }),
+    onSuccess: () => {
+      toast.success('Content filter settings saved.')
+      qc.invalidateQueries({ queryKey: ['content-filter-config'] })
+    },
+    onError: () => toast.error('Failed to save content filter settings.'),
+  })
+
+  if (isLoading || !effective) return <p className="text-xs text-muted-foreground">Loading…</p>
+
+  function updateField<K extends keyof ContentFilterConfig>(key: K, value: ContentFilterConfig[K]) {
+    setLocal((prev) => ({ ...effective, ...prev, [key]: value }))
+  }
+
+  function toggleCategory(cat: string) {
+    const cats = { ...(effective.categories ?? {}) }
+    cats[cat] = !cats[cat]
+    updateField('categories', cats)
+  }
+
+  return (
+    <div className="space-y-5">
+      <p className="text-muted-foreground">
+        Replace filtered words in inbound messages with emoji. Chat.db is never modified.
+      </p>
+
+      {/* Categories checklist */}
+      <div className="space-y-1">
+        <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">
+          Categories
+        </p>
+        <div className="space-y-2 pl-1">
+          {FILTER_CATEGORIES.map(({ key, label, desc }) => (
+            <label key={key} className="flex items-start gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={!!effective.categories?.[key]}
+                onChange={() => toggleCategory(key)}
+                className="w-4 h-4 rounded border-border mt-0.5"
+              />
+              <div className="min-w-0">
+                <span className="text-sm font-medium text-foreground">{label}</span>
+                <p className="text-[10px] text-muted-foreground">{desc}</p>
+              </div>
+            </label>
+          ))}
+        </div>
+      </div>
+
+      {/* Custom words */}
+      <div>
+        <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">
+          Custom words
+        </label>
+        <Textarea
+          value={effective.custom_words ?? ''}
+          onChange={(e) => updateField('custom_words', e.target.value)}
+          placeholder="one word or phrase per line"
+          className="text-xs resize-y min-h-[80px]"
+          rows={4}
+        />
+      </div>
+
+      {/* Emoji pool */}
+      <div>
+        <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">
+          Emoji pool
+        </label>
+        <Input
+          value={effective.emoji_pool ?? ''}
+          onChange={(e) => updateField('emoji_pool', e.target.value)}
+          className="text-xs"
+          placeholder="space-separated emoji"
+        />
+        <p className="text-[10px] text-muted-foreground mt-0.5">
+          Replacements are drawn randomly from this pool.
+        </p>
+      </div>
+
+      {/* Mode + Scope row */}
+      <div className="flex gap-4 flex-wrap">
+        <div>
+          <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">
+            Matching mode
+          </label>
+          <select
+            value={effective.mode ?? 'exact'}
+            onChange={(e) => updateField('mode', e.target.value)}
+            className="py-2 px-3 text-sm text-foreground bg-background
+                       border border-border rounded-lg focus:outline-none focus:border-primary"
+          >
+            <option value="exact">Exact (whole word)</option>
+            <option value="loose">Loose (+ l33tspeak)</option>
+          </select>
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">
+            Apply to
+          </label>
+          <select
+            value={effective.scope ?? 'all'}
+            onChange={(e) => updateField('scope', e.target.value)}
+            className="py-2 px-3 text-sm text-foreground bg-background
+                       border border-border rounded-lg focus:outline-none focus:border-primary"
+          >
+            <option value="all">All surfaces</option>
+            <option value="web">Web UI only</option>
+          </select>
+        </div>
+      </div>
+
+      <Button
+        size="sm"
+        disabled={saveMutation.isPending || !local}
+        onClick={() => { if (local) saveMutation.mutate(local) }}
+      >
+        {saveMutation.isPending ? 'Saving…' : 'Save'}
+      </Button>
+    </div>
+  )
+}
+
 function AboutSection() {
   const { data } = useQuery({
     queryKey: ['health'],
@@ -3111,6 +3287,20 @@ export function SettingsPage() {
                 </AccordionTrigger>
                 <AccordionContent className="px-5 py-4 bg-background text-sm text-foreground">
                   <NotificationsSection />
+                </AccordionContent>
+              </AccordionItem>
+
+              <AccordionItem value="content-filter">
+                <AccordionTrigger className="px-5 py-4 font-medium text-sm text-foreground bg-muted hover:bg-accent hover:no-underline transition-colors">
+                  <span className="flex items-center gap-2">
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                    </svg>
+                    Content filter
+                  </span>
+                </AccordionTrigger>
+                <AccordionContent className="px-5 py-4 bg-background text-sm text-foreground">
+                  <ContentFilterSection />
                 </AccordionContent>
               </AccordionItem>
 
