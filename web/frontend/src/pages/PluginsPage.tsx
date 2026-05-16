@@ -266,7 +266,57 @@ function SchemaForm({
             </label>
             {hint && <p className="text-[11px] text-muted-foreground break-words">{hint}</p>}
 
-            {def.type === 'boolean' ? (
+            {def.type === 'object' && def.properties ? (
+              /* Nested object — render each sub-property inline */
+              <div className="space-y-2 pl-2 border-l-2 border-border">
+                {Object.entries(def.properties as Record<string, JsonSchema>).map(([subKey, subDef]) => {
+                  const subValue = ((value as Record<string, unknown> | undefined) ?? {})[subKey]
+                  const subLabel = subDef.title ?? subKey
+                  const subHint = subDef.description
+                  return (
+                    <div key={subKey} className="flex items-start gap-2">
+                      {subDef.type === 'boolean' ? (
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={!!subValue}
+                          aria-label={`Toggle ${subLabel}`}
+                          onClick={() => {
+                            const parent = (value as Record<string, unknown> | undefined) ?? {}
+                            onChange(key, { ...parent, [subKey]: !subValue })
+                          }}
+                          className={cn(
+                            'flex-shrink-0 w-8 h-4 rounded-full transition-colors mt-0.5',
+                            subValue ? 'bg-primary' : 'bg-border',
+                          )}
+                        >
+                          <span
+                            className={cn(
+                              'block w-3 h-3 rounded-full bg-white transition-transform mx-0.5',
+                              subValue ? 'translate-x-4' : 'translate-x-0',
+                            )}
+                          />
+                        </button>
+                      ) : (
+                        <Input
+                          type="text"
+                          value={String(subValue ?? '')}
+                          onChange={(e) => {
+                            const parent = (value as Record<string, unknown> | undefined) ?? {}
+                            onChange(key, { ...parent, [subKey]: e.target.value })
+                          }}
+                          className="text-xs flex-1"
+                        />
+                      )}
+                      <div className="flex-1 min-w-0">
+                        <span className="text-xs font-medium text-foreground">{subLabel}</span>
+                        {subHint && <p className="text-[10px] text-muted-foreground">{subHint}</p>}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            ) : def.type === 'boolean' ? (
               <button
                 type="button"
                 role="switch"
