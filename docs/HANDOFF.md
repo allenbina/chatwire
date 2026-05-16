@@ -234,27 +234,26 @@ while Tailscale direct works fine. Findings:
 - **LQIP**: Blur placeholders for chat images. 20px JPEGs cached in small_cache/.
 - **PyPI**: v1.14.0 + 4 plugins published. **Public repo**: synced through Phase 77. Phases 78–93 not yet synced.
 
-## §1.1 Next up: Install methods & packaging (Chunk C)
+## §1.1 Chunk C: Install methods & packaging (COMPLETE — 2026-05-16)
 
-**RC1 install methods:**
-- pip/pipx (works today)
-- `uv tool install chatwire` (needs end-to-end verification on mbair)
-- Homebrew formula + tap (allenbina/homebrew-tap)
-- Tauri DMG (post-RC1, scaffold in packages/tauri/)
+**Shipped:**
+- `detect_install_method()` — returns pipx/uv/brew/standalone/dev (d4e95cc)
+- `check_duplicate_installs()` — scans PATH, warns in doctor + init (d4e95cc)
+- Method-aware uninstall — `cmd_uninstall` shows specific removal command (d4e95cc)
+- `cmd_status` shows install method (d4e95cc)
+- UNINSTALL_COMMANDS / UPGRADE_COMMANDS lookup tables (d4e95cc)
+- Tauri v2 scaffold at `packages/tauri/` (e941389)
+- Homebrew formula updated — init, MCP extra, Amphetamine note (homebrew-tap 1993acd)
+- Rust 1.95.0 + Tauri CLI installed on mbair
+- 14 new tests in `test_cli_install_method.py`, doctor test updated (8 checks)
 
-**In progress (loop):**
-- Install-method detection (pipx/uv/brew/standalone/dev)
-- Duplicate-install warning (multiple chatwire on PATH)
-- `chatwire uninstall --purge` command
-- Uninstall logic per method
-- Homebrew formula
-- Tauri scaffold
-
-**Needs macOS testing (deferred):**
+**Needs macOS testing (deferred — user's laptop session):**
 - `uv tool install chatwire` end-to-end
 - `brew install chatwire` from tap
-- Tauri build (needs Rust on mbair)
-- launchd agent install/uninstall per method
+- `cargo tauri build` in packages/tauri/
+- `cargo tauri dev` — verify window opens to localhost:8723
+- launchd agent install/uninstall per install method
+- Plugin install/remove cycle (pip, theme, all types)
 
 ## §2 What shipped in Phase 86 (2026-05-13)
 
