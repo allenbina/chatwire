@@ -255,6 +255,23 @@ while Tailscale direct works fine. Findings:
 - launchd agent install/uninstall per install method
 - Plugin install/remove cycle (pip, theme, all types)
 
+## §1.2 Health Monitoring & Connection Awareness (COMPLETE — 2026-05-16)
+
+**Shipped:**
+- `/api/heartbeat` endpoint — bridge_alive, last_heartbeat, last_message_ts (fdcd792)
+- Bridge heartbeat file — `~/.chatwire/bridge_heartbeat` written each poll iteration (fdcd792)
+- `heartbeat_alert_seconds` setting — 30s/1m/2m/5m/disabled, in Settings → Notifications (1bec671)
+- `ConnectionBanner` component — amber banner when server unreachable, auto-dismiss + toast on reconnect (bd54270)
+- Catch-up summary notification — SSE tracks disconnectedAt, shows "Reconnected — checking for messages" toast (cc7fa25)
+- Toolbar upgrades — solid ᴄ/outline ⓒ icons, port, bind, uptime, last message in menu (486cc1d)
+- `docs/MONITORING.md` — endpoint docs, Uptime Kuma setup, in-app indicators (dbecb3e)
+
+**Needs macOS testing:**
+- ConnectionBanner: kill web server → banner after threshold → restart → "Reconnected" toast
+- Toolbar: verify ᴄ/ⓒ icon renders correctly in menu bar
+- Toolbar: port, bind, uptime, last message display
+- SSE reconnect summary toast after outage
+
 ## §2 What shipped in Phase 86 (2026-05-13)
 
 ### test: SettingsPage — 45 Vitest tests for automation rules + AccentColorPicker + PasswordSection (#86)
