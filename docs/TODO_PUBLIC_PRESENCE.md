@@ -40,9 +40,14 @@
 - [ ] Generate PDF press kit from press-kit.md
 
 ## Photos
-- [ ] User: decide where photos are (Immich? plinux? phone?)
-- [ ] User: select 3-5 press-style headshots
-- [ ] User: stage files on plinux
+- [x] User: decide where photos are → Immich external library on plinux
+- [x] User: stage files on plinux → /home/mediafront/chatwire_photo_assets/ (979 files, 1.1GB)
+- [x] Immich volume mount added (homelab-docker afb5be6, pending webhook deploy)
+- [ ] Set up Immich external library (UI: Administration → Libraries → /external/chatwire_photo_assets)
+- [ ] User: select 3-5 press-style headshots (candidates in newshots/)
+- [ ] User: find more halloween costume pics + thermostat build photos
+- [ ] Decide: daughter face handling (emoji overlay? crop? omit?)
+- [ ] Review PII: strip EXIF (location, camera), blur other people's names in screenshots
 - [ ] Resize/optimize for web (og:image, profile, press kit sizes)
 
 ## Documentation (after RC1 stability gate)
@@ -62,4 +67,4 @@
 - [ ] vial-qmk — keep public or archive?
 - [ ] tuya-convert-os — keep or archive?
 - [ ] Site style — minimal/dark or more visual?
-- [ ] Photos — where are they right now?
+- [x] Photos — staged on plinux, Immich external library next
