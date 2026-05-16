@@ -3517,6 +3517,23 @@ async def api_export_photos(handle: str = "", chat: str = "", since: str = ""):
     )
 
 
+# --- MCP SSE transport (gated behind integrations.mcp.http_enabled) ---
+def _maybe_mount_mcp_sse():
+    cfg = _bridge_config.load_config()
+    mcp_cfg = cfg.get("integrations", {}).get("mcp", {})
+    if not (mcp_cfg.get("enabled") and mcp_cfg.get("http_enabled")):
+        return
+    try:
+        from web.mcp_sse import create_mcp_sse_app  # noqa: PLC0415
+        mcp_app = create_mcp_sse_app()
+        app.mount("/mcp", mcp_app)
+        log.info("MCP SSE transport mounted at /mcp/sse")
+    except ImportError:
+        log.warning("MCP SSE: 'mcp' package not installed — skipping HTTP transport")
+
+_maybe_mount_mcp_sse()
+
+
 # --- React SPA (v2 frontend, Phase 1+) ---
 _react_dist = Path(__file__).parent / "frontend" / "dist"
 

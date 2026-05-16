@@ -3284,6 +3284,46 @@ function McpSection() {
             </div>
           </div>
 
+          {/* HTTP/SSE transport */}
+          <div className="space-y-2">
+            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+              Transport — HTTP/SSE
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Remote transport for web-based MCP clients. Requires an API key with the
+              &ldquo;mcp&rdquo; scope. Restart required after toggling.
+            </p>
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium">Enable HTTP/SSE transport</p>
+                <p className="text-xs text-muted-foreground">
+                  Mount SSE endpoint at <code className="text-xs">/mcp/sse</code>
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={data.http_enabled}
+                onClick={() => saveMutation.mutate({ http_enabled: !data.http_enabled })}
+                className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                  data.http_enabled ? 'bg-primary' : 'bg-muted-foreground/30'
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 rounded-full bg-white transition-transform ${
+                    data.http_enabled ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+            {data.http_enabled && (
+              <div className="bg-muted rounded-md p-3 font-mono text-xs overflow-x-auto space-y-1">
+                <p>SSE: <code>{window.location.origin}/mcp/sse</code></p>
+                <p>POST: <code>{window.location.origin}/mcp/messages</code></p>
+              </div>
+            )}
+          </div>
+
           {/* Client setup snippets */}
           <div className="space-y-2">
             <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
