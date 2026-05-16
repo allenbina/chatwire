@@ -114,34 +114,39 @@ See [`docs/wiki/permissions.md`](permissions.md) for grant instructions.
 
 ---
 
-## iMessage feature history (when Apple introduced each feature)
+## iMessage feature history
 
-| Feature | macOS version | iOS version | Year | Notes |
-|---------|:------------:|:-----------:|:----:|-------|
-| iMessage launch | 10.8 Mountain Lion | iOS 5 | 2012 | Basic text + photo messaging |
-| Read receipts | 10.8 Mountain Lion | iOS 5 | 2012 | Per-conversation toggle |
-| Group chat | 10.8 Mountain Lion | iOS 5 | 2012 | |
-| Send/receive attachments | 10.8 Mountain Lion | iOS 5 | 2012 | Photos, video, audio |
-| Tapback reactions (UI) | 10.12 Sierra | iOS 10 | 2016 | ❤️ 👍 👎 😂 ‼️ ❓ — stored in chat.db |
-| Tapback reactions (AppleScript) | 13 Ventura | — | 2022 | `react with reaction` command |
-| Inline replies (UI) | 10.15 Catalina | iOS 14 | 2020 | `reply_to_guid` in chat.db |
-| Inline replies (chat.db field) | 13 Ventura | — | 2022 | `reply_to_guid` column added |
-| Edit sent messages (UI) | 13 Ventura | iOS 16 | 2022 | 15-minute window, 5 edits max |
-| Edit messages (AppleScript) | 13 Ventura | — | 2022 | `edit message` command |
-| Unsend messages (UI) | 13 Ventura | iOS 16 | 2022 | 2-minute window |
-| Unsend messages (AppleScript) | 13 Ventura | — | 2022 | |
-| `date_edited` in chat.db | 13 Ventura | — | 2022 | Tracks edit history |
-| Stickers / Memoji | 10.14 Mojave | iOS 12 | 2018 | Stored as image attachments |
-| Link previews | 10.14 Mojave | iOS 13 | 2019 | `balloon_bundle_id` metadata |
-| Location sharing | 10.15 Catalina | iOS 13 | 2019 | Maps link cards |
-| RCS support | 15 Sequoia | iOS 18 | 2024 | Green-bubble interop |
-| Check In (safety) | 14 Sonoma | iOS 17 | 2023 | Not accessible via AppleScript |
-| Audio messages | 10.10 Yosemite | iOS 8 | 2014 | Stored as .caf attachments |
+Each row shows when Apple introduced the feature and which macOS versions
+still support it. "Introduced" = first macOS version. "Supported" = range
+of macOS versions where it works (features are never removed once added).
+
+| Feature | Introduced | Supported | iOS | Notes |
+|---------|:----------:|:---------:|:---:|-------|
+| iMessage (text + photo) | 10.8 Mountain Lion (2012) | 10.8 – 15 | 5+ | Core messaging |
+| Read receipts | 10.8 Mountain Lion (2012) | 10.8 – 15 | 5+ | Per-conversation toggle |
+| Group chat | 10.8 Mountain Lion (2012) | 10.8 – 15 | 5+ | |
+| Photo/video/file attachments | 10.8 Mountain Lion (2012) | 10.8 – 15 | 5+ | |
+| Send via AppleScript | 10.8 Mountain Lion (2012) | 10.8 – 15 | — | `send "text" to buddy` |
+| Audio messages | 10.10 Yosemite (2014) | 10.10 – 15 | 8+ | Stored as .caf attachments |
+| Tapback reactions (UI + chat.db) | 10.12 Sierra (2016) | 10.12 – 15 | 10+ | ❤️ 👍 👎 😂 ‼️ ❓ |
+| Stickers / Memoji | 10.14 Mojave (2018) | 10.14 – 15 | 12+ | Stored as image attachments |
+| Link previews | 10.14 Mojave (2019) | 10.14 – 15 | 13+ | `balloon_bundle_id` metadata |
+| Inline replies (UI) | 10.15 Catalina (2020) | 10.15 – 15 | 14+ | Thread view in Messages.app |
+| Location sharing | 10.15 Catalina (2019) | 10.15 – 15 | 13+ | Maps link cards |
+| Inline replies (chat.db `reply_to_guid`) | 13 Ventura (2022) | 13 – 15 | — | Column added to chat.db |
+| Tapback reactions (AppleScript) | 13 Ventura (2022) | 13 – 15 | — | `react with reaction` command |
+| Edit sent messages (UI) | 13 Ventura (2022) | 13 – 15 | 16+ | 15-min window, 5 edits max |
+| Edit messages (AppleScript) | 13 Ventura (2022) | 13 – 15 | — | `edit message` command |
+| Unsend messages (UI) | 13 Ventura (2022) | 13 – 15 | 16+ | 2-minute window |
+| Unsend messages (AppleScript) | 13 Ventura (2022) | 13 – 15 | — | |
+| `date_edited` in chat.db | 13 Ventura (2022) | 13 – 15 | — | Tracks edit history |
+| Check In (safety) | 14 Sonoma (2023) | 14 – 15 | 17+ | Not accessible via AppleScript |
+| RCS support | 15 Sequoia (2024) | 15 | 18+ | Green-bubble interop |
 
 > **Key takeaway for chatwire**: macOS 13 Ventura is the dividing line.
 > Reading messages, tapbacks, and attachments works on macOS 12+, but
 > *sending* reactions, edits, and unsends requires macOS 13+ due to
-> AppleScript API additions.
+> AppleScript API additions. macOS 12 is read + send-text only.
 
 ---
 
