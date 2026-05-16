@@ -351,7 +351,7 @@ class McpIntegration:
     """
 
     NAME = "mcp"
-    TIER = "official"  # Reviewed built-in; LLM agent access to messages.
+    TIER = "core"  # Needs raw chat.db access; too privileged for plugin tier.
     DISPLAY_NAME = "MCP Server"
     DESCRIPTION = "Expose chatwire as MCP tools for LLM agents (run: chatwire mcp)"
     ICON = "🤖"
