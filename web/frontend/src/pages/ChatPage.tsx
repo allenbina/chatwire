@@ -18,7 +18,7 @@ import { Layout } from '../components/Layout'
 import { MessageList } from '../components/MessageList'
 import { ComposeBox } from '../components/ComposeBox'
 import { ExportDropdown } from '../components/ExportDropdown'
-import { UpdateBanner } from '../components/UpdateBanner'
+// UpdateBanner moved to Layout.tsx so it's visible on all pages
 import { ContactInfoSheet } from '../components/ContactInfoSheet'
 import { LockoutOverlay } from '../components/LockoutOverlay'
 import { useChatStore } from '../store'
@@ -371,7 +371,6 @@ export function ChatPage() {
 
   return (
     <Layout>
-      <UpdateBanner />
       {slugParam ? (
         <ActiveConversation slugParam={slugParam} />
       ) : (

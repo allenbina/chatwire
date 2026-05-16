@@ -20,6 +20,7 @@ import { SlidingHighlight } from './SlidingHighlight'
 import { ConversationList } from './ConversationList'
 import { SlotRenderer } from '../plugins/SlotRenderer'
 import { useOnline } from '../hooks/useOnline'
+import { UpdateBanner } from './UpdateBanner'
 import { fetchConversations, markAllSeen, getFuseStatus } from '../api'
 
 interface LayoutProps {
@@ -390,8 +391,9 @@ export function Layout({ children }: LayoutProps) {
         Skip to messages
       </a>
 
-      {/* Persistent lockout banner — visible from any page when fuse step ≥ 4 */}
+      {/* Persistent banners — visible from any page */}
       <LockoutTopBanner />
+      <UpdateBanner />
 
       {/* ── App shell: sidebar + main (fills remaining height) ── */}
       <div className="flex flex-1 min-h-0 overflow-hidden">
