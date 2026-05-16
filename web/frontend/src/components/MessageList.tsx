@@ -1,17 +1,17 @@
 /**
  * Scrollable message feed for the active conversation.
  *
+ * Uses `flex-direction: column-reverse` on the scroll container so the
+ * browser natively anchors the viewport to the bottom (newest messages).
+ * No JavaScript scroll management is needed for the default case — the
+ * browser handles image loads, content expansion, and initial positioning.
+ *
  * - Fetches messages via react-query (polling every 5 s as a fallback;
  *   real-time updates come from the SSE hook in ChatPage).
  * - Appends optimistic messages from the zustand store.
- * - Auto-scrolls to the bottom on new messages.
  * - Shows a "scroll to bottom" button when the user has scrolled up.
  * - "Load older" button at the top when the backend signals has_more.
  * - For group chats, shows the sender name above incoming bubbles.
- *
- * Uses a simple flex layout (not virtualised). The initial page is 150
- * messages — trivial for the DOM. Virtualisation was removed because it
- * caused persistent overlap bugs with variable-height rows.
  */
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -69,9 +69,6 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0, ventur
   const queryClient = useQueryClient()
   const optimistic = useChatStore((s) => s.optimistic[handle] ?? EMPTY_OPTIMISTIC)
   const scrollRef = useRef<HTMLDivElement>(null)
-  const bottomRef = useRef<HTMLDivElement>(null)
-  const contentRef = useRef<HTMLDivElement>(null)
-  const atBottomRef = useRef(true)
   const [showScrollBtn, setShowScrollBtn] = useState(false)
   // Ref so handleScroll can read the latest messages without stale closure
   const allMsgsRef = useRef<Message[]>([])
@@ -96,21 +93,11 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0, ventur
     if (data) setHasMore(data.has_more)
   }, [data])
 
-  // Reset state when the conversation changes.
-  // initialLoadRef stays true for 3s after opening a conversation — during
-  // this window, scroll-to-bottom is forced on every resize (image load)
-  // and message change, overriding atBottomRef.
-  const initialLoadRef = useRef(true)
-  const initialLoadTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-
+  // Reset state when the conversation changes
   useEffect(() => {
     setOlderMsgs([])
     setHasMore(false)
-    atBottomRef.current = true
-    initialLoadRef.current = true
-    if (initialLoadTimer.current) clearTimeout(initialLoadTimer.current)
-    initialLoadTimer.current = setTimeout(() => { initialLoadRef.current = false }, 3000)
-    return () => { if (initialLoadTimer.current) clearTimeout(initialLoadTimer.current) }
+    setShowScrollBtn(false)
   }, [handle])
 
   const recentMessages: Message[] = data?.messages ?? []
@@ -124,6 +111,16 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0, ventur
   const isSelfChat = allMessages.length > 0 && allMessages.every((m) => m.from_me)
 
   // ---------------------------------------------------------------------------
+  // Mark seen when messages load (column-reverse starts at bottom by default)
+  // ---------------------------------------------------------------------------
+  useEffect(() => {
+    if (allMessages.length === 0) return
+    const lastRowid = allMessages[allMessages.length - 1]?.rowid
+    if (lastRowid) markSeen(handle, lastRowid)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [handle, allMessages.length])
+
+  // ---------------------------------------------------------------------------
   // Unread pill — "N new messages ↓"
   // ---------------------------------------------------------------------------
 
@@ -133,8 +130,8 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0, ventur
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [allMessages.length],
   )
-  const firstNewIndex = useMemo(
-    () => allMessages.findIndex((m) => m.rowid > initialSeenRowidRef.current && !m.from_me),
+  const firstNewRowid = useMemo(
+    () => allMessages.find((m) => m.rowid > initialSeenRowidRef.current && !m.from_me)?.rowid ?? null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [allMessages.length],
   )
@@ -162,8 +159,8 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0, ventur
   function dismissPill() {
     setShowPill(false)
     if (pillTimerRef.current) clearTimeout(pillTimerRef.current)
-    if (firstNewIndex >= 0) {
-      const el = scrollRef.current?.querySelector(`[data-index="${firstNewIndex}"]`)
+    if (firstNewRowid !== null) {
+      const el = scrollRef.current?.querySelector(`[data-rowid="${firstNewRowid}"]`)
       el?.scrollIntoView?.({ block: 'start' })
     } else {
       scrollToBottom()
@@ -171,42 +168,17 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0, ventur
   }
 
   // ---------------------------------------------------------------------------
-  // Scroll to bottom on new messages (and always during initial load window)
+  // Scroll detection — column-reverse: scrollTop ≈ 0 means at bottom
   // ---------------------------------------------------------------------------
-  useEffect(() => {
-    if (allMessages.length === 0) return
-    if (initialLoadRef.current || atBottomRef.current) {
-      if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight
-      const lastRowid = allMessages[allMessages.length - 1]?.rowid
-      if (lastRowid) markSeen(handle, lastRowid)
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allMessages.length])
-
-  // Re-scroll when images load and cause layout height changes. Images are
-  // fetched asynchronously so the first scrollIntoView fires before the
-  // container has reached its final height. A ResizeObserver on the inner
-  // content div catches those expansions and re-scrolls if atBottomRef is set.
-  useEffect(() => {
-    const el = contentRef.current
-    if (!el) return
-    const observer = new ResizeObserver(() => {
-      if (initialLoadRef.current || atBottomRef.current) {
-        const s = scrollRef.current
-        if (s) s.scrollTop = s.scrollHeight
-      }
-    })
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, [])
-
   const handleScroll = useCallback(() => {
     const el = scrollRef.current
     if (!el) return
-    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80
-    atBottomRef.current = nearBottom
+    // In column-reverse, scrollTop is 0 at the natural position (bottom/newest).
+    // Scrolling up toward older messages makes scrollTop go negative (or stay
+    // near 0 on some browsers). Use Math.abs for cross-browser safety.
+    const nearBottom = Math.abs(el.scrollTop) < 80
     setShowScrollBtn(!nearBottom)
-    // Mark seen when user scrolls to (or is already at) the bottom
+    // Mark seen when user is at the bottom
     if (nearBottom && allMsgsRef.current.length > 0) {
       const lastRowid = allMsgsRef.current[allMsgsRef.current.length - 1]?.rowid
       if (lastRowid) markSeen(handle, lastRowid)
@@ -215,8 +187,7 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0, ventur
 
   function scrollToBottom() {
     const el = scrollRef.current
-    if (el) el.scrollTop = el.scrollHeight
-    atBottomRef.current = true
+    if (el) el.scrollTop = 0
     setShowScrollBtn(false)
   }
 
@@ -236,6 +207,13 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0, ventur
     }
   }
 
+  // Reversed messages for column-reverse rendering: newest first in DOM
+  // (column-reverse places first child at the bottom of the viewport).
+  const reversedMessages = useMemo(
+    () => [...allMessages].reverse(),
+    [allMessages],
+  )
+
   if (isLoading) {
     return (
       <div className="flex-1 flex items-center justify-center text-muted-foreground text-sm animate-pulse">
@@ -254,6 +232,7 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0, ventur
 
   return (
     <div className="relative flex-1 min-h-0">
+      {/* column-reverse scroll container: browser natively anchors to bottom */}
       <div
         id="messages"
         ref={scrollRef}
@@ -261,9 +240,50 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0, ventur
         role="log"
         aria-live="polite"
         aria-label="Conversation messages"
-        className="absolute inset-0 overflow-y-auto overscroll-contain"
+        className="absolute inset-0 overflow-y-auto overscroll-contain flex flex-col-reverse"
       >
-        {/* Load-older button */}
+        {/* Messages rendered newest-first; column-reverse puts first child at bottom */}
+        {reversedMessages.map((msg) => (
+          <div
+            key={msg.rowid}
+            data-rowid={msg.rowid}
+            className="px-4 flex flex-col"
+            style={{
+              paddingTop: 'var(--spacing-message)',
+              paddingBottom: 'var(--spacing-message)',
+            }}
+          >
+            {/* Sender label for incoming group messages */}
+            {isGroup && !msg.from_me && msg.sender_name && (
+              <p className="text-[10px] text-muted-foreground mb-0.5 ml-1">
+                {msg.sender_name}
+              </p>
+            )}
+            <MessageBubble
+              msg={msg}
+              pending={'pending' in msg && (msg as Message & { pending?: boolean }).pending === true}
+              selfChatAlt={isSelfChat && msg.rowid % 2 !== 0}
+              isGroup={isGroup}
+              onScrollToRowid={(rowid) => {
+                const el = scrollRef.current?.querySelector(
+                  `[data-rowid="${rowid}"]`,
+                )
+                el?.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
+              }}
+              ventura={ventura}
+              onReply={onReply}
+            />
+          </div>
+        ))}
+
+        {/* Empty state */}
+        {allMessages.length === 0 && (
+          <p className="text-center text-sm text-muted-foreground mt-8 px-4">
+            No messages yet.
+          </p>
+        )}
+
+        {/* Load-older button — last child in DOM = top of viewport in column-reverse */}
         {hasMore && (
           <div className="flex justify-center my-2 px-4">
             <button
@@ -277,50 +297,6 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0, ventur
             </button>
           </div>
         )}
-
-        {allMessages.length === 0 && (
-          <p className="text-center text-sm text-muted-foreground mt-8 px-4">
-            No messages yet.
-          </p>
-        )}
-
-        {/* Simple flex list — no virtualisation, no overlap */}
-        <div ref={contentRef} className="flex flex-col">
-          {allMessages.map((msg, i) => (
-            <div
-              key={msg.rowid}
-              data-index={i}
-              className="px-4 flex flex-col"
-              style={{
-                paddingTop: 'var(--spacing-message)',
-                paddingBottom: 'var(--spacing-message)',
-              }}
-            >
-              {/* Sender label for incoming group messages */}
-              {isGroup && !msg.from_me && msg.sender_name && (
-                <p className="text-[10px] text-muted-foreground mb-0.5 ml-1">
-                  {msg.sender_name}
-                </p>
-              )}
-              <MessageBubble
-                msg={msg}
-                pending={'pending' in msg && (msg as Message & { pending?: boolean }).pending === true}
-                selfChatAlt={isSelfChat && msg.rowid % 2 !== 0}
-                isGroup={isGroup}
-                onScrollToRowid={(rowid) => {
-                  const el = scrollRef.current?.querySelector(
-                    `[data-index="${allMessages.findIndex((m) => m.rowid === rowid)}"]`,
-                  )
-                  el?.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
-                }}
-                ventura={ventura}
-                onReply={onReply}
-              />
-            </div>
-          ))}
-          {/* Scroll anchor */}
-          <div ref={bottomRef} />
-        </div>
       </div>
 
       {/* New-messages pill */}
