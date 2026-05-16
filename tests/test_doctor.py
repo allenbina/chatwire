@@ -54,7 +54,7 @@ class TestRunDoctorChecks:
         vi = _VersionInfo(version_info[0], version_info[1], version_info[2], "final", 0)
         fda_result = {"status": fda_status, "detail": fda_detail}
         auto_result = {"status": auto_status, "detail": auto_detail}
-        which_map = {"pipx": pipx, "sips": sips}
+        which_map = {"pipx": pipx, "sips": sips, "chatwire": None}
 
         with patch.object(sys, "platform", platform):
             with patch.object(sys, "version_info", vi):
@@ -152,10 +152,10 @@ class TestRunDoctorChecks:
         )
         assert r["critical_failures"] == 0
 
-    def test_seven_checks_returned(self):
-        """Exactly seven checks: macOS, Python, MCP package, FDA, Automation, pipx, sips."""
+    def test_eight_checks_returned(self):
+        """Exactly eight checks: macOS, Python, MCP package, FDA, Automation, Install method, pipx, sips."""
         r = self._run()
-        assert len(r["checks"]) == 7
+        assert len(r["checks"]) == 8
 
 
 # ---------------------------------------------------------------------------

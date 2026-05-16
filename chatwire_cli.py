@@ -42,6 +42,61 @@ TEMPLATE_DIR = Path(__file__).resolve().parent / "templates" / "launchd"
 PLIST_NAMES = ("bridge", "web")
 
 
+# ---------------------------------------------------------------------------
+# Install-method detection
+# ---------------------------------------------------------------------------
+
+def detect_install_method() -> str:
+    """Detect how chatwire was installed.
+
+    Returns one of: 'pipx', 'uv', 'brew', 'standalone', 'dev'.
+    """
+    exe = sys.executable
+    if "/pipx/venvs/" in exe or "\\pipx\\venvs\\" in exe:
+        return "pipx"
+    if "/uv/tools/" in exe or "/.local/share/uv/" in exe:
+        return "uv"
+    if "/Cellar/" in exe or "/homebrew/" in exe.lower():
+        return "brew"
+    if os.environ.get("PYAPP"):
+        return "standalone"
+    return "dev"
+
+
+def check_duplicate_installs() -> list:
+    """Return paths of other chatwire binaries on PATH (excluding current).
+
+    An empty list means no duplicates found.
+    """
+    current = shutil.which("chatwire")
+    dupes = []
+    for d in os.environ.get("PATH", "").split(os.pathsep):
+        candidate = os.path.join(d, "chatwire")
+        if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            real = os.path.realpath(candidate)
+            current_real = os.path.realpath(current) if current else None
+            if real != current_real and candidate not in dupes:
+                dupes.append(candidate)
+    return dupes
+
+
+UNINSTALL_COMMANDS = {
+    "pipx": "pipx uninstall chatwire",
+    "uv": "uv tool uninstall chatwire",
+    "brew": "brew uninstall chatwire && brew untap allenbina/chatwire",
+    "standalone": "Drag Chatwire.app from /Applications to Trash",
+    "dev": "Remove the source directory and any PATH entries",
+}
+
+UPGRADE_COMMANDS = {
+    "pipx": "pipx upgrade chatwire",
+    "uv": "uv tool upgrade chatwire",
+    "brew": "brew upgrade chatwire",
+    "standalone": "Download the latest .dmg from the releases page",
+    "dev": "git pull",
+}
+
+
 def _require_macos() -> None:
     if sys.platform != "darwin":
         sys.exit("chatwire runs on macOS only (the bridge needs chat.db + AppleScript).")
@@ -264,9 +319,11 @@ def cmd_init(args: argparse.Namespace) -> int:
         vapid_public = ""
 
     # 4. Build and write config
+    method = detect_install_method()
     cfg = {
         "version": config.CURRENT_VERSION,
         "self_handles": self_handles,
+        "install_method": method,
         "web": {
             "port": 8723,
             "vapid": {
@@ -278,6 +335,7 @@ def cmd_init(args: argparse.Namespace) -> int:
     }
     config.save_config(cfg)
     print(f"Config written to {config.CONFIG_PATH}")
+    print(f"Install method detected: {method}")
 
     # 5. Offer to install launchd agents (macOS only)
     if sys.platform == "darwin":
@@ -304,7 +362,16 @@ def cmd_init(args: argparse.Namespace) -> int:
         print("wire, or chatwire. We recommend Amphetamine (free, Mac App Store):")
         print("https://apps.apple.com/app/amphetamine/id937984704")
 
-    # 6. Final instructions
+    # 6. Duplicate-install warning
+    dupes = check_duplicate_installs()
+    if dupes:
+        print()
+        print("Warning: chatwire found at multiple locations:")
+        for d in dupes:
+            print(f"  {d}")
+        print("This may cause version conflicts.")
+
+    # 7. Final instructions
     print()
     print("Run `chatwire doctor` to verify your setup.")
     print("Web UI will be available at http://localhost:8723 once services start.")
@@ -447,7 +514,24 @@ def run_doctor_checks() -> dict:
             "detail": "not found — install with `pip install pipx` or `brew install pipx`",
         })
 
-    # 6. sips available (non-critical, macOS-only)
+    # 6. Install method
+    method = detect_install_method()
+    checks.append({
+        "label": "Install method",
+        "status": "ok",
+        "detail": f"{method} (upgrade: {UPGRADE_COMMANDS.get(method, 'unknown')})",
+    })
+
+    # 7. Duplicate installs
+    dupes = check_duplicate_installs()
+    if dupes:
+        checks.append({
+            "label": "Duplicate installs",
+            "status": "warn",
+            "detail": "chatwire also found at: " + ", ".join(dupes),
+        })
+
+    # 8. sips available (non-critical, macOS-only)
     sips_path = shutil.which("sips")
     if sips_path:
         checks.append({"label": "sips", "status": "ok", "detail": sips_path})
@@ -581,12 +665,14 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
 
     if not purge:
         # Non-destructive: just print removal instructions.
-        print("To remove chatwire, run:")
-        print("  pipx uninstall chatwire")
-        print("  — or —")
-        print("  brew uninstall chatwire")
+        method = detect_install_method()
+        remove_cmd = UNINSTALL_COMMANDS.get(method, "pipx uninstall chatwire")
+        print(f"Detected install method: {method}")
         print()
-        print(f"Config and data at ~/.chatwire/ is preserved.")
+        print("To remove chatwire, run:")
+        print(f"  {remove_cmd}")
+        print()
+        print("Config and data at ~/.chatwire/ is preserved.")
         print("To also remove config and data interactively, run:")
         print("  chatwire uninstall --purge")
         return 0
@@ -672,16 +758,16 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
         print("  Third-party plugin packages:")
         print("    None detected.")
     print()
-    print("  To remove the package itself:")
-    print("    pipx uninstall chatwire")
-    print("    — or —")
-    print("    brew uninstall chatwire")
+    method = detect_install_method()
+    remove_cmd = UNINSTALL_COMMANDS.get(method, "pipx uninstall chatwire")
+    print(f"  To remove the package itself ({method}):")
+    print(f"    {remove_cmd}")
     print()
     print("=" * 59)
     print()
 
     if not dry:
-        print("Done. Run `pipx uninstall chatwire` or `brew uninstall chatwire` to remove the package.")
+        print(f"Done. Run `{remove_cmd}` to remove the package.")
     return 0
 
 
@@ -694,6 +780,7 @@ def cmd_status(args: argparse.Namespace) -> int:
     label_prefix = getattr(args, "label_prefix", DEFAULT_LABEL_PREFIX)
 
     print(f"chatwire {_version.__version__}")
+    print(f"Install: {detect_install_method()}")
     print()
 
     # Config and port
