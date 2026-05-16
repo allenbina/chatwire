@@ -521,8 +521,11 @@ export function MessageBubble({
           )}
 
           {/* Text bubble — select-none on mobile so long-press triggers
-               reaction panel only (Copy button in panel handles clipboard) */}
-          {msg.text && !msg.link_preview && (
+               reaction panel only (Copy button in panel handles clipboard).
+               Strip U+FFFC (Object Replacement Character) — iMessage uses it
+               as an inline placeholder for attachments; renders as an empty
+               bubble if shown as text. */}
+          {msg.text && !msg.link_preview && msg.text.replace(/\uFFFC/g, '').trim() && (
             <div
               className={[
                 'px-4 py-2 break-words select-none md:select-auto',
@@ -543,7 +546,7 @@ export function MessageBubble({
             >
               <p
                 className="whitespace-pre-wrap"
-                dangerouslySetInnerHTML={{ __html: linkify(msg.text) }}
+                dangerouslySetInnerHTML={{ __html: linkify(msg.text.replace(/\uFFFC/g, '').trim()) }}
               />
             </div>
           )}
@@ -552,8 +555,8 @@ export function MessageBubble({
           {msg.link_preview && (() => {
             // Remove the preview URL from message text to avoid showing it twice
             const strippedText = msg.text && msg.link_preview.url
-              ? msg.text.replace(msg.link_preview.url, '').trim()
-              : (msg.text ?? '')
+              ? msg.text.replace(msg.link_preview.url, '').replace(/\uFFFC/g, '').trim()
+              : (msg.text ?? '').replace(/\uFFFC/g, '').trim()
             const bubbleClass = [
               'overflow-hidden break-words select-none md:select-auto',
               isMine && msg.service === 'SMS'
