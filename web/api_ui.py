@@ -1884,6 +1884,58 @@ async def ui_plugin_disable(name: str):
         raise HTTPException(500, str(exc)) from exc
 
 
+class McpConfigBody(BaseModel):
+    enabled: Optional[bool] = None
+    enabled_tools: Optional[List[str]] = None
+    http_enabled: Optional[bool] = None
+
+
+@router.get("/integrations/mcp/config")
+async def ui_mcp_config_get():
+    """Return the current MCP integration config from config.json."""
+    def _get():
+        import config as _cfg  # noqa: PLC0415
+        cfg = _cfg.load_config()
+        mcp = cfg.get("integrations", {}).get("mcp", {})
+        # Merge defaults
+        from integrations.mcp import TOOL_DEFINITIONS  # noqa: PLC0415
+        all_tools = [t["name"] for t in TOOL_DEFINITIONS]
+        return {
+            "enabled": mcp.get("enabled", False),
+            "enabled_tools": mcp.get("enabled_tools", all_tools),
+            "http_enabled": mcp.get("http_enabled", False),
+            "all_tools": all_tools,
+        }
+
+    try:
+        result = await asyncio.to_thread(_get)
+        return result
+    except Exception as exc:
+        raise HTTPException(500, str(exc)) from exc
+
+
+@router.post("/integrations/mcp/config")
+async def ui_mcp_config_set(body: McpConfigBody):
+    """Update MCP integration config fields in config.json."""
+    def _save():
+        import config as _cfg  # noqa: PLC0415
+        cfg = _cfg.load_config()
+        mcp = cfg.setdefault("integrations", {}).setdefault("mcp", {})
+        if body.enabled is not None:
+            mcp["enabled"] = body.enabled
+        if body.enabled_tools is not None:
+            mcp["enabled_tools"] = body.enabled_tools
+        if body.http_enabled is not None:
+            mcp["http_enabled"] = body.http_enabled
+        _cfg.save_config(cfg)
+
+    try:
+        await asyncio.to_thread(_save)
+        return {"ok": True}
+    except Exception as exc:
+        raise HTTPException(500, str(exc)) from exc
+
+
 @router.post("/plugins/install")
 async def ui_plugin_install(body: PluginInstallBody):
     """Install a plugin package via pip.

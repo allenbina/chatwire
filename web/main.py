@@ -804,6 +804,9 @@ def _thumb_for(orig: Path) -> Path | None:
     return cached if cached.exists() else None
 
 
+LQIP_MAX_EDGE = 20
+
+
 def _small_thumb_for(orig: Path) -> Path | None:
     """Return a 240px JPEG thumbnail for chat-bubble inline display."""
     try:
@@ -815,6 +818,8 @@ def _small_thumb_for(orig: Path) -> Path | None:
     SMALL_CACHE_DIR.mkdir(parents=True, exist_ok=True)
     cached = SMALL_CACHE_DIR / f"{key}.jpg"
     if cached.exists() and cached.stat().st_mtime >= st.st_mtime:
+        # Also generate LQIP alongside if missing
+        _ensure_lqip(orig, key)
         return cached
     try:
         subprocess.run(
@@ -824,7 +829,45 @@ def _small_thumb_for(orig: Path) -> Path | None:
         )
     except Exception:
         return None
-    return cached if cached.exists() else None
+    if cached.exists():
+        _ensure_lqip(orig, key)
+        return cached
+    return None
+
+
+def _ensure_lqip(orig: Path, key: str) -> None:
+    """Generate a 20px LQIP JPEG alongside the small thumbnail if missing."""
+    lqip_path = SMALL_CACHE_DIR / f"{key}_lqip.jpg"
+    if lqip_path.exists():
+        return
+    try:
+        subprocess.run(
+            ["sips", "-Z", str(LQIP_MAX_EDGE), "-s", "format", "jpeg",
+             "-s", "formatOptions", "low",
+             str(orig), "--out", str(lqip_path)],
+            check=True, capture_output=True, timeout=30,
+        )
+    except Exception:
+        pass
+
+
+def _lqip_for(orig: Path) -> str | None:
+    """Return a base64 data URI for the LQIP of an image, or None."""
+    import base64
+    import hashlib
+    try:
+        st = orig.stat()
+    except OSError:
+        return None
+    key = hashlib.sha1(f"{orig}:{int(st.st_mtime)}".encode()).hexdigest()[:16]
+    lqip_path = SMALL_CACHE_DIR / f"{key}_lqip.jpg"
+    if not lqip_path.exists():
+        _ensure_lqip(orig, key)
+    if not lqip_path.exists():
+        return None
+    data = lqip_path.read_bytes()
+    b64 = base64.b64encode(data).decode("ascii")
+    return f"data:image/jpeg;base64,{b64}"
 
 
 def _full_img_for(orig: Path) -> Path | None:
@@ -1960,6 +2003,21 @@ async def attachment(path: str, size: str = "", dl: str = ""):
     #   loading on mobile, covers retina at ~120px displayed size.
     # - size=thumb (720px): lightbox previews, contact grid — higher quality.
     # Falls through to full-size on unknown extension or sips failure.
+    # LQIP: return a tiny base64 data-URI string (plain text, ~200-400 bytes).
+    if size == "lqip":
+        suffix = p.suffix.lower()
+        is_image = suffix in (".jpg", ".jpeg", ".png", ".gif", ".heic", ".heif", ".webp")
+        if not is_image and "pluginPayloadAttachment" in p.name:
+            is_image = bool(_sniff_image_type(p))
+        if is_image:
+            data_uri = await asyncio.to_thread(_lqip_for, p)
+            if data_uri is not None:
+                return Response(
+                    content=data_uri,
+                    media_type="text/plain",
+                    headers={"Cache-Control": _ATTACHMENT_CACHE_CONTROL},
+                )
+        raise HTTPException(404, "no lqip available")
     if size in ("thumb", "small"):
         suffix = p.suffix.lower()
         is_image = suffix in (".jpg", ".jpeg", ".png", ".gif", ".heic", ".heif", ".webp")

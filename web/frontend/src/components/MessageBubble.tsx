@@ -16,6 +16,7 @@ import { useState, useEffect } from 'react'
 import DOMPurify from 'dompurify'
 import type { Message, Attachment, LinkPreview } from '../api'
 import { MediaGallery, PendingAttachment } from './MediaGallery'
+import { BlurImage } from './BlurImage'
 import { SlotRenderer } from '../plugins/SlotRenderer'
 import { Badge } from '@/components/ui/badge'
 import { ReactionPanel } from './ReactionPanel'
@@ -233,7 +234,16 @@ function PreviewCard({ preview }: { preview: LinkPreview }) {
       rel="noopener noreferrer"
       className="block rounded-lg overflow-hidden hover:opacity-90 transition-opacity"
     >
-      {imgSrc && (
+      {imgSrc && preview.image_path ? (
+        <BlurImage
+          attachmentPath={preview.image_path}
+          src={imgSrc}
+          alt={label ?? ''}
+          className="w-full object-cover"
+          style={{ maxHeight: 300 }}
+          loading="lazy"
+        />
+      ) : imgSrc ? (
         <img
           src={imgSrc}
           alt={label ?? ''}
@@ -241,7 +251,7 @@ function PreviewCard({ preview }: { preview: LinkPreview }) {
           style={{ maxHeight: 300 }}
           loading="lazy"
         />
-      )}
+      ) : null}
       <div className="px-3 py-2 bg-muted/80">
         {label && (
           <p className="text-sm font-medium text-foreground line-clamp-2">{label}</p>

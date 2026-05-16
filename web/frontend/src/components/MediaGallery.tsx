@@ -11,6 +11,7 @@
  * navigation (click buttons or ← → arrow keys). Escape closes via Radix.
  */
 import { useState, useEffect } from 'react'
+import { BlurImage } from './BlurImage'
 import {
   Dialog,
   DialogPortal,
@@ -170,7 +171,8 @@ export function MediaGallery({ images, senderName, fromMe }: MediaGalleryProps) 
                 onClick={() => setLightboxIdx(i)}
                 aria-label={altText}
               >
-                <img
+                <BlurImage
+                  attachmentPath={att.path}
                   src={thumbSrc}
                   alt={altText}
                   className="w-full h-full object-cover hover:opacity-90 transition-opacity"

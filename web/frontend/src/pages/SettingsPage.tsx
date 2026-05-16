@@ -3153,6 +3153,201 @@ export function CacheSection() {
 }
 
 // ---------------------------------------------------------------------------
+// MCP (Model Context Protocol) section
+// ---------------------------------------------------------------------------
+
+interface McpConfig {
+  enabled: boolean
+  enabled_tools: string[]
+  http_enabled: boolean
+  all_tools: string[]
+}
+
+function McpSection() {
+  const qc = useQueryClient()
+
+  const { data, isLoading } = useQuery<McpConfig>({
+    queryKey: ['mcp-config'],
+    queryFn: () =>
+      fetch('/api/ui/integrations/mcp/config', { credentials: 'same-origin' }).then((r) => r.json()),
+    staleTime: 15_000,
+  })
+
+  const [localTools, setLocalTools] = useState<string[] | null>(null)
+
+  // Sync local state when data loads
+  useEffect(() => {
+    if (data && localTools === null) setLocalTools(data.enabled_tools)
+  }, [data, localTools])
+
+  const saveMutation = useMutation({
+    mutationFn: (body: Partial<McpConfig>) =>
+      fetch('/api/ui/integrations/mcp/config', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+    onSuccess: () => {
+      toast.success('MCP settings saved.')
+      qc.invalidateQueries({ queryKey: ['mcp-config'] })
+    },
+    onError: () => toast.error('Failed to save MCP settings.'),
+  })
+
+  if (isLoading || !data) return <p className="text-muted-foreground text-sm">Loading…</p>
+
+  const tools = localTools ?? data.enabled_tools
+  const allTools = data.all_tools
+
+  const toggleTool = (name: string) => {
+    const next = tools.includes(name) ? tools.filter((t) => t !== name) : [...tools, name]
+    setLocalTools(next)
+    saveMutation.mutate({ enabled_tools: next })
+  }
+
+  const toggleEnabled = () => {
+    saveMutation.mutate({ enabled: !data.enabled })
+  }
+
+  // Tool descriptions for display
+  const toolDescriptions: Record<string, string> = {
+    send_message: 'Send iMessages through anti-spam guardrails',
+    read_messages: 'Read recent messages for a conversation',
+    list_conversations: 'List active conversations with previews',
+    search_messages: 'Full-text search across message history',
+  }
+
+  return (
+    <div className="space-y-5">
+      {/* Enable/disable */}
+      <div className="flex items-center justify-between">
+        <div>
+          <p className="text-sm font-medium">Enable MCP server</p>
+          <p className="text-xs text-muted-foreground">
+            Expose chatwire as MCP tools for LLM agents
+          </p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={data.enabled}
+          onClick={toggleEnabled}
+          className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+            data.enabled ? 'bg-primary' : 'bg-muted-foreground/30'
+          }`}
+        >
+          <span
+            className={`inline-block h-4 w-4 rounded-full bg-white transition-transform ${
+              data.enabled ? 'translate-x-6' : 'translate-x-1'
+            }`}
+          />
+        </button>
+      </div>
+
+      {data.enabled && (
+        <>
+          {/* Tool toggles */}
+          <div className="space-y-2">
+            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+              Exposed tools
+            </p>
+            {allTools.map((name) => (
+              <label key={name} className="flex items-start gap-3 py-1.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={tools.includes(name)}
+                  onChange={() => toggleTool(name)}
+                  className="mt-0.5 rounded border-border"
+                />
+                <div>
+                  <p className="text-sm font-medium">{name}</p>
+                  {toolDescriptions[name] && (
+                    <p className="text-xs text-muted-foreground">{toolDescriptions[name]}</p>
+                  )}
+                </div>
+              </label>
+            ))}
+          </div>
+
+          {/* Stdio transport info */}
+          <div className="space-y-2">
+            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+              Transport — stdio
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Local transport for Claude Code, Claude Desktop, Cursor, and other MCP clients.
+              Always available when MCP is enabled.
+            </p>
+            <div className="bg-muted rounded-md p-3 font-mono text-xs overflow-x-auto">
+              chatwire mcp
+            </div>
+          </div>
+
+          {/* Client setup snippets */}
+          <div className="space-y-2">
+            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+              Client setup
+            </p>
+
+            <details className="group">
+              <summary className="text-sm cursor-pointer text-muted-foreground hover:text-foreground">
+                Claude Code
+              </summary>
+              <div className="mt-2 bg-muted rounded-md p-3 font-mono text-xs overflow-x-auto whitespace-pre">
+{`// ~/.claude.json
+{
+  "mcpServers": {
+    "chatwire": {
+      "command": "chatwire",
+      "args": ["mcp"]
+    }
+  }
+}`}
+              </div>
+            </details>
+
+            <details className="group">
+              <summary className="text-sm cursor-pointer text-muted-foreground hover:text-foreground">
+                Claude Desktop
+              </summary>
+              <div className="mt-2 bg-muted rounded-md p-3 font-mono text-xs overflow-x-auto whitespace-pre">
+{`// claude_desktop_config.json
+{
+  "mcpServers": {
+    "chatwire": {
+      "command": "chatwire",
+      "args": ["mcp"]
+    }
+  }
+}`}
+              </div>
+            </details>
+
+            <details className="group">
+              <summary className="text-sm cursor-pointer text-muted-foreground hover:text-foreground">
+                Cursor
+              </summary>
+              <div className="mt-2 bg-muted rounded-md p-3 font-mono text-xs overflow-x-auto whitespace-pre">
+{`// .cursor/mcp.json
+{
+  "mcpServers": {
+    "chatwire": {
+      "command": "chatwire",
+      "args": ["mcp"]
+    }
+  }
+}`}
+              </div>
+            </details>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
 // Main SettingsPage
 // ---------------------------------------------------------------------------
 
@@ -3301,6 +3496,22 @@ export function SettingsPage() {
                 </AccordionTrigger>
                 <AccordionContent className="px-5 py-4 bg-background text-sm text-foreground">
                   <ContentFilterSection />
+                </AccordionContent>
+              </AccordionItem>
+
+              <AccordionItem value="mcp">
+                <AccordionTrigger className="px-5 py-4 font-medium text-sm text-foreground bg-muted hover:bg-accent hover:no-underline transition-colors">
+                  <span className="flex items-center gap-2">
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" strokeLinecap="round" strokeLinejoin="round">
+                      <rect x="2" y="3" width="20" height="14" rx="2" ry="2" />
+                      <line x1="8" y1="21" x2="16" y2="21" />
+                      <line x1="12" y1="17" x2="12" y2="21" />
+                    </svg>
+                    MCP Server
+                  </span>
+                </AccordionTrigger>
+                <AccordionContent className="px-5 py-4 bg-background text-sm text-foreground">
+                  <McpSection />
                 </AccordionContent>
               </AccordionItem>
 
