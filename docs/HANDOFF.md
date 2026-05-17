@@ -610,36 +610,43 @@ Read docs/HANDOFF.md in full. This is your state file.
 
 git pull first — there may be commits from an interactive session.
 
-STATE: Phase 90 shipped (settings consolidation + content filter + MCP tier change).
-1409 pytest / 459 Vitest / 29 mobile jest — all green (1 pre-existing jsdom failure).
-mbair running v1778912535 (git+ssh), healthy.
-Public repo allenbina/chatwire: synced through Phase 77 (commit 21e947a).
-Phases 78–90 not yet synced.
+STATE: Phase 93 shipped + Chunk C + Health Monitoring complete (2026-05-16).
+1196 pytest / 459 Vitest / 29 mobile jest — all green (1 pre-existing jsdom failure).
+mbair running v1778952714 (git+ssh), healthy. Phase 93+ committed but not yet deployed.
+Public repo allenbina/chatwire: synced through Phase 93 (commit 4d67a3e).
 
-Settings accordion (7 sections): Self handles, Whitelist, Appearance, Notifications,
-Content Filter, Advanced (port/bind/proxy + API keys + image cache), Password.
-Core integrations hidden from Plugins page: content_filter (Settings built),
-mcp (Settings NOT yet built — see §4 and memory/project_chatwire_mcp_flesh_out.md).
+Settings accordion (8 sections): Self handles, Whitelist, Appearance, Notifications,
+Content Filter, MCP Server (v2), Advanced, Password.
 
-COMPLETED IN PHASE 91:
-  1. Command palette (Cmd+K) — DONE
-  2. MCP Settings section (stdio transport + tool toggles + client snippets) — DONE
-  3. LQIP blur placeholders — DONE
+WHAT SHIPPED RECENTLY (all committed, not yet deployed to mbair):
+  - Phase 93: MCP version gating, keepawake removal, chatwire init wizard
+  - Chunk C: install-method detection, duplicate warning, method-aware uninstall, Tauri scaffold
+  - Health monitoring: /api/heartbeat, ConnectionBanner, heartbeat settings, SSE reconnect summary, toolbar upgrades, MONITORING.md
+  - 4 plugins published to PyPI
+  - Rust 1.95.0 + Tauri CLI installed on mbair
 
 REMAINING ITEMS:
-  1. MCP HTTP/SSE transport (~150 lines backend, Settings UI toggle prepped)
-  2. Image perf Phase 3: MEDIA_BASE_URL env var, WebP output from sips
-  3. RC1 gate: security audit + tech debt audit (memory/project_chatwire_rc1_gate.md)
+  1. Image perf Phase 3: MEDIA_BASE_URL env var, WebP output from sips
+  2. RC1 gate: security audit + tech debt audit (memory/project_chatwire_rc1_gate.md)
+  3. Public presence: GitHub cleanup, personal site, chatwire landing page, press audit (docs/TODO_PUBLIC_PRESENCE.md)
+  4. Theme-able icons (deferred — menu bar, favicon, PWA, mobile app icons)
 
 Key blockers:
   - Edit history popover (#59): mbair is macOS 12 — no date_edited column.
-  - PyPI plugin publishing: requires TWINE_TOKEN.
   - Ghost bubble reply quote: regression needs re-examination with screenshot.
 
-VISUAL QA NOTE: LockoutTopBanner, CooldownBanner icon, LockoutFooterNote,
-ChatPage header during lockout — require interactive mbair session.
+NEEDS macOS TESTING (deferred — user's laptop session):
+  - Deploy all recent commits to mbair
+  - chatwire init wizard
+  - uv tool install / brew install end-to-end
+  - cargo tauri build / cargo tauri dev
+  - Plugin install/remove cycle
+  - ConnectionBanner: kill server → banner → restart → reconnected toast
+  - Toolbar: solid/outline C icon, port/bind/uptime/last-msg in menu
+  - SSE reconnect summary notification
+  - MCP grey-out when package unavailable
 
-Run: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
+Run: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q --ignore=tests/test_rules_dsl.py
 Run: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
 Run: npm --prefix /home/mediafront/git/chatwire-dev/packages/mobile test
 After frontend changes: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend run build
@@ -651,81 +658,8 @@ DEPLOY (only needed if code changed):
   ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.web && /bin/launchctl kickstart -k gui/501/dev.chatwire.bridge"
   ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 
-After work — commit, push, deploy (if code changed), sync public repo, and notify:
-  curl -s -d "Phase NN complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
-
-Public repo sync (when next code change ships):
-  rsync -a --checksum --exclude='dist/' --exclude='node_modules/' --exclude='__pycache__/' --exclude='.git/' --exclude='*.pyc' --exclude='*.egg-info/' /home/mediafront/git/chatwire-dev/ /tmp/chatwire-public/
-  git -C /tmp/chatwire-public checkout -- .gitignore
-  git -C /tmp/chatwire-public add -A && git -C /tmp/chatwire-public commit -m "..." && git -C /tmp/chatwire-public push origin main
-
-NOTE: Run pytest as: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
-NOTE: npm test command works — use: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
-NOTE: Mobile jest: npm --prefix /home/mediafront/git/chatwire-dev/packages/mobile test
-NOTE: 1135 pytest / 459 Vitest / 29 mobile jest pass. 1 jsdom failure (App.test.tsx HTMLMediaElement.play — pre-existing, not a regression).
-NOTE: test_rules_dsl.py excluded from pytest (pre-existing ImportError from stashed automations module).
-NOTE: Tests mirror web/main.py helpers locally (never import web.main directly —
-  module-level side-effects and Python-3.10+ annotation syntax breaks on Python 3.8).
-NOTE: mbair is macOS 12.7.6 — date_edited column does not exist in chat.db there.
-NOTE: Python 3.8 on plinux — use nested with statements (not parenthesized form)
-  in test files. No walrus operator (:=), no match statements.
-NOTE: Use asyncio.run() in new test files (not asyncio.get_event_loop().run_until_complete).
-NOTE: When testing components that mock navigator.serviceWorker, set afterEach to
-  restore it to a no-op stub (not undefined) so component cleanup doesn't throw.
-NOTE: Mobile jest uses react@19 + react-test-renderer@19 (react-native 0.79 requires ^19).
-  Mobile jest mocks: use var (not const) for objects referenced in jest.mock factories
-  to avoid temporal-dead-zone issues with hoisting.
-NOTE: ExportDropdown test pattern — outside-click: fireEvent.mouseDown(document.body).
-  Link href assertions: use .toContain() not .toBe() since jsdom resolves relative hrefs.
-NOTE: LogsPage test patterns — virtualizer mock: vi.mock('@tanstack/react-virtual') returns
-  all items. Layout mock: vi.mock('../components/Layout') renders children directly.
-  EventSource mock: globalThis.EventSource = MockEventSource, captures lastEs instance.
-  Wrap SSE callbacks in act(). Export: spy document.createElement('a') + mock URL methods.
-NOTE: api.test.ts patterns — no component rendering. window.location mocked via
-  Object.defineProperty in beforeEach. vi.stubGlobal('fetch', vi.fn().mockResolvedValue(...))
-  for fetch mocks. URL param assertions: fetchMock.mock.calls[0][0].toContain('param=val').
-  POST body assertions: JSON.parse(fetchMock.mock.calls[0][1].body). FormData assertions:
-  fd.get('handle') / fd.get('guid') / fd.get('file').
-NOTE: useSSE test patterns — MockEventSource class with static instances array + helpers
-  simulateMessage(data) and simulateError(). vi.useFakeTimers() for reconnect timer control.
-  Set globalThis.EventSource = MockEventSource in beforeEach. enabled transitions tested
-  via renderHook initialProps + rerender.
-NOTE: useOnline test patterns — navigator.onLine override via Object.defineProperty with
-  configurable:true. Fire events via window.dispatchEvent(new Event('offline'|'online')).
-  Wrap dispatches in act().
-NOTE: usePinnedSettings test patterns — localStorage.clear() in beforeEach for isolation.
-  PINNABLE_LABELS is a named export; LS_KEY = 'chatwire-pinned-settings'. Test invalid/
-  non-array/null JSON to exercise load() catch branch.
-NOTE: useSounds test patterns — MockAudio class with static instances array; constructor
-  sets this.src = new URL(url, location.href).href to match browser absolute-URL behaviour.
-  globalThis.Audio = MockAudio in beforeEach. CRITICAL: ensureLoaded() creates BOTH
-  sentAudio and receivedAudio — instances[0]=sentAudio, instances[1]=receivedAudio after
-  any first play* call. configureSounds() in beforeEach resets config and nulls cache.
-  document.hidden via Object.defineProperty. play() rejection: set rejecting mock on
-  instance.play, call play function again, await Promise.resolve() to drain microtask.
-NOTE: PluginFrame test patterns — jsdom 25 gives iframe.contentWindow a real Window;
-  vi.spyOn(cw, 'postMessage') works directly. Dispatch messages with
-  new MessageEvent('message', { source: iframe.contentWindow, data }) wrapped in act().
-  register-css: assert document.querySelector('style[data-plugin-key="..."]').
-  beforeEach removes leftover style elements. fireEvent.load(iframe) triggers onLoad.
-NOTE: SlotRenderer test patterns — mock ./PluginFrame with a div exposing data-plugin-key,
-  data-src, data-slot, data-slot-props (JSON). makeComp(testId) renders data-props as JSON.
-  Error boundary: suppress console.error, check role="alert" textContent for plugin key.
-NOTE: StatsWidget test patterns — QueryClientProvider with retry:false. Loading state:
-  never-resolving Promise fetch mock, container.firstChild is null immediately.
-  Null checks (error/disabled): setTimeout(r, 50) to let react-query settle.
-  Rendered assertions: use waitFor. Progress bar: getByLabelText(/% sent/), check style.width.
-  Date ranges: for...of loop over cases array (not it.each) to avoid template literal issues.
-NOTE: PopoutPage test patterns — mock MessageList/ComposeBox with data-handle/data-is-group
-  divs. Mock useTheme.applyTheme, useSSE (vi.fn()), useChatStore (vi.fn() with selector).
-  Wrap MemoryRouter initialEntries + QueryClientProvider. Capture onEvent from
-  mockedUseSSE.mock.calls[last][0].onEvent; call inside act(). Spy qc.invalidateQueries
-  before renderPage() to assert cache invalidation.
-NOTE: SettingsPage test patterns — mock sonner/Layout/usePinnedSettings/useTheme/useSounds/
-  SlotRenderer/react-router-dom at module level. Pure functions (_formToApiRule,
-  _apiRuleToForm) need no React wrapping. AccentColorPicker: use getByLabelText exact
-  strings — 'Accent color hex value', 'Open color picker'. PasswordSection: use exact label
-  strings 'New password' and 'Confirm new password' (regex /new password/i matches both).
-  vi.spyOn(window, 'confirm') for handleClear guard. PasswordSection fetch: first call=GET
-  (query), second call=POST (mutation).
+NOTE: Python 3.8 on plinux. mbair is macOS 12.7.6.
+NOTE: 1196 pytest / 459 Vitest / 29 mobile jest pass. 1 jsdom failure (App.test.tsx HTMLMediaElement.play — pre-existing).
+NOTE: test_rules_dsl.py excluded from pytest (pre-existing ImportError).
+NOTE: feedback_test_then_commit — scp+restart to test live, commit once confirmed working.
 ```
