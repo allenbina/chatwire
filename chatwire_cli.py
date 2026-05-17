@@ -66,17 +66,32 @@ def detect_install_method() -> str:
 def check_duplicate_installs() -> list:
     """Return paths of other chatwire binaries on PATH (excluding current).
 
+    Also detects orphaned pipx/uv venvs whose symlinks have been overwritten
+    by another install method (e.g. uv --force over pipx).
+
     An empty list means no duplicates found.
     """
     current = shutil.which("chatwire")
+    current_real = os.path.realpath(current) if current else None
     dupes = []
+    # 1. Scan PATH for multiple chatwire binaries
     for d in os.environ.get("PATH", "").split(os.pathsep):
         candidate = os.path.join(d, "chatwire")
         if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
             real = os.path.realpath(candidate)
-            current_real = os.path.realpath(current) if current else None
             if real != current_real and candidate not in dupes:
                 dupes.append(candidate)
+    # 2. Check for orphaned venvs (installed but symlink overwritten)
+    home = Path.home()
+    orphan_paths = [
+        home / ".local" / "pipx" / "venvs" / "chatwire" / "bin" / "chatwire",
+        home / ".local" / "share" / "uv" / "tools" / "chatwire" / "bin" / "chatwire",
+    ]
+    for venv_bin in orphan_paths:
+        if venv_bin.is_file():
+            venv_real = str(venv_bin.resolve())
+            if venv_real != current_real and venv_real not in dupes:
+                dupes.append(f"{venv_bin} (orphaned — not on PATH)")
     return dupes
 
 
@@ -295,13 +310,20 @@ def cmd_init(args: argparse.Namespace) -> int:
 
     # 1. Check for existing config
     if config.CONFIG_PATH.exists():
-        ans = input("Config already exists. Re-run setup? [y/N] ").strip().lower()
+        try:
+            ans = input("Config already exists. Re-run setup? [y/N] ").strip().lower()
+        except EOFError:
+            ans = "n"
         if ans != "y":
             print("Aborted.")
             return 0
 
     # 2. Prompt for self handles
-    raw = input("Enter your phone number(s) or Apple ID email(s), comma-separated: ").strip()
+    try:
+        raw = input("Enter your phone number(s) or Apple ID email(s), comma-separated: ").strip()
+    except EOFError:
+        print("Error: no input provided (stdin closed).", file=sys.stderr)
+        return 1
     if not raw:
         print("Error: at least one handle is required.", file=sys.stderr)
         return 1
@@ -339,7 +361,10 @@ def cmd_init(args: argparse.Namespace) -> int:
 
     # 5. Offer to install launchd agents (macOS only)
     if sys.platform == "darwin":
-        agent_ans = input("Install launchd agents now? [Y/n] ").strip().lower()
+        try:
+            agent_ans = input("Install launchd agents now? [Y/n] ").strip().lower()
+        except EOFError:
+            agent_ans = "y"
         if agent_ans in ("", "y", "yes"):
             # Build a minimal namespace matching what cmd_install_agents expects
             agent_args = argparse.Namespace(
