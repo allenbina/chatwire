@@ -31,9 +31,12 @@ blocks every other BridgeContext attribute via __getattr__.
 """
 from __future__ import annotations
 
+import logging
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
+
+log = logging.getLogger("chatwire.sandbox")
 
 
 # ---------------------------------------------------------------------------
@@ -252,6 +255,8 @@ class SandboxedContext:
     def __getattr__(self, name: str):
         """Block every other BridgeContext attribute."""
         tier = object.__getattribute__(self, "_tier")
+        plugin_name = object.__getattribute__(self, "_plugin_name")
+        log.warning("sandbox blocked: plugin=%s tier=%s tried to access BridgeContext.%s", plugin_name, tier, name)
         raise PermissionError(
             f"Plugin tier '{tier}' cannot access BridgeContext.{name}. "
             f"Blocked attributes: contacts, name_for, relay_scope, list_groups, "
