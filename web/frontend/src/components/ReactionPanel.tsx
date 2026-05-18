@@ -217,6 +217,13 @@ export function ReactionPanel({
     }, 300)
   }
 
+  // Resolve the scroll container for collision boundary so the popover
+  // doesn't overflow outside the visible message area.
+  const scrollContainer = useRef<HTMLElement | null>(null)
+  if (!scrollContainer.current) {
+    scrollContainer.current = document.getElementById('messages')
+  }
+
   // On macOS < 13 (Ventura), tapback sending / edit / unsend are unavailable,
   // but Copy and Reply still work — so we keep the panel and just hide
   // the emoji row + edit/unsend actions (gated individually below).
@@ -241,6 +248,7 @@ export function ReactionPanel({
             data-reaction-panel-content
             side="top"
             align={fromMe ? 'end' : 'start'}
+            collisionBoundary={scrollContainer.current ? [scrollContainer.current] : undefined}
             collisionPadding={16}
             sideOffset={4}
             onMouseEnter={handleContentMouseEnter}
