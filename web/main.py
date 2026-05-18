@@ -242,6 +242,14 @@ async def _auth_gate(request: Request, call_next):
     cookie = request.cookies.get(_auth.COOKIE_NAME)
     age = _auth.cookie_age(cookie, block["session_secret"])
     if age is not None:
+        # CSRF check for state-changing requests via cookie auth.
+        # Bearer-authed requests skip this (token in header = not CSRF-vulnerable).
+        if request.method in ("POST", "PUT", "DELETE") and path.startswith("/api/"):
+            csrf_token = request.headers.get("X-CSRF-Token")
+            if not _auth.verify_csrf_token(csrf_token, app.state.csrf_secret):
+                from fastapi.responses import JSONResponse  # noqa: PLC0415
+                log.warning("CSRF validation failed path=%s client=%s", path, _client_key(request))
+                return JSONResponse({"detail": "Invalid or missing CSRF token."}, status_code=403)
         response = await call_next(request)
         # Sliding refresh: an active user's cookie keeps rolling forward,
         # while an idle user's still expires at SESSION_TTL_S. Skip the

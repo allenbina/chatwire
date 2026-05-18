@@ -61,6 +61,7 @@ _PUBLIC_PATHS = frozenset({
     "/login",                 # React login page (SPA route) — must load without a cookie
     "/manifest.webmanifest",  # PWA manifest
     "/api/ui/auth/login",     # React login JSON endpoint — must be reachable without a cookie
+    "/api/ui/auth/csrf-token", # CSRF token fetch — needed before first POST
 })
 _PUBLIC_PREFIXES = (
     "/static/",

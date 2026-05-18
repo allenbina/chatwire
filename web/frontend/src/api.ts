@@ -148,15 +148,56 @@ export function resolveConvoHandle(
 }
 
 // ---------------------------------------------------------------------------
+// CSRF
+// ---------------------------------------------------------------------------
+
+let _csrfToken: string | null = null
+
+async function getCsrfToken(): Promise<string> {
+  if (_csrfToken) return _csrfToken
+  const res = await fetch('/api/ui/auth/csrf-token', { credentials: 'same-origin' })
+  if (res.ok) {
+    const data = await res.json() as { token: string }
+    _csrfToken = data.token
+  }
+  return _csrfToken ?? ''
+}
+
+// ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
 async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
+  // Attach CSRF token to state-changing requests
+  const method = init?.method?.toUpperCase() ?? 'GET'
+  if (method !== 'GET' && method !== 'HEAD') {
+    const token = await getCsrfToken()
+    const headers = new Headers(init?.headers)
+    if (token) headers.set('X-CSRF-Token', token)
+    init = { ...init, headers }
+  }
   const res = await fetch(path, { credentials: 'same-origin', ...init })
   if (res.status === 401) {
     // Session expired — redirect to the React login page preserving current location.
     window.location.href = `/login?next=${encodeURIComponent(window.location.pathname)}`
     throw new Error('Unauthenticated')
+  }
+  if (res.status === 403 && method !== 'GET') {
+    // CSRF token may have expired — clear cached token and retry once
+    const body = await res.text()
+    if (body.includes('CSRF') && _csrfToken) {
+      _csrfToken = null
+      const token = await getCsrfToken()
+      const headers = new Headers(init?.headers)
+      if (token) headers.set('X-CSRF-Token', token)
+      const retry = await fetch(path, { credentials: 'same-origin', ...init, headers })
+      if (!retry.ok) {
+        const retryBody = await retry.text()
+        throw new Error(`${retry.status} ${retry.statusText}: ${retryBody}`)
+      }
+      return retry.json() as Promise<T>
+    }
+    throw new Error(`${res.status} ${res.statusText}: ${body}`)
   }
   if (!res.ok) {
     const body = await res.text()
@@ -284,9 +325,11 @@ export async function sendFile(
     fd.append('handle', id)
   }
   fd.append('file', file)
+  const token = await getCsrfToken()
   const res = await fetch('/api/ui/upload', {
     method: 'POST',
     credentials: 'same-origin',
+    headers: token ? { 'X-CSRF-Token': token } : {},
     body: fd,
   })
   if (res.status === 401) {

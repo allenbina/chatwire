@@ -1469,6 +1469,19 @@ async def ui_settings_password(body: PasswordBody, request: Request, response: R
 # Auth — public login endpoint (no session cookie required)
 # ---------------------------------------------------------------------------
 
+@router.get("/auth/csrf-token")
+async def ui_auth_csrf_token():
+    """Return a fresh CSRF token for the current session.
+
+    The React frontend fetches this once on load and attaches it to all
+    state-changing requests via the X-CSRF-Token header. Public endpoint
+    (CSRF tokens are not secrets — they're tied to the server-side secret
+    and validated per-request).
+    """
+    from web.main import _csrf_token  # noqa: PLC0415
+    return {"token": _csrf_token()}
+
+
 @router.get("/auth/has-password")
 async def ui_auth_has_password():
     """Return whether a web UI password is currently configured.
