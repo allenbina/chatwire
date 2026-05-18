@@ -179,6 +179,11 @@ def _refresh_auth_state() -> None:
 
 
 _refresh_auth_state()
+if app.state.auth_block and not WEB_SECURE_COOKIE:
+    log.info(
+        "auth enabled but Secure cookie flag is off (default for LAN). "
+        "Set WEB_SECURE_COOKIE=1 if serving over HTTPS.",
+    )
 app.state.login_rate_limiter = _auth.LoginRateLimiter()
 # API rate limiter: 60 requests/minute per IP for state-changing endpoints.
 app.state.api_rate_limiter = _auth.ApiRateLimiter(max_requests=60, window_s=60)
@@ -3703,6 +3708,15 @@ if _react_dist.is_dir():
 
 def main():
     import uvicorn
+    # Warn if binding to all interfaces with no auth configured.
+    block = getattr(app.state, "auth_block", None)
+    if block is None:
+        log.warning(
+            "web UI binding to 0.0.0.0:%d with NO password configured — "
+            "anyone on your network can read messages. Set a password via "
+            "Settings or restrict access with Tailscale / Cloudflare Access.",
+            WEB_PORT,
+        )
     uvicorn.run(app, host="0.0.0.0", port=WEB_PORT, log_level="info")
 
 
