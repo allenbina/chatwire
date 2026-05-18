@@ -145,7 +145,7 @@ async def api_send(body: SendRequest, _auth: None = _AUTH):
             429, {"message": str(exc), "cooldown_remaining": exc.retry_after, "step": exc.step}
         ) from exc
     result = await asyncio.to_thread(send_text_confirm, body.handle, body.text)
-    return {"status": result.status, "hint": result.hint, "service": result.service}
+    return {"ok": True, "status": result.status, "hint": result.hint, "service": result.service}
 
 
 @router.get("/messages")

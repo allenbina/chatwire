@@ -223,7 +223,7 @@ async def ui_send(body: SendBody):
             ) from exc
         result = await asyncio.to_thread(send_text_to_chat_confirm, body.guid, body.text)
         _ls.info("core", f"outbound send to group {body.guid} ({result.status})")
-        return {"status": result.status, "hint": result.hint, "service": result.service}
+        return {"ok": True, "status": result.status, "hint": result.hint, "service": result.service}
 
     if body.handle.lower() not in _relay_handles():
         raise HTTPException(403, "handle not in relay scope")
@@ -239,7 +239,7 @@ async def ui_send(body: SendBody):
         ) from exc
     result = await asyncio.to_thread(send_text_confirm, body.handle, body.text)
     _ls.info("core", f"outbound send to {body.handle} ({result.status})")
-    return {"status": result.status, "hint": result.hint, "service": result.service}
+    return {"ok": True, "status": result.status, "hint": result.hint, "service": result.service}
 
 
 @router.post("/upload")
@@ -301,7 +301,7 @@ async def ui_upload(
     finally:
         tmp.unlink(missing_ok=True)
 
-    return {"status": result.status, "hint": result.hint, "service": result.service}
+    return {"ok": True, "status": result.status, "hint": result.hint, "service": result.service}
 
 
 # ---------------------------------------------------------------------------
@@ -534,6 +534,7 @@ async def ui_theme_packages_apply(name: str = Form(...)):
         raise HTTPException(404, f"theme package not found: {name!r}")
     css = css_for_package(pkg)
     return {
+        "ok": True,
         "name": name,
         "css": css,
         "scheme_dark": pkg.get("scheme_dark"),
@@ -585,6 +586,7 @@ async def ui_theme_packages_save(body: ThemePackSaveBody):
     dest.write_text(_json.dumps(raw, indent=2, ensure_ascii=False), encoding="utf-8")
 
     return {
+        "ok": True,
         "name": pkg["name"],
         "author": pkg["author"],
         "version": pkg["version"],
