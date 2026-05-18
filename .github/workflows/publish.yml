@@ -192,9 +192,9 @@ jobs:
 
   # ─────────────────────────────────────────────────────────────────────────────
   # Job 5: Bump the chatwire formula in allenbina/homebrew-tap.
-  # dawidd6/action-homebrew-bump-formula fetches the new version's sdist from
-  # PyPI, calculates sha256, updates Formula/chatwire.rb, and pushes directly
-  # (push: true) since Allen owns the tap.
+  # Shell-based — clones the tap, updates url+sha256, commits, pushes.
+  # Replaces dawidd6/action-homebrew-bump-formula (container action that
+  # can't mount the workspace inside a Docker-in-Docker self-hosted runner).
   #
   # Requires secret: HOMEBREW_TAP_TOKEN (classic PAT, `repo` scope on the tap).
   # ─────────────────────────────────────────────────────────────────────────────
@@ -204,12 +204,24 @@ jobs:
     runs-on: self-hosted
 
     steps:
-      - name: Bump chatwire formula in allenbina/homebrew-tap
-        uses: dawidd6/action-homebrew-bump-formula@v3
+      - name: Checkout homebrew-tap
+        uses: actions/checkout@v6
         with:
+          repository: allenbina/homebrew-tap
           token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
-          tap: allenbina/homebrew-tap
-          formula: chatwire
-          # push: true — commit directly to the tap instead of opening a PR.
-          # Remove this line if you prefer a PR for each release.
-          push: true
+          path: homebrew-tap
+
+      - name: Update formula and push
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          URL="https://github.com/${{ github.repository }}/archive/refs/tags/${GITHUB_REF_NAME}.tar.gz"
+          SHA=$(curl -sL "$URL" | sha256sum | cut -d' ' -f1)
+          cd homebrew-tap
+          sed -i "s|url \".*\"|url \"${URL}\"|" Formula/chatwire.rb
+          sed -i "s|sha256 \".*\"|sha256 \"${SHA}\"|" Formula/chatwire.rb
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add Formula/chatwire.rb
+          git diff --cached --quiet && echo "No changes to formula" && exit 0
+          git commit -m "chatwire ${VERSION}"
+          git push
