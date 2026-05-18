@@ -15,7 +15,7 @@ from pathlib import Path
 # chat.db timestamps: nanoseconds since 2001-01-01 UTC (Apple epoch).
 APPLE_EPOCH_OFFSET = 978307200
 
-log = logging.getLogger("chat_db")
+log = logging.getLogger("chatwire.chat_db")
 
 CHAT_DB = Path.home() / "Library" / "Messages" / "chat.db"
 

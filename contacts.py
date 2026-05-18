@@ -14,7 +14,7 @@ from pathlib import Path
 
 from web import log_stream as _ls
 
-log = logging.getLogger("contacts")
+log = logging.getLogger("chatwire.contacts")
 
 ADDRESSBOOK_GLOB = str(
     Path.home() / "Library" / "Application Support" / "AddressBook" / "Sources" / "*" / "AddressBook-v22.abcddb"
