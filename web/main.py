@@ -418,18 +418,41 @@ _cached_snapshot: sqlite3.Connection | None = None
 _cached_snapshot_ts: float = 0.0
 
 
-def _snapshot() -> sqlite3.Connection:
+class _PooledConnection:
+    """Thin wrapper that makes close() a no-op so callers can't kill a shared snapshot."""
+
+    __slots__ = ("_conn",)
+
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self._conn = conn
+
+    def execute(self, *a, **kw):  # noqa: ANN002
+        return self._conn.execute(*a, **kw)
+
+    def close(self) -> None:
+        """No-op — the snapshot pool owns the lifecycle."""
+
+    @property
+    def row_factory(self):
+        return self._conn.row_factory
+
+    @row_factory.setter
+    def row_factory(self, value):
+        self._conn.row_factory = value
+
+
+def _snapshot() -> _PooledConnection:
     """Return an in-memory snapshot of chat.db.
 
-    Snapshots are cached for ``_SNAPSHOT_TTL`` seconds.  Callers MUST NOT
-    close the returned connection — the cache owns the lifecycle and
-    replaces it automatically.
+    Snapshots are cached for ``_SNAPSHOT_TTL`` seconds.  The returned
+    wrapper has a no-op close() so callers can safely use try/finally
+    patterns without killing the shared connection.
     """
     global _src_conn, _cached_snapshot, _cached_snapshot_ts
     with _src_lock:
         now = time.time()
         if _cached_snapshot is not None and (now - _cached_snapshot_ts) < _SNAPSHOT_TTL:
-            return _cached_snapshot
+            return _PooledConnection(_cached_snapshot)
         # Close the previous snapshot before creating a new one.
         if _cached_snapshot is not None:
             try:
@@ -445,7 +468,7 @@ def _snapshot() -> sqlite3.Connection:
         _src_conn.backup(mem)
         _cached_snapshot = mem
         _cached_snapshot_ts = now
-        return mem
+        return _PooledConnection(mem)
 
 
 # Both of these restrict to chat.style=45 (direct/1:1) so a handle's group
@@ -1034,7 +1057,6 @@ async def _img_cache_warmer():
         )
         db = await asyncio.to_thread(_snapshot)
         rows = db.execute(_WARMUP_HEIC_SQL, (cutoff_apple_ns, _WARMUP_MAX)).fetchall()
-        db.close()
     except Exception as e:
         log.warning("img_cache warmer: db query failed: %s", e)
         return
