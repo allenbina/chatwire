@@ -419,16 +419,28 @@ _cached_snapshot_ts: float = 0.0
 
 
 def _snapshot() -> sqlite3.Connection:
+    """Return an in-memory snapshot of chat.db.
+
+    Snapshots are cached for ``_SNAPSHOT_TTL`` seconds.  Callers MUST NOT
+    close the returned connection — the cache owns the lifecycle and
+    replaces it automatically.
+    """
     global _src_conn, _cached_snapshot, _cached_snapshot_ts
     with _src_lock:
         now = time.time()
         if _cached_snapshot is not None and (now - _cached_snapshot_ts) < _SNAPSHOT_TTL:
             return _cached_snapshot
+        # Close the previous snapshot before creating a new one.
+        if _cached_snapshot is not None:
+            try:
+                _cached_snapshot.close()
+            except Exception:
+                pass
         if _src_conn is None:
             _src_conn = sqlite3.connect(
                 f"file:{CHAT_DB}?mode=ro", uri=True, check_same_thread=False
             )
-        mem = sqlite3.connect(":memory:")
+        mem = sqlite3.connect(":memory:", check_same_thread=False)
         mem.row_factory = sqlite3.Row
         _src_conn.backup(mem)
         _cached_snapshot = mem
@@ -1158,11 +1170,7 @@ def _save_favorites(handles: list[str]) -> None:
 def list_conversations() -> list[dict]:
     from read_state import get_all_last_seen  # noqa: PLC0415
     conn = _snapshot()
-    try:
-        rows = conn.execute(CONVOS_SQL).fetchall()
-    finally:
-        conn.close()
-
+    rows = conn.execute(CONVOS_SQL).fetchall()
     last_seen_map = get_all_last_seen()
     scope = relay_handles()
     seen: dict[str, dict] = {}
@@ -1245,17 +1253,14 @@ def _list_group_convos() -> list[dict]:
         GROUP BY c.ROWID
     """
     conn = _snapshot()
-    try:
-        rows = conn.execute(sql, list(guids)).fetchall()
-        # Resolve chat ROWIDs for unnamed group name synthesis
-        rowid_map: dict[str, int] = {}
-        for r in rows:
-            if not r["name"]:
-                row2 = conn.execute("SELECT ROWID FROM chat WHERE guid = ?", (r["guid"],)).fetchone()
-                if row2:
-                    rowid_map[r["guid"]] = row2[0]
-    finally:
-        conn.close()
+    rows = conn.execute(sql, list(guids)).fetchall()
+    # Resolve chat ROWIDs for unnamed group name synthesis
+    rowid_map: dict[str, int] = {}
+    for r in rows:
+        if not r["name"]:
+            row2 = conn.execute("SELECT ROWID FROM chat WHERE guid = ?", (r["guid"],)).fetchone()
+            if row2:
+                rowid_map[r["guid"]] = row2[0]
     from read_state import get_all_last_seen  # noqa: PLC0415
     last_seen_map = get_all_last_seen()
     out: list[dict] = []
@@ -1298,28 +1303,24 @@ def _group_info(guid: str) -> dict:
     """Resolve a group GUID to {name, members} via chat.db. Unnamed groups
     get a synthetic name built from participant contact names."""
     conn = _snapshot()
-    try:
-        row = conn.execute(
-            """
-            SELECT c.ROWID AS rowid,
-                   COALESCE(c.display_name, '') AS name,
-                   c.chat_identifier AS chat_identifier,
-                   (SELECT COUNT(DISTINCT chj.handle_id)
-                      FROM chat_handle_join chj
-                      WHERE chj.chat_id = c.ROWID) AS members
-            FROM chat c
-            WHERE c.guid = ? AND c.style = 43
-            LIMIT 1
-            """,
-            (guid,),
-        ).fetchone()
-        if not row:
-            return {"name": "(unknown group)", "members": 0}
-        name = row["name"] or _synthetic_group_name(conn, row["rowid"], row["chat_identifier"])
-        return {"name": name, "members": int(row["members"] or 0)}
-    finally:
-        conn.close()
-
+    row = conn.execute(
+        """
+        SELECT c.ROWID AS rowid,
+               COALESCE(c.display_name, '') AS name,
+               c.chat_identifier AS chat_identifier,
+               (SELECT COUNT(DISTINCT chj.handle_id)
+                  FROM chat_handle_join chj
+                  WHERE chj.chat_id = c.ROWID) AS members
+        FROM chat c
+        WHERE c.guid = ? AND c.style = 43
+        LIMIT 1
+        """,
+        (guid,),
+    ).fetchone()
+    if not row:
+        return {"name": "(unknown group)", "members": 0}
+    name = row["name"] or _synthetic_group_name(conn, row["rowid"], row["chat_identifier"])
+    return {"name": name, "members": int(row["members"] or 0)}
 
 # 3 seconds expressed as Apple nanoseconds (epoch relative to 2001-01-01).
 _GALLERY_BUNDLE_WINDOW_NS: int = 3_000_000_000
@@ -1418,47 +1419,44 @@ def history_for(
         )
         params = (*handles, before[0], before[1], limit + 1)
     conn = _snapshot()
-    try:
-        rows = conn.execute(sql, params).fetchall()
-        has_more = len(rows) > limit
-        rows = rows[:limit]
-        atts_by_msg: dict[int, list[dict]] = defaultdict(list)
-        for r in rows:
-            if not r["has_attachments"]:
+    rows = conn.execute(sql, params).fetchall()
+    has_more = len(rows) > limit
+    rows = rows[:limit]
+    atts_by_msg: dict[int, list[dict]] = defaultdict(list)
+    for r in rows:
+        if not r["has_attachments"]:
+            continue
+        for a in conn.execute(ATTACH_SQL, (r["rowid"],)).fetchall():
+            fn = a["filename"]
+            if not fn:
                 continue
-            for a in conn.execute(ATTACH_SQL, (r["rowid"],)).fetchall():
-                fn = a["filename"]
-                if not fn:
-                    continue
-                p = Path(fn).expanduser()
-                mt = a["mime_type"] or ""
-                tn = a["transfer_name"] or ""
-                is_plugin = tn.endswith(".pluginPayloadAttachment")
-                kind = _attachment_kind(mt, p.suffix)
-                exists = p.exists()
-                # Use the actual on-disk size when available — total_bytes in
-                # chat.db can be stale (e.g. 1 KB stub recorded before iCloud
-                # download completed, even though the full file is now local).
-                size = p.stat().st_size if exists else (a["total_bytes"] or 0)
-                atts_by_msg[r["rowid"]].append({
-                    "path": str(p),
-                    "name": p.name,
-                    "mime": mt,
-                    "kind": kind,
-                    # Trust the filesystem: if the file is there, render it,
-                    # regardless of what transfer_state thinks. The flag lags.
-                    "ready": exists,
-                    "is_plugin": is_plugin,
-                    "total_bytes": size,
-                })
-        guids = [r["guid"] for r in rows if r["guid"]]
-        rowids = [r["rowid"] for r in rows]
-        tapbacks_by_guid = _fetch_tapbacks(conn, guids)
-        reply_guids = [r["reply_to_guid"] for r in rows if r["reply_to_guid"]]
-        reply_parents = _fetch_reply_parents(conn, list(set(reply_guids)))
-        edited_by_rowid = _fetch_edited_flags(conn, rowids)
-    finally:
-        conn.close()
+            p = Path(fn).expanduser()
+            mt = a["mime_type"] or ""
+            tn = a["transfer_name"] or ""
+            is_plugin = tn.endswith(".pluginPayloadAttachment")
+            kind = _attachment_kind(mt, p.suffix)
+            exists = p.exists()
+            # Use the actual on-disk size when available — total_bytes in
+            # chat.db can be stale (e.g. 1 KB stub recorded before iCloud
+            # download completed, even though the full file is now local).
+            size = p.stat().st_size if exists else (a["total_bytes"] or 0)
+            atts_by_msg[r["rowid"]].append({
+                "path": str(p),
+                "name": p.name,
+                "mime": mt,
+                "kind": kind,
+                # Trust the filesystem: if the file is there, render it,
+                # regardless of what transfer_state thinks. The flag lags.
+                "ready": exists,
+                "is_plugin": is_plugin,
+                "total_bytes": size,
+            })
+    guids = [r["guid"] for r in rows if r["guid"]]
+    rowids = [r["rowid"] for r in rows]
+    tapbacks_by_guid = _fetch_tapbacks(conn, guids)
+    reply_guids = [r["reply_to_guid"] for r in rows if r["reply_to_guid"]]
+    reply_parents = _fetch_reply_parents(conn, list(set(reply_guids)))
+    edited_by_rowid = _fetch_edited_flags(conn, rowids)
     # thread_originator_guid is only set on real user-initiated replies
     # (not thread chaining), so no filtering needed.
     ordered = list(reversed(rows))
@@ -1527,42 +1525,39 @@ def history_for_group(
         )
         params = (guid, before[0], before[1], limit + 1)
     conn = _snapshot()
-    try:
-        rows = conn.execute(sql, params).fetchall()
-        has_more = len(rows) > limit
-        rows = rows[:limit]
-        atts_by_msg: dict[int, list[dict]] = defaultdict(list)
-        for r in rows:
-            if not r["has_attachments"]:
+    rows = conn.execute(sql, params).fetchall()
+    has_more = len(rows) > limit
+    rows = rows[:limit]
+    atts_by_msg: dict[int, list[dict]] = defaultdict(list)
+    for r in rows:
+        if not r["has_attachments"]:
+            continue
+        for a in conn.execute(ATTACH_SQL, (r["rowid"],)).fetchall():
+            fn = a["filename"]
+            if not fn:
                 continue
-            for a in conn.execute(ATTACH_SQL, (r["rowid"],)).fetchall():
-                fn = a["filename"]
-                if not fn:
-                    continue
-                p = Path(fn).expanduser()
-                mt = a["mime_type"] or ""
-                tn = a["transfer_name"] or ""
-                is_plugin = tn.endswith(".pluginPayloadAttachment")
-                kind = _attachment_kind(mt, p.suffix)
-                exists = p.exists()
-                size = p.stat().st_size if exists else (a["total_bytes"] or 0)
-                atts_by_msg[r["rowid"]].append({
-                    "path": str(p),
-                    "name": p.name,
-                    "mime": mt,
-                    "kind": kind,
-                    "ready": exists,
-                    "is_plugin": is_plugin,
-                    "total_bytes": size,
-                })
-        guids = [r["guid"] for r in rows if r["guid"]]
-        rowids = [r["rowid"] for r in rows]
-        tapbacks_by_guid = _fetch_tapbacks(conn, guids)
-        reply_guids = [r["reply_to_guid"] for r in rows if r["reply_to_guid"]]
-        reply_parents = _fetch_reply_parents(conn, list(set(reply_guids)))
-        edited_by_rowid = _fetch_edited_flags(conn, rowids)
-    finally:
-        conn.close()
+            p = Path(fn).expanduser()
+            mt = a["mime_type"] or ""
+            tn = a["transfer_name"] or ""
+            is_plugin = tn.endswith(".pluginPayloadAttachment")
+            kind = _attachment_kind(mt, p.suffix)
+            exists = p.exists()
+            size = p.stat().st_size if exists else (a["total_bytes"] or 0)
+            atts_by_msg[r["rowid"]].append({
+                "path": str(p),
+                "name": p.name,
+                "mime": mt,
+                "kind": kind,
+                "ready": exists,
+                "is_plugin": is_plugin,
+                "total_bytes": size,
+            })
+    guids = [r["guid"] for r in rows if r["guid"]]
+    rowids = [r["rowid"] for r in rows]
+    tapbacks_by_guid = _fetch_tapbacks(conn, guids)
+    reply_guids = [r["reply_to_guid"] for r in rows if r["reply_to_guid"]]
+    reply_parents = _fetch_reply_parents(conn, list(set(reply_guids)))
+    edited_by_rowid = _fetch_edited_flags(conn, rowids)
     ordered = list(reversed(rows))
     out: list[dict] = []
     for i, r in enumerate(ordered):
@@ -1694,10 +1689,7 @@ def contact_for(handle: str) -> dict:
     placeholders = ",".join("?" * len(handles))
     sql = CONTACT_MEDIA_HANDLE_SQL.format(placeholders=placeholders)
     conn = _snapshot()
-    try:
-        rows = conn.execute(sql, (*handles, CONTACT_MEDIA_LIMIT)).fetchall()
-    finally:
-        conn.close()
+    rows = conn.execute(sql, (*handles, CONTACT_MEDIA_LIMIT)).fetchall()
     return {
         "kind": "handle",
         "handle": handle,
@@ -1711,19 +1703,16 @@ def contact_for(handle: str) -> dict:
 def _group_members(guid: str) -> list[str]:
     """Return the chat-member handles for a group GUID, sorted."""
     conn = _snapshot()
-    try:
-        rows = conn.execute(
-            """
-            SELECT h.id AS handle
-            FROM chat c
-            JOIN chat_handle_join chj ON chj.chat_id = c.ROWID
-            JOIN handle h ON h.ROWID = chj.handle_id
-            WHERE c.guid = ? AND c.style = 43
-            """,
-            (guid,),
-        ).fetchall()
-    finally:
-        conn.close()
+    rows = conn.execute(
+        """
+        SELECT h.id AS handle
+        FROM chat c
+        JOIN chat_handle_join chj ON chj.chat_id = c.ROWID
+        JOIN handle h ON h.ROWID = chj.handle_id
+        WHERE c.guid = ? AND c.style = 43
+        """,
+        (guid,),
+    ).fetchall()
     return sorted({r["handle"] for r in rows if r["handle"]})
 
 
@@ -1745,12 +1734,9 @@ def contact_for_group(guid: str) -> dict:
             "cap_class": _cap_class_for(cap),
         })
     conn = _snapshot()
-    try:
-        rows = conn.execute(
-            CONTACT_MEDIA_GROUP_SQL, (guid, CONTACT_MEDIA_LIMIT),
-        ).fetchall()
-    finally:
-        conn.close()
+    rows = conn.execute(
+        CONTACT_MEDIA_GROUP_SQL, (guid, CONTACT_MEDIA_LIMIT),
+    ).fetchall()
     return {
         "kind": "group",
         "chat": guid,
@@ -2393,36 +2379,32 @@ def _list_named_groups() -> list[dict]:
     participant contact names.
     """
     conn = _snapshot()
-    try:
-        rows = conn.execute(
-            """
-            SELECT c.ROWID AS rowid,
-                   c.guid AS guid,
-                   c.chat_identifier AS chat_identifier,
-                   COALESCE(c.display_name, '') AS name,
-                   MAX(cmj.message_id) AS last_rowid,
-                   COUNT(DISTINCT chj.handle_id) AS member_count
-            FROM chat c
-            JOIN chat_message_join cmj ON cmj.chat_id = c.ROWID
-            LEFT JOIN chat_handle_join chj ON chj.chat_id = c.ROWID
-            WHERE c.style = 43
-            GROUP BY c.ROWID
-            ORDER BY last_rowid DESC
-            """
-        ).fetchall()
-        out = []
-        for r in rows:
-            name = r["name"] or _synthetic_group_name(conn, r["rowid"], r["chat_identifier"])
-            out.append({
-                "guid": r["guid"],
-                "chat_identifier": r["chat_identifier"],
-                "name": name,
-                "members": int(r["member_count"] or 0),
-            })
-        return out
-    finally:
-        conn.close()
-
+    rows = conn.execute(
+        """
+        SELECT c.ROWID AS rowid,
+               c.guid AS guid,
+               c.chat_identifier AS chat_identifier,
+               COALESCE(c.display_name, '') AS name,
+               MAX(cmj.message_id) AS last_rowid,
+               COUNT(DISTINCT chj.handle_id) AS member_count
+        FROM chat c
+        JOIN chat_message_join cmj ON cmj.chat_id = c.ROWID
+        LEFT JOIN chat_handle_join chj ON chj.chat_id = c.ROWID
+        WHERE c.style = 43
+        GROUP BY c.ROWID
+        ORDER BY last_rowid DESC
+        """
+    ).fetchall()
+    out = []
+    for r in rows:
+        name = r["name"] or _synthetic_group_name(conn, r["rowid"], r["chat_identifier"])
+        out.append({
+            "guid": r["guid"],
+            "chat_identifier": r["chat_identifier"],
+            "name": name,
+            "members": int(r["member_count"] or 0),
+        })
+    return out
 
 def _looks_like_group_guid(s: str) -> bool:
     s = s.strip()
@@ -2477,15 +2459,12 @@ def _services_for_handles(handles: list[str]) -> dict[str, list[str]]:
     placeholders = ",".join("?" * len(lows))
     out: dict[str, list[str]] = {h: [] for h in lows}
     conn = _snapshot()
-    try:
-        rows = conn.execute(
-            f"SELECT LOWER(id) AS id, service FROM handle WHERE LOWER(id) IN ({placeholders})",
-            lows,
-        ).fetchall()
-        for r in rows:
-            out.setdefault(r["id"], []).append(r["service"])
-    finally:
-        conn.close()
+    rows = conn.execute(
+        f"SELECT LOWER(id) AS id, service FROM handle WHERE LOWER(id) IN ({placeholders})",
+        lows,
+    ).fetchall()
+    for r in rows:
+        out.setdefault(r["id"], []).append(r["service"])
     return out
 
 
@@ -2506,47 +2485,44 @@ def _outcomes_for_handles(
     )
     out: dict[str, dict[str, dict]] = {h: {} for h in lows}
     conn = _snapshot()
-    try:
-        agg_sql = f"""
-            SELECT LOWER(h.id) AS handle, h.service AS service,
-                   COUNT(*) AS total,
-                   COALESCE(SUM(m.is_delivered), 0) AS delivered,
-                   COALESCE(SUM(CASE WHEN m.error = 22 THEN 1 ELSE 0 END), 0) AS err22
-            FROM message m JOIN handle h ON m.handle_id = h.ROWID
-            WHERE m.is_from_me = 1
-              AND LOWER(h.id) IN ({placeholders})
-              AND m.date >= ?
-            GROUP BY LOWER(h.id), h.service
-        """
-        for r in conn.execute(agg_sql, [*lows, cutoff_apple_ns]).fetchall():
-            out[r["handle"]][r["service"]] = {
-                "total": int(r["total"]),
-                "delivered": int(r["delivered"]),
-                "err22": int(r["err22"]),
-            }
-        latest_sql = f"""
-            SELECT LOWER(h.id) AS handle, h.service AS service,
-                   m.error AS error, m.is_delivered AS is_delivered, m.ROWID AS rowid
-            FROM message m JOIN handle h ON m.handle_id = h.ROWID
-            WHERE m.is_from_me = 1
-              AND LOWER(h.id) IN ({placeholders})
-              AND m.ROWID IN (
-                  SELECT MAX(m2.ROWID) FROM message m2
-                  JOIN handle h2 ON m2.handle_id = h2.ROWID
-                  WHERE m2.is_from_me = 1
-                    AND LOWER(h2.id) IN ({placeholders})
-                  GROUP BY LOWER(h2.id), h2.service
-              )
-        """
-        for r in conn.execute(latest_sql, [*lows, *lows]).fetchall():
-            stats = out[r["handle"]].setdefault(
-                r["service"], {"total": 0, "delivered": 0, "err22": 0}
-            )
-            stats["latest_error"] = int(r["error"] or 0)
-            stats["latest_delivered"] = bool(r["is_delivered"])
-            stats["latest_rowid"] = int(r["rowid"])
-    finally:
-        conn.close()
+    agg_sql = f"""
+        SELECT LOWER(h.id) AS handle, h.service AS service,
+               COUNT(*) AS total,
+               COALESCE(SUM(m.is_delivered), 0) AS delivered,
+               COALESCE(SUM(CASE WHEN m.error = 22 THEN 1 ELSE 0 END), 0) AS err22
+        FROM message m JOIN handle h ON m.handle_id = h.ROWID
+        WHERE m.is_from_me = 1
+          AND LOWER(h.id) IN ({placeholders})
+          AND m.date >= ?
+        GROUP BY LOWER(h.id), h.service
+    """
+    for r in conn.execute(agg_sql, [*lows, cutoff_apple_ns]).fetchall():
+        out[r["handle"]][r["service"]] = {
+            "total": int(r["total"]),
+            "delivered": int(r["delivered"]),
+            "err22": int(r["err22"]),
+        }
+    latest_sql = f"""
+        SELECT LOWER(h.id) AS handle, h.service AS service,
+               m.error AS error, m.is_delivered AS is_delivered, m.ROWID AS rowid
+        FROM message m JOIN handle h ON m.handle_id = h.ROWID
+        WHERE m.is_from_me = 1
+          AND LOWER(h.id) IN ({placeholders})
+          AND m.ROWID IN (
+              SELECT MAX(m2.ROWID) FROM message m2
+              JOIN handle h2 ON m2.handle_id = h2.ROWID
+              WHERE m2.is_from_me = 1
+                AND LOWER(h2.id) IN ({placeholders})
+              GROUP BY LOWER(h2.id), h2.service
+          )
+    """
+    for r in conn.execute(latest_sql, [*lows, *lows]).fetchall():
+        stats = out[r["handle"]].setdefault(
+            r["service"], {"total": 0, "delivered": 0, "err22": 0}
+        )
+        stats["latest_error"] = int(r["error"] or 0)
+        stats["latest_delivered"] = bool(r["is_delivered"])
+        stats["latest_rowid"] = int(r["rowid"])
     return out
 
 
@@ -3379,36 +3355,32 @@ def _export_messages_rows(handle: str, chat: str, since_ns: int | None) -> list[
     """Fetch all messages for a 1:1 or group conversation, return export dicts."""
     since_clause = "AND m.date >= ?" if since_ns is not None else ""
     conn = _snapshot()
-    try:
-        if chat:
-            sql = EXPORT_MSGS_GROUP_SQL.format(since_clause=since_clause)
-            params: tuple = (chat, since_ns) if since_ns is not None else (chat,)
-            rows = conn.execute(sql, params).fetchall()
-        else:
-            handles = _handles_for_canonical(handle)
-            placeholders = ",".join("?" * len(handles))
-            sql = EXPORT_MSGS_HANDLE_SQL.format(
-                placeholders=placeholders, since_clause=since_clause
-            )
-            params = (*handles, since_ns) if since_ns is not None else tuple(handles)
-            rows = conn.execute(sql, params).fetchall()
+    if chat:
+        sql = EXPORT_MSGS_GROUP_SQL.format(since_clause=since_clause)
+        params: tuple = (chat, since_ns) if since_ns is not None else (chat,)
+        rows = conn.execute(sql, params).fetchall()
+    else:
+        handles = _handles_for_canonical(handle)
+        placeholders = ",".join("?" * len(handles))
+        sql = EXPORT_MSGS_HANDLE_SQL.format(
+            placeholders=placeholders, since_clause=since_clause
+        )
+        params = (*handles, since_ns) if since_ns is not None else tuple(handles)
+        rows = conn.execute(sql, params).fetchall()
 
-        # Gather attachment filenames (skip plugin payloads — they have no real name).
-        atts_by_msg: dict[int, list[str]] = defaultdict(list)
-        for r in rows:
-            if not r["cache_has_attachments"]:
+    # Gather attachment filenames (skip plugin payloads — they have no real name).
+    atts_by_msg: dict[int, list[str]] = defaultdict(list)
+    for r in rows:
+        if not r["cache_has_attachments"]:
+            continue
+        for a in conn.execute(ATTACH_SQL, (r["rowid"],)).fetchall():
+            tn = a["transfer_name"] or ""
+            fn = a["filename"] or ""
+            if tn.endswith(".pluginPayloadAttachment"):
                 continue
-            for a in conn.execute(ATTACH_SQL, (r["rowid"],)).fetchall():
-                tn = a["transfer_name"] or ""
-                fn = a["filename"] or ""
-                if tn.endswith(".pluginPayloadAttachment"):
-                    continue
-                name = tn or Path(fn).name if fn else ""
-                if name:
-                    atts_by_msg[r["rowid"]].append(name)
-    finally:
-        conn.close()
-
+            name = tn or Path(fn).name if fn else ""
+            if name:
+                atts_by_msg[r["rowid"]].append(name)
     out: list[dict] = []
     for r in rows:
         sender_handle = r["sender_handle"] or ""
@@ -3427,22 +3399,18 @@ def _export_photo_rows(handle: str, chat: str, since_ns: int | None) -> list[dic
     """Fetch all image/video attachment paths with date info."""
     since_clause = "AND m.date >= ?" if since_ns is not None else ""
     conn = _snapshot()
-    try:
-        if chat:
-            sql = EXPORT_PHOTOS_GROUP_SQL.format(since_clause=since_clause)
-            params: tuple = (chat, since_ns) if since_ns is not None else (chat,)
-            rows = conn.execute(sql, params).fetchall()
-        else:
-            handles = _handles_for_canonical(handle)
-            placeholders = ",".join("?" * len(handles))
-            sql = EXPORT_PHOTOS_HANDLE_SQL.format(
-                placeholders=placeholders, since_clause=since_clause
-            )
-            params = (*handles, since_ns) if since_ns is not None else tuple(handles)
-            rows = conn.execute(sql, params).fetchall()
-    finally:
-        conn.close()
-
+    if chat:
+        sql = EXPORT_PHOTOS_GROUP_SQL.format(since_clause=since_clause)
+        params: tuple = (chat, since_ns) if since_ns is not None else (chat,)
+        rows = conn.execute(sql, params).fetchall()
+    else:
+        handles = _handles_for_canonical(handle)
+        placeholders = ",".join("?" * len(handles))
+        sql = EXPORT_PHOTOS_HANDLE_SQL.format(
+            placeholders=placeholders, since_clause=since_clause
+        )
+        params = (*handles, since_ns) if since_ns is not None else tuple(handles)
+        rows = conn.execute(sql, params).fetchall()
     out: list[dict] = []
     for r in rows:
         fn = r["filename"]
