@@ -209,10 +209,12 @@ async def _auth_gate(request: Request, call_next):
         entry = authenticate_bearer(bearer)
         if entry is None:
             from fastapi.responses import JSONResponse  # noqa: PLC0415
+            log.warning("bearer auth rejected: invalid key, path=%s client=%s", path, request.client.host if request.client else "unknown")
             return JSONResponse({"detail": "Invalid API key."}, status_code=401)
         required = scope_for_request(request.method, path)
         if required and required not in entry.scopes:
             from fastapi.responses import JSONResponse  # noqa: PLC0415
+            log.warning("bearer auth rejected: missing scope=%s, path=%s key=%s", required, path, entry.label)
             return JSONResponse(
                 {"detail": f"API key lacks required scope: {required}"},
                 status_code=403,

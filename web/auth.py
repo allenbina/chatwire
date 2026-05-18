@@ -26,10 +26,13 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import logging
 import secrets
 import time
 from collections import deque
 from typing import Optional
+
+log = logging.getLogger("chatwire.auth")
 
 PBKDF2_ROUNDS = 200_000
 SESSION_TTL_S = 30 * 86_400
@@ -270,13 +273,23 @@ class LoginRateLimiter:
         cur = time.time() if now is None else now
         attempts = self._fails.setdefault(key, deque())
         attempts.append(cur)
+        count = len(attempts)
+        if count >= self.max_attempts:
+            log.warning("login locked out key=%s attempts=%d window=%ds", key, count, self.window_s)
+        else:
+            log.info("login failed key=%s attempt=%d/%d", key, count, self.max_attempts)
         # Cap deque so an attacker hammering during a lockout can't grow
         # memory; we only ever care about the most recent max_attempts.
         while len(attempts) > self.max_attempts:
             attempts.popleft()
 
     def record_success(self, key: str) -> None:
+        had_fails = key in self._fails
         self._fails.pop(key, None)
+        if had_fails:
+            log.info("login succeeded key=%s (cleared failed attempts)", key)
+        else:
+            log.info("login succeeded key=%s", key)
 
 
 # ---------- internals ----------

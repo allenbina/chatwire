@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import concurrent.futures
 import functools
+import logging
 import sys
 import uuid
 from pathlib import Path
@@ -26,6 +27,8 @@ if not hasattr(asyncio, "to_thread"):
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from typing import Dict, List, Optional
+
+log = logging.getLogger("chatwire.api_ui")
 
 from fastapi import APIRouter, File, Form, HTTPException, Query, Request, Response, UploadFile
 from pydantic import BaseModel
@@ -1864,8 +1867,10 @@ async def ui_plugin_enable(name: str):
 
     try:
         await asyncio.to_thread(_enable)
+        log.info("plugin enabled: %s", name)
         return {"ok": True, "enabled": True}
     except Exception as exc:
+        log.error("plugin enable failed: %s — %s", name, exc)
         raise HTTPException(500, str(exc)) from exc
 
 
@@ -1880,8 +1885,10 @@ async def ui_plugin_disable(name: str):
 
     try:
         await asyncio.to_thread(_disable)
+        log.info("plugin disabled: %s", name)
         return {"ok": True, "enabled": False}
     except Exception as exc:
+        log.error("plugin disable failed: %s — %s", name, exc)
         raise HTTPException(500, str(exc)) from exc
 
 

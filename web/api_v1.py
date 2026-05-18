@@ -28,9 +28,13 @@ if not hasattr(asyncio, "to_thread"):
 
     asyncio.to_thread = _to_thread  # type: ignore[attr-defined]
 
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
+
+log = logging.getLogger("chatwire.api_v1")
 
 # Ensure chatwire root is on sys.path (already done by web/main.py in
 # production, but needed when the module is imported standalone in tests).
@@ -96,12 +100,15 @@ async def require_api_key(request: Request) -> None:
     """FastAPI dependency: validate X-API-Key header against stored hash."""
     stored = _api_key_hash()
     if not stored:
+        log.warning("API request rejected: no API key configured, path=%s", request.url.path)
         raise HTTPException(status_code=401, detail="API key not configured")
     provided = request.headers.get("X-API-Key", "")
     if not provided:
+        log.warning("API request rejected: missing X-API-Key header, path=%s client=%s", request.url.path, request.client.host if request.client else "unknown")
         raise HTTPException(status_code=401, detail="Missing X-API-Key header")
     given_hash = hashlib.sha256(provided.encode()).hexdigest()
     if given_hash != stored:
+        log.warning("API request rejected: invalid API key, path=%s client=%s", request.url.path, request.client.host if request.client else "unknown")
         raise HTTPException(status_code=401, detail="Invalid API key")
 
 
@@ -125,6 +132,7 @@ class SendRequest(BaseModel):
 async def api_send(body: SendRequest, _auth: None = _AUTH):
     """Send a message.  Goes through anti-spam guardrails before sending."""
     if body.handle.lower() not in _relay_handles():
+        log.warning("send rejected: handle=%s not in relay scope", body.handle)
         raise HTTPException(403, "handle not in relay scope")
     try:
         await asyncio.to_thread(check_send_guard, body.handle, body.text, "api")
@@ -153,6 +161,7 @@ async def api_messages(
     `limit` caps the number of returned messages (newest-last, same as UI).
     """
     if handle.lower() not in _relay_handles():
+        log.warning("history rejected: handle=%s not in relay scope", handle)
         raise HTTPException(403, "handle not in relay scope")
     msgs, has_more = await asyncio.to_thread(_history_for, handle)
     if since:
