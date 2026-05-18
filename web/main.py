@@ -180,6 +180,8 @@ def _refresh_auth_state() -> None:
 
 _refresh_auth_state()
 app.state.login_rate_limiter = _auth.LoginRateLimiter()
+# API rate limiter: 60 requests/minute per IP for state-changing endpoints.
+app.state.api_rate_limiter = _auth.ApiRateLimiter(max_requests=60, window_s=60)
 # Per-process CSRF secret — rotates on restart (intentional for a home server).
 # In-flight forms older than a restart become invalid; that's acceptable.
 app.state.csrf_secret = _auth.new_session_secret()
@@ -200,6 +202,18 @@ async def _auth_gate(request: Request, call_next):
     path lets all requests through without a cookie).
     """
     path = request.url.path
+
+    # --- API rate limit for state-changing requests ---
+    if request.method in ("POST", "PUT", "DELETE") and path.startswith("/api/"):
+        limiter: _auth.ApiRateLimiter = app.state.api_rate_limiter
+        wait = limiter.check(_client_key(request))
+        if wait:
+            from fastapi.responses import JSONResponse  # noqa: PLC0415
+            return JSONResponse(
+                {"detail": f"Rate limited. Try again in {wait}s."},
+                status_code=429,
+                headers={"Retry-After": str(wait)},
+            )
 
     # --- Bearer token path ---
     auth_header = request.headers.get("Authorization", "")

@@ -292,6 +292,39 @@ class LoginRateLimiter:
             log.info("login succeeded key=%s", key)
 
 
+# ---------- API rate limiter ----------
+
+class ApiRateLimiter:
+    """Per-key sliding-window request counter.
+
+    Unlike LoginRateLimiter (which counts *failures*), this counts all
+    requests. After `max_requests` inside the trailing `window_s` from
+    one key, subsequent requests are rejected until the window slides.
+
+    In-memory only — same restart-clears tradeoff as LoginRateLimiter.
+    """
+
+    def __init__(self, max_requests: int = 60, window_s: int = 60):
+        self.max_requests = max_requests
+        self.window_s = window_s
+        self._hits: dict[str, deque[float]] = {}
+
+    def check(self, key: str, *, now: Optional[float] = None) -> int:
+        """Record a request and return seconds to wait, or 0 if allowed."""
+        cur = time.time() if now is None else now
+        hits = self._hits.setdefault(key, deque())
+        # Expire old entries
+        while hits and cur - hits[0] > self.window_s:
+            hits.popleft()
+        if len(hits) >= self.max_requests:
+            wait = int(self.window_s - (cur - hits[0])) + 1
+            log.warning("API rate limit hit key=%s requests=%d/%d wait=%ds",
+                        key, len(hits), self.max_requests, wait)
+            return wait
+        hits.append(cur)
+        return 0
+
+
 # ---------- internals ----------
 
 class _Base64Error(Exception):
