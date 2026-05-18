@@ -10,7 +10,7 @@
  * Clicking an image opens a full-size shadcn Dialog lightbox with prev/next
  * navigation (click buttons or ← → arrow keys). Escape closes via Radix.
  */
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { BlurImage } from './BlurImage'
 import {
   Dialog,
@@ -40,15 +40,35 @@ export function Lightbox({
   const fullSrc = `/attachment?path=${encodeURIComponent(img.path)}`
   const counterLabel = `Image ${idx + 1} of ${images.length}`
 
+  const prev = useCallback(() => setIdx((i) => Math.max(0, i - 1)), [])
+  const next = useCallback(() => setIdx((i) => Math.min(images.length - 1, i + 1)), [images.length])
+
   // Keyboard navigation: ← / → step through images; Escape handled by Radix.
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key === 'ArrowLeft') setIdx((i) => Math.max(0, i - 1))
-      if (e.key === 'ArrowRight') setIdx((i) => Math.min(images.length - 1, i + 1))
+      if (e.key === 'ArrowLeft') prev()
+      if (e.key === 'ArrowRight') next()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [images.length])
+  }, [prev, next])
+
+  // Swipe navigation: left/right swipe on touch devices.
+  const touchStart = useRef<{ x: number; y: number } | null>(null)
+  const onTouchStart = useCallback((e: React.TouchEvent) => {
+    touchStart.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }
+  }, [])
+  const onTouchEnd = useCallback((e: React.TouchEvent) => {
+    if (!touchStart.current) return
+    const dx = e.changedTouches[0].clientX - touchStart.current.x
+    const dy = e.changedTouches[0].clientY - touchStart.current.y
+    touchStart.current = null
+    // Only swipe if horizontal movement > 50px and dominates vertical
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      if (dx < 0) next()
+      else prev()
+    }
+  }, [prev, next])
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
@@ -58,6 +78,8 @@ export function Lightbox({
           className="fixed inset-0 z-50 flex items-center justify-center p-4 focus:outline-none"
           aria-describedby={undefined}
           onClick={(e) => { if (e.target === e.currentTarget) onClose() }}
+          onTouchStart={onTouchStart}
+          onTouchEnd={onTouchEnd}
         >
           {/* Visually-hidden title: accessible name for the dialog */}
           <DialogTitle className="sr-only">
