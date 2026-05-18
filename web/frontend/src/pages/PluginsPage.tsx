@@ -455,8 +455,8 @@ function PluginRow({
 
           {/* Info */}
           <div className="flex-1 min-w-0 overflow-hidden">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-sm font-medium text-foreground truncate">{plugin.display_name}</span>
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-medium text-foreground truncate min-w-0 shrink">{plugin.display_name}</span>
               <TierBadge tier={plugin.tier} />
               {plugin.version && (
                 <span className="text-[10px] text-muted-foreground">v{plugin.version}</span>
@@ -805,8 +805,8 @@ function MarketplaceSection({ installedNames }: { installedNames: Set<string> })
                   {pkg.icon || '🔌'}
                 </span>
                 <div className="flex-1 min-w-0 overflow-hidden">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-sm font-medium text-foreground truncate">{pkg.name}</span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-medium text-foreground truncate min-w-0 shrink">{pkg.name}</span>
                     {!pkg.signed && (
                       <span className="text-[10px] text-yellow-500 font-mono">unsigned</span>
                     )}

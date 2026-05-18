@@ -64,7 +64,8 @@ function EmptyState() {
  * renders the full-screen conversations list at `/` instead.
  */
 function AutoRedirect() {
-  const isMobile = typeof window !== 'undefined' && window.innerWidth < 768
+  // Match Tailwind's md: breakpoint (768px) — used to skip auto-redirect on mobile
+  const isMobile = typeof window !== 'undefined' && !window.matchMedia('(min-width: 768px)').matches
 
   const { data: conversations, isLoading } = useQuery({
     queryKey: ['conversations'],

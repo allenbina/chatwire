@@ -96,7 +96,7 @@ function ConversationRow({ convo }: { convo: Conversation }) {
           <div className="flex items-center justify-between gap-1">
             <span
               className={cn(
-                'text-base font-semibold truncate',
+                'text-base font-semibold truncate min-w-0',
                 convo.is_favorite
                   ? 'text-warning'
                   : 'text-foreground',
