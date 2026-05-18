@@ -125,6 +125,7 @@ def acquire_pid_lock(lock_path: Path = _PID_LOCK_PATH) -> None:
 
     lock_path.write_text(str(pid))
     atexit.register(release_pid_lock, lock_path)
+    log.info("PID lock acquired pid=%d path=%s", pid, lock_path)
 
 
 def release_pid_lock(lock_path: Path = _PID_LOCK_PATH) -> None:
@@ -668,6 +669,8 @@ async def _fan_out(
     if cfg is None:
         cfg = {}
 
+    log.debug("inbound fan-out: rowid=%s handle=%s integrations=%d", msg.rowid, msg.handle, len(integrations))
+
     # Resolve display name once; used by both notify and official paths.
     handle_lc = msg.handle.lower()
     display_name = contacts.get(handle_lc) or msg.handle
@@ -942,6 +945,7 @@ async def amain() -> None:
                 start_ctx = SandboxedContext(ctx, tier, conv_map, plugin_name=name, logs_visible=logs_visible)
             await integ.start(start_ctx)
             started.append(integ)
+            log.info("integration started: %s (tier=%s)", name, tier)
         await poll_loop(reader, integrations, conv_map)
     finally:
         _ls.info("bridge", "bridge shutting down")

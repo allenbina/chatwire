@@ -39,7 +39,7 @@ from pathlib import Path
 from chat_db import CHAT_DB
 from web import log_stream as _ls
 
-log = logging.getLogger("chat_send")
+log = logging.getLogger("chatwire.chat_send")
 
 # ---------------------------------------------------------------------------
 # Anti-spam constants
@@ -292,6 +292,10 @@ class _FuseState:
             if self._step >= 4:
                 _write_lockout(self._step)
 
+            if step_s is None:
+                log.warning("fuse triggered: step=%d PERMANENT LOCKOUT", self._step)
+            else:
+                log.warning("fuse triggered: step=%d cooldown=%ds rapid=%s", self._step, step_s, rapid)
             return step_s
 
     def status(self) -> dict:

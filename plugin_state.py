@@ -202,7 +202,14 @@ def record_plugin_run(name: str, success: bool, error_msg: str | None = None) ->
             error_timestamps.append(now)
 
         errors_24h = len(error_timestamps)
+        old_status = state.get("status", "healthy")
         status = _derive_status(errors_24h, consecutive_errors)
+
+        if status != old_status:
+            if status in ("degraded", "failing"):
+                log.warning("plugin health changed: %s %s→%s (errors_24h=%d consecutive=%d)", name, old_status, status, errors_24h, consecutive_errors)
+            else:
+                log.info("plugin health recovered: %s %s→%s", name, old_status, status)
 
         _save_state(name, {
             "last_run": now,
