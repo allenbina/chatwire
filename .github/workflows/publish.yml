@@ -140,7 +140,7 @@ jobs:
         env:
           TWINE_USERNAME: __token__
           TWINE_PASSWORD: ${{ secrets.PYPI_API_TOKEN }}
-        run: twine upload dist/*
+        run: twine upload --skip-existing dist/*
 
   # ─────────────────────────────────────────────────────────────────────────────
   # Job 4: Create a GitHub Release with the wheel + sdist attached.
@@ -153,6 +153,8 @@ jobs:
     name: Create GitHub Release
     needs: publish-pypi
     runs-on: self-hosted
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     permissions:
       contents: write  # create releases and upload assets
 
@@ -165,16 +167,27 @@ jobs:
           name: dist
           path: dist/
 
+      - name: Resolve version tag
+        id: version
+        run: |
+          # When triggered by tag push, GITHUB_REF_NAME is the tag (v1.15.0).
+          # When triggered by workflow_dispatch on a branch, read _version.py.
+          if [[ "$GITHUB_REF_NAME" == v* ]]; then
+            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            VER=$(python3 -c "exec(open('_version.py').read()); print(__version__)")
+            echo "tag=v${VER}" >> "$GITHUB_OUTPUT"
+            echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Extract changelog section
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          # Try version-specific section first (e.g. ## [1.7.0])
+          VERSION="${{ steps.version.outputs.version }}"
           BODY=$(awk "/^## \[${VERSION}\]/{found=1; next} found && /^## /{exit} found{print}" CHANGELOG.md)
-          # Fall back to [Unreleased] if no versioned section found
           if [ -z "$(echo "$BODY" | tr -d '[:space:]')" ]; then
             BODY=$(awk '/^## \[Unreleased\]/{found=1; next} found && /^## /{exit} found{print}' CHANGELOG.md)
           fi
-          # If still empty, provide a minimal placeholder
           if [ -z "$(echo "$BODY" | tr -d '[:space:]')" ]; then
             BODY="See [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/CHANGELOG.md) for details."
           fi
@@ -185,6 +198,7 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.version.outputs.tag }}
           body_path: /tmp/release-notes.md
           files: |
             dist/*.whl
@@ -213,8 +227,9 @@ jobs:
 
       - name: Update formula and push
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          URL="https://github.com/${{ github.repository }}/archive/refs/tags/${GITHUB_REF_NAME}.tar.gz"
+          TAG="${{ needs.github-release.outputs.tag }}"
+          VERSION="${TAG#v}"
+          URL="https://github.com/${{ github.repository }}/archive/refs/tags/${TAG}.tar.gz"
           SHA=$(curl -sL "$URL" | sha256sum | cut -d' ' -f1)
           cd homebrew-tap
           sed -i "s|url \".*\"|url \"${URL}\"|" Formula/chatwire.rb
