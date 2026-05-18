@@ -36,7 +36,7 @@ jobs:
   # ─────────────────────────────────────────────────────────────────────────────
   build-frontend:
     name: Build React frontend
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     steps:
       - uses: actions/checkout@v6
 
@@ -71,7 +71,7 @@ jobs:
   build-python:
     name: Build Python wheel + sdist
     needs: build-frontend
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     steps:
       - uses: actions/checkout@v6
 
@@ -114,7 +114,7 @@ jobs:
   publish-pypi:
     name: Publish to PyPI
     needs: build-python
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     environment:
       name: pypi
       url: https://pypi.org/p/chatwire
@@ -143,7 +143,7 @@ jobs:
   github-release:
     name: Create GitHub Release
     needs: publish-pypi
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     permissions:
       contents: write  # create releases and upload assets
 
@@ -192,7 +192,7 @@ jobs:
   homebrew-bump:
     name: Bump Homebrew tap
     needs: github-release
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
 
     steps:
       - name: Bump chatwire formula in allenbina/homebrew-tap
