@@ -341,6 +341,9 @@ def get_plugin_updates(force: bool = False) -> list[dict]:
 
     The cache file (~/.chatwire/plugin-updates.json) is considered fresh for
     24 hours. Pass ``force=True`` to bypass the TTL and always re-fetch.
+
+    NOTE: Does NOT respect ``web.plugin_updates_auto_check``. Use
+    ``get_plugin_updates_gated()`` from API handlers that want the gate.
     """
     if not force and _UPDATES_CACHE.exists():
         try:
@@ -356,6 +359,30 @@ def get_plugin_updates(force: bool = False) -> list[dict]:
     except Exception:
         log.exception("failed to save plugin-updates.json")
     return updates
+
+
+def refresh_plugin_updates() -> list[dict]:
+    """Unconditionally fetch plugin updates from PyPI and persist the result.
+
+    This is the explicit "user clicked Check for updates" path — always
+    hits the network regardless of cache age.
+    """
+    updates = check_plugin_updates()
+    try:
+        save_plugin_updates(updates)
+    except Exception:
+        log.exception("failed to save plugin-updates.json")
+    return updates
+
+
+def updates_cache_mtime() -> float | None:
+    """Return the mtime of the updates cache file, or None if it doesn't exist."""
+    if _UPDATES_CACHE.exists():
+        try:
+            return _UPDATES_CACHE.stat().st_mtime
+        except Exception:
+            pass
+    return None
 
 
 # ---------------------------------------------------------------------------

@@ -717,9 +717,11 @@ function RemoveDialog({
 const ALL_TAGS = ['action', 'theme', 'color', 'ui', 'bridge', 'official']
 
 function MarketplaceSection({ installedNames }: { installedNames: Set<string> }) {
+  const queryClient = useQueryClient()
   const [search, setSearch] = useState('')
   const [activeTag, setActiveTag] = useState<string | null>(null)
   const [installing, setInstalling] = useState<string | null>(null)
+  const [isRefreshing, setIsRefreshing] = useState(false)
 
   const { data, isLoading, isError } = useQuery<{ plugins: RegistryPlugin[] }>({
     queryKey: ['plugins-marketplace'],
@@ -727,6 +729,34 @@ function MarketplaceSection({ installedNames }: { installedNames: Set<string> })
       fetch('/api/ui/plugins/marketplace', { credentials: 'same-origin' }).then((r) => r.json()),
     staleTime: 10 * 60_000,
   })
+
+  const { data: statusData } = useQuery<{ last_refreshed: string | null; auto_refresh: boolean }>({
+    queryKey: ['plugins-marketplace-status'],
+    queryFn: () =>
+      fetch('/api/ui/plugins/marketplace/status', { credentials: 'same-origin' }).then((r) => r.json()),
+    staleTime: 30_000,
+  })
+
+  async function handleRefresh() {
+    setIsRefreshing(true)
+    try {
+      await fetch('/api/ui/plugins/marketplace/refresh', { method: 'POST', credentials: 'same-origin' })
+      queryClient.invalidateQueries({ queryKey: ['plugins-marketplace'] })
+      queryClient.invalidateQueries({ queryKey: ['plugins-marketplace-status'] })
+    } finally {
+      setIsRefreshing(false)
+    }
+  }
+
+  async function handleAutoRefreshToggle(enabled: boolean) {
+    await fetch('/api/ui/plugins/marketplace/auto-refresh', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled }),
+      credentials: 'same-origin',
+    })
+    queryClient.invalidateQueries({ queryKey: ['plugins-marketplace-status'] })
+  }
 
   const registry = data?.plugins ?? []
 
@@ -744,9 +774,37 @@ function MarketplaceSection({ installedNames }: { installedNames: Set<string> })
 
   return (
     <section>
-      <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">
-        Browse Marketplace
-      </h2>
+      {/* Header row with refresh controls */}
+      <div className="flex items-center justify-between gap-2 mb-3">
+        <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+          Browse Marketplace
+        </h2>
+        <div className="flex items-center gap-2 flex-shrink-0">
+          <span className="text-[10px] text-muted-foreground">
+            {statusData?.last_refreshed
+              ? `Refreshed: ${new Date(statusData.last_refreshed).toLocaleString()}`
+              : 'Never refreshed'}
+          </span>
+          <label className="flex items-center gap-1 cursor-pointer text-[10px] text-muted-foreground">
+            <input
+              type="checkbox"
+              checked={statusData?.auto_refresh ?? false}
+              onChange={(e) => handleAutoRefreshToggle(e.target.checked)}
+              className="w-3 h-3"
+            />
+            Auto
+          </label>
+          <Button
+            size="sm"
+            variant="outline"
+            className="text-xs h-6 px-2"
+            onClick={handleRefresh}
+            disabled={isRefreshing}
+          >
+            {isRefreshing ? 'Refreshing…' : 'Refresh'}
+          </Button>
+        </div>
+      </div>
 
       {/* Search + tag filters */}
       <div className="space-y-2 mb-4">
@@ -875,6 +933,36 @@ export function PluginsPage() {
     staleTime: 60 * 60_000, // 1 hour — server caches for 24h anyway
   })
 
+  const { data: updatesStatusData } = useQuery<{ last_checked: string | null; auto_check: boolean }>({
+    queryKey: ['plugin-updates-status'],
+    queryFn: () =>
+      fetch('/api/ui/plugins/updates/status', { credentials: 'same-origin' }).then((r) => r.json()),
+    staleTime: 30_000,
+  })
+
+  const [isCheckingUpdates, setIsCheckingUpdates] = useState(false)
+
+  async function handleCheckUpdates() {
+    setIsCheckingUpdates(true)
+    try {
+      await fetch('/api/ui/plugins/updates/refresh', { method: 'POST', credentials: 'same-origin' })
+      queryClient.invalidateQueries({ queryKey: ['plugin-updates'] })
+      queryClient.invalidateQueries({ queryKey: ['plugin-updates-status'] })
+    } finally {
+      setIsCheckingUpdates(false)
+    }
+  }
+
+  async function handleAutoCheckToggle(enabled: boolean) {
+    await fetch('/api/ui/plugins/updates/auto-check', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled }),
+      credentials: 'same-origin',
+    })
+    queryClient.invalidateQueries({ queryKey: ['plugin-updates-status'] })
+  }
+
   const updateMap = new Map<string, PluginUpdate>(
     (updatesData?.updates ?? []).map((u) => [u.name, u])
   )
@@ -964,9 +1052,37 @@ export function PluginsPage() {
 
             {/* Installed section */}
             <section>
-              <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">
-                Installed
-              </h2>
+              {/* Header row with update check controls */}
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                  Installed
+                </h2>
+                <div className="flex items-center gap-2 flex-shrink-0">
+                  <span className="text-[10px] text-muted-foreground">
+                    {updatesStatusData?.last_checked
+                      ? `Checked: ${new Date(updatesStatusData.last_checked).toLocaleString()}`
+                      : 'Never checked'}
+                  </span>
+                  <label className="flex items-center gap-1 cursor-pointer text-[10px] text-muted-foreground">
+                    <input
+                      type="checkbox"
+                      checked={updatesStatusData?.auto_check ?? false}
+                      onChange={(e) => handleAutoCheckToggle(e.target.checked)}
+                      className="w-3 h-3"
+                    />
+                    Auto
+                  </label>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="text-xs h-6 px-2"
+                    onClick={handleCheckUpdates}
+                    disabled={isCheckingUpdates}
+                  >
+                    {isCheckingUpdates ? 'Checking…' : 'Check for updates'}
+                  </Button>
+                </div>
+              </div>
 
               {/* Filter tabs */}
               <div className="flex gap-1 mb-3" role="tablist" aria-label="Filter installed plugins">
