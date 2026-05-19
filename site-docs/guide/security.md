@@ -65,8 +65,12 @@ curl -H "Authorization: Bearer cwk_yourkeyhere" \
 ```
 
 Keys are scoped:
-- `read` — read conversations and messages
-- `write` — send messages
+
+- `trigger_actions` — fire automation rules
+- `read_conversations` — read conversations and messages
+- `send_messages` — send messages
+- `manage_settings` — read/write configuration
+- `mcp` — access MCP tools
 
 Revoke a key from Settings → Security → API Keys → click the key → Revoke.
 
@@ -133,7 +137,7 @@ On first launch, chatwire shows a dismissable modal explaining which data it acc
 - Reads Contacts.app (for name resolution)
 - Sends messages via Messages.app
 
-The modal is not shown again after you click **I understand**. If you want to see it again, clear `~/.chatwire/read_state.db`.
+The modal is not shown again after you click **I understand**. The dismiss state is stored in the browser's localStorage.
 
 ## Privacy
 

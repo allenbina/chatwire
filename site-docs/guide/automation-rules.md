@@ -6,7 +6,7 @@ The rules engine fires on every inbound message, outbound send, or cron schedule
 
 When a message arrives, the bridge evaluates every enabled rule in order. If a rule's conditions match, its action fires. Multiple rules can match the same message — all matching rules execute unless a `stop` action is set.
 
-Rules live in `~/.chatwire/rules.json` and are fully editable from **Settings → Automation** in the web UI.
+Rules are stored in `~/.chatwire/config.json` under `integrations.chatwire_rules.rules` and are fully editable from **Settings → Automation** in the web UI.
 
 ## Creating a rule
 
@@ -41,6 +41,9 @@ Conditions filter which messages a rule applies to. All conditions in a rule mus
 
 ### Combining conditions
 
+!!! warning "Experimental"
+    The DSL condition syntax described below is planned but not yet fully implemented. Basic string conditions (e.g., `from:Alice`) work; boolean combinators (`AND`, `OR`, `NOT`) and grouping with parentheses are experimental.
+
 Use `AND`, `OR`, and `NOT` in the DSL:
 
 ```
@@ -60,7 +63,7 @@ The **DSL toggle** in the rule builder switches between dropdown UI and raw text
 | `webhook` | POST the message to a URL |
 | `suppress` | Drop the message (don't relay to any integration) |
 | `log` | Write a structured entry to `chatwire.jsonl` |
-| `ntfy` | Send a push notification (requires ntfy plugin) |
+| `notify` | Send a push notification (requires apprise plugin) |
 | `stop` | Stop evaluating further rules for this message |
 
 ### auto_reply
@@ -131,38 +134,34 @@ Stops rule evaluation for this message. No further rules are checked.
 }
 ```
 
-## Rule file format
+## Rule storage format
 
-Rules are stored in `~/.chatwire/rules.json`:
+Rules are stored in `~/.chatwire/config.json` under the `integrations.chatwire_rules.rules` key:
 
 ```json
-[
-  {
-    "id": "rule-001",
-    "name": "Urgent from Alice",
-    "enabled": true,
-    "trigger": "on_inbound",
-    "conditions": "from:Alice AND contains:urgent",
-    "action": {
-      "type": "auto_reply",
-      "body": "On my way!"
-    }
-  },
-  {
-    "id": "rule-002",
-    "name": "Webhook on all inbound",
-    "enabled": false,
-    "trigger": "on_inbound",
-    "conditions": "",
-    "action": {
-      "type": "webhook",
-      "url": "https://example.com/hook"
+{
+  "integrations": {
+    "chatwire_rules": {
+      "enabled": true,
+      "rules": [
+        {
+          "id": "rule-001",
+          "name": "Urgent from Alice",
+          "enabled": true,
+          "trigger": "on_inbound",
+          "conditions": "from:Alice AND contains:urgent",
+          "action": {
+            "type": "auto_reply",
+            "body": "On my way!"
+          }
+        }
+      ]
     }
   }
-]
+}
 ```
 
-Edit the file directly or via the web UI — both are equivalent. The bridge loads the file on each relevant event, so changes take effect immediately.
+Edit the config directly or via the web UI — both are equivalent. The bridge reloads config on each relevant event, so changes take effect immediately.
 
 ## Cron rules
 

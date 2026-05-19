@@ -53,7 +53,7 @@ Messages display in reverse-chronological order (oldest at top, newest at bottom
 - **Location cards** — map link cards for shared locations
 - **Stickers / Memoji** — displayed as image attachments
 
-The message list is virtualized — only ~30 DOM nodes render at a time, regardless of conversation length. Scroll up to load older messages.
+Scroll up to load older messages.
 
 ## Compose box
 
@@ -77,8 +77,10 @@ The web UI is a Progressive Web App. Install it for a standalone window with no 
 
 Once installed, the app:
 - Loads cached conversations even when offline
-- Queues unsent messages when offline and retries on reconnect
 - Shows an "Update available" notification when a new version is deployed
+
+!!! info "Planned"
+    Offline message queuing (queue unsent messages when offline and retry on reconnect) is planned but not yet implemented.
 
 ## Connection banner
 
@@ -97,7 +99,7 @@ The Settings page is accessible via the gear icon in the sidebar. It's organized
 - **Identity** — your iMessage handles
 - **Whitelist** — contacts whose messages are relayed
 - **Themes** — color scheme and style picker
-- **Notifications** — ntfy topic, sound mode, connection alert
+- **Notifications** — push notification settings, sound mode, connection alert
 - **Automation** — rules engine
 - **Anti-spam** — fuse configuration and unlock
 - **Security** — web UI password, API keys
