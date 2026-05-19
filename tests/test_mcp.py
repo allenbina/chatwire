@@ -459,10 +459,9 @@ class TestToolGetStatus:
         with patch("chat_send._rate_bucket") as mock_bucket, \
              patch("chat_send._fuse") as mock_fuse:
             mock_bucket._tokens = 18.5
-            mock_bucket._capacity = 20
+            mock_bucket._rate = 20
             mock_fuse._step = 0
-            mock_fuse.is_active.return_value = False
-            mock_fuse.remaining_s.return_value = 0
+            mock_fuse.status.return_value = {"locked": False, "step": 0, "cooldown_remaining_s": None}
             out = tool_get_status()
         assert "mcp_enabled" in out
         assert "rate_limit" in out

@@ -404,7 +404,7 @@ def tool_search_messages(query: str, handle: str = "") -> dict:
     # Apply contact filter
     results = []
     for row in raw_results:
-        if allowed is not None and row["handle"].lower() not in allowed:
+        if allowed is not None and (row["handle"] or "").lower() not in allowed:
             continue
         results.append(row)
 
@@ -515,12 +515,12 @@ def tool_get_status() -> dict:
         "confirmation_mode": mcp.get("confirmation_mode", "never"),
         "rate_limit": {
             "tokens_remaining": round(_rate_bucket._tokens, 1),
-            "capacity": _rate_bucket._capacity,
+            "capacity": _rate_bucket._rate,
         },
         "fuse": {
             "step": _fuse._step,
-            "is_active": _fuse.is_active(),
-            "cooldown_remaining_s": max(0, round(_fuse.remaining_s(), 1)),
+            "is_active": _fuse.status().get("locked", False),
+            "cooldown_remaining_s": max(0, round(_fuse.status().get("cooldown_remaining_s") or 0, 1)),
         },
         "pending_confirmations": len(_PENDING_SENDS),
         "granted_scopes": list(_granted_scopes()),

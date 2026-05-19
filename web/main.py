@@ -2769,7 +2769,7 @@ def _reminder_settings() -> dict:
 _hiatus_outbound: dict[str, float] = {}
 
 
-from push import build_push_payload as _push_build_payload_raw  # noqa: E402
+from web.push import build_push_payload as _push_build_payload_raw  # noqa: E402
 
 
 def _build_push_payload(evt: dict, detail: str, muted: list) -> "str | None":
