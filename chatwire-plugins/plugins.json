@@ -50,6 +50,16 @@
     "tags": ["ui"]
   },
   {
+    "name": "chatwire-ntfy",
+    "pypi": "chatwire-ntfy",
+    "description": "Push notifications to your phone via ntfy.sh or a self-hosted ntfy server.",
+    "author": "allenbina",
+    "signed": true,
+    "homepage": "https://github.com/allenbina/chatwire-dev",
+    "icon": "🔔",
+    "tags": ["action"]
+  },
+  {
     "name": "chatwire-mqtt",
     "pypi": "chatwire-mqtt",
     "description": "Publish every inbound iMessage to an MQTT broker. Integrates with Home Assistant, Node-RED, OpenHAB, and any MQTT subscriber.",
