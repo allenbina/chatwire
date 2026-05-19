@@ -868,7 +868,55 @@ def run_stdio_server(read_only: bool = False) -> None:
 # ---------------------------------------------------------------------------
 
 class McpIntegration:
-    """Registers the MCP integration with the bridge."""
+    """Model Context Protocol (MCP) integration -- expose chatwire as tools for LLM agents.
+
+    Registers the MCP server endpoint with the bridge.  The actual tool server
+    is started separately via ``chatwire mcp`` (stdio transport) or via the
+    HTTP/SSE endpoint in ``web/mcp_sse.py``.  This class itself is passive:
+    ``start()`` logs readiness and ``on_inbound()`` is a no-op (the MCP tools
+    read chat.db directly rather than receiving pushed events).
+
+    Tools (10):
+        **mcp:read** scope:
+            ``read_messages`` -- recent messages for a 1:1 conversation.
+            ``list_conversations`` -- active conversations with last-message preview.
+            ``search_messages`` -- FTS5 full-text search across message history.
+            ``get_unread_summary`` -- conversations with unread messages.
+
+        **mcp:send** scope:
+            ``send_message`` -- send an iMessage to a handle (with anti-spam guards).
+            ``send_message_to_group`` -- send to a group chat via its GUID.
+            ``confirm_send`` -- approve a queued send (see confirmation flow below).
+
+        **mcp:contacts** scope:
+            ``resolve_contact`` -- fuzzy-match a display name to a handle.
+
+        **mcp:meta** scope:
+            ``get_status`` -- bridge health, rate-limit state, fuse state, settings.
+            ``draft_message`` -- dry-run preview of a send (no side effects).
+
+    Scopes (4):
+        ``mcp:read`` -- read messages and conversation lists.
+        ``mcp:send`` -- send iMessages (may require confirmation).
+        ``mcp:contacts`` -- look up contacts by name.
+        ``mcp:meta`` -- read bridge status and draft previews.
+
+        Default granted scopes: ``mcp:read``, ``mcp:contacts``, ``mcp:meta``.
+        Pass ``--read-only`` to ``chatwire mcp`` to revoke ``mcp:send``.
+
+    Confirmation flow:
+        When ``confirmation_mode`` is ``"always"`` (or ``"contacts_only"`` for
+        handles outside ``send_allowed_contacts``), ``send_message`` returns
+        ``status="pending_confirmation"`` with a ``confirmation_id`` instead of
+        sending immediately.  The caller must then invoke ``confirm_send`` with
+        that ID within 5 minutes.  Expired confirmations are silently discarded.
+
+    Settings:
+        enabled (bool): Enable the MCP integration (default: ``false``).
+
+    Tier:
+        core -- built-in component; bypasses sandboxing.
+    """
 
     NAME = "mcp"
     TIER = "core"

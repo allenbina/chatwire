@@ -35,11 +35,31 @@ _MAX_BODY = 200  # max chars of preview text in notification body
 
 
 class AppriseIntegration:
-    """Send push notifications via Apprise for every inbound message.
+    """Multi-service push notifications via Apprise for inbound message events.
 
-    One ``apprise.Apprise`` instance is created at startup and reused for
-    all ``on_notify`` calls; individual URL failures are logged but do not
-    propagate.
+    Delivers notifications through any Apprise-supported service: ntfy.sh,
+    Pushover, Slack, Gotify, Matrix, Discord, PushBullet, and 80+ others.
+    Replaces the narrower chatwire-ntfy plugin (ntfy users can migrate by
+    adding ``ntfy://<topic>`` to the URLs field).
+
+    One ``apprise.Apprise`` instance is created at ``start()`` and reused for
+    all ``on_notify()`` calls.  Individual URL failures are logged but do not
+    propagate or block other URLs.
+
+    Because this is a ``notify``-tier plugin, it receives ``SanitizedEvent``
+    objects -- no raw message text, phone numbers, or file paths.  The
+    notification body is constructed from the sender display name, group name,
+    attachment flag, and (when configured) a short preview snippet.
+
+    Settings:
+        urls (str): Newline-separated list of Apprise URLs.  Lines starting
+            with ``#`` are treated as comments and ignored.  Full URL format
+            reference: https://github.com/caronc/apprise/wiki
+        title_format (str): Template for the notification title.  ``{sender}``
+            is replaced with the contact display name (default: ``"{sender}"``).
+
+    Tier:
+        notify -- receives sanitized events only; no raw message text or PII.
     """
 
     NAME = "chatwire_apprise"

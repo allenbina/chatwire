@@ -71,10 +71,33 @@ def _chunk_text(text: str) -> list[str]:
 
 
 class TelegramIntegration:
-    """Two-way iMessage ↔ Telegram bridge.
+    """Two-way iMessage / Telegram bridge.
 
-    Relays inbound iMessages to a Telegram chat; Telegram replies are sent
-    back as iMessages to the most-recently-active conversation.
+    Relays every inbound iMessage to a designated Telegram chat (the first
+    entry in ``allowed_user_ids``) with an optional ``"From <name>:"`` prefix.
+    Telegram replies are sent back as iMessages to the most-recently-active
+    conversation (1:1 or group).  Long messages are chunked at 4096 characters
+    (Telegram's limit), splitting on newlines where possible.
+
+    Bot commands:
+        ``/send <contact> <message>`` -- send an iMessage to an arbitrary
+        handle.  Requires at least two arguments (contact handle + text).
+
+    Reply behavior:
+        Free-text messages (no command prefix) are relayed to the last
+        conversation that produced an inbound iMessage.  If no conversation
+        is active yet, the bot replies with a prompt to use ``/send``.
+
+    Settings:
+        bot_token (str): Telegram bot token from @BotFather (required).
+        allowed_user_ids (list[int]): Telegram user IDs permitted to interact
+            with the bot.  The first ID is the delivery target for all inbound
+            relays.  Additional IDs may issue ``/send`` commands (required).
+        relay_prefix (bool): Prepend ``"From <name>:"`` to relayed messages
+            (default: ``true``).
+
+    Tier:
+        official -- receives full message text for relay.
     """
 
     NAME = "chatwire_telegram"
