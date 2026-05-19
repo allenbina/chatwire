@@ -15,3 +15,6 @@ build/
 
 # React frontend build artifacts
 web/frontend/node_modules/
+
+# MkDocs build output
+site/

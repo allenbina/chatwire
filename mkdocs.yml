@@ -1,0 +1,134 @@
+site_name: chatwire docs
+site_url: https://docs.chatwire.app
+site_description: Documentation for chatwire — the open-source iMessage bridge for macOS
+site_author: chatwire contributors
+repo_url: https://github.com/allenbina/chatwire
+repo_name: allenbina/chatwire
+edit_uri: ""
+
+docs_dir: site-docs
+
+theme:
+  name: material
+  custom_dir: overrides
+  palette:
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      accent: cyan
+      toggle:
+        icon: material/brightness-7
+        name: Switch to light mode
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      accent: cyan
+      toggle:
+        icon: material/brightness-4
+        name: Switch to dark mode
+  font:
+    text: Inter
+    code: JetBrains Mono
+  icon:
+    repo: fontawesome/brands/github
+    logo: material/message-text
+  features:
+    - navigation.instant
+    - navigation.instant.progress
+    - navigation.tracking
+    - navigation.tabs
+    - navigation.tabs.sticky
+    - navigation.sections
+    - navigation.expand
+    - navigation.path
+    - navigation.top
+    - navigation.indexes
+    - search.suggest
+    - search.highlight
+    - search.share
+    - content.code.copy
+    - content.code.annotate
+    - content.tabs.link
+    - toc.follow
+
+markdown_extensions:
+  - admonition
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.highlight:
+      anchor_linenums: true
+      line_spans: __span
+      pygments_lang_class: true
+  - pymdownx.inlinehilite
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.tasklist:
+      custom_checkbox: true
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+
+plugins:
+  - search
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/allenbina/chatwire
+  generator: false
+
+copyright: "&copy; chatwire contributors"
+
+nav:
+  - Home: index.md
+  - Install:
+    - install/index.md
+    - pipx (recommended): install/pipx.md
+    - Homebrew: install/homebrew.md
+    - uv: install/uv.md
+    - Standalone: install/standalone.md
+    - macOS Permissions: install/permissions.md
+    - First Run: install/first-run.md
+    - Troubleshooting: install/troubleshooting.md
+  - Guide:
+    - guide/index.md
+    - Web UI: guide/web-ui.md
+    - Sending Messages: guide/sending.md
+    - Notifications: guide/notifications.md
+    - Telegram Relay: guide/telegram.md
+    - Automation Rules: guide/automation-rules.md
+    - Themes: guide/themes.md
+    - Plugins: guide/plugins.md
+    - MCP Integration: guide/mcp.md
+    - Mobile App: guide/mobile.md
+    - Security: guide/security.md
+    - FAQ: guide/faq.md
+  - Plugins:
+    - plugins/index.md
+    - Stats: plugins/stats.md
+    - Smart Notifications: plugins/smart-notifications.md
+    - Home Assistant: plugins/ha.md
+    - MQTT: plugins/mqtt.md
+    - XMPP: plugins/xmpp.md
+    - MCP Server: plugins/mcp.md
+    - Tinfoil (E2E): plugins/tinfoil.md
+    - Popout: plugins/popout.md
+    - Favorites: plugins/favorites.md
+    - Export: plugins/export.md
+    - Content Filter: plugins/content-filter.md
+  - Developer:
+    - dev/index.md
+    - Architecture: dev/architecture.md
+    - Contributing: dev/contributing.md
+    - Plugin SDK: dev/plugin-sdk.md
+    - Theme Format: dev/theme-format.md
+    - API Reference: dev/api-reference.md
+    - Testing: dev/testing.md
+    - Release Process: dev/release-process.md
+  - Privacy: privacy.md
+  - Monitoring: monitoring.md
