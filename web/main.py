@@ -3130,8 +3130,14 @@ def _chatwire_latest_version() -> str | None:
 async def api_plugins_version_check():
     """Return available updates for installed third-party plugins.
 
+    Returns {} immediately if the update check opt-in is disabled
+    (web.update_check=false in config, the default).
+
     Response: ``{plugin_name: {"current": "x.y.z", "latest": "a.b.c", "dist": "pkg"}}``
     """
+    from web.version_check import is_update_check_enabled  # noqa: PLC0415
+    if not is_update_check_enabled():
+        return {}
     plugins = _installed_plugins()
     updates = await asyncio.to_thread(_plugin_update_available, plugins)
     return updates
@@ -3242,13 +3248,20 @@ async def api_plugins_configure(request: Request):
 async def api_chatwire_version_check():
     """Return chatwire core version info from PyPI (cached 24h).
 
+    Returns immediately with update_available=false if the update check
+    opt-in is disabled (web.update_check=false in config, which is the
+    default).
+
     Response::
 
         {"current": "1.1.0", "latest": "1.2.0", "update_available": true}
         {"current": "1.1.0", "latest": "1.1.0", "update_available": false}
         {"current": "1.1.0", "latest": null,     "update_available": false}
     """
+    from web.version_check import is_update_check_enabled  # noqa: PLC0415
     current = _version.__version__
+    if not is_update_check_enabled():
+        return {"current": current, "latest": None, "update_available": False}
     latest = await asyncio.to_thread(_chatwire_latest_version)
     return {
         "current": current,

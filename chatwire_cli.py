@@ -340,7 +340,16 @@ def cmd_init(args: argparse.Namespace) -> int:
         vapid_private = ""
         vapid_public = ""
 
-    # 4. Build and write config
+    # 4. Ask about update checks (default No)
+    print()
+    print("Check for updates? chatwire will check PyPI once per day for new versions.")
+    try:
+        update_ans = input("Enable update check? [y/N] ").strip().lower()
+    except EOFError:
+        update_ans = "n"
+    update_check_enabled = update_ans in ("y", "yes")
+
+    # 5. Build and write config
     method = detect_install_method()
     cfg = {
         "version": config.CURRENT_VERSION,
@@ -348,6 +357,7 @@ def cmd_init(args: argparse.Namespace) -> int:
         "install_method": method,
         "web": {
             "port": 8723,
+            "update_check": update_check_enabled,
             "vapid": {
                 "private": vapid_private,
                 "public": vapid_public,
@@ -358,8 +368,12 @@ def cmd_init(args: argparse.Namespace) -> int:
     config.save_config(cfg)
     print(f"Config written to {config.CONFIG_PATH}")
     print(f"Install method detected: {method}")
+    if update_check_enabled:
+        print("Update checks: enabled (daily PyPI check)")
+    else:
+        print("Update checks: disabled (change in Settings > Advanced)")
 
-    # 5. Offer to install launchd agents (macOS only)
+    # 6. Offer to install launchd agents (macOS only)
     if sys.platform == "darwin":
         try:
             agent_ans = input("Install launchd agents now? [Y/n] ").strip().lower()
@@ -387,7 +401,7 @@ def cmd_init(args: argparse.Namespace) -> int:
         print("wire, or chatwire. We recommend Amphetamine (free, Mac App Store):")
         print("https://apps.apple.com/app/amphetamine/id937984704")
 
-    # 6. Duplicate-install warning
+    # 7. Duplicate-install warning
     dupes = check_duplicate_installs()
     if dupes:
         print()
@@ -396,7 +410,7 @@ def cmd_init(args: argparse.Namespace) -> int:
             print(f"  {d}")
         print("This may cause version conflicts.")
 
-    # 7. Final instructions
+    # 8. Final instructions
     print()
     print("Run `chatwire doctor` to verify your setup.")
     print("Web UI will be available at http://localhost:8723 once services start.")
