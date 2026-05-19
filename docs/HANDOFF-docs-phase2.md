@@ -12,20 +12,31 @@ Two sources of truth:
 
 ## Work items (in order)
 
-### 1. Wire mkdocstrings into docs site
+### 0. Move docs into chatwire-dev (monorepo)
 
-In `/home/mediafront/git/chatwire-docs/`:
+The docs site was created as a separate repo (`chatwire-docs`) by mistake. Docs describe the code — they should live with the code. This also solves the mkdocstrings import problem (source is right there).
+
+Steps:
+- Copy `mkdocs.yml` and `docs/` content from `chatwire-docs` into `chatwire-dev` (the docs/ dir already exists with handoffs etc — merge the mkdocs content pages into it)
+- Copy `.github/workflows/deploy.yml` from `chatwire-docs` and adapt it for the monorepo (build from `chatwire-dev/`, install chatwire as editable for mkdocstrings)
+- Update GitHub Pages: enable on `chatwire-dev` repo or keep separate deploy target
+- Set `docs.chatwire.app` custom domain on whichever repo serves the built site
+- Archive `chatwire-docs` repo
+- Test: `mkdocs build --strict` passes locally
+
+**Decision:** GitHub Pages can only serve one site per repo. Options:
+- (a) Deploy docs from chatwire-dev repo's GitHub Pages (means chatwire-dev gets `docs.chatwire.app` as custom domain)
+- (b) Keep chatwire-docs as a deploy-only repo (CI in chatwire-dev builds, pushes to chatwire-docs)
+- (c) Deploy to Cloudflare Pages or Netlify instead of GitHub Pages
+
+Option (a) is simplest — chatwire-dev is a private repo so Pages won't conflict with the public chatwire repo. Do this.
+
+### 1. Wire mkdocstrings
+
+Now that docs are in the same repo:
 - `pip install mkdocstrings[python]` and add to deploy workflow
-- Add `mkdocstrings` plugin to `mkdocs.yml`
-- Create a test page: `docs/dev/plugin-sdk.md` with `::: integrations.base` to verify it pulls the Integration Protocol docstrings
-- This requires the chatwire source to be available at build time — add `pip install -e /path/to/chatwire` or configure `mkdocstrings` handler paths
-
-**Decision needed:** mkdocstrings needs the Python source importable at build time. Options:
-- (a) Install chatwire as editable dep in docs build
-- (b) Use `paths` config to point at source without installing
-- (c) Keep docs in the same repo as code (monorepo approach)
-
-Option (b) is simplest for now. Option (c) is cleanest long-term but is a bigger move.
+- Add `mkdocstrings` plugin to `mkdocs.yml` with `paths: [.]` pointing at repo root
+- Create a test page with `::: integrations.base` to verify it pulls docstrings
 
 ### 2. Fix plugin index lies
 
