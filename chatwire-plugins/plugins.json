@@ -30,16 +30,6 @@
     "tags": ["action"]
   },
   {
-    "name": "chatwire-stats",
-    "pypi": "chatwire-stats",
-    "description": "Message statistics dashboard — charts for message volume, response times, and top contacts.",
-    "author": "allenbina",
-    "signed": true,
-    "homepage": "https://github.com/allenbina/chatwire-stats",
-    "icon": "📊",
-    "tags": ["ui", "official"]
-  },
-  {
     "name": "chatwire-theme-rosepine",
     "pypi": "chatwire-theme-rosepine",
     "description": "Rosé Pine color family — three variants: base (dark), Moon (dark), and Dawn (light).",
@@ -67,16 +57,6 @@
     "signed": true,
     "homepage": "https://github.com/allenbina/chatwire-mqtt",
     "icon": "📡",
-    "tags": ["action"]
-  },
-  {
-    "name": "chatwire-ha",
-    "pypi": "chatwire-ha",
-    "description": "Control Home Assistant automations, scenes, and services by typing keywords into iMessage.",
-    "author": "allenbina",
-    "signed": true,
-    "homepage": "https://github.com/allenbina/chatwire-ha",
-    "icon": "🏠",
     "tags": ["action"]
   },
   {

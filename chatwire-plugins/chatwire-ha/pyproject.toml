@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "chatwire-ha"
-version = "1.0.0"
-description = "Home Assistant integration for chatwire — trigger HA automations/scenes via iMessage keywords."
+version = "1.1.0"
+description = "DEPRECATED — was a Home Assistant integration for chatwire. Migrate to chatwire-mqtt or chatwire-webhook."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
@@ -19,9 +19,4 @@ classifiers = [
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
 ]
-dependencies = [
-    "httpx>=0.27",
-]
-
-[project.entry-points."chatwire.integrations"]
-chatwire_ha = "chatwire_ha:HAIntegration"
+dependencies = []
