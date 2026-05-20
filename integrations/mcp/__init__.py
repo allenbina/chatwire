@@ -415,7 +415,7 @@ def _search_like_fallback(query: str, db: Path, handle: str = "") -> list[dict]:
     """Fallback LIKE search when FTS5 is unavailable."""
     results: list[dict] = []
     try:
-        conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+        conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True, check_same_thread=False)
         try:
             like = f"%{query}%"
             if handle:
