@@ -202,6 +202,45 @@ macOS 13 Ventura is the dividing line. The bridge handles these differences inte
 
 See the full compatibility matrix in `docs/wiki/compatibility.md`.
 
+## SQLite thread safety
+
+Both the web process (FastAPI + uvicorn) and the bridge process use SQLite. The
+web process dispatches SQLite work through `asyncio.to_thread()` and FastAPI's
+`ThreadPoolExecutor`, so multiple OS threads may touch the same DB file
+concurrently. Python's default `check_same_thread=True` guard will raise
+`ProgrammingError` in these cases; disabling it without a lock causes data
+races and segfaults (confirmed: `dev.chatwire.web` segfault 2026-05-17).
+
+### Rules
+
+1. **All SQLite connections used from async or multi-threaded code must use
+   `check_same_thread=False` plus a `threading.Lock()`** that serialises all
+   access through that connection.
+
+2. **Never create per-call connections** from code called via
+   `asyncio.to_thread()` or from a `ThreadPoolExecutor`. Creating and closing a
+   connection on every call races the GC and the caller when threads overlap.
+
+3. **Legitimately single-threaded code** (bridge polling loop, one-shot startup
+   reads, CLI commands, test fixtures) should annotate its `sqlite3.connect()`
+   calls with `# noqa: thread-safe` so the CI lint step does not flag them.
+
+### Reference implementations
+
+| Pattern | Reference file |
+|---------|---------------|
+| Read-heavy pooled snapshot (one cached in-memory copy, lock-protected refresh) | `web/main.py` → `_snapshot()` |
+| Read-write key-value store (module-level connection + lock) | `read_state.py` |
+| FTS index (module-level lock wraps all index + search operations) | `integrations/mcp/fts_index.py` |
+
+### CI enforcement
+
+`.github/workflows/test.yml` includes a lint step that fails the build if any
+`sqlite3.connect()` call is missing both `check_same_thread` and the
+`# noqa: thread-safe` escape-hatch comment. Add the comment only when you can
+confirm the call site is provably single-threaded (bridge async task, startup
+path, CLI subcommand).
+
 ## Repo packages
 
 The monorepo contains several additional packages:
