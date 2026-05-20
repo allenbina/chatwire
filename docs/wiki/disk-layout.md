@@ -64,7 +64,6 @@ Created on first run. All secrets live here; protect with `chmod 700 ~/.chatwire
 |---|---|
 | `dev.chatwire.bridge.plist` | `dev.chatwire.bridge` |
 | `dev.chatwire.web.plist` | `dev.chatwire.web` |
-| `dev.chatwire.keepawake.plist` | `dev.chatwire.keepawake` |
 
 Installed by `chatwire install-agents`. Removed by `chatwire uninstall --purge`.
 
@@ -76,7 +75,6 @@ Installed by `chatwire install-agents`. Removed by `chatwire uninstall --purge`.
 |---|---|
 | `stderr.log` | Bridge process stdout/stderr (launchd redirect) |
 | `web-stderr.log` | Web process stdout/stderr |
-| `keepawake-stderr.log` | Keepawake process stdout/stderr |
 
 ---
 

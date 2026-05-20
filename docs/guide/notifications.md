@@ -1,29 +1,32 @@
 # Notifications
 
-chatwire can push notifications to your phone or desktop when new messages arrive. There are three layers: ntfy push, browser web push, and the connection banner.
+chatwire can push notifications to your phone or desktop when new messages arrive. There are three layers: apprise push, browser web push, and the connection banner.
 
-## ntfy push notifications
+## Apprise push notifications
 
-[ntfy](https://ntfy.sh) is an open-source push notification service. chatwire sends a notification to your ntfy topic whenever a new inbound message arrives.
+The `chatwire-apprise` plugin wraps the [apprise](https://github.com/caronc/apprise) notification library, giving you access to dozens of notification services including [ntfy](https://ntfy.sh), Slack, Discord, Pushover, and more.
 
 ### Setup
 
 **Install the plugin:**
 
 ```bash
-pipx inject chatwire chatwire-ntfy
+pipx inject chatwire chatwire-apprise
 launchctl kickstart -k gui/$(id -u)/dev.chatwire.bridge
 ```
 
+!!! note
+    `chatwire-apprise` is not yet on PyPI. Install from the monorepo or local path for now.
+
 **Configure in Settings:**
 
-1. Open Settings → Plugins → ntfy
-2. Enter your ntfy topic URL, e.g.: `https://ntfy.sh/your-topic-name`
+1. Open Settings → Plugins → Apprise
+2. Enter your apprise notification URL(s), e.g.: `ntfy://ntfy.sh/your-topic-name`
 3. Click **Save**
 
-Use a hard-to-guess topic name for basic security — ntfy.sh topics are public by default (anyone who knows the topic can subscribe or publish). You can also self-host ntfy for full privacy.
+Apprise supports many services via URL schemes. See the [apprise wiki](https://github.com/caronc/apprise/wiki) for the full list. For ntfy specifically, use a hard-to-guess topic name for basic security — ntfy.sh topics are public by default.
 
-**Subscribe on your phone:**
+**Subscribe on your phone (ntfy example):**
 
 - Install the ntfy app ([iOS](https://apps.apple.com/app/ntfy/id1625396347) / [Android](https://play.google.com/store/apps/details?id=io.heckel.ntfy))
 - Subscribe to your topic
@@ -46,7 +49,7 @@ Configure per-plugin in Settings → Notifications → Notification depth, or in
   "notifications": {
     "notification_depth": {
       "default": "sender",
-      "ntfy": "preview"
+      "apprise": "preview"
     }
   }
 }

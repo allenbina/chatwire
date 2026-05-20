@@ -6,7 +6,7 @@ chatwire is a self-hosted iMessage bridge that runs on your Mac and gives you ac
 
 - **Reads your messages.** A background bridge polls `~/Library/Messages/chat.db` and surfaces every conversation in a modern web UI.
 - **Sends messages as you.** Reply from any browser tab or from Telegram; the bridge drives Messages.app via AppleScript so messages go out as normal iMessages or SMS.
-- **Relays to integrations.** Telegram relay, ntfy push notifications, webhooks, MQTT, Home Assistant, XMPP — install only what you need.
+- **Relays to integrations.** Telegram relay, ntfy push notifications, webhooks, MQTT, XMPP — install only what you need.
 - **Extends via plugins.** A typed SDK lets third-party packages add new integrations, settings UI sections, and sidebar widgets.
 
 ## Install
@@ -65,6 +65,7 @@ Then open <http://localhost:8723>.
 | [API reference](dev/api-reference.md) | REST + SSE + MCP endpoints |
 | [Testing](dev/testing.md) | pytest + vitest + mobile Jest |
 | [Release process](dev/release-process.md) | Versions, PyPI, Homebrew, changelogs |
+| [Dependencies & requirements](dev/dependencies.md) | Every library, port, permission, and network call |
 
 ## Quick links
 
@@ -72,5 +73,5 @@ Then open <http://localhost:8723>.
 - [Open an issue](https://github.com/allenbina/chatwire/issues)
 - [Sponsor the project](https://github.com/sponsors/allenbina)
 - [Health check](http://localhost:8723/healthz) (while running)
-- [Monitoring](MONITORING.md)
-- [Privacy](PRIVACY.md)
+- [Monitoring](monitoring.md)
+- [Privacy](privacy.md)

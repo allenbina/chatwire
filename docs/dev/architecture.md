@@ -38,14 +38,14 @@ FastAPI app (uvicorn ASGI server):
 
 | Route | Purpose |
 |-------|---------|
-| `GET /` | Redirect to `/app/` |
-| `GET /app/*` | React SPA |
+| `GET /` | React SPA |
 | `GET /setup` | First-run wizard |
 | `GET /healthz` | Basic health probe |
 | `GET /api/heartbeat` | Bridge liveness + last message |
 | `GET /api/v1/*` | REST API |
 | `GET /api/ui/*` | UI-specific API |
-| `GET /api/logs` | SSE stream from `chatwire.jsonl` |
+| `GET /events` | Legacy SSE stream |
+| `GET /api/ui/logs/stream` | SSE log stream for web UI |
 
 The web process reads `chat.db` independently (its own SQLite connection) for conversation history and search. It does **not** relay messages — the bridge does.
 
@@ -80,6 +80,10 @@ Plugins run inside `SandboxedContext`, which wraps `BridgeContextImpl` and block
 ```
 BridgeContextImpl (full access — bridge core only)
     ↓
+SandboxedContext (core tier)
+    Full bridge access for built-in integrations
+
+    ↓
 SandboxedContext (official tier)
     send_text(conversation_id, body)   ← opaque UUID, not raw handle
     send_file(conversation_id, data, mime)
@@ -93,6 +97,12 @@ SandboxedContext (notify tier)
     plugin_config
     mirror(event, **fields)
     ← no send, no message text
+
+    ↓
+SandboxedContext (ui tier)
+    UI-only integrations (stats, popout, etc.)
+    plugin_config
+    ← no send, no message text, no mirror
 ```
 
 `ConversationMap` maps opaque UUIDs ↔ real handles. Only the bridge core holds a `ConversationMap` instance. Plugins never learn raw phone numbers or email addresses.
@@ -103,7 +113,7 @@ SandboxedContext (notify tier)
 class Integration(Protocol):
     NAME: str                        # stable snake_case key
     SETTINGS_SCHEMA: dict            # JSON Schema
-    TIER: str                        # notify | official | core
+    TIER: str                        # ui | notify | official | core
 
     async def start(ctx: BridgeContext) -> None: ...
     async def stop() -> None: ...
@@ -124,16 +134,23 @@ web/frontend/src/
     ChatPage.tsx         Conversation list + message view
     SettingsPage.tsx     All settings sections (accordion)
     PopoutPage.tsx       Standalone conversation window
+    LoginPage.tsx        Password login screen
+    LogsPage.tsx         Structured log viewer
+    PluginsPage.tsx      Plugin management
+    DebugPage.tsx        Debug tools and diagnostics
   components/
     Layout.tsx           Sidebar + main area + slot host
-    MessageList.tsx      Virtualized message list (@tanstack/react-virtual)
+    MessageList.tsx      Message list (flex-direction: column-reverse)
     MessageBubble.tsx    Tapbacks, quoted replies, attachments, reactions
     ComposeBox.tsx       Text input + send + attachment + fuse banners
     ConversationList.tsx Sidebar conversation list + search
   hooks/
     useTheme.ts          CSS variable management
     useSounds.ts         Notification sounds
-    useServerEvents.ts   SSE stream subscription
+    useSSE.ts            SSE stream subscription
+    useOnline.ts         Online/offline detection
+    usePinnedSettings.ts Pinned settings state
+    useSwipeBack.ts      Swipe-back gesture (mobile)
   plugins/
     registry.ts          Slot registry (registerSlot, getSlotComponents)
     SlotRenderer.tsx     Renders registered slot components
@@ -176,7 +193,7 @@ Each slot is wrapped in `<PluginErrorBoundary>` — a crash shows an inline erro
 | Read messages | ✅ | ✅ |
 | Send iMessage text | ✅ | ✅ |
 | Tapback reactions (send) | ❌ | ✅ |
-| Edit messages (send) | ❌ | ✅ |
+| Edit messages (send) | ❌ | Planned |
 | `reply_to_guid` in chat.db | ❌ | ✅ |
 | `date_edited` in chat.db | ❌ | ✅ |
 | RCS in chat.db | ❌ | ⚠️ |
@@ -184,6 +201,57 @@ Each slot is wrapped in `<PluginErrorBoundary>` — a crash shows an inline erro
 macOS 13 Ventura is the dividing line. The bridge handles these differences internally — feature-detection queries the schema at startup.
 
 See the full compatibility matrix in `docs/wiki/compatibility.md`.
+
+## SQLite thread safety
+
+Both the web process (FastAPI + uvicorn) and the bridge process use SQLite. The
+web process dispatches SQLite work through `asyncio.to_thread()` and FastAPI's
+`ThreadPoolExecutor`, so multiple OS threads may touch the same DB file
+concurrently. Python's default `check_same_thread=True` guard will raise
+`ProgrammingError` in these cases; disabling it without a lock causes data
+races and segfaults (confirmed: `dev.chatwire.web` segfault 2026-05-17).
+
+### Rules
+
+1. **All SQLite connections used from async or multi-threaded code must use
+   `check_same_thread=False` plus a `threading.Lock()`** that serialises all
+   access through that connection.
+
+2. **Never create per-call connections** from code called via
+   `asyncio.to_thread()` or from a `ThreadPoolExecutor`. Creating and closing a
+   connection on every call races the GC and the caller when threads overlap.
+
+3. **Legitimately single-threaded code** (bridge polling loop, one-shot startup
+   reads, CLI commands, test fixtures) should annotate its `sqlite3.connect()`
+   calls with `# noqa: thread-safe` so the CI lint step does not flag them.
+
+### Reference implementations
+
+| Pattern | Reference file |
+|---------|---------------|
+| Read-heavy pooled snapshot (one cached in-memory copy, lock-protected refresh) | `web/main.py` → `_snapshot()` |
+| Read-write key-value store (module-level connection + lock) | `read_state.py` |
+| FTS index (module-level lock wraps all index + search operations) | `integrations/mcp/fts_index.py` |
+
+### CI enforcement
+
+`.github/workflows/test.yml` includes a lint step that fails the build if any
+`sqlite3.connect()` call is missing both `check_same_thread` and the
+`# noqa: thread-safe` escape-hatch comment. Add the comment only when you can
+confirm the call site is provably single-threaded (bridge async task, startup
+path, CLI subcommand).
+
+## Repo packages
+
+The monorepo contains several additional packages:
+
+| Path | What it is |
+|------|-----------|
+| `packages/tauri/` | Tauri desktop app wrapper |
+| `packages/sdk/` | Python SDK for plugin development (`chatwire-sdk`) |
+| `packages/mobile/` | Mobile app (React Native) |
+| `web/mcp_sse.py` | HTTP/SSE MCP transport (alternative to stdio) |
+| `chatwire-plugins/` | External plugin packages (telegram, mqtt, xmpp, ha, apprise, etc.) |
 
 ## Disk layout
 

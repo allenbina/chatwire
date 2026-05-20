@@ -283,3 +283,12 @@ registerSlot('sidebar.panel', MyPanel, { key: 'my-panel' })
 4. Users install: `pipx inject chatwire my-plugin-name`
 
 For `official` tier, contact the maintainer for signing before publishing.
+
+## Auto-generated API reference
+
+The `BaseIntegration` protocol that all plugins implement:
+
+::: integrations.base
+    options:
+      show_source: false
+      members: false

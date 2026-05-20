@@ -1,6 +1,6 @@
 # Themes
 
-chatwire ships with 23 built-in color schemes and a theme package system for importing or building your own. Themes control colors, spacing, bubble shapes, typography, and custom CSS.
+chatwire ships with 20+ built-in color schemes and a theme package system for importing or building your own. Themes control colors, spacing, bubble shapes, typography, and custom CSS.
 
 ## Terminology
 
@@ -14,11 +14,11 @@ These are distinct: you can mix any scheme with any style. Changing the scheme d
 
 **Settings → Themes → Color scheme**
 
-A dropdown with all 23 built-in schemes plus any imported theme packages. A sun/moon toggle appears to switch between light and dark variants when the scheme has both.
+A dropdown with all built-in schemes plus any imported theme packages. A sun/moon toggle appears to switch between light and dark variants when the scheme has both.
 
 Changes apply immediately — no page reload.
 
-**Built-in schemes include:** Dracula, Catppuccin (Mocha / Latte / Frappe / Macchiato), GitHub Dark / Light, Nord, Tokyo Night, One Dark, Solarized, Gruvbox, Rose Pine (Moon / Dawn / Main, via plugin), and more.
+**Built-in schemes include:** Dracula, Catppuccin (Mocha / Latte / Frappe / Macchiato), GitHub Dark / Light, Nord, Tokyo Night, One Dark, Solarized, Gruvbox, Rose Pine (Moon / Dawn / Main), and more.
 
 ## Changing the style
 
@@ -94,16 +94,11 @@ All fields except `name` are optional. A colors-only package is valid. See [Them
 
 Settings → Themes → Export — downloads a `.json` file capturing your current scheme, style, and custom CSS overrides.
 
-## Rose Pine theme (plugin)
+## Rose Pine theme
 
-The Rose Pine theme (Moon / Dawn / Main schemes) is distributed as a plugin:
+The Rose Pine theme (Moon / Dawn / Main schemes) is built-in — the schemes appear in the color scheme dropdown with no additional installation.
 
-```bash
-pipx inject chatwire chatwire-theme-rosepine
-launchctl kickstart -k gui/$(id -u)/dev.chatwire.bridge
-```
-
-After installing, the Rose Pine schemes appear in the color scheme dropdown.
+A `chatwire-theme-rosepine` plugin package also exists on PyPI, but it is not required since the schemes are already included.
 
 ## Sharing themes
 

@@ -58,7 +58,6 @@ Grant these to the specific Python binary that chatwire runs as
 |---|---|
 | `dev.chatwire.bridge` | iMessage poll loop |
 | `dev.chatwire.web` | FastAPI web UI (default port 8723) |
-| `dev.chatwire.keepawake` | Prevents macOS sleep during active use |
 
 Agents start on login and restart automatically on crash.
 
@@ -104,7 +103,6 @@ chatwire uninstall --purge --dry-run
 # Stop and remove agents
 launchctl bootout gui/$(id -u)/dev.chatwire.bridge
 launchctl bootout gui/$(id -u)/dev.chatwire.web
-launchctl bootout gui/$(id -u)/dev.chatwire.keepawake
 rm ~/Library/LaunchAgents/dev.chatwire.*.plist
 
 # Remove data

@@ -6,7 +6,7 @@ repo_url: https://github.com/allenbina/chatwire
 repo_name: allenbina/chatwire
 edit_uri: ""
 
-docs_dir: site-docs
+docs_dir: docs
 
 theme:
   name: material
@@ -73,6 +73,35 @@ markdown_extensions:
   - toc:
       permalink: true
 
+exclude_docs: |
+  HANDOFF.md
+  HANDOFF-*.md
+  AUDIT-*.md
+  INSTALL_TESTING.md
+  INSTALL_TEST_RESULTS.md
+  MCP-TEST-RESULTS*.md
+  MOBILE_DISTRIBUTE.md
+  MOBILE_NAV_SPEC.md
+  OPEN_SOURCE_PLAN.md
+  PHASE*.md
+  PLUGIN_DEVELOPMENT.md
+  QA-CHECKLIST.md
+  REFERENCE_INSTALL.md
+  TODO_PUBLIC_PRESENCE.md
+  greenfield-*.md
+  master-migration-plan.md
+  messaging-and-positioning.md
+  onboarding.md
+  plugin-arch.md
+  repo-split-plan.md
+  secrets-setup.md
+  docker.md
+  admin/**
+  examples/**
+  img/**
+  stashed/**
+  wiki/**
+
 plugins:
   - search
   - mkdocstrings:
@@ -119,7 +148,6 @@ nav:
     - plugins/index.md
     - Stats: plugins/stats.md
     - Smart Notifications: plugins/smart-notifications.md
-    - Home Assistant: plugins/ha.md
     - MQTT: plugins/mqtt.md
     - XMPP: plugins/xmpp.md
     - MCP Server: plugins/mcp.md
@@ -137,5 +165,6 @@ nav:
     - API Reference: dev/api-reference.md
     - Testing: dev/testing.md
     - Release Process: dev/release-process.md
+    - Dependencies & Requirements: dev/dependencies.md
   - Privacy: privacy.md
   - Monitoring: monitoring.md

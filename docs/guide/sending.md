@@ -86,9 +86,9 @@ Hiatus supports a configurable list of reminder contacts — people chatwire wil
 | Send SMS/RCS text | ✅ | ✅ |
 | Send attachments | ✅ | ✅ |
 | Send tapback reactions | ❌ | ✅ |
-| Edit sent messages | ❌ | ✅ |
-| Unsend messages | ❌ | ✅ |
+| Edit sent messages | ❌ | Planned |
+| Unsend messages | ❌ | Planned |
 
-macOS 13 Ventura added the `react with reaction`, `edit message`, and unsend AppleScript commands. On macOS 12, chatwire can only send text and attachments.
+macOS 13 Ventura added the `react with reaction`, `edit message`, and unsend AppleScript commands. On macOS 12, chatwire can only send text and attachments. Edit and unsend support via chatwire is planned but not yet implemented.
 
 See the [architecture docs](../dev/architecture.md) for the full compatibility matrix.

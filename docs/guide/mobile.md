@@ -120,7 +120,7 @@ packages/
     src/__tests__/   Jest smoke tests
 ```
 
-For production builds, see [`docs/MOBILE_DISTRIBUTE.md`](../MOBILE_DISTRIBUTE.md) in the repo.
+For production builds, see the [release process](../dev/release-process.md) guide.
 
 ## Troubleshooting
 

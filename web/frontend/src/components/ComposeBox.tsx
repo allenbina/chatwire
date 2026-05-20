@@ -11,10 +11,10 @@
  * - When the anti-spam fuse is active (steps 1-3) the compose area is
  *   replaced by a cooldown banner with a live countdown timer.
  */
-import { useState, useRef, useEffect, KeyboardEvent } from 'react'
+import { useState, useRef, useEffect, useCallback, KeyboardEvent } from 'react'
 import { useQueryClient, useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { ImagePlus, Send, Smile, TriangleAlert } from 'lucide-react'
+import { ImagePlus, Send, Smile, TriangleAlert, X } from 'lucide-react'
 import { sendMessage, sendFile, getFuseStatus } from '../api'
 import { playSentSound } from '../hooks/useSounds'
 import { useChatStore, nextOptimisticId } from '../store'
@@ -75,12 +75,31 @@ export function ComposeBox({ handle, isGroup = false, replyToGuid = '', replyToT
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
   const [countdown, setCountdown] = useState<number | null>(null)
+  const [stagedFile, setStagedFile] = useState<File | null>(null)
+  const [stagedPreview, setStagedPreview] = useState<string | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const abortRef = useRef<AbortController | null>(null)
   const qc = useQueryClient()
   const addOptimistic = useChatStore((s) => s.addOptimistic)
   const clearOptimistic = useChatStore((s) => s.clearOptimistic)
   const isOnline = useOnline()
+
+  const clearStagedFile = useCallback(() => {
+    setStagedFile(null)
+    if (stagedPreview) {
+      URL.revokeObjectURL(stagedPreview)
+      setStagedPreview(null)
+    }
+    if (fileInputRef.current) fileInputRef.current.value = ''
+  }, [stagedPreview])
+
+  // Revoke staged preview URL on unmount
+  useEffect(() => {
+    return () => {
+      if (stagedPreview) URL.revokeObjectURL(stagedPreview)
+    }
+  }, [stagedPreview])
 
   const { data: fuseStatus } = useQuery({
     queryKey: ['fuse-status'],
@@ -128,6 +147,14 @@ export function ComposeBox({ handle, isGroup = false, replyToGuid = '', replyToT
   const isLockedOut = !!(fuseStatus?.locked && fuseStatus.step >= 4)
 
   async function doSend() {
+    // If there's a staged file, send it instead of text
+    if (stagedFile) {
+      const file = stagedFile
+      clearStagedFile()
+      doUpload(file)
+      return
+    }
+
     const trimmed = text.trim()
     if (!trimmed || sending) return
 
@@ -225,7 +252,11 @@ export function ComposeBox({ handle, isGroup = false, replyToGuid = '', replyToT
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
-    if (file) doUpload(file)
+    if (!file) return
+    // Revoke any previous preview
+    if (stagedPreview) URL.revokeObjectURL(stagedPreview)
+    setStagedFile(file)
+    setStagedPreview(file.type.startsWith('image/') ? URL.createObjectURL(file) : null)
   }
 
   return (
@@ -260,6 +291,37 @@ export function ComposeBox({ handle, isGroup = false, replyToGuid = '', replyToT
             aria-label="Cancel reply"
           >
             ✕
+          </button>
+        </div>
+      )}
+
+      {/* Staged attachment preview */}
+      {stagedFile && (
+        <div className="mb-2 flex items-center gap-3 rounded-md border border-border bg-muted px-3 py-2">
+          {stagedPreview ? (
+            <img
+              src={stagedPreview}
+              alt={stagedFile.name}
+              className="h-16 w-16 rounded object-cover flex-shrink-0"
+            />
+          ) : (
+            <div className="h-16 w-16 rounded bg-muted-foreground/10 flex items-center justify-center flex-shrink-0">
+              <ImagePlus className="h-6 w-6 text-muted-foreground" />
+            </div>
+          )}
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-medium text-foreground truncate">{stagedFile.name}</p>
+            <p className="text-xs text-muted-foreground">
+              {(stagedFile.size / 1024).toFixed(0)} KB — press Send to upload
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={clearStagedFile}
+            className="flex-shrink-0 p-1 rounded hover:bg-muted-foreground/10 transition-colors"
+            aria-label="Remove attachment"
+          >
+            <X className="h-4 w-4 text-muted-foreground" />
           </button>
         </div>
       )}
@@ -359,7 +421,7 @@ export function ComposeBox({ handle, isGroup = false, replyToGuid = '', replyToT
             {/* Send button */}
             <Button
               onClick={doSend}
-              disabled={!text.trim() || sending}
+              disabled={(!text.trim() && !stagedFile) || sending}
               aria-label="Send message"
               size="icon"
               className="flex-shrink-0 h-8 w-8 rounded-lg"

@@ -1,7 +1,7 @@
 # Architecture
 
-chatwire runs as two separate processes controlled by launchd, plus a keepawake
-helper. They communicate via files on disk — there is no inter-process socket.
+chatwire runs as two separate processes controlled by launchd.
+They communicate via files on disk — there is no inter-process socket.
 
 ---
 
@@ -10,8 +10,7 @@ helper. They communicate via files on disk — there is no inter-process socket.
 ```
 launchd
 ├── dev.chatwire.bridge   → python bridge.py
-├── dev.chatwire.web      → python -m uvicorn web.main:app
-└── dev.chatwire.keepawake
+└── dev.chatwire.web      → python -m uvicorn web.main:app
 ```
 
 ### Bridge process (`bridge.py`)

@@ -65,8 +65,12 @@ curl -H "Authorization: Bearer cwk_yourkeyhere" \
 ```
 
 Keys are scoped:
-- `read` — read conversations and messages
-- `write` — send messages
+
+- `trigger_actions` — fire automation rules
+- `read_conversations` — read conversations and messages
+- `send_messages` — send messages
+- `manage_settings` — read/write configuration
+- `mcp` — access MCP tools
 
 Revoke a key from Settings → Security → API Keys → click the key → Revoke.
 
@@ -133,7 +137,7 @@ On first launch, chatwire shows a dismissable modal explaining which data it acc
 - Reads Contacts.app (for name resolution)
 - Sends messages via Messages.app
 
-The modal is not shown again after you click **I understand**. If you want to see it again, clear `~/.chatwire/read_state.db`.
+The modal is not shown again after you click **I understand**. The dismiss state is stored in the browser's localStorage.
 
 ## Privacy
 
@@ -141,8 +145,8 @@ The modal is not shown again after you click **I understand**. If you want to se
 - **Data stays on your Mac** — your messages, contacts, and `chat.db` never leave your machine unless you explicitly configure a relay (Telegram, ntfy, webhook, etc.)
 - **Update check** — once per day, chatwire fetches `api.github.com/repos/allenbina/chatwire/releases/latest` to surface new-version notices. Disable by setting `UPDATE_CHECK_REPO=""` in the launchd agent's environment.
 
-See [PRIVACY.md](../PRIVACY.md) for the full privacy policy.
+See the [privacy policy](../privacy.md) for full details.
 
 ## Security audit status
 
-chatwire is in active development and has not undergone a formal third-party security audit. Use it on a trusted network or behind Cloudflare Access / Tailscale. The [OPEN_SOURCE_PLAN.md](../OPEN_SOURCE_PLAN.md) lists security work on the roadmap.
+chatwire is in active development and has not undergone a formal third-party security audit. Use it on a trusted network or behind Cloudflare Access / Tailscale. Security improvements are tracked in the [GitHub issues](https://github.com/allenbina/chatwire/issues).

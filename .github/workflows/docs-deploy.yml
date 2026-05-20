@@ -6,7 +6,7 @@ on:
   # push:
   #   branches: [main]
   #   paths:
-  #     - "site-docs/**"
+  #     - "docs/**"
   #     - "mkdocs.yml"
   #     - ".github/workflows/docs-deploy.yml"
 

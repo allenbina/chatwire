@@ -2,6 +2,9 @@
 
 chatwire's web server exposes a REST API, an SSE stream for real-time updates, and an MCP stdio server for LLM agent access.
 
+!!! note "Scope of this document"
+    This documents the stable v1 API. For the full surface including UI endpoints, see `/docs` on a running instance.
+
 ## Base URL
 
 Default: `http://localhost:8723`
@@ -21,10 +24,14 @@ When no password is set, all endpoints are open. When a password is set:
 Generate API keys from **Settings → Security → API Keys**.
 
 Scopes:
-- `read` — read conversations, messages, contacts
-- `write` — send messages
 
-Endpoints requiring write scope are noted below.
+- `trigger_actions` — fire automation rules
+- `read_conversations` — read conversations and messages
+- `send_messages` — send messages
+- `manage_settings` — read/write configuration
+- `mcp` — access MCP tools
+
+Endpoints requiring specific scopes are noted below.
 
 ## Health
 
@@ -71,58 +78,37 @@ Detailed health including bridge liveness.
 List recent conversations.
 
 Query params:
+
 - `limit` (int, default 50) — max conversations to return
 - `offset` (int, default 0) — pagination offset
 
 Response:
 ```json
-[
-  {
-    "guid": "iMessage;-;+15551234567",
-    "handle": "+15551234567",
-    "display_name": "Alice",
-    "last_message": "Are you around?",
-    "last_message_ts": "2026-05-16T14:00:00Z",
-    "unread_count": 2,
-    "is_group": false
-  }
-]
+{
+  "conversations": [
+    {
+      "handle": "+15551234567",
+      "last_message": "Are you around?",
+      "last_message_ts": "2026-05-16T14:00:00Z",
+      "unread_count": 2
+    }
+  ]
+}
 ```
 
-### `GET /api/v1/conversations/{guid}/messages`
+### `GET /api/v1/messages`
 
-Get messages in a conversation.
-
-Path params:
-- `guid` — chat GUID (URL-encoded)
+Get messages for a handle.
 
 Query params:
-- `limit` (int, default 100) — messages to return
-- `before_rowid` (int) — paginate backwards from this ROWID
 
-Response:
-```json
-[
-  {
-    "rowid": 12345,
-    "guid": "message-guid",
-    "text": "Are you around?",
-    "sender": "Alice",
-    "handle": "+15551234567",
-    "is_from_me": false,
-    "ts": "2026-05-16T14:00:00Z",
-    "read_at": null,
-    "tapbacks": ["❤️"],
-    "reply_to_guid": null,
-    "edited": false,
-    "attachments": []
-  }
-]
-```
+- `handle` (string) — the contact handle
+- `since` (string, ISO timestamp) — return messages newer than this
+- `limit` (int, default 100) — messages to return
 
 ## Sending
 
-### `POST /api/v1/send` (requires `write` scope)
+### `POST /api/v1/send` (requires `send_messages` scope)
 
 Send a message to a handle.
 
@@ -136,100 +122,12 @@ Request body:
 
 Response:
 ```json
-{"ok": true, "rowid": 12346}
+{"ok": true, "status": "sent", "hint": null, "service": "iMessage"}
 ```
-
-### `POST /api/v1/send/chat` (requires `write` scope)
-
-Send a message to a chat GUID (for group chats).
-
-```json
-{
-  "chat_guid": "iMessage;+;group-guid",
-  "text": "Hello group!"
-}
-```
-
-### `POST /api/v1/send/file` (requires `write` scope)
-
-Upload and send an attachment. Multipart form data:
-- `handle` — recipient handle or `chat_guid`
-- `file` — the file bytes
-
-## Settings
-
-### `GET /api/v1/settings`
-
-Get all settings.
-
-Response: the full config dict (password hash excluded).
-
-### `POST /api/v1/settings`
-
-Update settings. Sends the config fields to update (partial update supported).
-
-```json
-{
-  "web": {
-    "theme": "dracula"
-  }
-}
-```
-
-### `GET /api/v1/whitelist`
-
-List whitelisted handles.
-
-```json
-{"handles": ["+15551234567", "+15559876543"]}
-```
-
-### `POST /api/v1/whitelist/add`
-
-Add a handle to the whitelist.
-
-```json
-{"handle": "+15551234567"}
-```
-
-### `POST /api/v1/whitelist/remove`
-
-Remove a handle from the whitelist.
-
-```json
-{"handle": "+15551234567"}
-```
-
-## Plugins
-
-### `GET /api/v1/plugins`
-
-List discovered plugins with their enable state and schema.
-
-```json
-[
-  {
-    "name": "ntfy",
-    "display_name": "ntfy Notifications",
-    "description": "Push notifications via ntfy.sh",
-    "enabled": true,
-    "tier": "notify",
-    "settings_schema": { ... }
-  }
-]
-```
-
-### `POST /api/v1/plugins/{name}/enable`
-
-Enable a plugin.
-
-### `POST /api/v1/plugins/{name}/disable`
-
-Disable a plugin.
 
 ## Automation rules
 
-### `GET /api/v1/rules`
+### `GET /api/v1/automations`
 
 List all automation rules.
 
@@ -246,43 +144,35 @@ List all automation rules.
 ]
 ```
 
-### `POST /api/v1/rules`
+### `POST /api/v1/automations`
 
 Create a new rule. Returns the created rule with its assigned `id`.
 
-### `PUT /api/v1/rules/{id}`
+### `PUT /api/v1/automations/{id}`
 
 Update a rule.
 
-### `DELETE /api/v1/rules/{id}`
+### `DELETE /api/v1/automations/{id}`
 
 Delete a rule.
 
-## SSE stream
+## SSE streams
 
-### `GET /api/logs`
+### `GET /events`
 
-Server-Sent Events stream of structured log entries. Connect and keep the connection open to receive real-time events.
+Legacy SSE stream. Streams raw `mirror.jsonl` entries as they are written by the bridge.
+
+### `GET /api/ui/logs/stream`
+
+SSE stream of structured log entries for the web UI log viewer. Connect and keep the connection open to receive real-time events.
 
 Each event is a JSON object:
 
 ```
 data: {"ts": "2026-05-16T14:00:00Z", "source": "bridge", "level": "info", "msg": "new message from Alice"}
-
-data: {"ts": "2026-05-16T14:00:01Z", "source": "ntfy", "level": "info", "msg": "notification sent"}
 ```
 
 The React frontend subscribes to this stream to invalidate TanStack Query caches when new messages arrive.
-
-### `GET /api/v1/events`
-
-Alternative SSE stream scoped to message events only (not log entries). Format:
-
-```
-data: {"type": "new_message", "chat_guid": "...", "rowid": 12345}
-
-data: {"type": "message_sent", "handle": "+15551234567", "rowid": 12346}
-```
 
 ## UI-specific endpoints
 
@@ -292,12 +182,10 @@ Message statistics (requires Stats plugin enabled).
 
 ```json
 {
-  "enabled": true,
-  "sent_total": 1234,
-  "received_total": 5678,
-  "top_contacts": [{"name": "Alice", "count": 200}],
-  "by_hour": [0, 5, 12, ...],
-  "by_day": [120, 180, ...]
+  "hour_counts": [0, 5, 12, ...],
+  "dow_counts": [120, 180, ...],
+  "top_groups": [{"name": "Family", "count": 500}],
+  "date_range": {"start": "2026-01-01", "end": "2026-05-16"}
 }
 ```
 
@@ -307,9 +195,8 @@ List available themes for the picker.
 
 ```json
 {
-  "built_in": ["dracula", "catppuccin-mocha", ...],
-  "packages": ["my-dark-theme"],
-  "active": "dracula"
+  "themes": ["dracula", "catppuccin-mocha", ...],
+  "current": "dracula"
 }
 ```
 
@@ -319,11 +206,11 @@ The MCP stdio server exposes these tools to LLM clients. Start with `chatwire mc
 
 | Tool | Description | Scope |
 |------|-------------|-------|
-| `list_conversations` | List recent conversations | `read` |
-| `get_messages` | Get messages in a conversation | `read` |
-| `send_message` | Send an iMessage or SMS | `write` |
-| `search_messages` | Full-text search | `read` |
-| `get_contact` | Look up a contact | `read` |
-| `list_whitelist` | List whitelisted contacts | `read` |
+| `list_conversations` | List recent conversations | `read_conversations` |
+| `get_messages` | Get messages in a conversation | `read_conversations` |
+| `send_message` | Send an iMessage or SMS | `send_messages` |
+| `search_messages` | Full-text search | `read_conversations` |
+| `get_contact` | Look up a contact | `read_conversations` |
+| `list_whitelist` | List whitelisted contacts | `read_conversations` |
 
 See [MCP integration guide](../guide/mcp.md) for setup and authentication.
