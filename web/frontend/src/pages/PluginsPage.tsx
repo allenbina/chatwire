@@ -7,16 +7,24 @@
  *
  * Route: /plugins  (lazy-loaded from App.tsx)
  */
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { ChevronLeft } from 'lucide-react'
+import { ChevronLeft, Upload, GitBranch, ShieldAlert, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { Layout } from '../components/Layout'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import {
   Accordion,
   AccordionContent,
@@ -37,7 +45,9 @@ import {
 // ---------------------------------------------------------------------------
 
 type PluginStatus = 'healthy' | 'degraded' | 'failing'
-type PluginTier = 'core' | 'official' | 'ui'
+type PluginTier = 'core' | 'official' | 'ui' | 'notify'
+type InstallSource = 'pypi' | 'zip' | 'git' | 'builtin'
+type UpdatePolicy = 'manual' | 'startup' | 'daily'
 
 interface PluginHealth {
   last_run: string | null
@@ -85,6 +95,10 @@ interface Plugin {
   dist_name: string | null
   sdk_compat: boolean
   sdk_warning: string | null
+  install_source?: InstallSource
+  install_url?: string
+  update_policy?: UpdatePolicy
+  last_update_check?: string
 }
 
 interface PluginUpdate {
@@ -126,12 +140,31 @@ const TIER_META: Record<PluginTier, { label: string; badge: string; info: string
     badge: 'bg-green-500/10 text-green-400',
     info: 'No data access — CSS, themes, and UI widgets only',
   },
+  notify: {
+    label: 'notify',
+    badge: 'bg-yellow-500/10 text-yellow-400',
+    info: 'Community plugin — limited sandbox',
+  },
 }
 
 const TIER_ICON: Record<PluginTier, string> = {
   core: '⚙️',
   official: '🔵',
   ui: '🟢',
+  notify: '🟡',
+}
+
+const SOURCE_META: Record<InstallSource, { label: string; badge: string }> = {
+  pypi: { label: 'Registry', badge: 'bg-blue-500/10 text-blue-400' },
+  zip: { label: 'Uploaded', badge: 'bg-orange-500/10 text-orange-400' },
+  git: { label: 'Git', badge: 'bg-purple-500/10 text-purple-400' },
+  builtin: { label: 'Built-in', badge: 'bg-muted text-muted-foreground' },
+}
+
+const UPDATE_POLICY_LABELS: Record<UpdatePolicy, string> = {
+  manual: 'Manual',
+  startup: 'Check on startup',
+  daily: 'Check daily',
 }
 
 // ---------------------------------------------------------------------------
@@ -184,6 +217,284 @@ function PluginIcon({ icon, name }: { icon: string | null; name: string }) {
     >
       {name.charAt(0).toUpperCase()}
     </span>
+  )
+}
+
+function SourceBadge({ source }: { source?: InstallSource }) {
+  if (!source) return null
+  const m = SOURCE_META[source] ?? SOURCE_META.pypi
+  return (
+    <span
+      className={cn('inline-flex items-center text-[10px] px-1.5 py-0.5 rounded font-mono', m.badge)}
+    >
+      {m.label}
+    </span>
+  )
+}
+
+function TrustWarning() {
+  return (
+    <div className="flex items-start gap-2 p-3 rounded-md border border-yellow-500/30 bg-yellow-500/5 text-xs text-yellow-400">
+      <ShieldAlert className="w-4 h-4 flex-shrink-0 mt-0.5" />
+      <span>Only install plugins you trust. Plugins run code in the chatwire process.</span>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Upload ZIP tab
+// ---------------------------------------------------------------------------
+
+function UploadZipTab() {
+  const queryClient = useQueryClient()
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const [file, setFile] = useState<File | null>(null)
+  const [dragging, setDragging] = useState(false)
+  const [installing, setInstalling] = useState(false)
+  const [result, setResult] = useState<{ name: string; version: string; tier: string } | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  const MAX_SIZE = 10 * 1024 * 1024 // 10MB
+
+  function handleFile(f: File | null) {
+    setResult(null)
+    setError(null)
+    if (!f) { setFile(null); return }
+    if (f.size > MAX_SIZE) {
+      setError(`File too large: ${(f.size / 1024 / 1024).toFixed(1)}MB (max 10MB)`)
+      return
+    }
+    if (!f.name.endsWith('.zip')) {
+      setError('Only .zip files are accepted')
+      return
+    }
+    setFile(f)
+  }
+
+  function handleDrop(e: React.DragEvent) {
+    e.preventDefault()
+    setDragging(false)
+    const f = e.dataTransfer.files[0] ?? null
+    handleFile(f)
+  }
+
+  async function handleInstall() {
+    if (!file) return
+    setInstalling(true)
+    setError(null)
+    setResult(null)
+    try {
+      const form = new FormData()
+      form.append('file', file)
+      const res = await fetch('/api/plugins/install-zip', {
+        method: 'POST',
+        credentials: 'same-origin',
+        body: form,
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.detail ?? `${res.status}`)
+      setResult({ name: data.name, version: data.version, tier: data.tier })
+      setFile(null)
+      queryClient.invalidateQueries({ queryKey: ['plugins'] })
+      window.dispatchEvent(new CustomEvent('chatwire-plugin-themes-changed'))
+      toast.success(`Plugin "${data.name}" installed.`)
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : 'Install failed'
+      setError(msg)
+    } finally {
+      setInstalling(false)
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <TrustWarning />
+
+      {/* Drop zone */}
+      <div
+        className={cn(
+          'border-2 border-dashed rounded-lg p-6 text-center cursor-pointer transition-colors',
+          dragging ? 'border-primary bg-primary/5' : 'border-border hover:border-muted-foreground',
+        )}
+        onDragOver={(e) => { e.preventDefault(); setDragging(true) }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={handleDrop}
+        onClick={() => fileInputRef.current?.click()}
+      >
+        <Upload className="w-8 h-8 mx-auto mb-2 text-muted-foreground" />
+        <p className="text-sm text-muted-foreground">
+          Drag and drop a .zip file here, or click to browse
+        </p>
+        <p className="text-[11px] text-muted-foreground mt-1">Maximum file size: 10MB</p>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".zip"
+          className="hidden"
+          onChange={(e) => handleFile(e.target.files?.[0] ?? null)}
+        />
+      </div>
+
+      {/* Selected file info */}
+      {file && (
+        <div className="flex items-center justify-between p-3 rounded-md border border-border bg-muted/30">
+          <div className="text-sm">
+            <span className="font-medium text-foreground">{file.name}</span>
+            <span className="text-muted-foreground ml-2">
+              ({(file.size / 1024).toFixed(1)} KB)
+            </span>
+          </div>
+          <div className="flex gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              className="text-xs"
+              onClick={() => { setFile(null); setError(null); setResult(null) }}
+            >
+              Clear
+            </Button>
+            <Button
+              size="sm"
+              className="text-xs"
+              disabled={installing}
+              onClick={handleInstall}
+            >
+              {installing ? 'Installing...' : 'Install'}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* Installing indicator */}
+      {installing && (
+        <div className="flex items-center gap-2 text-sm text-muted-foreground animate-pulse">
+          <RefreshCw className="w-4 h-4 animate-spin" />
+          Uploading and installing plugin...
+        </div>
+      )}
+
+      {/* Success */}
+      {result && (
+        <div className="p-3 rounded-md border border-green-500/30 bg-green-500/5 text-sm">
+          <p className="text-green-400 font-medium">Plugin installed successfully</p>
+          <p className="text-xs text-muted-foreground mt-1">
+            {result.name} v{result.version} — tier: {result.tier}
+          </p>
+        </div>
+      )}
+
+      {/* Error */}
+      {error && (
+        <p className="text-xs text-destructive">{error}</p>
+      )}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Git Repository tab
+// ---------------------------------------------------------------------------
+
+function GitRepoTab() {
+  const queryClient = useQueryClient()
+  const [url, setUrl] = useState('')
+  const [updatePolicy, setUpdatePolicy] = useState<UpdatePolicy>('manual')
+  const [installing, setInstalling] = useState(false)
+  const [result, setResult] = useState<{ name: string; version: string; tier: string } | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  async function handleInstall() {
+    if (!url.trim()) return
+    setInstalling(true)
+    setError(null)
+    setResult(null)
+    try {
+      const res = await fetch('/api/plugins/install-git', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: url.trim(), update_policy: updatePolicy }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.detail ?? `${res.status}`)
+      setResult({ name: data.name, version: data.version, tier: data.tier })
+      setUrl('')
+      queryClient.invalidateQueries({ queryKey: ['plugins'] })
+      window.dispatchEvent(new CustomEvent('chatwire-plugin-themes-changed'))
+      toast.success(`Plugin "${data.name}" installed from git.`)
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : 'Install failed'
+      setError(msg)
+    } finally {
+      setInstalling(false)
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <TrustWarning />
+
+      {/* URL input */}
+      <div className="space-y-1">
+        <label className="text-xs font-medium text-foreground">Repository URL</label>
+        <Input
+          type="url"
+          placeholder="https://github.com/user/chatwire-plugin"
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          className="text-xs"
+        />
+      </div>
+
+      {/* Update policy dropdown */}
+      <div className="space-y-1">
+        <label className="text-xs font-medium text-foreground">Update policy</label>
+        <Select value={updatePolicy} onValueChange={(v) => setUpdatePolicy(v as UpdatePolicy)}>
+          <SelectTrigger className="text-xs h-8">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="manual">Manual — I'll update it myself</SelectItem>
+            <SelectItem value="startup">Check on startup</SelectItem>
+            <SelectItem value="daily">Check daily</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
+      {/* Install button */}
+      <Button
+        size="sm"
+        className="text-xs"
+        disabled={installing || !url.trim()}
+        onClick={handleInstall}
+      >
+        <GitBranch className="w-3 h-3 mr-1" />
+        {installing ? 'Installing...' : 'Install from Git'}
+      </Button>
+
+      {/* Installing indicator */}
+      {installing && (
+        <div className="flex items-center gap-2 text-sm text-muted-foreground animate-pulse">
+          <RefreshCw className="w-4 h-4 animate-spin" />
+          Cloning repository and installing plugin...
+        </div>
+      )}
+
+      {/* Success */}
+      {result && (
+        <div className="p-3 rounded-md border border-green-500/30 bg-green-500/5 text-sm">
+          <p className="text-green-400 font-medium">Plugin installed successfully</p>
+          <p className="text-xs text-muted-foreground mt-1">
+            {result.name} v{result.version} — tier: {result.tier}
+          </p>
+        </div>
+      )}
+
+      {/* Error */}
+      {error && (
+        <p className="text-xs text-destructive">{error}</p>
+      )}
+    </div>
   )
 }
 
@@ -393,12 +704,14 @@ function PluginRow({
   onToggle,
   onRemove,
   onUpdate,
+  onCheckGitUpdate,
 }: {
   plugin: Plugin
   update?: PluginUpdate
   onToggle: (p: Plugin, enabled: boolean) => void
   onRemove: (p: Plugin) => void
   onUpdate: (p: Plugin, u: PluginUpdate) => void
+  onCheckGitUpdate?: (p: Plugin) => void
 }) {
   const queryClient = useQueryClient()
 
@@ -458,6 +771,7 @@ function PluginRow({
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-sm font-medium text-foreground truncate">{plugin.display_name}</span>
               <TierBadge tier={plugin.tier} />
+              <SourceBadge source={plugin.install_source} />
               {plugin.version && (
                 <span className="text-[10px] text-muted-foreground">v{plugin.version}</span>
               )}
@@ -538,6 +852,31 @@ function PluginRow({
               {health.last_error && (
                 <p className="text-yellow-500">Last error: {health.last_error}</p>
               )}
+            </div>
+          )}
+
+          {/* Git plugin info */}
+          {plugin.install_source === 'git' && (
+            <div className="text-[11px] text-muted-foreground space-y-1 p-2 rounded border border-border bg-muted/20">
+              <div className="flex items-center gap-1">
+                <GitBranch className="w-3 h-3" />
+                <span className="font-mono truncate">{plugin.install_url}</span>
+              </div>
+              <div className="flex items-center gap-3 flex-wrap">
+                <span>Update policy: {UPDATE_POLICY_LABELS[plugin.update_policy ?? 'manual']}</span>
+                {plugin.last_update_check && (
+                  <span>Last checked: {new Date(plugin.last_update_check).toLocaleString()}</span>
+                )}
+                {onCheckGitUpdate && (
+                  <button
+                    type="button"
+                    className="text-[11px] text-blue-400 hover:text-blue-300 transition-colors"
+                    onClick={() => onCheckGitUpdate(plugin)}
+                  >
+                    Check for update
+                  </button>
+                )}
+              </div>
             </div>
           )}
 
@@ -681,25 +1020,42 @@ function RemoveDialog({
   onCancel,
 }: {
   plugin: Plugin
-  onConfirm: () => void
+  onConfirm: (purge: boolean) => void
   onCancel: () => void
 }) {
+  const [purge, setPurge] = useState(false)
+
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onCancel() }}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Remove {plugin.display_name}?</DialogTitle>
           <DialogDescription>
-            This will uninstall the plugin package and delete its settings and
-            health data. This action cannot be undone.
+            This will uninstall the plugin package. This action cannot be undone.
           </DialogDescription>
         </DialogHeader>
+        <div className="px-6 space-y-2">
+          <label className="flex items-center gap-2 text-sm cursor-pointer">
+            <input
+              type="checkbox"
+              checked={purge}
+              onChange={(e) => setPurge(e.target.checked)}
+              className="rounded border-border"
+            />
+            <span className="text-foreground">Also remove plugin settings and data</span>
+          </label>
+          {plugin.install_source === 'git' && (
+            <p className="text-[11px] text-muted-foreground pl-6">
+              The git clone cache for this plugin will also be removed.
+            </p>
+          )}
+        </div>
         <DialogFooter>
           <Button variant="outline" size="sm" onClick={onCancel}>Cancel</Button>
           <Button
             size="sm"
             className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-            onClick={onConfirm}
+            onClick={() => onConfirm(purge)}
           >
             Remove
           </Button>
@@ -743,11 +1099,7 @@ function MarketplaceSection({ installedNames }: { installedNames: Set<string> })
   })
 
   return (
-    <section>
-      <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">
-        Browse Marketplace
-      </h2>
-
+    <div>
       {/* Search + tag filters */}
       <div className="space-y-2 mb-4">
         <Input
@@ -845,7 +1197,7 @@ function MarketplaceSection({ installedNames }: { installedNames: Set<string> })
           onClose={() => setInstalling(null)}
         />
       )}
-    </section>
+    </div>
   )
 }
 
@@ -905,14 +1257,17 @@ export function PluginsPage() {
   })
 
   const removeMutation = useMutation({
-    mutationFn: ({ name, dist_name }: { name: string; dist_name: string }) =>
-      fetch(`/api/ui/plugins/${name}?dist_name=${encodeURIComponent(dist_name)}`, {
+    mutationFn: ({ name, dist_name, purge }: { name: string; dist_name: string; purge?: boolean }) => {
+      const params = new URLSearchParams({ dist_name })
+      if (purge) params.set('purge', 'true')
+      return fetch(`/api/ui/plugins/${name}?${params.toString()}`, {
         method: 'DELETE',
         credentials: 'same-origin',
       }).then((r) => {
         if (!r.ok) throw new Error(`${r.status}`)
         return r.json()
-      }),
+      })
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['plugins'] })
       // If a theme plugin was removed, refresh the theme picker immediately.
@@ -941,6 +1296,25 @@ export function PluginsPage() {
 
   function handleUpdate(plugin: Plugin, update: PluginUpdate) {
     setUpdateFor({ plugin, update })
+  }
+
+  function handleCheckGitUpdate(plugin: Plugin) {
+    fetch(`/api/plugins/${plugin.name}/check-update`, {
+      method: 'POST',
+      credentials: 'same-origin',
+    })
+      .then(async (r) => {
+        const data = await r.json()
+        if (!r.ok) throw new Error(data.detail ?? `${r.status}`)
+        queryClient.invalidateQueries({ queryKey: ['plugins'] })
+        queryClient.invalidateQueries({ queryKey: ['plugin-updates'] })
+        if (data.update_available) {
+          toast.success(`Update available: v${data.latest_version}`)
+        } else {
+          toast.success('Plugin is up to date.')
+        }
+      })
+      .catch(() => toast.error('Failed to check for updates.'))
   }
 
   return (
@@ -1011,6 +1385,7 @@ export function PluginsPage() {
                       onToggle={handleToggle}
                       onRemove={handleRemove}
                       onUpdate={handleUpdate}
+                      onCheckGitUpdate={plugin.install_source === 'git' ? handleCheckGitUpdate : undefined}
                     />
                   ))}
                 </Accordion>
@@ -1018,8 +1393,34 @@ export function PluginsPage() {
             </section>
 
 
-            {/* Marketplace section */}
-            <MarketplaceSection installedNames={installedNames} />
+            {/* Install section with tabs */}
+            <section>
+              <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">
+                Install Plugin
+              </h2>
+              <Tabs defaultValue="registry" className="w-full">
+                <TabsList className="w-full h-9">
+                  <TabsTrigger value="registry" className="text-xs flex-1">Registry</TabsTrigger>
+                  <TabsTrigger value="upload" className="text-xs flex-1">
+                    <Upload className="w-3 h-3 mr-1" />
+                    Upload ZIP
+                  </TabsTrigger>
+                  <TabsTrigger value="git" className="text-xs flex-1">
+                    <GitBranch className="w-3 h-3 mr-1" />
+                    Git Repository
+                  </TabsTrigger>
+                </TabsList>
+                <TabsContent value="registry">
+                  <MarketplaceSection installedNames={installedNames} />
+                </TabsContent>
+                <TabsContent value="upload">
+                  <UploadZipTab />
+                </TabsContent>
+                <TabsContent value="git">
+                  <GitRepoTab />
+                </TabsContent>
+              </Tabs>
+            </section>
           </div>
         </div>
       </div>
@@ -1044,9 +1445,9 @@ export function PluginsPage() {
       {removeFor && (
         <RemoveDialog
           plugin={removeFor}
-          onConfirm={() => {
+          onConfirm={(purge) => {
             if (removeFor.dist_name) {
-              removeMutation.mutate({ name: removeFor.name, dist_name: removeFor.dist_name })
+              removeMutation.mutate({ name: removeFor.name, dist_name: removeFor.dist_name, purge })
             }
           }}
           onCancel={() => setRemoveFor(null)}
