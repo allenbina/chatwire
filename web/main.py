@@ -3078,6 +3078,76 @@ async def api_plugins_install(request: Request):
 
 
 # ---------------------------------------------------------------------------
+# Plugin install from zip / git
+# ---------------------------------------------------------------------------
+
+@app.post("/api/plugins/install-zip")
+async def api_plugins_install_zip(file: UploadFile = File(...)):
+    """Install a plugin from a zip file upload (max 10 MB).
+
+    Accepts multipart file upload.  Validates the archive contains a
+    pyproject.toml or setup.py with chatwire entry points, then pip-installs.
+    """
+    from web.plugin_installer import MAX_ZIP_BYTES, PluginInstaller  # noqa: PLC0415
+
+    if file.content_type and file.content_type not in (
+        "application/zip", "application/x-zip-compressed", "application/octet-stream",
+    ):
+        raise HTTPException(400, f"Expected a .zip file, got {file.content_type}")
+
+    # Read the upload into a temp file, enforcing size limit.
+    import tempfile as _tempfile
+    with _tempfile.NamedTemporaryFile(suffix=".zip", delete=False) as tmp:
+        total = 0
+        while True:
+            chunk = await file.read(8192)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > MAX_ZIP_BYTES:
+                os.unlink(tmp.name)
+                raise HTTPException(413, f"File too large (max {MAX_ZIP_BYTES // (1024*1024)} MB)")
+            tmp.write(chunk)
+        tmp_path = Path(tmp.name)
+
+    try:
+        installer = PluginInstaller()
+        info = await installer.install_from_zip(tmp_path)
+        return info.to_dict()
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(500, str(exc)) from exc
+    finally:
+        tmp_path.unlink(missing_ok=True)
+
+
+@app.post("/api/plugins/install-git")
+async def api_plugins_install_git(request: Request):
+    """Install a plugin from a git repository URL.
+
+    Request body: ``{"url": "https://...", "update_policy": "manual"|"startup"|"daily"}``
+    """
+    from web.plugin_installer import PluginInstaller  # noqa: PLC0415
+
+    body = await request.json()
+    url: str = body.get("url", "").strip()
+    update_policy: str = body.get("update_policy", "manual").strip()
+
+    if not url:
+        raise HTTPException(400, "url is required")
+
+    try:
+        installer = PluginInstaller()
+        info = await installer.install_from_git(url, update_policy)
+        return info.to_dict()
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(500, str(exc)) from exc
+
+
+# ---------------------------------------------------------------------------
 # Plugin + core version-check helpers
 # ---------------------------------------------------------------------------
 

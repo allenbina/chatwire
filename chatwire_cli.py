@@ -858,6 +858,205 @@ def cmd_status(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_plugin(args: argparse.Namespace) -> int:
+    """Manage plugins: install, remove, list, update."""
+    action = getattr(args, "plugin_action", None)
+    if not action:
+        print("Usage: chatwire plugin {install,remove,list,update}")
+        return 1
+
+    if action == "install":
+        return _plugin_install(args)
+    elif action == "remove":
+        return _plugin_remove(args)
+    elif action == "list":
+        return _plugin_list(args)
+    elif action == "update":
+        return _plugin_update(args)
+    return 1
+
+
+def _plugin_install(args: argparse.Namespace) -> int:
+    """Install a plugin from PyPI, zip, or git URL."""
+    import asyncio
+    from web.plugin_installer import PluginInstaller, detect_source_type
+
+    source = args.source
+    source_type = detect_source_type(source)
+    update_policy = getattr(args, "update_policy", "manual")
+
+    installer = PluginInstaller()
+
+    async def _run():
+        if source_type == "zip":
+            print(f"Installing from zip: {source}")
+            return await installer.install_from_zip(Path(source))
+        elif source_type == "git":
+            print(f"Installing from git: {source} (update_policy={update_policy})")
+            return await installer.install_from_git(source, update_policy)
+        else:
+            print(f"Installing from PyPI: {source}")
+            return await installer.install_from_pypi(source)
+
+    try:
+        info = asyncio.run(_run())
+        print(f"Installed: {info.name} {info.version or ''} (source={info.install_source})")
+        return 0
+    except (ValueError, RuntimeError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+
+
+def _plugin_remove(args: argparse.Namespace) -> int:
+    """Uninstall a plugin."""
+    import asyncio
+    from web.plugin_installer import PluginInstaller
+
+    name = args.name
+    purge = getattr(args, "purge", False)
+
+    installer = PluginInstaller()
+
+    try:
+        asyncio.run(installer.uninstall(name, purge=purge))
+        msg = f"Removed: {name}"
+        if purge:
+            msg += " (config and state purged)"
+        print(msg)
+        return 0
+    except RuntimeError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+
+
+def _plugin_list(args: argparse.Namespace) -> int:
+    """List installed plugins with source, version, tier, health."""
+    import importlib.metadata
+    from web.plugin_installer import PluginInstaller
+
+    installer = PluginInstaller()
+    plugins = []
+
+    # Discover via entry points.
+    try:
+        eps = importlib.metadata.entry_points(group="chatwire.integrations")
+    except Exception:
+        eps = []
+    for ep in eps:
+        try:
+            cls = ep.load()
+            dist = getattr(ep, "dist", None)
+            dist_name = dist.metadata["Name"] if dist else ep.name
+            version = dist.version if dist else None
+            name = getattr(cls, "NAME", ep.name)
+            tier = getattr(cls, "TIER", "core")
+            meta = installer.get_install_metadata(name)
+            source = meta.get("install_source", "pypi") if meta else "pypi"
+            plugins.append({
+                "name": name,
+                "version": version or "?",
+                "tier": tier,
+                "source": source,
+                "dist_name": dist_name,
+            })
+        except Exception:
+            pass
+
+    # Also check themes.
+    try:
+        eps_themes = importlib.metadata.entry_points(group="chatwire.themes")
+    except Exception:
+        eps_themes = []
+    for ep in eps_themes:
+        try:
+            dist = getattr(ep, "dist", None)
+            dist_name = dist.metadata["Name"] if dist else ep.name
+            version = dist.version if dist else None
+            plugins.append({
+                "name": ep.name,
+                "version": version or "?",
+                "tier": "theme",
+                "source": "pypi",
+                "dist_name": dist_name,
+            })
+        except Exception:
+            pass
+
+    if not plugins:
+        print("No plugins installed.")
+        return 0
+
+    # Print table.
+    print(f"{'Name':<30s} {'Version':<12s} {'Tier':<10s} {'Source':<8s}")
+    print("-" * 64)
+    for p in sorted(plugins, key=lambda x: x["name"]):
+        print(f"{p['name']:<30s} {p['version']:<12s} {p['tier']:<10s} {p['source']:<8s}")
+    return 0
+
+
+def _plugin_update(args: argparse.Namespace) -> int:
+    """Update a specific plugin or all updatable git plugins."""
+    import asyncio
+    from web.plugin_installer import PluginInstaller
+
+    name = getattr(args, "name", None)
+    installer = PluginInstaller()
+
+    if name:
+        # Update a specific plugin.
+        meta = installer.get_install_metadata(name)
+        if not meta:
+            print(f"No install metadata for {name}. Trying PyPI upgrade...")
+            try:
+                info = asyncio.run(installer.install_from_pypi(f"{name} --upgrade"))
+                print(f"Updated: {name}")
+                return 0
+            except Exception as exc:
+                print(f"Error: {exc}", file=sys.stderr)
+                return 1
+
+        source = meta.get("install_source", "pypi")
+        if source == "git":
+            url = meta.get("install_url")
+            if not url:
+                print(f"Error: no git URL stored for {name}", file=sys.stderr)
+                return 1
+            try:
+                info = asyncio.run(
+                    installer.install_from_git(url, meta.get("update_policy", "manual"))
+                )
+                print(f"Updated: {info.name} {info.version or ''}")
+                return 0
+            except Exception as exc:
+                print(f"Error: {exc}", file=sys.stderr)
+                return 1
+        else:
+            # PyPI upgrade.
+            pip = installer._get_venv_pip()
+            r = subprocess.run(
+                [pip, "install", "--upgrade", name],
+                capture_output=True, text=True, timeout=120,
+            )
+            if r.returncode != 0:
+                print(f"Error: {(r.stderr or r.stdout)[:500]}", file=sys.stderr)
+                return 1
+            print(f"Updated: {name}")
+            return 0
+    else:
+        # Update all git plugins with non-manual policy.
+        try:
+            updated = asyncio.run(installer.update_git_plugins())
+            if not updated:
+                print("No git plugins with auto-update policy found.")
+            else:
+                for info in updated:
+                    print(f"Updated: {info.name} {info.version or ''}")
+            return 0
+        except Exception as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 1
+
+
 def cmd_mcp(args: argparse.Namespace) -> int:
     """Start the MCP stdio server for LLM agent access."""
     # Ensure the repo root is on sys.path so integrations/ is importable.
@@ -963,6 +1162,33 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("status", help="show installation summary (version, config, agents, plugins)")
     sp.add_argument("--label-prefix", default=DEFAULT_LABEL_PREFIX)
     sp.set_defaults(func=cmd_status)
+
+    # Plugin management subcommands
+    plugin_sp = sub.add_parser("plugin", help="manage plugins (install/remove/list/update)")
+    plugin_sp.set_defaults(func=cmd_plugin)
+    plugin_sub = plugin_sp.add_subparsers(dest="plugin_action")
+
+    pi = plugin_sub.add_parser("install", help="install a plugin from PyPI, zip, or git URL")
+    pi.add_argument("source", help="package name, .zip file path, or git URL")
+    pi.add_argument(
+        "--update-policy",
+        choices=("manual", "startup", "daily"),
+        default="manual",
+        help="update policy for git-installed plugins (default: manual)",
+    )
+
+    pr = plugin_sub.add_parser("remove", help="uninstall a plugin")
+    pr.add_argument("name", help="plugin/package name to remove")
+    pr.add_argument(
+        "--purge",
+        action="store_true",
+        help="also remove config and state files",
+    )
+
+    plugin_sub.add_parser("list", help="list installed plugins")
+
+    pu = plugin_sub.add_parser("update", help="update a plugin or all auto-update plugins")
+    pu.add_argument("name", nargs="?", default=None, help="plugin name (omit for all)")
 
     sp = sub.add_parser(
         "mcp",

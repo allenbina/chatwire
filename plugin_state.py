@@ -225,30 +225,55 @@ def record_plugin_run(name: str, success: bool, error_msg: str | None = None) ->
         log.exception("record_plugin_run failed for %s", name)
 
 
+def _load_install_meta(name: str) -> dict:
+    """Load install_meta.json for a plugin. Returns {} if not present."""
+    path = plugin_config_dir(name) / "install_meta.json"
+    if not path.exists():
+        return {}
+    try:
+        data = json.loads(path.read_text())
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
 def get_plugin_health(name: str) -> dict:
     """Return health status and stats for plugin *name*.
 
     Returns a dict with the same shape as state.json but without the
-    internal error_timestamps list.
+    internal error_timestamps list.  Also includes install metadata
+    (install_source, install_url, update_policy, installed_at,
+    last_update_check) when available.
     """
     state = _load_state(name)
-    if not state:
-        return {
-            "last_run": None,
-            "last_success": None,
-            "last_error": None,
-            "errors_24h": 0,
-            "total_runs": 0,
-            "status": "healthy",
-        }
-    return {
-        "last_run": state.get("last_run"),
-        "last_success": state.get("last_success"),
-        "last_error": state.get("last_error"),
-        "errors_24h": state.get("errors_24h", 0),
-        "total_runs": state.get("total_runs", 0),
-        "status": state.get("status", "healthy"),
+    install_meta = _load_install_meta(name)
+
+    base = {
+        "last_run": None,
+        "last_success": None,
+        "last_error": None,
+        "errors_24h": 0,
+        "total_runs": 0,
+        "status": "healthy",
     }
+    if state:
+        base.update({
+            "last_run": state.get("last_run"),
+            "last_success": state.get("last_success"),
+            "last_error": state.get("last_error"),
+            "errors_24h": state.get("errors_24h", 0),
+            "total_runs": state.get("total_runs", 0),
+            "status": state.get("status", "healthy"),
+        })
+
+    # Merge install metadata.
+    base["install_source"] = install_meta.get("install_source")
+    base["install_url"] = install_meta.get("install_url")
+    base["update_policy"] = install_meta.get("update_policy")
+    base["installed_at"] = install_meta.get("installed_at")
+    base["last_update_check"] = install_meta.get("last_update_check")
+
+    return base
 
 
 def get_all_plugin_health() -> dict[str, dict]:

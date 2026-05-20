@@ -2195,11 +2195,15 @@ async def ui_plugin_install(body: PluginInstallBody):
 async def ui_plugin_uninstall(
     name: str,
     dist_name: str = Query(..., description="pip distribution name"),
+    purge: bool = Query(False, description="also remove config and state"),
 ):
-    """Uninstall a plugin package and remove its config directory.
+    """Uninstall a plugin package and optionally remove its config/state.
 
     *name* is the plugin's NAME attribute; *dist_name* is the pip package
     name (e.g. chatwire-telegram). Confirm dialog on the frontend.
+
+    Pass ``?purge=true`` to also remove the plugin's config directory,
+    state files, and git clone cache.
     """
     if not _PACKAGE_NAME_RE.match(dist_name):
         raise HTTPException(400, f"Invalid dist_name: {dist_name!r}")
@@ -2216,11 +2220,18 @@ async def ui_plugin_uninstall(
             )
 
         from plugin_state import plugin_config_dir  # noqa: PLC0415
-        config_dir = plugin_config_dir(name)
-        if config_dir.exists():
-            _shutil.rmtree(config_dir)
 
-        return {"ok": True}
+        if purge:
+            # Remove config + state directory entirely.
+            config_dir = plugin_config_dir(name)
+            if config_dir.exists():
+                _shutil.rmtree(config_dir)
+            # Remove git clone cache if present.
+            git_cache = config_dir.parent / "_git_cache" / name
+            if git_cache.exists():
+                _shutil.rmtree(git_cache)
+
+        return {"ok": True, "purged": purge}
 
     try:
         return await asyncio.to_thread(_uninstall)
