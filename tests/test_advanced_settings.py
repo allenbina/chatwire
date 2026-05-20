@@ -173,32 +173,21 @@ class TestServiceStatusParsing:
         output = (
             "12345\t0\tdev.chatwire.bridge\n"
             "12346\t0\tdev.chatwire.web\n"
-            "12347\t0\tdev.chatwire.keepawake\n"
         )
         result = self._fn(output)
         assert result["bridge"] is True
         assert result["web"] is True
-        assert result["keepawake"] is True
 
     def test_all_stopped(self):
         result = self._fn("")
         assert result["bridge"] is False
         assert result["web"] is False
-        assert result["keepawake"] is False
 
     def test_only_bridge_running(self):
         output = "99\t0\tdev.chatwire.bridge\n"
         result = self._fn(output)
         assert result["bridge"] is True
         assert result["web"] is False
-        assert result["keepawake"] is False
-
-    def test_only_keepawake_running(self):
-        output = "77\t0\tdev.chatwire.keepawake\n"
-        result = self._fn(output)
-        assert result["bridge"] is False
-        assert result["web"] is False
-        assert result["keepawake"] is True
 
     def test_irrelevant_lines_ignored(self):
         output = (
@@ -209,11 +198,10 @@ class TestServiceStatusParsing:
         result = self._fn(output)
         assert result["bridge"] is False
         assert result["web"] is True
-        assert result["keepawake"] is False
 
-    def test_returns_all_three_keys(self):
+    def test_returns_expected_keys(self):
         result = self._fn("")
-        assert set(result.keys()) == {"bridge", "web", "keepawake"}
+        assert set(result.keys()) == {"bridge", "web"}
 
     def test_partial_output_no_crash(self):
         """Should not raise even with partial/malformed lines."""

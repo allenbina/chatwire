@@ -3341,7 +3341,7 @@ async def api_service_status():
     """Return running state of each chatwire launchd agent.
 
     Runs `launchctl list | grep chatwire` via subprocess and parses the
-    output into a JSON dict: {bridge: bool, web: bool, keepawake: bool}.
+    output into a JSON dict: {bridge: bool, web: bool}.
     On platforms without launchctl (e.g. Linux dev boxes) all values are
     false rather than raising.
     """
@@ -3363,7 +3363,7 @@ async def api_service_status():
 async def api_service_toggle(request: Request):
     """Start or stop a chatwire launchd agent.
 
-    Body: {service: "bridge"|"web"|"keepawake", action: "start"|"stop"}.
+    Body: {service: "bridge"|"web", action: "start"|"stop"}.
     Calls launchctl bootstrap / bootout via subprocess.
     """
     import subprocess

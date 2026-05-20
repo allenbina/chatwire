@@ -77,7 +77,6 @@ This renders plist templates and installs three launchd agents in `~/Library/Lau
 |-------|------|
 | `dev.chatwire.bridge` | Polls chat.db every 2 seconds |
 | `dev.chatwire.web` | Serves the web UI on port 8723 |
-| `dev.chatwire.keepawake` | Keeps macOS awake while the bridge is active |
 
 Expected output:
 

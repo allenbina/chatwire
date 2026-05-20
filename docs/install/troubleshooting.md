@@ -251,7 +251,6 @@ All log files are in `~/Library/Logs/chatwire/`:
 |------|----------|
 | `stderr.log` | Bridge process output |
 | `web-stderr.log` | Web process output |
-| `keepawake-stderr.log` | Keepawake process output |
 
 Structured JSON logs in `~/.chatwire/`:
 

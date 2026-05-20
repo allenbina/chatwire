@@ -52,7 +52,7 @@ class TestUninstallScript:
 
     def test_contains_all_three_service_names(self):
         content = self._content()
-        for svc in ("bridge", "web", "keepawake"):
+        for svc in ("bridge", "web"):
             assert svc in content, f"service '{svc}' not mentioned in uninstall.sh"
 
     def test_contains_label_prefix(self):

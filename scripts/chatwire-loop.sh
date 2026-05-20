@@ -297,7 +297,7 @@ Deployment (mbair):
     curl:      /usr/bin/curl
 - Upgrade chatwire:  ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install --no-cache-dir --index-url https://pypi.org/simple/ chatwire==X.Y.Z"
 - Inject a plugin:   ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install --no-cache-dir chatwire-telegram"
-- Restart services:  ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.bridge && /bin/launchctl kickstart -k gui/501/dev.chatwire.web && /bin/launchctl kickstart -k gui/501/dev.chatwire.keepawake"
+- Restart services:  ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.bridge && /bin/launchctl kickstart -k gui/501/dev.chatwire.web"
 - Health check:      ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
 - Brew tap update: clone/pull github.com/allenbina/homebrew-tap on plinux, edit the formula, commit, push.
 - Visual QA (screenshots) requires mbair GUI tools not available headless — skip and note in HANDOFF.md.
