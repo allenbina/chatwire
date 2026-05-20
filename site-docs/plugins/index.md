@@ -8,7 +8,6 @@ chatwire ships with a small core — reading and sending messages. Everything el
 |--------|-------------|---------|
 | [Stats](stats.md) | Message statistics and charts in the sidebar | built-in |
 | [Smart Notifications](smart-notifications.md) | Priority-based push filtering | built-in |
-| [Home Assistant](ha.md) | HA entity control and message-triggered automations | `chatwire-ha` |
 | [MQTT](mqtt.md) | Publish messages to an MQTT broker | `chatwire-mqtt` |
 | [XMPP](xmpp.md) | Bridge messages to XMPP/Jabber | `chatwire-xmpp` |
 | [MCP Server](mcp.md) | Expose messages to AI agents via Model Context Protocol | built-in |
@@ -26,7 +25,7 @@ chatwire ships with a small core — reading and sending messages. Everything el
 # Built-in plugins are already available — just enable in Settings → Plugins.
 
 # External plugins install via pipx inject:
-pipx inject chatwire chatwire-ha
+pipx inject chatwire chatwire-mqtt
 ```
 
 Then restart chatwire and enable the plugin in **Settings → Plugins**.

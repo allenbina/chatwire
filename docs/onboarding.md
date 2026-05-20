@@ -288,7 +288,6 @@ launchctl kickstart -k gui/$(id -u)/dev.chatwire.bridge
 | `chatwire-ntfy` | Push notifications via ntfy.sh |
 | `chatwire-telegram` | Relay messages to/from a Telegram bot |
 | `chatwire-xmpp` | XMPP / Jabber relay |
-| `chatwire-ha` | Home Assistant entity commands |
 
 To remove a plugin:
 

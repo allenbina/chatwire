@@ -10,7 +10,6 @@ Plugins extend chatwire with new integrations, notification services, and UI com
 | `chatwire-telegram` | Relay messages to/from a Telegram bot |
 | `chatwire-webhook` | Forward messages to any HTTP endpoint |
 | `chatwire-mqtt` | Publish messages to an MQTT broker |
-| `chatwire-ha` | Home Assistant integration |
 | `chatwire-xmpp` | XMPP / Jabber relay |
 | `chatwire-theme-rosepine` | Rose Pine theme (Moon / Dawn / Main color schemes) |
 

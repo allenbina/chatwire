@@ -346,7 +346,6 @@ chatwire-plugins/     standalone plugin packages
   chatwire-telegram/  Telegram relay plugin
   chatwire-webhook/   Webhook output plugin
   chatwire-mqtt/      MQTT broker relay plugin
-  chatwire-ha/        Home Assistant plugin
   chatwire-xmpp/      XMPP relay plugin
   chatwire-theme-rosepine/  Rose Pine theme (Moon / Dawn / Main)
 packages/sdk/         chatwire-sdk Python package (BaseIntegration, plugin CLI)
