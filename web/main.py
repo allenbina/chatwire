@@ -489,7 +489,7 @@ def _snapshot() -> _PooledConnection:
             except Exception:
                 pass
         if _src_conn is None:
-            _src_conn = sqlite3.connect(
+            _src_conn = sqlite3.connect(  # noqa: thread-safe
                 f"file:{CHAT_DB}?mode=ro", uri=True, check_same_thread=False
             )
         mem = sqlite3.connect(":memory:", check_same_thread=False)

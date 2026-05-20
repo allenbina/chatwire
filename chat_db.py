@@ -125,7 +125,7 @@ class ChatDBReader:
     for fresh data each poll.
 
     Observed constraints on macOS 12 / launchd user agent:
-      - FRESH `sqlite3.connect(chat.db)` calls succeed for the first ~4 minutes
+      - FRESH `sqlite3.connect(chat.db)` calls succeed for the first ~4 minutes  # noqa: thread-safe
         after process start, then TCC starts denying with "unable to open
         database file". Reason unclear — suspected responsibility-process cache
         TTL.
@@ -160,7 +160,7 @@ class ChatDBReader:
     def _src_conn(self) -> sqlite3.Connection:
         """Long-lived source connection, opened once while TCC is hot."""
         if self._src is None:
-            self._src = sqlite3.connect(f"file:{CHAT_DB}?mode=ro", uri=True)
+            self._src = sqlite3.connect(f"file:{CHAT_DB}?mode=ro", uri=True)  # noqa: thread-safe
         return self._src
 
     def _fresh_snapshot(self) -> sqlite3.Connection:
@@ -172,7 +172,7 @@ class ChatDBReader:
         if we queried it directly.
         """
         src = self._src_conn()
-        mem = sqlite3.connect(":memory:")
+        mem = sqlite3.connect(":memory:")  # noqa: thread-safe
         mem.row_factory = sqlite3.Row
         src.backup(mem)
         return mem

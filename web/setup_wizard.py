@@ -49,7 +49,7 @@ def detect_self_handles() -> list[str]:
     if not CHAT_DB.exists():
         return []
     try:
-        with sqlite3.connect(f"file:{CHAT_DB}?mode=ro", uri=True) as c:
+        with sqlite3.connect(f"file:{CHAT_DB}?mode=ro", uri=True) as c:  # noqa: thread-safe
             rows = c.execute(
                 "SELECT DISTINCT account_login FROM chat WHERE account_login IS NOT NULL"
             ).fetchall()

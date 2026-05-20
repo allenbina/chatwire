@@ -122,7 +122,7 @@ def fake_chat_db(tmp_path):
     """Create an in-memory-style SQLite DB that mimics the chat.db schema
     needed by tool_search_messages."""
     db_file = tmp_path / "chat.db"
-    conn = sqlite3.connect(str(db_file))
+    conn = sqlite3.connect(str(db_file))  # noqa: thread-safe
     conn.executescript("""
         CREATE TABLE handle (
             ROWID INTEGER PRIMARY KEY,

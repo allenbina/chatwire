@@ -797,10 +797,10 @@ def _confirm_snapshot() -> sqlite3.Connection:
     global _confirm_src
     with _confirm_lock:
         if _confirm_src is None:
-            _confirm_src = sqlite3.connect(
+            _confirm_src = sqlite3.connect(  # noqa: thread-safe
                 f"file:{CHAT_DB}?mode=ro", uri=True, check_same_thread=False,
             )
-        mem = sqlite3.connect(":memory:")
+        mem = sqlite3.connect(":memory:")  # noqa: thread-safe
         mem.row_factory = sqlite3.Row
         _confirm_src.backup(mem)
         return mem

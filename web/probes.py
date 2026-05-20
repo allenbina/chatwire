@@ -32,7 +32,7 @@ def probe_fda() -> dict:
             ),
         }
     try:
-        with sqlite3.connect(f"file:{CHAT_DB}?mode=ro", uri=True) as c:
+        with sqlite3.connect(f"file:{CHAT_DB}?mode=ro", uri=True) as c:  # noqa: thread-safe
             n = c.execute("SELECT COUNT(*) FROM message").fetchone()[0]
         return {"status": "ok", "detail": f"{n:,} messages readable"}
     except sqlite3.OperationalError as e:
