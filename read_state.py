@@ -12,37 +12,44 @@ conversation_id:
 from __future__ import annotations
 
 import sqlite3
+import threading
 from pathlib import Path
 
 DB_PATH = Path("~/.chatwire/read_state.db").expanduser()
 
+# Module-level connection + lock so concurrent callers (FastAPI ThreadPoolExecutor,
+# asyncio.to_thread, bridge polling) don't race on connection create/destroy.
+_db: sqlite3.Connection | None = None
+_lock = threading.Lock()
 
-def _connect() -> sqlite3.Connection:
-    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    db = sqlite3.connect(str(DB_PATH))
-    db.row_factory = sqlite3.Row
-    db.execute("""CREATE TABLE IF NOT EXISTS read_state (
-        conversation_id TEXT NOT NULL,
-        interface       TEXT NOT NULL,
-        last_seen_rowid INTEGER NOT NULL,
-        updated_at      TEXT NOT NULL DEFAULT (datetime('now')),
-        PRIMARY KEY (conversation_id, interface)
-    )""")
-    db.commit()
-    return db
+
+def _get_db() -> sqlite3.Connection:
+    """Return (creating if necessary) the module-level connection."""
+    global _db
+    if _db is None:
+        DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+        _db = sqlite3.connect(str(DB_PATH), check_same_thread=False)
+        _db.row_factory = sqlite3.Row
+        _db.execute("""CREATE TABLE IF NOT EXISTS read_state (
+            conversation_id TEXT NOT NULL,
+            interface       TEXT NOT NULL,
+            last_seen_rowid INTEGER NOT NULL,
+            updated_at      TEXT NOT NULL DEFAULT (datetime('now')),
+            PRIMARY KEY (conversation_id, interface)
+        )""")
+        _db.commit()
+    return _db
 
 
 def mark_seen(conversation_id: str, interface: str, last_rowid: int) -> None:
     """Record that `interface` has seen up to `last_rowid` in this conversation."""
-    db = _connect()
-    try:
+    with _lock:
+        db = _get_db()
         db.execute(
             "INSERT OR REPLACE INTO read_state VALUES (?, ?, ?, datetime('now'))",
             (conversation_id, interface, last_rowid),
         )
         db.commit()
-    finally:
-        db.close()
 
 
 def get_last_seen(conversation_id: str) -> int:
@@ -50,33 +57,29 @@ def get_last_seen(conversation_id: str) -> int:
 
     Returns 0 if the conversation has never been marked seen.
     """
-    db = _connect()
-    try:
+    with _lock:
+        db = _get_db()
         row = db.execute(
             "SELECT MAX(last_seen_rowid) FROM read_state WHERE conversation_id = ?",
             (conversation_id,),
         ).fetchone()
         return int(row[0]) if row and row[0] is not None else 0
-    finally:
-        db.close()
 
 
 def get_all_last_seen() -> dict[str, int]:
     """Return {conversation_id: max_last_seen_rowid} for all tracked conversations."""
-    db = _connect()
-    try:
+    with _lock:
+        db = _get_db()
         rows = db.execute(
             "SELECT conversation_id, MAX(last_seen_rowid) AS m FROM read_state GROUP BY conversation_id"
         ).fetchall()
         return {r["conversation_id"]: int(r["m"]) for r in rows}
-    finally:
-        db.close()
 
 
 def mark_all_seen(interface: str, conversations: list[dict]) -> None:
     """Mark all conversations as seen up to their latest message rowid."""
-    db = _connect()
-    try:
+    with _lock:
+        db = _get_db()
         for c in conversations:
             conv_id = c.get("handle") or c.get("guid") or ""
             last_rowid = c.get("last_rowid", 0)
@@ -86,5 +89,3 @@ def mark_all_seen(interface: str, conversations: list[dict]) -> None:
                     (conv_id, interface, last_rowid),
                 )
         db.commit()
-    finally:
-        db.close()
