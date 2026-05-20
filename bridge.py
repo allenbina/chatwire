@@ -921,8 +921,26 @@ async def amain() -> None:
             "~/.chatwire/config.json."
         )
 
-    log.info("starting; integrations=%s relay=%s",
-             [i.NAME for i in integrations], sorted(relay_handles()))
+    # -- startup banner (visible in docker logs) --
+    import _version  # noqa: PLC0415
+    _ssh_target = os.environ.get("CHATWIRE_OSASCRIPT_SSH")
+    _web_port = os.environ.get("WEB_PORT", "8723")
+    _plugin_names = ", ".join(i.NAME for i in integrations) or "none"
+    from chat_db import CHAT_DB as _banner_chat_db  # noqa: PLC0415
+    log.info(
+        "chatwire v%s starting\n"
+        "  mode:     %s\n"
+        "  web:      http://0.0.0.0:%s\n"
+        "  chat.db:  %s\n"
+        "  ssh:      %s\n"
+        "  plugins:  %s",
+        _version.__version__,
+        "docker (SSH)" if _ssh_target else "native",
+        _web_port,
+        _banner_chat_db,
+        _ssh_target or "n/a",
+        _plugin_names,
+    )
     _ls.info("bridge", f"bridge started — integrations: {[i.NAME for i in integrations]}")
 
     # Wire the contacts dict into the module-level reference so poll_loop's
