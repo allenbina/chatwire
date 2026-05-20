@@ -61,7 +61,7 @@ def _sync(index_conn: sqlite3.Connection, chat_db: Path) -> int:
     last_rowid = row[0] if row else 0
 
     # Open chat.db read-only
-    src = sqlite3.connect(f"file:{chat_db}?mode=ro", uri=True)
+    src = sqlite3.connect(f"file:{chat_db}?mode=ro", uri=True)  # noqa: thread-safe
     try:
         rows = src.execute(
             "SELECT m.ROWID, COALESCE(h.id, ''), m.is_from_me, m.date, m.text "
@@ -103,7 +103,7 @@ def search(query: str, chat_db: Path, handle: str = "", limit: int = 100) -> lis
         db_path = _index_db_path()
         db_path.parent.mkdir(parents=True, exist_ok=True)
 
-        conn = sqlite3.connect(str(db_path))
+        conn = sqlite3.connect(str(db_path), check_same_thread=False)
         try:
             _ensure_schema(conn)
             _sync(conn, chat_db)
