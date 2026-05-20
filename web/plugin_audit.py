@@ -63,4 +63,4 @@ def _append(line: str) -> None:
         with AUDIT_FILE.open("a", encoding="utf-8") as fh:
             fh.write(line)
     except Exception:
-        pass  # Audit failure must never crash the calling process.
+        pass  # intentional: audit log must never crash the calling process

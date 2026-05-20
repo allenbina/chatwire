@@ -36,7 +36,7 @@ jobs:
   # ─────────────────────────────────────────────────────────────────────────────
   build-frontend:
     name: Build React frontend
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     steps:
       - uses: actions/checkout@v6
 
@@ -71,7 +71,7 @@ jobs:
   build-python:
     name: Build Python wheel + sdist
     needs: build-frontend
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     steps:
       - uses: actions/checkout@v6
 
@@ -114,7 +114,7 @@ jobs:
   publish-pypi:
     name: Publish to PyPI
     needs: build-python
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     environment:
       name: pypi
       url: https://pypi.org/p/chatwire
@@ -128,10 +128,19 @@ jobs:
           name: dist
           path: dist/
 
-      - name: Publish to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
+      - name: Set up Python
+        uses: actions/setup-python@v6
         with:
-          password: ${{ secrets.PYPI_API_TOKEN }}
+          python-version: "3.13"
+
+      - name: Install twine
+        run: python -m pip install --upgrade twine
+
+      - name: Publish to PyPI
+        env:
+          TWINE_USERNAME: __token__
+          TWINE_PASSWORD: ${{ secrets.PYPI_API_TOKEN }}
+        run: twine upload --skip-existing dist/*
 
   # ─────────────────────────────────────────────────────────────────────────────
   # Job 4: Create a GitHub Release with the wheel + sdist attached.
@@ -143,7 +152,9 @@ jobs:
   github-release:
     name: Create GitHub Release
     needs: publish-pypi
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     permissions:
       contents: write  # create releases and upload assets
 
@@ -156,16 +167,27 @@ jobs:
           name: dist
           path: dist/
 
+      - name: Resolve version tag
+        id: version
+        run: |
+          # When triggered by tag push, GITHUB_REF_NAME is the tag (v1.15.0).
+          # When triggered by workflow_dispatch on a branch, read _version.py.
+          if [[ "$GITHUB_REF_NAME" == v* ]]; then
+            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            VER=$(python3 -c "exec(open('_version.py').read()); print(__version__)")
+            echo "tag=v${VER}" >> "$GITHUB_OUTPUT"
+            echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Extract changelog section
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          # Try version-specific section first (e.g. ## [1.7.0])
+          VERSION="${{ steps.version.outputs.version }}"
           BODY=$(awk "/^## \[${VERSION}\]/{found=1; next} found && /^## /{exit} found{print}" CHANGELOG.md)
-          # Fall back to [Unreleased] if no versioned section found
           if [ -z "$(echo "$BODY" | tr -d '[:space:]')" ]; then
             BODY=$(awk '/^## \[Unreleased\]/{found=1; next} found && /^## /{exit} found{print}' CHANGELOG.md)
           fi
-          # If still empty, provide a minimal placeholder
           if [ -z "$(echo "$BODY" | tr -d '[:space:]')" ]; then
             BODY="See [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/CHANGELOG.md) for details."
           fi
@@ -176,6 +198,7 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.version.outputs.tag }}
           body_path: /tmp/release-notes.md
           files: |
             dist/*.whl
@@ -183,24 +206,37 @@ jobs:
 
   # ─────────────────────────────────────────────────────────────────────────────
   # Job 5: Bump the chatwire formula in allenbina/homebrew-tap.
-  # dawidd6/action-homebrew-bump-formula fetches the new version's sdist from
-  # PyPI, calculates sha256, updates Formula/chatwire.rb, and pushes directly
-  # (push: true) since Allen owns the tap.
+  # Shell-based — clones the tap, updates url+sha256, commits, pushes.
+  # Replaces dawidd6/action-homebrew-bump-formula (container action that
+  # can't mount the workspace inside a Docker-in-Docker self-hosted runner).
   #
   # Requires secret: HOMEBREW_TAP_TOKEN (classic PAT, `repo` scope on the tap).
   # ─────────────────────────────────────────────────────────────────────────────
   homebrew-bump:
     name: Bump Homebrew tap
     needs: github-release
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
 
     steps:
-      - name: Bump chatwire formula in allenbina/homebrew-tap
-        uses: dawidd6/action-homebrew-bump-formula@v3
+      - name: Checkout homebrew-tap
+        uses: actions/checkout@v6
         with:
+          repository: allenbina/homebrew-tap
           token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
-          tap: allenbina/homebrew-tap
-          formula: chatwire
-          # push: true — commit directly to the tap instead of opening a PR.
-          # Remove this line if you prefer a PR for each release.
-          push: true
+          path: homebrew-tap
+
+      - name: Update formula and push
+        run: |
+          TAG="${{ needs.github-release.outputs.tag }}"
+          VERSION="${TAG#v}"
+          URL="https://github.com/${{ github.repository }}/archive/refs/tags/${TAG}.tar.gz"
+          SHA=$(curl -sL "$URL" | sha256sum | cut -d' ' -f1)
+          cd homebrew-tap
+          sed -i "s|url \".*\"|url \"${URL}\"|" Formula/chatwire.rb
+          sed -i "s|sha256 \".*\"|sha256 \"${SHA}\"|" Formula/chatwire.rb
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add Formula/chatwire.rb
+          git diff --cached --quiet && echo "No changes to formula" && exit 0
+          git commit -m "chatwire ${VERSION}"
+          git push

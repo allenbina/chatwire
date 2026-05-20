@@ -179,7 +179,14 @@ def _refresh_auth_state() -> None:
 
 
 _refresh_auth_state()
+if app.state.auth_block and not WEB_SECURE_COOKIE:
+    log.info(
+        "auth enabled but Secure cookie flag is off (default for LAN). "
+        "Set WEB_SECURE_COOKIE=1 if serving over HTTPS.",
+    )
 app.state.login_rate_limiter = _auth.LoginRateLimiter()
+# API rate limiter: 60 requests/minute per IP for state-changing endpoints.
+app.state.api_rate_limiter = _auth.ApiRateLimiter(max_requests=60, window_s=60)
 # Per-process CSRF secret — rotates on restart (intentional for a home server).
 # In-flight forms older than a restart become invalid; that's acceptable.
 app.state.csrf_secret = _auth.new_session_secret()
@@ -201,6 +208,18 @@ async def _auth_gate(request: Request, call_next):
     """
     path = request.url.path
 
+    # --- API rate limit for state-changing requests ---
+    if request.method in ("POST", "PUT", "DELETE") and path.startswith("/api/"):
+        limiter: _auth.ApiRateLimiter = app.state.api_rate_limiter
+        wait = limiter.check(_client_key(request))
+        if wait:
+            from fastapi.responses import JSONResponse  # noqa: PLC0415
+            return JSONResponse(
+                {"detail": f"Rate limited. Try again in {wait}s."},
+                status_code=429,
+                headers={"Retry-After": str(wait)},
+            )
+
     # --- Bearer token path ---
     auth_header = request.headers.get("Authorization", "")
     if auth_header.startswith("Bearer "):
@@ -209,10 +228,12 @@ async def _auth_gate(request: Request, call_next):
         entry = authenticate_bearer(bearer)
         if entry is None:
             from fastapi.responses import JSONResponse  # noqa: PLC0415
+            log.warning("bearer auth rejected: invalid key, path=%s client=%s", path, request.client.host if request.client else "unknown")
             return JSONResponse({"detail": "Invalid API key."}, status_code=401)
         required = scope_for_request(request.method, path)
         if required and required not in entry.scopes:
             from fastapi.responses import JSONResponse  # noqa: PLC0415
+            log.warning("bearer auth rejected: missing scope=%s, path=%s key=%s", required, path, entry.label)
             return JSONResponse(
                 {"detail": f"API key lacks required scope: {required}"},
                 status_code=403,
@@ -226,6 +247,14 @@ async def _auth_gate(request: Request, call_next):
     cookie = request.cookies.get(_auth.COOKIE_NAME)
     age = _auth.cookie_age(cookie, block["session_secret"])
     if age is not None:
+        # CSRF check for state-changing requests via cookie auth.
+        # Bearer-authed requests skip this (token in header = not CSRF-vulnerable).
+        if request.method in ("POST", "PUT", "DELETE") and path.startswith("/api/"):
+            csrf_token = request.headers.get("X-CSRF-Token")
+            if not _auth.verify_csrf_token(csrf_token, app.state.csrf_secret):
+                from fastapi.responses import JSONResponse  # noqa: PLC0415
+                log.warning("CSRF validation failed path=%s client=%s", path, _client_key(request))
+                return JSONResponse({"detail": "Invalid or missing CSRF token."}, status_code=403)
         response = await call_next(request)
         # Sliding refresh: an active user's cookie keeps rolling forward,
         # while an idle user's still expires at SESSION_TTL_S. Skip the
@@ -280,6 +309,53 @@ async def _csp_headers(request: Request, call_next):
 @app.get("/healthz")
 async def healthz():
     return {"ok": True, "version": APP_VERSION, "release": RELEASE_VERSION}
+
+
+@app.get("/api/heartbeat")
+async def api_heartbeat():
+    """Detailed health check: web server alive + bridge liveness + last message."""
+    import time as _time
+    heartbeat_file = Path.home() / ".chatwire" / "bridge_heartbeat"
+    bridge_alive = False
+    last_heartbeat = None
+    try:
+        if heartbeat_file.exists():
+            ts = float(heartbeat_file.read_text().strip())
+            last_heartbeat = ts
+            # Bridge is alive if heartbeat was written within last 10 seconds
+            # (2× default poll interval of 2s, with generous margin)
+            bridge_alive = (_time.time() - ts) < 10.0
+    except (ValueError, OSError):
+        pass
+
+    # Last message timestamp from mirror.jsonl (tail last line)
+    last_message_ts = None
+    mirror_path = Path.home() / ".chatwire" / "mirror.jsonl"
+    try:
+        if mirror_path.exists() and mirror_path.stat().st_size > 0:
+            with open(mirror_path, "rb") as f:
+                # Seek to near end, read last line
+                f.seek(0, 2)
+                size = f.tell()
+                pos = max(0, size - 4096)
+                f.seek(pos)
+                lines = f.readlines()
+                if lines:
+                    last_line = lines[-1].strip()
+                    if last_line:
+                        import json as _json
+                        entry = _json.loads(last_line)
+                        last_message_ts = entry.get("ts") or entry.get("date")
+    except (OSError, ValueError, KeyError):
+        pass
+
+    return {
+        "ok": True,
+        "ts": _time.time(),
+        "bridge_alive": bridge_alive,
+        "last_heartbeat": last_heartbeat,
+        "last_message_ts": last_message_ts,
+    }
 
 
 @app.get("/version")
@@ -371,22 +447,57 @@ _cached_snapshot: sqlite3.Connection | None = None
 _cached_snapshot_ts: float = 0.0
 
 
-def _snapshot() -> sqlite3.Connection:
+class _PooledConnection:
+    """Thin wrapper that makes close() a no-op so callers can't kill a shared snapshot."""
+
+    __slots__ = ("_conn",)
+
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self._conn = conn
+
+    def execute(self, *a, **kw):  # noqa: ANN002
+        return self._conn.execute(*a, **kw)
+
+    def close(self) -> None:
+        """No-op — the snapshot pool owns the lifecycle."""
+
+    @property
+    def row_factory(self):
+        return self._conn.row_factory
+
+    @row_factory.setter
+    def row_factory(self, value):
+        self._conn.row_factory = value
+
+
+def _snapshot() -> _PooledConnection:
+    """Return an in-memory snapshot of chat.db.
+
+    Snapshots are cached for ``_SNAPSHOT_TTL`` seconds.  The returned
+    wrapper has a no-op close() so callers can safely use try/finally
+    patterns without killing the shared connection.
+    """
     global _src_conn, _cached_snapshot, _cached_snapshot_ts
     with _src_lock:
         now = time.time()
         if _cached_snapshot is not None and (now - _cached_snapshot_ts) < _SNAPSHOT_TTL:
-            return _cached_snapshot
+            return _PooledConnection(_cached_snapshot)
+        # Close the previous snapshot before creating a new one.
+        if _cached_snapshot is not None:
+            try:
+                _cached_snapshot.close()
+            except Exception:
+                pass
         if _src_conn is None:
-            _src_conn = sqlite3.connect(
+            _src_conn = sqlite3.connect(  # noqa: thread-safe
                 f"file:{CHAT_DB}?mode=ro", uri=True, check_same_thread=False
             )
-        mem = sqlite3.connect(":memory:")
+        mem = sqlite3.connect(":memory:", check_same_thread=False)
         mem.row_factory = sqlite3.Row
         _src_conn.backup(mem)
         _cached_snapshot = mem
         _cached_snapshot_ts = now
-        return mem
+        return _PooledConnection(mem)
 
 
 # Both of these restrict to chat.style=45 (direct/1:1) so a handle's group
@@ -975,7 +1086,6 @@ async def _img_cache_warmer():
         )
         db = await asyncio.to_thread(_snapshot)
         rows = db.execute(_WARMUP_HEIC_SQL, (cutoff_apple_ns, _WARMUP_MAX)).fetchall()
-        db.close()
     except Exception as e:
         log.warning("img_cache warmer: db query failed: %s", e)
         return
@@ -1111,11 +1221,7 @@ def _save_favorites(handles: list[str]) -> None:
 def list_conversations() -> list[dict]:
     from read_state import get_all_last_seen  # noqa: PLC0415
     conn = _snapshot()
-    try:
-        rows = conn.execute(CONVOS_SQL).fetchall()
-    finally:
-        conn.close()
-
+    rows = conn.execute(CONVOS_SQL).fetchall()
     last_seen_map = get_all_last_seen()
     scope = relay_handles()
     seen: dict[str, dict] = {}
@@ -1198,17 +1304,14 @@ def _list_group_convos() -> list[dict]:
         GROUP BY c.ROWID
     """
     conn = _snapshot()
-    try:
-        rows = conn.execute(sql, list(guids)).fetchall()
-        # Resolve chat ROWIDs for unnamed group name synthesis
-        rowid_map: dict[str, int] = {}
-        for r in rows:
-            if not r["name"]:
-                row2 = conn.execute("SELECT ROWID FROM chat WHERE guid = ?", (r["guid"],)).fetchone()
-                if row2:
-                    rowid_map[r["guid"]] = row2[0]
-    finally:
-        conn.close()
+    rows = conn.execute(sql, list(guids)).fetchall()
+    # Resolve chat ROWIDs for unnamed group name synthesis
+    rowid_map: dict[str, int] = {}
+    for r in rows:
+        if not r["name"]:
+            row2 = conn.execute("SELECT ROWID FROM chat WHERE guid = ?", (r["guid"],)).fetchone()
+            if row2:
+                rowid_map[r["guid"]] = row2[0]
     from read_state import get_all_last_seen  # noqa: PLC0415
     last_seen_map = get_all_last_seen()
     out: list[dict] = []
@@ -1251,28 +1354,24 @@ def _group_info(guid: str) -> dict:
     """Resolve a group GUID to {name, members} via chat.db. Unnamed groups
     get a synthetic name built from participant contact names."""
     conn = _snapshot()
-    try:
-        row = conn.execute(
-            """
-            SELECT c.ROWID AS rowid,
-                   COALESCE(c.display_name, '') AS name,
-                   c.chat_identifier AS chat_identifier,
-                   (SELECT COUNT(DISTINCT chj.handle_id)
-                      FROM chat_handle_join chj
-                      WHERE chj.chat_id = c.ROWID) AS members
-            FROM chat c
-            WHERE c.guid = ? AND c.style = 43
-            LIMIT 1
-            """,
-            (guid,),
-        ).fetchone()
-        if not row:
-            return {"name": "(unknown group)", "members": 0}
-        name = row["name"] or _synthetic_group_name(conn, row["rowid"], row["chat_identifier"])
-        return {"name": name, "members": int(row["members"] or 0)}
-    finally:
-        conn.close()
-
+    row = conn.execute(
+        """
+        SELECT c.ROWID AS rowid,
+               COALESCE(c.display_name, '') AS name,
+               c.chat_identifier AS chat_identifier,
+               (SELECT COUNT(DISTINCT chj.handle_id)
+                  FROM chat_handle_join chj
+                  WHERE chj.chat_id = c.ROWID) AS members
+        FROM chat c
+        WHERE c.guid = ? AND c.style = 43
+        LIMIT 1
+        """,
+        (guid,),
+    ).fetchone()
+    if not row:
+        return {"name": "(unknown group)", "members": 0}
+    name = row["name"] or _synthetic_group_name(conn, row["rowid"], row["chat_identifier"])
+    return {"name": name, "members": int(row["members"] or 0)}
 
 # 3 seconds expressed as Apple nanoseconds (epoch relative to 2001-01-01).
 _GALLERY_BUNDLE_WINDOW_NS: int = 3_000_000_000
@@ -1371,47 +1470,44 @@ def history_for(
         )
         params = (*handles, before[0], before[1], limit + 1)
     conn = _snapshot()
-    try:
-        rows = conn.execute(sql, params).fetchall()
-        has_more = len(rows) > limit
-        rows = rows[:limit]
-        atts_by_msg: dict[int, list[dict]] = defaultdict(list)
-        for r in rows:
-            if not r["has_attachments"]:
+    rows = conn.execute(sql, params).fetchall()
+    has_more = len(rows) > limit
+    rows = rows[:limit]
+    atts_by_msg: dict[int, list[dict]] = defaultdict(list)
+    for r in rows:
+        if not r["has_attachments"]:
+            continue
+        for a in conn.execute(ATTACH_SQL, (r["rowid"],)).fetchall():
+            fn = a["filename"]
+            if not fn:
                 continue
-            for a in conn.execute(ATTACH_SQL, (r["rowid"],)).fetchall():
-                fn = a["filename"]
-                if not fn:
-                    continue
-                p = Path(fn).expanduser()
-                mt = a["mime_type"] or ""
-                tn = a["transfer_name"] or ""
-                is_plugin = tn.endswith(".pluginPayloadAttachment")
-                kind = _attachment_kind(mt, p.suffix)
-                exists = p.exists()
-                # Use the actual on-disk size when available — total_bytes in
-                # chat.db can be stale (e.g. 1 KB stub recorded before iCloud
-                # download completed, even though the full file is now local).
-                size = p.stat().st_size if exists else (a["total_bytes"] or 0)
-                atts_by_msg[r["rowid"]].append({
-                    "path": str(p),
-                    "name": p.name,
-                    "mime": mt,
-                    "kind": kind,
-                    # Trust the filesystem: if the file is there, render it,
-                    # regardless of what transfer_state thinks. The flag lags.
-                    "ready": exists,
-                    "is_plugin": is_plugin,
-                    "total_bytes": size,
-                })
-        guids = [r["guid"] for r in rows if r["guid"]]
-        rowids = [r["rowid"] for r in rows]
-        tapbacks_by_guid = _fetch_tapbacks(conn, guids)
-        reply_guids = [r["reply_to_guid"] for r in rows if r["reply_to_guid"]]
-        reply_parents = _fetch_reply_parents(conn, list(set(reply_guids)))
-        edited_by_rowid = _fetch_edited_flags(conn, rowids)
-    finally:
-        conn.close()
+            p = Path(fn).expanduser()
+            mt = a["mime_type"] or ""
+            tn = a["transfer_name"] or ""
+            is_plugin = tn.endswith(".pluginPayloadAttachment")
+            kind = _attachment_kind(mt, p.suffix)
+            exists = p.exists()
+            # Use the actual on-disk size when available — total_bytes in
+            # chat.db can be stale (e.g. 1 KB stub recorded before iCloud
+            # download completed, even though the full file is now local).
+            size = p.stat().st_size if exists else (a["total_bytes"] or 0)
+            atts_by_msg[r["rowid"]].append({
+                "path": str(p),
+                "name": p.name,
+                "mime": mt,
+                "kind": kind,
+                # Trust the filesystem: if the file is there, render it,
+                # regardless of what transfer_state thinks. The flag lags.
+                "ready": exists,
+                "is_plugin": is_plugin,
+                "total_bytes": size,
+            })
+    guids = [r["guid"] for r in rows if r["guid"]]
+    rowids = [r["rowid"] for r in rows]
+    tapbacks_by_guid = _fetch_tapbacks(conn, guids)
+    reply_guids = [r["reply_to_guid"] for r in rows if r["reply_to_guid"]]
+    reply_parents = _fetch_reply_parents(conn, list(set(reply_guids)))
+    edited_by_rowid = _fetch_edited_flags(conn, rowids)
     # thread_originator_guid is only set on real user-initiated replies
     # (not thread chaining), so no filtering needed.
     ordered = list(reversed(rows))
@@ -1480,42 +1576,39 @@ def history_for_group(
         )
         params = (guid, before[0], before[1], limit + 1)
     conn = _snapshot()
-    try:
-        rows = conn.execute(sql, params).fetchall()
-        has_more = len(rows) > limit
-        rows = rows[:limit]
-        atts_by_msg: dict[int, list[dict]] = defaultdict(list)
-        for r in rows:
-            if not r["has_attachments"]:
+    rows = conn.execute(sql, params).fetchall()
+    has_more = len(rows) > limit
+    rows = rows[:limit]
+    atts_by_msg: dict[int, list[dict]] = defaultdict(list)
+    for r in rows:
+        if not r["has_attachments"]:
+            continue
+        for a in conn.execute(ATTACH_SQL, (r["rowid"],)).fetchall():
+            fn = a["filename"]
+            if not fn:
                 continue
-            for a in conn.execute(ATTACH_SQL, (r["rowid"],)).fetchall():
-                fn = a["filename"]
-                if not fn:
-                    continue
-                p = Path(fn).expanduser()
-                mt = a["mime_type"] or ""
-                tn = a["transfer_name"] or ""
-                is_plugin = tn.endswith(".pluginPayloadAttachment")
-                kind = _attachment_kind(mt, p.suffix)
-                exists = p.exists()
-                size = p.stat().st_size if exists else (a["total_bytes"] or 0)
-                atts_by_msg[r["rowid"]].append({
-                    "path": str(p),
-                    "name": p.name,
-                    "mime": mt,
-                    "kind": kind,
-                    "ready": exists,
-                    "is_plugin": is_plugin,
-                    "total_bytes": size,
-                })
-        guids = [r["guid"] for r in rows if r["guid"]]
-        rowids = [r["rowid"] for r in rows]
-        tapbacks_by_guid = _fetch_tapbacks(conn, guids)
-        reply_guids = [r["reply_to_guid"] for r in rows if r["reply_to_guid"]]
-        reply_parents = _fetch_reply_parents(conn, list(set(reply_guids)))
-        edited_by_rowid = _fetch_edited_flags(conn, rowids)
-    finally:
-        conn.close()
+            p = Path(fn).expanduser()
+            mt = a["mime_type"] or ""
+            tn = a["transfer_name"] or ""
+            is_plugin = tn.endswith(".pluginPayloadAttachment")
+            kind = _attachment_kind(mt, p.suffix)
+            exists = p.exists()
+            size = p.stat().st_size if exists else (a["total_bytes"] or 0)
+            atts_by_msg[r["rowid"]].append({
+                "path": str(p),
+                "name": p.name,
+                "mime": mt,
+                "kind": kind,
+                "ready": exists,
+                "is_plugin": is_plugin,
+                "total_bytes": size,
+            })
+    guids = [r["guid"] for r in rows if r["guid"]]
+    rowids = [r["rowid"] for r in rows]
+    tapbacks_by_guid = _fetch_tapbacks(conn, guids)
+    reply_guids = [r["reply_to_guid"] for r in rows if r["reply_to_guid"]]
+    reply_parents = _fetch_reply_parents(conn, list(set(reply_guids)))
+    edited_by_rowid = _fetch_edited_flags(conn, rowids)
     ordered = list(reversed(rows))
     out: list[dict] = []
     for i, r in enumerate(ordered):
@@ -1647,10 +1740,7 @@ def contact_for(handle: str) -> dict:
     placeholders = ",".join("?" * len(handles))
     sql = CONTACT_MEDIA_HANDLE_SQL.format(placeholders=placeholders)
     conn = _snapshot()
-    try:
-        rows = conn.execute(sql, (*handles, CONTACT_MEDIA_LIMIT)).fetchall()
-    finally:
-        conn.close()
+    rows = conn.execute(sql, (*handles, CONTACT_MEDIA_LIMIT)).fetchall()
     return {
         "kind": "handle",
         "handle": handle,
@@ -1664,19 +1754,16 @@ def contact_for(handle: str) -> dict:
 def _group_members(guid: str) -> list[str]:
     """Return the chat-member handles for a group GUID, sorted."""
     conn = _snapshot()
-    try:
-        rows = conn.execute(
-            """
-            SELECT h.id AS handle
-            FROM chat c
-            JOIN chat_handle_join chj ON chj.chat_id = c.ROWID
-            JOIN handle h ON h.ROWID = chj.handle_id
-            WHERE c.guid = ? AND c.style = 43
-            """,
-            (guid,),
-        ).fetchall()
-    finally:
-        conn.close()
+    rows = conn.execute(
+        """
+        SELECT h.id AS handle
+        FROM chat c
+        JOIN chat_handle_join chj ON chj.chat_id = c.ROWID
+        JOIN handle h ON h.ROWID = chj.handle_id
+        WHERE c.guid = ? AND c.style = 43
+        """,
+        (guid,),
+    ).fetchall()
     return sorted({r["handle"] for r in rows if r["handle"]})
 
 
@@ -1698,12 +1785,9 @@ def contact_for_group(guid: str) -> dict:
             "cap_class": _cap_class_for(cap),
         })
     conn = _snapshot()
-    try:
-        rows = conn.execute(
-            CONTACT_MEDIA_GROUP_SQL, (guid, CONTACT_MEDIA_LIMIT),
-        ).fetchall()
-    finally:
-        conn.close()
+    rows = conn.execute(
+        CONTACT_MEDIA_GROUP_SQL, (guid, CONTACT_MEDIA_LIMIT),
+    ).fetchall()
     return {
         "kind": "group",
         "chat": guid,
@@ -2346,36 +2430,32 @@ def _list_named_groups() -> list[dict]:
     participant contact names.
     """
     conn = _snapshot()
-    try:
-        rows = conn.execute(
-            """
-            SELECT c.ROWID AS rowid,
-                   c.guid AS guid,
-                   c.chat_identifier AS chat_identifier,
-                   COALESCE(c.display_name, '') AS name,
-                   MAX(cmj.message_id) AS last_rowid,
-                   COUNT(DISTINCT chj.handle_id) AS member_count
-            FROM chat c
-            JOIN chat_message_join cmj ON cmj.chat_id = c.ROWID
-            LEFT JOIN chat_handle_join chj ON chj.chat_id = c.ROWID
-            WHERE c.style = 43
-            GROUP BY c.ROWID
-            ORDER BY last_rowid DESC
-            """
-        ).fetchall()
-        out = []
-        for r in rows:
-            name = r["name"] or _synthetic_group_name(conn, r["rowid"], r["chat_identifier"])
-            out.append({
-                "guid": r["guid"],
-                "chat_identifier": r["chat_identifier"],
-                "name": name,
-                "members": int(r["member_count"] or 0),
-            })
-        return out
-    finally:
-        conn.close()
-
+    rows = conn.execute(
+        """
+        SELECT c.ROWID AS rowid,
+               c.guid AS guid,
+               c.chat_identifier AS chat_identifier,
+               COALESCE(c.display_name, '') AS name,
+               MAX(cmj.message_id) AS last_rowid,
+               COUNT(DISTINCT chj.handle_id) AS member_count
+        FROM chat c
+        JOIN chat_message_join cmj ON cmj.chat_id = c.ROWID
+        LEFT JOIN chat_handle_join chj ON chj.chat_id = c.ROWID
+        WHERE c.style = 43
+        GROUP BY c.ROWID
+        ORDER BY last_rowid DESC
+        """
+    ).fetchall()
+    out = []
+    for r in rows:
+        name = r["name"] or _synthetic_group_name(conn, r["rowid"], r["chat_identifier"])
+        out.append({
+            "guid": r["guid"],
+            "chat_identifier": r["chat_identifier"],
+            "name": name,
+            "members": int(r["member_count"] or 0),
+        })
+    return out
 
 def _looks_like_group_guid(s: str) -> bool:
     s = s.strip()
@@ -2430,15 +2510,12 @@ def _services_for_handles(handles: list[str]) -> dict[str, list[str]]:
     placeholders = ",".join("?" * len(lows))
     out: dict[str, list[str]] = {h: [] for h in lows}
     conn = _snapshot()
-    try:
-        rows = conn.execute(
-            f"SELECT LOWER(id) AS id, service FROM handle WHERE LOWER(id) IN ({placeholders})",
-            lows,
-        ).fetchall()
-        for r in rows:
-            out.setdefault(r["id"], []).append(r["service"])
-    finally:
-        conn.close()
+    rows = conn.execute(
+        f"SELECT LOWER(id) AS id, service FROM handle WHERE LOWER(id) IN ({placeholders})",
+        lows,
+    ).fetchall()
+    for r in rows:
+        out.setdefault(r["id"], []).append(r["service"])
     return out
 
 
@@ -2459,47 +2536,44 @@ def _outcomes_for_handles(
     )
     out: dict[str, dict[str, dict]] = {h: {} for h in lows}
     conn = _snapshot()
-    try:
-        agg_sql = f"""
-            SELECT LOWER(h.id) AS handle, h.service AS service,
-                   COUNT(*) AS total,
-                   COALESCE(SUM(m.is_delivered), 0) AS delivered,
-                   COALESCE(SUM(CASE WHEN m.error = 22 THEN 1 ELSE 0 END), 0) AS err22
-            FROM message m JOIN handle h ON m.handle_id = h.ROWID
-            WHERE m.is_from_me = 1
-              AND LOWER(h.id) IN ({placeholders})
-              AND m.date >= ?
-            GROUP BY LOWER(h.id), h.service
-        """
-        for r in conn.execute(agg_sql, [*lows, cutoff_apple_ns]).fetchall():
-            out[r["handle"]][r["service"]] = {
-                "total": int(r["total"]),
-                "delivered": int(r["delivered"]),
-                "err22": int(r["err22"]),
-            }
-        latest_sql = f"""
-            SELECT LOWER(h.id) AS handle, h.service AS service,
-                   m.error AS error, m.is_delivered AS is_delivered, m.ROWID AS rowid
-            FROM message m JOIN handle h ON m.handle_id = h.ROWID
-            WHERE m.is_from_me = 1
-              AND LOWER(h.id) IN ({placeholders})
-              AND m.ROWID IN (
-                  SELECT MAX(m2.ROWID) FROM message m2
-                  JOIN handle h2 ON m2.handle_id = h2.ROWID
-                  WHERE m2.is_from_me = 1
-                    AND LOWER(h2.id) IN ({placeholders})
-                  GROUP BY LOWER(h2.id), h2.service
-              )
-        """
-        for r in conn.execute(latest_sql, [*lows, *lows]).fetchall():
-            stats = out[r["handle"]].setdefault(
-                r["service"], {"total": 0, "delivered": 0, "err22": 0}
-            )
-            stats["latest_error"] = int(r["error"] or 0)
-            stats["latest_delivered"] = bool(r["is_delivered"])
-            stats["latest_rowid"] = int(r["rowid"])
-    finally:
-        conn.close()
+    agg_sql = f"""
+        SELECT LOWER(h.id) AS handle, h.service AS service,
+               COUNT(*) AS total,
+               COALESCE(SUM(m.is_delivered), 0) AS delivered,
+               COALESCE(SUM(CASE WHEN m.error = 22 THEN 1 ELSE 0 END), 0) AS err22
+        FROM message m JOIN handle h ON m.handle_id = h.ROWID
+        WHERE m.is_from_me = 1
+          AND LOWER(h.id) IN ({placeholders})
+          AND m.date >= ?
+        GROUP BY LOWER(h.id), h.service
+    """
+    for r in conn.execute(agg_sql, [*lows, cutoff_apple_ns]).fetchall():
+        out[r["handle"]][r["service"]] = {
+            "total": int(r["total"]),
+            "delivered": int(r["delivered"]),
+            "err22": int(r["err22"]),
+        }
+    latest_sql = f"""
+        SELECT LOWER(h.id) AS handle, h.service AS service,
+               m.error AS error, m.is_delivered AS is_delivered, m.ROWID AS rowid
+        FROM message m JOIN handle h ON m.handle_id = h.ROWID
+        WHERE m.is_from_me = 1
+          AND LOWER(h.id) IN ({placeholders})
+          AND m.ROWID IN (
+              SELECT MAX(m2.ROWID) FROM message m2
+              JOIN handle h2 ON m2.handle_id = h2.ROWID
+              WHERE m2.is_from_me = 1
+                AND LOWER(h2.id) IN ({placeholders})
+              GROUP BY LOWER(h2.id), h2.service
+          )
+    """
+    for r in conn.execute(latest_sql, [*lows, *lows]).fetchall():
+        stats = out[r["handle"]].setdefault(
+            r["service"], {"total": 0, "delivered": 0, "err22": 0}
+        )
+        stats["latest_error"] = int(r["error"] or 0)
+        stats["latest_delivered"] = bool(r["is_delivered"])
+        stats["latest_rowid"] = int(r["rowid"])
     return out
 
 
@@ -2695,7 +2769,7 @@ def _reminder_settings() -> dict:
 _hiatus_outbound: dict[str, float] = {}
 
 
-from push import build_push_payload as _push_build_payload_raw  # noqa: E402
+from web.push import build_push_payload as _push_build_payload_raw  # noqa: E402
 
 
 def _build_push_payload(evt: dict, detail: str, muted: list) -> "str | None":
@@ -2756,6 +2830,23 @@ async def api_settings_custom_css(request: Request):
     # Legacy fallback: save to config file
     cfg = _bridge_config.load_config()
     cfg.setdefault("web", {})["custom_css"] = css
+    _bridge_config.save_config(cfg)
+    return {"ok": True}
+
+
+@app.post("/api/settings/heartbeat_alert")
+async def api_settings_heartbeat_alert(
+    request: Request, heartbeat_alert_seconds: str = Form("60"),
+):
+    """Set how long the server must be unreachable before alerting."""
+    try:
+        val = int(heartbeat_alert_seconds)
+    except ValueError:
+        raise HTTPException(400, "heartbeat_alert_seconds must be an integer")
+    if val != 0 and val not in (30, 60, 120, 300):
+        raise HTTPException(400, "heartbeat_alert_seconds must be 0 (disabled), 30, 60, 120, or 300")
+    cfg = _bridge_config.load_config()
+    cfg.setdefault("web", {})["heartbeat_alert_seconds"] = val
     _bridge_config.save_config(cfg)
     return {"ok": True}
 
@@ -2987,6 +3078,76 @@ async def api_plugins_install(request: Request):
 
 
 # ---------------------------------------------------------------------------
+# Plugin install from zip / git
+# ---------------------------------------------------------------------------
+
+@app.post("/api/plugins/install-zip")
+async def api_plugins_install_zip(file: UploadFile = File(...)):
+    """Install a plugin from a zip file upload (max 10 MB).
+
+    Accepts multipart file upload.  Validates the archive contains a
+    pyproject.toml or setup.py with chatwire entry points, then pip-installs.
+    """
+    from web.plugin_installer import MAX_ZIP_BYTES, PluginInstaller  # noqa: PLC0415
+
+    if file.content_type and file.content_type not in (
+        "application/zip", "application/x-zip-compressed", "application/octet-stream",
+    ):
+        raise HTTPException(400, f"Expected a .zip file, got {file.content_type}")
+
+    # Read the upload into a temp file, enforcing size limit.
+    import tempfile as _tempfile
+    with _tempfile.NamedTemporaryFile(suffix=".zip", delete=False) as tmp:
+        total = 0
+        while True:
+            chunk = await file.read(8192)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > MAX_ZIP_BYTES:
+                os.unlink(tmp.name)
+                raise HTTPException(413, f"File too large (max {MAX_ZIP_BYTES // (1024*1024)} MB)")
+            tmp.write(chunk)
+        tmp_path = Path(tmp.name)
+
+    try:
+        installer = PluginInstaller()
+        info = await installer.install_from_zip(tmp_path)
+        return info.to_dict()
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(500, str(exc)) from exc
+    finally:
+        tmp_path.unlink(missing_ok=True)
+
+
+@app.post("/api/plugins/install-git")
+async def api_plugins_install_git(request: Request):
+    """Install a plugin from a git repository URL.
+
+    Request body: ``{"url": "https://...", "update_policy": "manual"|"startup"|"daily"}``
+    """
+    from web.plugin_installer import PluginInstaller  # noqa: PLC0415
+
+    body = await request.json()
+    url: str = body.get("url", "").strip()
+    update_policy: str = body.get("update_policy", "manual").strip()
+
+    if not url:
+        raise HTTPException(400, "url is required")
+
+    try:
+        installer = PluginInstaller()
+        info = await installer.install_from_git(url, update_policy)
+        return info.to_dict()
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(500, str(exc)) from exc
+
+
+# ---------------------------------------------------------------------------
 # Plugin + core version-check helpers
 # ---------------------------------------------------------------------------
 
@@ -3039,8 +3200,14 @@ def _chatwire_latest_version() -> str | None:
 async def api_plugins_version_check():
     """Return available updates for installed third-party plugins.
 
+    Returns {} immediately if the update check opt-in is disabled
+    (web.update_check=false in config, the default).
+
     Response: ``{plugin_name: {"current": "x.y.z", "latest": "a.b.c", "dist": "pkg"}}``
     """
+    from web.version_check import is_update_check_enabled  # noqa: PLC0415
+    if not is_update_check_enabled():
+        return {}
     plugins = _installed_plugins()
     updates = await asyncio.to_thread(_plugin_update_available, plugins)
     return updates
@@ -3151,13 +3318,20 @@ async def api_plugins_configure(request: Request):
 async def api_chatwire_version_check():
     """Return chatwire core version info from PyPI (cached 24h).
 
+    Returns immediately with update_available=false if the update check
+    opt-in is disabled (web.update_check=false in config, which is the
+    default).
+
     Response::
 
         {"current": "1.1.0", "latest": "1.2.0", "update_available": true}
         {"current": "1.1.0", "latest": "1.1.0", "update_available": false}
         {"current": "1.1.0", "latest": null,     "update_available": false}
     """
+    from web.version_check import is_update_check_enabled  # noqa: PLC0415
     current = _version.__version__
+    if not is_update_check_enabled():
+        return {"current": current, "latest": None, "update_available": False}
     latest = await asyncio.to_thread(_chatwire_latest_version)
     return {
         "current": current,
@@ -3237,7 +3411,7 @@ async def api_service_status():
     """Return running state of each chatwire launchd agent.
 
     Runs `launchctl list | grep chatwire` via subprocess and parses the
-    output into a JSON dict: {bridge: bool, web: bool, keepawake: bool}.
+    output into a JSON dict: {bridge: bool, web: bool}.
     On platforms without launchctl (e.g. Linux dev boxes) all values are
     false rather than raising.
     """
@@ -3259,7 +3433,7 @@ async def api_service_status():
 async def api_service_toggle(request: Request):
     """Start or stop a chatwire launchd agent.
 
-    Body: {service: "bridge"|"web"|"keepawake", action: "start"|"stop"}.
+    Body: {service: "bridge"|"web", action: "start"|"stop"}.
     Calls launchctl bootstrap / bootout via subprocess.
     """
     import subprocess
@@ -3315,36 +3489,32 @@ def _export_messages_rows(handle: str, chat: str, since_ns: int | None) -> list[
     """Fetch all messages for a 1:1 or group conversation, return export dicts."""
     since_clause = "AND m.date >= ?" if since_ns is not None else ""
     conn = _snapshot()
-    try:
-        if chat:
-            sql = EXPORT_MSGS_GROUP_SQL.format(since_clause=since_clause)
-            params: tuple = (chat, since_ns) if since_ns is not None else (chat,)
-            rows = conn.execute(sql, params).fetchall()
-        else:
-            handles = _handles_for_canonical(handle)
-            placeholders = ",".join("?" * len(handles))
-            sql = EXPORT_MSGS_HANDLE_SQL.format(
-                placeholders=placeholders, since_clause=since_clause
-            )
-            params = (*handles, since_ns) if since_ns is not None else tuple(handles)
-            rows = conn.execute(sql, params).fetchall()
+    if chat:
+        sql = EXPORT_MSGS_GROUP_SQL.format(since_clause=since_clause)
+        params: tuple = (chat, since_ns) if since_ns is not None else (chat,)
+        rows = conn.execute(sql, params).fetchall()
+    else:
+        handles = _handles_for_canonical(handle)
+        placeholders = ",".join("?" * len(handles))
+        sql = EXPORT_MSGS_HANDLE_SQL.format(
+            placeholders=placeholders, since_clause=since_clause
+        )
+        params = (*handles, since_ns) if since_ns is not None else tuple(handles)
+        rows = conn.execute(sql, params).fetchall()
 
-        # Gather attachment filenames (skip plugin payloads — they have no real name).
-        atts_by_msg: dict[int, list[str]] = defaultdict(list)
-        for r in rows:
-            if not r["cache_has_attachments"]:
+    # Gather attachment filenames (skip plugin payloads — they have no real name).
+    atts_by_msg: dict[int, list[str]] = defaultdict(list)
+    for r in rows:
+        if not r["cache_has_attachments"]:
+            continue
+        for a in conn.execute(ATTACH_SQL, (r["rowid"],)).fetchall():
+            tn = a["transfer_name"] or ""
+            fn = a["filename"] or ""
+            if tn.endswith(".pluginPayloadAttachment"):
                 continue
-            for a in conn.execute(ATTACH_SQL, (r["rowid"],)).fetchall():
-                tn = a["transfer_name"] or ""
-                fn = a["filename"] or ""
-                if tn.endswith(".pluginPayloadAttachment"):
-                    continue
-                name = tn or Path(fn).name if fn else ""
-                if name:
-                    atts_by_msg[r["rowid"]].append(name)
-    finally:
-        conn.close()
-
+            name = tn or Path(fn).name if fn else ""
+            if name:
+                atts_by_msg[r["rowid"]].append(name)
     out: list[dict] = []
     for r in rows:
         sender_handle = r["sender_handle"] or ""
@@ -3363,22 +3533,18 @@ def _export_photo_rows(handle: str, chat: str, since_ns: int | None) -> list[dic
     """Fetch all image/video attachment paths with date info."""
     since_clause = "AND m.date >= ?" if since_ns is not None else ""
     conn = _snapshot()
-    try:
-        if chat:
-            sql = EXPORT_PHOTOS_GROUP_SQL.format(since_clause=since_clause)
-            params: tuple = (chat, since_ns) if since_ns is not None else (chat,)
-            rows = conn.execute(sql, params).fetchall()
-        else:
-            handles = _handles_for_canonical(handle)
-            placeholders = ",".join("?" * len(handles))
-            sql = EXPORT_PHOTOS_HANDLE_SQL.format(
-                placeholders=placeholders, since_clause=since_clause
-            )
-            params = (*handles, since_ns) if since_ns is not None else tuple(handles)
-            rows = conn.execute(sql, params).fetchall()
-    finally:
-        conn.close()
-
+    if chat:
+        sql = EXPORT_PHOTOS_GROUP_SQL.format(since_clause=since_clause)
+        params: tuple = (chat, since_ns) if since_ns is not None else (chat,)
+        rows = conn.execute(sql, params).fetchall()
+    else:
+        handles = _handles_for_canonical(handle)
+        placeholders = ",".join("?" * len(handles))
+        sql = EXPORT_PHOTOS_HANDLE_SQL.format(
+            placeholders=placeholders, since_clause=since_clause
+        )
+        params = (*handles, since_ns) if since_ns is not None else tuple(handles)
+        rows = conn.execute(sql, params).fetchall()
     out: list[dict] = []
     for r in rows:
         fn = r["filename"]
@@ -3625,6 +3791,15 @@ if _react_dist.is_dir():
 
 def main():
     import uvicorn
+    # Warn if binding to all interfaces with no auth configured.
+    block = getattr(app.state, "auth_block", None)
+    if block is None:
+        log.warning(
+            "web UI binding to 0.0.0.0:%d with NO password configured — "
+            "anyone on your network can read messages. Set a password via "
+            "Settings or restrict access with Tailscale / Cloudflare Access.",
+            WEB_PORT,
+        )
     uvicorn.run(app, host="0.0.0.0", port=WEB_PORT, log_level="info")
 
 

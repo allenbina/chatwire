@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import concurrent.futures
 import functools
+import logging
 import sys
 import uuid
 from pathlib import Path
@@ -26,6 +27,8 @@ if not hasattr(asyncio, "to_thread"):
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from typing import Dict, List, Optional
+
+log = logging.getLogger("chatwire.api_ui")
 
 from fastapi import APIRouter, File, Form, HTTPException, Query, Request, Response, UploadFile
 from pydantic import BaseModel
@@ -220,7 +223,7 @@ async def ui_send(body: SendBody):
             ) from exc
         result = await asyncio.to_thread(send_text_to_chat_confirm, body.guid, body.text)
         _ls.info("core", f"outbound send to group {body.guid} ({result.status})")
-        return {"status": result.status, "hint": result.hint, "service": result.service}
+        return {"ok": True, "status": result.status, "hint": result.hint, "service": result.service}
 
     if body.handle.lower() not in _relay_handles():
         raise HTTPException(403, "handle not in relay scope")
@@ -236,7 +239,7 @@ async def ui_send(body: SendBody):
         ) from exc
     result = await asyncio.to_thread(send_text_confirm, body.handle, body.text)
     _ls.info("core", f"outbound send to {body.handle} ({result.status})")
-    return {"status": result.status, "hint": result.hint, "service": result.service}
+    return {"ok": True, "status": result.status, "hint": result.hint, "service": result.service}
 
 
 @router.post("/upload")
@@ -298,7 +301,7 @@ async def ui_upload(
     finally:
         tmp.unlink(missing_ok=True)
 
-    return {"status": result.status, "hint": result.hint, "service": result.service}
+    return {"ok": True, "status": result.status, "hint": result.hint, "service": result.service}
 
 
 # ---------------------------------------------------------------------------
@@ -531,6 +534,7 @@ async def ui_theme_packages_apply(name: str = Form(...)):
         raise HTTPException(404, f"theme package not found: {name!r}")
     css = css_for_package(pkg)
     return {
+        "ok": True,
         "name": name,
         "css": css,
         "scheme_dark": pkg.get("scheme_dark"),
@@ -582,6 +586,7 @@ async def ui_theme_packages_save(body: ThemePackSaveBody):
     dest.write_text(_json.dumps(raw, indent=2, ensure_ascii=False), encoding="utf-8")
 
     return {
+        "ok": True,
         "name": pkg["name"],
         "author": pkg["author"],
         "version": pkg["version"],
@@ -1308,6 +1313,7 @@ async def ui_settings_notifications():
         "reminder_days": int(web.get("reminder_days", 7)),
         "reminder_contacts": reminder_contacts,
         "notification_depth": notif.get("notification_depth") or {},
+        "heartbeat_alert_seconds": int(web.get("heartbeat_alert_seconds", 60)),
     }
 
 
@@ -1402,7 +1408,26 @@ async def ui_settings_advanced():
         "web_port": int(web.get("port", 8723)),
         "web_bind": web.get("bind", "127.0.0.1"),
         "web_proxy_headers": bool(web.get("proxy_headers", False)),
+        "update_check": bool(web.get("update_check", False)),
     }
+
+
+class UpdateCheckBody(BaseModel):
+    enabled: bool
+
+
+@router.post("/settings/update_check")
+async def ui_settings_update_check(body: UpdateCheckBody):
+    """Enable or disable the daily PyPI version check.
+
+    When disabled (default), no outbound requests are made to PyPI.
+    """
+    import config as _cfg  # noqa: PLC0415
+    cfg = _cfg.load_config()
+    web = cfg.setdefault("web", {})
+    web["update_check"] = body.enabled
+    _cfg.save_config(cfg)
+    return {"ok": True, "update_check": body.enabled}
 
 
 @router.get("/settings/password")
@@ -1464,6 +1489,19 @@ async def ui_settings_password(body: PasswordBody, request: Request, response: R
 # ---------------------------------------------------------------------------
 # Auth — public login endpoint (no session cookie required)
 # ---------------------------------------------------------------------------
+
+@router.get("/auth/csrf-token")
+async def ui_auth_csrf_token():
+    """Return a fresh CSRF token for the current session.
+
+    The React frontend fetches this once on load and attaches it to all
+    state-changing requests via the X-CSRF-Token header. Public endpoint
+    (CSRF tokens are not secrets — they're tied to the server-side secret
+    and validated per-request).
+    """
+    from web.main import _csrf_token  # noqa: PLC0415
+    return {"token": _csrf_token()}
+
 
 @router.get("/auth/has-password")
 async def ui_auth_has_password():
@@ -1787,12 +1825,22 @@ async def ui_plugins_list():
 
 @router.get("/plugins/marketplace")
 async def ui_plugins_marketplace():
-    """Return the plugin marketplace registry (24-hour cached)."""
+    """Return the cached plugin marketplace registry.
+
+    Does NOT hit the network — returns whatever is in the local cache,
+    or [] if never refreshed. Use POST /plugins/marketplace/refresh to
+    trigger a network fetch.
+    """
     def _get():
-        from config import STATE_DIR  # noqa: PLC0415
-        from web.registry import fetch_registry  # noqa: PLC0415
-        cache = STATE_DIR / "plugin_registry_cache.json"
-        return fetch_registry(cache)
+        import config as _cfg  # noqa: PLC0415
+        from web.registry import load_cached  # noqa: PLC0415
+        cache = _cfg.STATE_DIR / "plugin_registry_cache.json"
+        cfg = _cfg.load_config()
+        auto_refresh = bool((cfg.get("web") or {}).get("plugin_registry_auto_refresh", False))
+        if auto_refresh:
+            from web.registry import refresh  # noqa: PLC0415
+            return refresh(cache)
+        return load_cached(cache)
 
     try:
         plugins = await asyncio.to_thread(_get)
@@ -1801,12 +1849,70 @@ async def ui_plugins_marketplace():
         raise HTTPException(500, str(exc)) from exc
 
 
+@router.post("/plugins/marketplace/refresh")
+async def ui_plugins_marketplace_refresh():
+    """Trigger an immediate network fetch of the plugin registry.
+
+    Always hits GitHub regardless of cache age. Returns the fresh plugin list.
+    """
+    def _refresh():
+        import config as _cfg  # noqa: PLC0415
+        from web.registry import refresh  # noqa: PLC0415
+        cache = _cfg.STATE_DIR / "plugin_registry_cache.json"
+        return refresh(cache)
+
+    try:
+        plugins = await asyncio.to_thread(_refresh)
+        return {"plugins": plugins}
+    except Exception as exc:
+        raise HTTPException(500, str(exc)) from exc
+
+
+@router.get("/plugins/marketplace/status")
+async def ui_plugins_marketplace_status():
+    """Return the marketplace refresh status.
+
+    Response::
+
+        {
+          "last_refreshed": "<ISO timestamp or null>",
+          "auto_refresh": bool
+        }
+    """
+    import config as _cfg  # noqa: PLC0415
+    from web.registry import cache_mtime  # noqa: PLC0415
+    import datetime  # noqa: PLC0415
+    cfg = _cfg.load_config()
+    web = cfg.get("web") or {}
+    auto_refresh = bool(web.get("plugin_registry_auto_refresh", False))
+    mtime = cache_mtime(_cfg.STATE_DIR / "plugin_registry_cache.json")
+    last_refreshed = None
+    if mtime is not None:
+        last_refreshed = datetime.datetime.utcfromtimestamp(mtime).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return {"last_refreshed": last_refreshed, "auto_refresh": auto_refresh}
+
+
+class AutoRefreshBody(BaseModel):
+    enabled: bool
+
+
+@router.post("/plugins/marketplace/auto-refresh")
+async def ui_plugins_marketplace_auto_refresh(body: AutoRefreshBody):
+    """Toggle the auto-refresh-on-open setting for the plugin marketplace."""
+    import config as _cfg  # noqa: PLC0415
+    cfg = _cfg.load_config()
+    web = cfg.setdefault("web", {})
+    web["plugin_registry_auto_refresh"] = body.enabled
+    _cfg.save_config(cfg)
+    return {"ok": True, "auto_refresh": body.enabled}
+
+
 @router.get("/plugins/updates")
 async def ui_plugins_updates():
-    """Return plugins that have newer versions available on PyPI.
+    """Return cached plugin update info (no network request).
 
-    Results are cached in ~/.chatwire/plugin-updates.json for 24 hours.
-    The cache is refreshed automatically when it is stale.
+    Returns cached results from the last explicit check. Use
+    POST /plugins/updates/refresh to trigger a network fetch.
 
     Response::
 
@@ -1814,14 +1920,71 @@ async def ui_plugins_updates():
                       "current_version": "...", "latest_version": "..."}]}
     """
     def _check():
-        from plugin_state import get_plugin_updates  # noqa: PLC0415
-        return get_plugin_updates()
+        import config as _cfg  # noqa: PLC0415
+        from plugin_state import load_plugin_updates, refresh_plugin_updates  # noqa: PLC0415
+        cfg = _cfg.load_config()
+        auto_check = bool((cfg.get("web") or {}).get("plugin_updates_auto_check", False))
+        if auto_check:
+            return refresh_plugin_updates()
+        return load_plugin_updates()
 
     try:
         updates = await asyncio.to_thread(_check)
         return {"updates": updates}
     except Exception as exc:
         raise HTTPException(500, str(exc)) from exc
+
+
+@router.post("/plugins/updates/refresh")
+async def ui_plugins_updates_refresh():
+    """Trigger an immediate PyPI check for plugin updates.
+
+    Always hits PyPI regardless of cache age. Returns the fresh update list.
+    """
+    def _refresh():
+        from plugin_state import refresh_plugin_updates  # noqa: PLC0415
+        return refresh_plugin_updates()
+
+    try:
+        updates = await asyncio.to_thread(_refresh)
+        return {"updates": updates}
+    except Exception as exc:
+        raise HTTPException(500, str(exc)) from exc
+
+
+@router.get("/plugins/updates/status")
+async def ui_plugins_updates_status():
+    """Return the plugin updates check status.
+
+    Response::
+
+        {
+          "last_checked": "<ISO timestamp or null>",
+          "auto_check": bool
+        }
+    """
+    import config as _cfg  # noqa: PLC0415
+    from plugin_state import updates_cache_mtime  # noqa: PLC0415
+    import datetime  # noqa: PLC0415
+    cfg = _cfg.load_config()
+    web = cfg.get("web") or {}
+    auto_check = bool(web.get("plugin_updates_auto_check", False))
+    mtime = updates_cache_mtime()
+    last_checked = None
+    if mtime is not None:
+        last_checked = datetime.datetime.utcfromtimestamp(mtime).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return {"last_checked": last_checked, "auto_check": auto_check}
+
+
+@router.post("/plugins/updates/auto-check")
+async def ui_plugins_updates_auto_check(body: AutoRefreshBody):
+    """Toggle the auto-check-on-open setting for plugin updates."""
+    import config as _cfg  # noqa: PLC0415
+    cfg = _cfg.load_config()
+    web = cfg.setdefault("web", {})
+    web["plugin_updates_auto_check"] = body.enabled
+    _cfg.save_config(cfg)
+    return {"ok": True, "auto_check": body.enabled}
 
 
 @router.get("/plugins/{name}/config")
@@ -1863,8 +2026,10 @@ async def ui_plugin_enable(name: str):
 
     try:
         await asyncio.to_thread(_enable)
+        log.info("plugin enabled: %s", name)
         return {"ok": True, "enabled": True}
     except Exception as exc:
+        log.error("plugin enable failed: %s — %s", name, exc)
         raise HTTPException(500, str(exc)) from exc
 
 
@@ -1879,8 +2044,10 @@ async def ui_plugin_disable(name: str):
 
     try:
         await asyncio.to_thread(_disable)
+        log.info("plugin disabled: %s", name)
         return {"ok": True, "enabled": False}
     except Exception as exc:
+        log.error("plugin disable failed: %s — %s", name, exc)
         raise HTTPException(500, str(exc)) from exc
 
 
@@ -2028,11 +2195,15 @@ async def ui_plugin_install(body: PluginInstallBody):
 async def ui_plugin_uninstall(
     name: str,
     dist_name: str = Query(..., description="pip distribution name"),
+    purge: bool = Query(False, description="also remove config and state"),
 ):
-    """Uninstall a plugin package and remove its config directory.
+    """Uninstall a plugin package and optionally remove its config/state.
 
     *name* is the plugin's NAME attribute; *dist_name* is the pip package
     name (e.g. chatwire-telegram). Confirm dialog on the frontend.
+
+    Pass ``?purge=true`` to also remove the plugin's config directory,
+    state files, and git clone cache.
     """
     if not _PACKAGE_NAME_RE.match(dist_name):
         raise HTTPException(400, f"Invalid dist_name: {dist_name!r}")
@@ -2049,11 +2220,18 @@ async def ui_plugin_uninstall(
             )
 
         from plugin_state import plugin_config_dir  # noqa: PLC0415
-        config_dir = plugin_config_dir(name)
-        if config_dir.exists():
-            _shutil.rmtree(config_dir)
 
-        return {"ok": True}
+        if purge:
+            # Remove config + state directory entirely.
+            config_dir = plugin_config_dir(name)
+            if config_dir.exists():
+                _shutil.rmtree(config_dir)
+            # Remove git clone cache if present.
+            git_cache = config_dir.parent / "_git_cache" / name
+            if git_cache.exists():
+                _shutil.rmtree(git_cache)
+
+        return {"ok": True, "purged": purge}
 
     try:
         return await asyncio.to_thread(_uninstall)

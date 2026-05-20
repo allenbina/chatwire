@@ -202,7 +202,14 @@ def record_plugin_run(name: str, success: bool, error_msg: str | None = None) ->
             error_timestamps.append(now)
 
         errors_24h = len(error_timestamps)
+        old_status = state.get("status", "healthy")
         status = _derive_status(errors_24h, consecutive_errors)
+
+        if status != old_status:
+            if status in ("degraded", "failing"):
+                log.warning("plugin health changed: %s %s→%s (errors_24h=%d consecutive=%d)", name, old_status, status, errors_24h, consecutive_errors)
+            else:
+                log.info("plugin health recovered: %s %s→%s", name, old_status, status)
 
         _save_state(name, {
             "last_run": now,
@@ -218,30 +225,55 @@ def record_plugin_run(name: str, success: bool, error_msg: str | None = None) ->
         log.exception("record_plugin_run failed for %s", name)
 
 
+def _load_install_meta(name: str) -> dict:
+    """Load install_meta.json for a plugin. Returns {} if not present."""
+    path = plugin_config_dir(name) / "install_meta.json"
+    if not path.exists():
+        return {}
+    try:
+        data = json.loads(path.read_text())
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
 def get_plugin_health(name: str) -> dict:
     """Return health status and stats for plugin *name*.
 
     Returns a dict with the same shape as state.json but without the
-    internal error_timestamps list.
+    internal error_timestamps list.  Also includes install metadata
+    (install_source, install_url, update_policy, installed_at,
+    last_update_check) when available.
     """
     state = _load_state(name)
-    if not state:
-        return {
-            "last_run": None,
-            "last_success": None,
-            "last_error": None,
-            "errors_24h": 0,
-            "total_runs": 0,
-            "status": "healthy",
-        }
-    return {
-        "last_run": state.get("last_run"),
-        "last_success": state.get("last_success"),
-        "last_error": state.get("last_error"),
-        "errors_24h": state.get("errors_24h", 0),
-        "total_runs": state.get("total_runs", 0),
-        "status": state.get("status", "healthy"),
+    install_meta = _load_install_meta(name)
+
+    base = {
+        "last_run": None,
+        "last_success": None,
+        "last_error": None,
+        "errors_24h": 0,
+        "total_runs": 0,
+        "status": "healthy",
     }
+    if state:
+        base.update({
+            "last_run": state.get("last_run"),
+            "last_success": state.get("last_success"),
+            "last_error": state.get("last_error"),
+            "errors_24h": state.get("errors_24h", 0),
+            "total_runs": state.get("total_runs", 0),
+            "status": state.get("status", "healthy"),
+        })
+
+    # Merge install metadata.
+    base["install_source"] = install_meta.get("install_source")
+    base["install_url"] = install_meta.get("install_url")
+    base["update_policy"] = install_meta.get("update_policy")
+    base["installed_at"] = install_meta.get("installed_at")
+    base["last_update_check"] = install_meta.get("last_update_check")
+
+    return base
 
 
 def get_all_plugin_health() -> dict[str, dict]:
@@ -334,6 +366,9 @@ def get_plugin_updates(force: bool = False) -> list[dict]:
 
     The cache file (~/.chatwire/plugin-updates.json) is considered fresh for
     24 hours. Pass ``force=True`` to bypass the TTL and always re-fetch.
+
+    NOTE: Does NOT respect ``web.plugin_updates_auto_check``. Use
+    ``get_plugin_updates_gated()`` from API handlers that want the gate.
     """
     if not force and _UPDATES_CACHE.exists():
         try:
@@ -349,6 +384,30 @@ def get_plugin_updates(force: bool = False) -> list[dict]:
     except Exception:
         log.exception("failed to save plugin-updates.json")
     return updates
+
+
+def refresh_plugin_updates() -> list[dict]:
+    """Unconditionally fetch plugin updates from PyPI and persist the result.
+
+    This is the explicit "user clicked Check for updates" path — always
+    hits the network regardless of cache age.
+    """
+    updates = check_plugin_updates()
+    try:
+        save_plugin_updates(updates)
+    except Exception:
+        log.exception("failed to save plugin-updates.json")
+    return updates
+
+
+def updates_cache_mtime() -> float | None:
+    """Return the mtime of the updates cache file, or None if it doesn't exist."""
+    if _UPDATES_CACHE.exists():
+        try:
+            return _UPDATES_CACHE.stat().st_mtime
+        except Exception:
+            pass
+    return None
 
 
 # ---------------------------------------------------------------------------

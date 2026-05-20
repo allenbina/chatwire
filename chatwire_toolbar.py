@@ -32,12 +32,18 @@ import _version
 # ---------------------------------------------------------------------------
 
 HEALTHZ_URL = "http://localhost:8723/healthz"
+HEARTBEAT_URL = "http://localhost:8723/api/heartbeat"
 SETTINGS_URL = "http://localhost:8723/settings"
 WEB_URL = "http://localhost:8723/"
 
 LABEL_PREFIX = "dev.chatwire"
 SERVICES = ("bridge", "web")
 REFRESH_INTERVAL = 30  # seconds
+
+# Menu bar icon text: solid C = healthy, outline C = unhealthy.
+# Using unicode fullwidth/math characters that render distinctly.
+ICON_HEALTHY = "\u1d04"   # ᴄ (small cap C — solid appearance)
+ICON_UNHEALTHY = "\u24d2"  # ⓒ (circled lowercase c — outline appearance)
 
 
 class ServiceStatus(NamedTuple):
@@ -81,6 +87,38 @@ def _healthz_ok() -> bool:
             return resp.status == 200
     except (urllib.error.URLError, OSError):
         return False
+
+
+def _fetch_heartbeat() -> dict:
+    """Fetch /api/heartbeat and return the parsed JSON, or empty dict on error."""
+    import json
+    try:
+        with urllib.request.urlopen(HEARTBEAT_URL, timeout=3) as resp:
+            return json.loads(resp.read())
+    except (urllib.error.URLError, OSError, ValueError):
+        return {}
+
+
+def _format_uptime(seconds: float) -> str:
+    """Format seconds into a human-readable uptime string."""
+    if seconds < 60:
+        return f"{int(seconds)}s"
+    if seconds < 3600:
+        return f"{int(seconds // 60)}m"
+    hours = int(seconds // 3600)
+    mins = int((seconds % 3600) // 60)
+    return f"{hours}h {mins}m" if mins else f"{hours}h"
+
+
+def _format_ago(ts: float) -> str:
+    """Format a unix timestamp as 'X ago'."""
+    import time
+    diff = time.time() - ts
+    if diff < 60:
+        return f"{int(diff)}s ago"
+    if diff < 3600:
+        return f"{int(diff // 60)}m ago"
+    return f"{int(diff // 3600)}h ago"
 
 
 def get_service_statuses() -> list[ServiceStatus]:
@@ -209,6 +247,16 @@ class ChatwireToolbarApp:
         self._plugins_menu = rumps.MenuItem("Plugins")
         self._refresh_plugins_menu()
 
+        # --- Info items (port, interfaces, uptime, last message) ---
+        self._port_item = rumps.MenuItem("Port: …")
+        self._port_item.set_callback(None)
+        self._bind_item = rumps.MenuItem("Listening: …")
+        self._bind_item.set_callback(None)
+        self._uptime_item = rumps.MenuItem("Uptime: …")
+        self._uptime_item.set_callback(None)
+        self._last_msg_item = rumps.MenuItem("Last message: …")
+        self._last_msg_item.set_callback(None)
+
         # --- Settings ---
         settings_item = rumps.MenuItem("Settings…", callback=self._open_settings)
 
@@ -217,6 +265,10 @@ class ChatwireToolbarApp:
 
         app.menu = [
             self._status_item,
+            self._port_item,
+            self._bind_item,
+            self._uptime_item,
+            self._last_msg_item,
             rumps.separator,
             open_item,
             self._services_menu,
@@ -233,17 +285,14 @@ class ChatwireToolbarApp:
 
     def _refresh(self, _timer=None) -> None:
         """Update status items. Called by timer and on startup."""
+        import time as _time
+
         statuses = get_service_statuses()
         all_running = all(s.loaded for s in statuses)
         web_ok = any(s.name == "web" and s.responding for s in statuses)
 
-        # Menu bar title
-        if web_ok:
-            self._app.title = "⬡ ✓"
-        elif all_running:
-            self._app.title = "⬡ ·"
-        else:
-            self._app.title = "⬡ ✗"
+        # Menu bar title: solid C (healthy) or outline C (unhealthy)
+        self._app.title = ICON_HEALTHY if web_ok else ICON_UNHEALTHY
 
         # Status header
         if web_ok:
@@ -257,6 +306,37 @@ class ChatwireToolbarApp:
         for status in statuses:
             if status.name in self._service_items:
                 self._service_items[status.name].title = service_status_line(status)
+
+        # Info items from config + heartbeat
+        try:
+            import config as _cfg
+            cfg = _cfg.load_config()
+            web_cfg = cfg.get("web", {})
+            port = web_cfg.get("port", 8723)
+            bind = web_cfg.get("bind", "0.0.0.0")
+            self._port_item.title = f"Port: {port}"
+            self._bind_item.title = f"Listening: {bind}"
+        except Exception:
+            self._port_item.title = "Port: 8723"
+            self._bind_item.title = "Listening: unknown"
+
+        # Heartbeat info (uptime + last message)
+        hb = _fetch_heartbeat()
+        if hb.get("ok"):
+            # Uptime: time since first heartbeat (approximate via process uptime)
+            if not hasattr(self, '_started_at'):
+                self._started_at = _time.time()
+            uptime_s = _time.time() - self._started_at
+            self._uptime_item.title = f"Up: {_format_uptime(uptime_s)}"
+
+            last_hb = hb.get("last_heartbeat")
+            if last_hb:
+                self._last_msg_item.title = f"Last message: {_format_ago(last_hb)}"
+            else:
+                self._last_msg_item.title = "Last message: —"
+        else:
+            self._uptime_item.title = "Uptime: —"
+            self._last_msg_item.title = "Last message: —"
 
         self._refresh_plugins_menu()
 

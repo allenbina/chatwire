@@ -23,7 +23,7 @@ import threading
 
 from config import STATE_DIR
 
-log = logging.getLogger("whitelist")
+log = logging.getLogger("chatwire.whitelist")
 
 WHITELIST_FILE = STATE_DIR / "whitelist.json"
 
@@ -108,6 +108,7 @@ def add(handle: str) -> bool:
             return False
         handles.add(h)
         _write(handles, groups)
+        log.info("handle added to alert list: %s", h)
         return True
 
 
@@ -120,6 +121,7 @@ def remove(handle: str) -> bool:
             return False
         handles.discard(h)
         _write(handles, groups)
+        log.info("handle removed from alert list: %s", h)
         return True
 
 
@@ -135,6 +137,7 @@ def add_group(guid: str) -> bool:
             return False
         groups.add(g)
         _write(handles, groups)
+        log.info("group added to alert list: %s", g)
         return True
 
 
@@ -147,4 +150,5 @@ def remove_group(guid: str) -> bool:
             return False
         groups.discard(g)
         _write(handles, groups)
+        log.info("group removed from alert list: %s", g)
         return True

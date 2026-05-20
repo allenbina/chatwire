@@ -106,12 +106,23 @@ class WebIntegration:
         self._server.install_signal_handlers = lambda: None  # type: ignore[method-assign]
 
         self._task = asyncio.create_task(self._server.serve(), name="web-uvicorn")
-        # Yield once so uvicorn's startup hooks (push tailer, thumb evictor)
-        # have a chance to run before start() returns. Not strictly required —
-        # the integration is "ready" the moment the task is scheduled — but
-        # makes the `INFO web integration started` log line strictly after
-        # uvicorn's `Application startup complete`.
-        await asyncio.sleep(0)
+        # Give uvicorn a moment to bind the port and run startup hooks.
+        await asyncio.sleep(0.5)
+
+        # Early failure detection: if the task already finished, the port
+        # bind (or another startup step) failed.  Surface a Docker-friendly
+        # message so `docker logs` is immediately actionable.
+        if self._task.done():
+            exc = self._task.exception()
+            if exc is not None:
+                log.error(
+                    'Plugin "web" failed to bind port %d. '
+                    "In Docker, ensure the port is mapped: "
+                    "docker run -p %d:%d ...",
+                    self._port, self._port, self._port,
+                )
+                raise exc
+
         log.info("web integration started on http://%s:%d", self._bind, self._port)
 
     async def stop(self) -> None:

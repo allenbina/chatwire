@@ -187,16 +187,6 @@ Practical: always on AC; keep the lid open in cool airflow if you can.
 
 **This install:** pmset bundle applied 2026-04-14.
 
-**Dedicated keep-awake agent:** install `&lt;label-prefix&gt;.keepawake.plist` as a second launchd user agent. It runs `caffeinate -dims` standalone, which holds `PreventUserIdleSystemSleep`, `PreventUserIdleDisplaySleep`, and `PreventSystemSleep` for its lifetime.
-
-```bash
-cp &lt;label-prefix&gt;.keepawake.plist ~/Library/LaunchAgents/
-launchctl load -w ~/Library/LaunchAgents/&lt;label-prefix&gt;.keepawake.plist
-pmset -g assertions | grep caffeinate   # should show the three assertions
-```
-
-**Why a separate agent instead of wrapping the bridge in caffeinate?** We tried that first. It breaks the bridge: when launchd runs `caffeinate … python bridge.py`, TCC treats `caffeinate` as the responsible process, and caffeinate has no FDA, so `chat.db` opens fail with "unable to open database file". Splitting keep-awake into its own agent sidesteps that — the bridge agent runs python directly, TCC sees python as responsible, FDA works.
-
 Ad-hoc keep-awake over SSH (if both agents are down): `nohup caffeinate -dims > /dev/null 2>&1 &` then `disown`. Kill later with `pkill -f 'caffeinate -dims'`.
 
 ### 7. Install + start the launchd agent

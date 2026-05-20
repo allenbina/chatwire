@@ -12,12 +12,15 @@ Mounted by `web/main.py` via `register_setup_routes(app, templates)`.
 """
 from __future__ import annotations
 
+import logging
 import os
 import sqlite3
 from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, Form, HTTPException, Request
+
+log = logging.getLogger("chatwire.setup_wizard")
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
@@ -46,7 +49,7 @@ def detect_self_handles() -> list[str]:
     if not CHAT_DB.exists():
         return []
     try:
-        with sqlite3.connect(f"file:{CHAT_DB}?mode=ro", uri=True) as c:
+        with sqlite3.connect(f"file:{CHAT_DB}?mode=ro", uri=True) as c:  # noqa: thread-safe
             rows = c.execute(
                 "SELECT DISTINCT account_login FROM chat WHERE account_login IS NOT NULL"
             ).fetchall()
@@ -71,6 +74,7 @@ def _save_self_handles(picks: list[str]) -> None:
     cfg["self_handles"] = picks
     _ensure_vapid(cfg)
     _bridge_config.save_config(cfg)
+    log.info("setup wizard: identity saved, self_handles=%d", len(picks))
 
 
 def _ensure_vapid(cfg: dict) -> None:
@@ -242,6 +246,7 @@ def register_setup_routes(app: FastAPI, templates: Jinja2Templates) -> None:
                 "session_secret": _auth.new_session_secret(),
             }
             _bridge_config.save_config(cfg)
+            log.info("setup wizard: password set")
             # Refresh the running app's cached auth state so the gate
             # sees the new password on the next request. Late import to
             # avoid the web.main ↔ web.setup_wizard circular at module

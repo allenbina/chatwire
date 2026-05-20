@@ -6,6 +6,28 @@
 
 ## §0 What shipped
 
+### Docker wave — Chunk 1: osascript SSH mode + configurable chat.db path (2026-05-20)
+
+**chat_send.py — `_run_osascript()` SSH mode:**
+- Checks `CHATWIRE_OSASCRIPT_SSH` env var at call time
+- If set: runs `["ssh", "-o", "BatchMode=yes", <target>, "osascript", "-e", script]`
+- If unset: original `["osascript", "-e", script]` — no behavior change for native installs
+- `os` was already imported in chat_send.py
+
+**chat_db.py — configurable `CHAT_DB`:**
+- Added `import os`
+- `CHAT_DB = Path(os.environ.get("CHATWIRE_CHAT_DB", str(Path.home() / "Library" / "Messages" / "chat.db")))`
+- Default unchanged; Docker users set `CHATWIRE_CHAT_DB=/data/messages/chat.db`
+
+**Tests:**
+- `tests/test_osascript_ssh.py`: 9 tests — native command list, no ssh in native,
+  native failure raises, SSH command list, BatchMode=yes placement, target in cmd,
+  script after -e, SSH failure raises, unset reverts to native
+- `tests/test_chat_db_path.py`: 6 tests — default path, env override, override is Path,
+  default is Path, absolute path preserved, default contains Messages/chat.db
+
+**Commit:** dcbc284
+
 ### Phase 93: Onboarding & Installation (2026-05-16)
 
 **MCP version gating:**
@@ -234,27 +256,43 @@ while Tailscale direct works fine. Findings:
 - **LQIP**: Blur placeholders for chat images. 20px JPEGs cached in small_cache/.
 - **PyPI**: v1.14.0 + 4 plugins published. **Public repo**: synced through Phase 77. Phases 78–93 not yet synced.
 
-## §1.1 Next up: Install methods & packaging (Chunk C)
+## §1.1 Chunk C: Install methods & packaging (COMPLETE — 2026-05-16)
 
-**RC1 install methods:**
-- pip/pipx (works today)
-- `uv tool install chatwire` (needs end-to-end verification on mbair)
-- Homebrew formula + tap (allenbina/homebrew-tap)
-- Tauri DMG (post-RC1, scaffold in packages/tauri/)
+**Shipped:**
+- `detect_install_method()` — returns pipx/uv/brew/standalone/dev (d4e95cc)
+- `check_duplicate_installs()` — scans PATH, warns in doctor + init (d4e95cc)
+- Method-aware uninstall — `cmd_uninstall` shows specific removal command (d4e95cc)
+- `cmd_status` shows install method (d4e95cc)
+- UNINSTALL_COMMANDS / UPGRADE_COMMANDS lookup tables (d4e95cc)
+- Tauri v2 scaffold at `packages/tauri/` (e941389)
+- Homebrew formula updated — init, MCP extra, Amphetamine note (homebrew-tap 1993acd)
+- Rust 1.95.0 + Tauri CLI installed on mbair
+- 14 new tests in `test_cli_install_method.py`, doctor test updated (8 checks)
 
-**In progress (loop):**
-- Install-method detection (pipx/uv/brew/standalone/dev)
-- Duplicate-install warning (multiple chatwire on PATH)
-- `chatwire uninstall --purge` command
-- Uninstall logic per method
-- Homebrew formula
-- Tauri scaffold
-
-**Needs macOS testing (deferred):**
+**Needs macOS testing (deferred — user's laptop session):**
 - `uv tool install chatwire` end-to-end
 - `brew install chatwire` from tap
-- Tauri build (needs Rust on mbair)
-- launchd agent install/uninstall per method
+- `cargo tauri build` in packages/tauri/
+- `cargo tauri dev` — verify window opens to localhost:8723
+- launchd agent install/uninstall per install method
+- Plugin install/remove cycle (pip, theme, all types)
+
+## §1.2 Health Monitoring & Connection Awareness (COMPLETE — 2026-05-16)
+
+**Shipped:**
+- `/api/heartbeat` endpoint — bridge_alive, last_heartbeat, last_message_ts (fdcd792)
+- Bridge heartbeat file — `~/.chatwire/bridge_heartbeat` written each poll iteration (fdcd792)
+- `heartbeat_alert_seconds` setting — 30s/1m/2m/5m/disabled, in Settings → Notifications (1bec671)
+- `ConnectionBanner` component — amber banner when server unreachable, auto-dismiss + toast on reconnect (bd54270)
+- Catch-up summary notification — SSE tracks disconnectedAt, shows "Reconnected — checking for messages" toast (cc7fa25)
+- Toolbar upgrades — solid ᴄ/outline ⓒ icons, port, bind, uptime, last message in menu (486cc1d)
+- `docs/MONITORING.md` — endpoint docs, Uptime Kuma setup, in-app indicators (dbecb3e)
+
+**Needs macOS testing:**
+- ConnectionBanner: kill web server → banner after threshold → restart → "Reconnected" toast
+- Toolbar: verify ᴄ/ⓒ icon renders correctly in menu bar
+- Toolbar: port, bind, uptime, last message display
+- SSE reconnect summary toast after outage
 
 ## §2 What shipped in Phase 86 (2026-05-13)
 
@@ -590,126 +628,59 @@ Three mutually-exclusive compose area states:
 ## §6 Next prompt
 
 ```
-Read docs/HANDOFF.md in full. This is your state file.
+Read docs/HANDOFF.md and docs/HANDOFF-docker.md. You are continuing the Docker
+deployment wave. Chunk 1 is done (commit dcbc284). Pick up chunk 2:
+Dockerfile + docker-compose.yml + HEALTHCHECK.
 
-git pull first — there may be commits from an interactive session.
+STATE: Docker wave chunk 1 complete (2026-05-20).
+1190 pytest / 459 Vitest / 29 mobile jest — all green (1 pre-existing jsdom failure).
+test_rules_dsl.py and test_ha_integration.py excluded (pre-existing import errors).
+Chunks done: 1 (osascript SSH mode + configurable chat.db path).
+Chunks remaining: 2 (Dockerfile + compose + healthcheck), 3 (banner + port-bind error), 4 (docs).
 
-STATE: Phase 90 shipped (settings consolidation + content filter + MCP tier change).
-1409 pytest / 459 Vitest / 29 mobile jest — all green (1 pre-existing jsdom failure).
-mbair running v1778912535 (git+ssh), healthy.
-Public repo allenbina/chatwire: synced through Phase 77 (commit 21e947a).
-Phases 78–90 not yet synced.
+CHUNK 2 TASKS:
+1. Modify the existing Dockerfile:
+   - Add `openssh-client` and `curl` to the apt-get install line (needed for SSH +
+     HEALTHCHECK). Check current Dockerfile line numbers before editing.
+   - Update header comments: "What DOES NOT work" section — iMessage reading/sending
+     NOW works when CHATWIRE_OSASCRIPT_SSH is set + chat.db bind-mounted. Menu bar
+     toolbar remains unavailable.
+   - Document new env vars in header:
+       CHATWIRE_OSASCRIPT_SSH  SSH target (e.g. user@host.docker.internal)
+       CHATWIRE_CHAT_DB        Path to chat.db inside container (e.g. /data/chat.db)
+   - Add HEALTHCHECK before CMD:
+       HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
+         CMD curl -sf http://localhost:${WEB_PORT}/healthz || exit 1
+   - Check bridge.py's amain() to see if it starts the web server too. If bridge.py
+     starts the web integration (which runs uvicorn), use CMD ["python", "bridge.py"].
+     If not, keep the existing CMD ["python", "web/main.py"] or use a shell wrapper.
+     Read bridge.py before deciding.
 
-Settings accordion (7 sections): Self handles, Whitelist, Appearance, Notifications,
-Content Filter, Advanced (port/bind/proxy + API keys + image cache), Password.
-Core integrations hidden from Plugins page: content_filter (Settings built),
-mcp (Settings NOT yet built — see §4 and memory/project_chatwire_mcp_flesh_out.md).
+2. Create docker-compose.yml in repo root (see HANDOFF-docker.md §5 Chunk 2 for
+   exact content). Key points:
+   - image: ghcr.io/allenbina/chatwire:latest
+   - bind mounts: ~/.chatwire, ~/Library/Messages (ro), ~/.ssh/chatwire-docker key
+   - env: CHATWIRE_CHAT_DB, CHATWIRE_OSASCRIPT_SSH, WEB_PORT
+   - extra_hosts: host.docker.internal:host-gateway
+   - restart: unless-stopped
+   - Full prerequisite comments at the top
 
-COMPLETED IN PHASE 91:
-  1. Command palette (Cmd+K) — DONE
-  2. MCP Settings section (stdio transport + tool toggles + client snippets) — DONE
-  3. LQIP blur placeholders — DONE
+3. Add docker-compose.yml to .dockerignore (should not be copied into image).
 
-REMAINING ITEMS:
-  1. MCP HTTP/SSE transport (~150 lines backend, Settings UI toggle prepped)
-  2. Image perf Phase 3: MEDIA_BASE_URL env var, WebP output from sips
-  3. RC1 gate: security audit + tech debt audit (memory/project_chatwire_rc1_gate.md)
+No new Python tests needed for Dockerfile/compose (build + manual verification).
+Existing tests must still pass.
 
-Key blockers:
-  - Edit history popover (#59): mbair is macOS 12 — no date_edited column.
-  - PyPI plugin publishing: requires TWINE_TOKEN.
-  - Ghost bubble reply quote: regression needs re-examination with screenshot.
+Run: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q \
+       --ignore=tests/test_rules_dsl.py --ignore=tests/test_ha_integration.py
+All must pass before committing.
+Commit message: feat: Docker full-bridge support (compose + healthcheck)
 
-VISUAL QA NOTE: LockoutTopBanner, CooldownBanner icon, LockoutFooterNote,
-ChatPage header during lockout — require interactive mbair session.
+After committing: update HANDOFF.md §0 with what shipped, write §6 with the
+prompt for chunk 3 (startup banner + port-bind error handling). Commit HANDOFF updates.
 
-Run: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
-Run: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
-Run: npm --prefix /home/mediafront/git/chatwire-dev/packages/mobile test
-After frontend changes: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend run build
-Commit dist/ with source changes.
-All tests must pass before committing.
-
-DEPLOY (only needed if code changed):
-  ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install --no-cache-dir --force-reinstall --no-deps 'chatwire @ git+ssh://git@github.com-chatwire/allenbina/chatwire-dev.git@main'"
-  ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.web && /bin/launchctl kickstart -k gui/501/dev.chatwire.bridge"
-  ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
-
-After work — commit, push, deploy (if code changed), sync public repo, and notify:
-  curl -s -d "Phase NN complete — <summary>" ntfy.sh/p9SKpYzY70LlyK1N
-
-Public repo sync (when next code change ships):
-  rsync -a --checksum --exclude='dist/' --exclude='node_modules/' --exclude='__pycache__/' --exclude='.git/' --exclude='*.pyc' --exclude='*.egg-info/' /home/mediafront/git/chatwire-dev/ /tmp/chatwire-public/
-  git -C /tmp/chatwire-public checkout -- .gitignore
-  git -C /tmp/chatwire-public add -A && git -C /tmp/chatwire-public commit -m "..." && git -C /tmp/chatwire-public push origin main
-
-NOTE: Run pytest as: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q
-NOTE: npm test command works — use: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
-NOTE: Mobile jest: npm --prefix /home/mediafront/git/chatwire-dev/packages/mobile test
-NOTE: 1135 pytest / 459 Vitest / 29 mobile jest pass. 1 jsdom failure (App.test.tsx HTMLMediaElement.play — pre-existing, not a regression).
-NOTE: test_rules_dsl.py excluded from pytest (pre-existing ImportError from stashed automations module).
-NOTE: Tests mirror web/main.py helpers locally (never import web.main directly —
-  module-level side-effects and Python-3.10+ annotation syntax breaks on Python 3.8).
-NOTE: mbair is macOS 12.7.6 — date_edited column does not exist in chat.db there.
-NOTE: Python 3.8 on plinux — use nested with statements (not parenthesized form)
-  in test files. No walrus operator (:=), no match statements.
-NOTE: Use asyncio.run() in new test files (not asyncio.get_event_loop().run_until_complete).
-NOTE: When testing components that mock navigator.serviceWorker, set afterEach to
-  restore it to a no-op stub (not undefined) so component cleanup doesn't throw.
-NOTE: Mobile jest uses react@19 + react-test-renderer@19 (react-native 0.79 requires ^19).
-  Mobile jest mocks: use var (not const) for objects referenced in jest.mock factories
-  to avoid temporal-dead-zone issues with hoisting.
-NOTE: ExportDropdown test pattern — outside-click: fireEvent.mouseDown(document.body).
-  Link href assertions: use .toContain() not .toBe() since jsdom resolves relative hrefs.
-NOTE: LogsPage test patterns — virtualizer mock: vi.mock('@tanstack/react-virtual') returns
-  all items. Layout mock: vi.mock('../components/Layout') renders children directly.
-  EventSource mock: globalThis.EventSource = MockEventSource, captures lastEs instance.
-  Wrap SSE callbacks in act(). Export: spy document.createElement('a') + mock URL methods.
-NOTE: api.test.ts patterns — no component rendering. window.location mocked via
-  Object.defineProperty in beforeEach. vi.stubGlobal('fetch', vi.fn().mockResolvedValue(...))
-  for fetch mocks. URL param assertions: fetchMock.mock.calls[0][0].toContain('param=val').
-  POST body assertions: JSON.parse(fetchMock.mock.calls[0][1].body). FormData assertions:
-  fd.get('handle') / fd.get('guid') / fd.get('file').
-NOTE: useSSE test patterns — MockEventSource class with static instances array + helpers
-  simulateMessage(data) and simulateError(). vi.useFakeTimers() for reconnect timer control.
-  Set globalThis.EventSource = MockEventSource in beforeEach. enabled transitions tested
-  via renderHook initialProps + rerender.
-NOTE: useOnline test patterns — navigator.onLine override via Object.defineProperty with
-  configurable:true. Fire events via window.dispatchEvent(new Event('offline'|'online')).
-  Wrap dispatches in act().
-NOTE: usePinnedSettings test patterns — localStorage.clear() in beforeEach for isolation.
-  PINNABLE_LABELS is a named export; LS_KEY = 'chatwire-pinned-settings'. Test invalid/
-  non-array/null JSON to exercise load() catch branch.
-NOTE: useSounds test patterns — MockAudio class with static instances array; constructor
-  sets this.src = new URL(url, location.href).href to match browser absolute-URL behaviour.
-  globalThis.Audio = MockAudio in beforeEach. CRITICAL: ensureLoaded() creates BOTH
-  sentAudio and receivedAudio — instances[0]=sentAudio, instances[1]=receivedAudio after
-  any first play* call. configureSounds() in beforeEach resets config and nulls cache.
-  document.hidden via Object.defineProperty. play() rejection: set rejecting mock on
-  instance.play, call play function again, await Promise.resolve() to drain microtask.
-NOTE: PluginFrame test patterns — jsdom 25 gives iframe.contentWindow a real Window;
-  vi.spyOn(cw, 'postMessage') works directly. Dispatch messages with
-  new MessageEvent('message', { source: iframe.contentWindow, data }) wrapped in act().
-  register-css: assert document.querySelector('style[data-plugin-key="..."]').
-  beforeEach removes leftover style elements. fireEvent.load(iframe) triggers onLoad.
-NOTE: SlotRenderer test patterns — mock ./PluginFrame with a div exposing data-plugin-key,
-  data-src, data-slot, data-slot-props (JSON). makeComp(testId) renders data-props as JSON.
-  Error boundary: suppress console.error, check role="alert" textContent for plugin key.
-NOTE: StatsWidget test patterns — QueryClientProvider with retry:false. Loading state:
-  never-resolving Promise fetch mock, container.firstChild is null immediately.
-  Null checks (error/disabled): setTimeout(r, 50) to let react-query settle.
-  Rendered assertions: use waitFor. Progress bar: getByLabelText(/% sent/), check style.width.
-  Date ranges: for...of loop over cases array (not it.each) to avoid template literal issues.
-NOTE: PopoutPage test patterns — mock MessageList/ComposeBox with data-handle/data-is-group
-  divs. Mock useTheme.applyTheme, useSSE (vi.fn()), useChatStore (vi.fn() with selector).
-  Wrap MemoryRouter initialEntries + QueryClientProvider. Capture onEvent from
-  mockedUseSSE.mock.calls[last][0].onEvent; call inside act(). Spy qc.invalidateQueries
-  before renderPage() to assert cache invalidation.
-NOTE: SettingsPage test patterns — mock sonner/Layout/usePinnedSettings/useTheme/useSounds/
-  SlotRenderer/react-router-dom at module level. Pure functions (_formToApiRule,
-  _apiRuleToForm) need no React wrapping. AccentColorPicker: use getByLabelText exact
-  strings — 'Accent color hex value', 'Open color picker'. PasswordSection: use exact label
-  strings 'New password' and 'Confirm new password' (regex /new password/i matches both).
-  vi.spyOn(window, 'confirm') for handleClear guard. PasswordSection fetch: first call=GET
-  (query), second call=POST (mutation).
+NOTE: Python 3.8 on plinux. mbair is macOS 12.7.6.
+NOTE: test_ha_integration.py excluded — pre-existing ImportError (HAIntegration import).
+NOTE: test_rules_dsl.py excluded — pre-existing ImportError.
+NOTE: No push or deploy after committing — local commits only.
+NOTE: Working directory is /home/mediafront/git/chatwire-dev.
 ```

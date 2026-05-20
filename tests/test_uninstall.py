@@ -52,7 +52,7 @@ class TestUninstallScript:
 
     def test_contains_all_three_service_names(self):
         content = self._content()
-        for svc in ("bridge", "web", "keepawake"):
+        for svc in ("bridge", "web"):
             assert svc in content, f"service '{svc}' not mentioned in uninstall.sh"
 
     def test_contains_label_prefix(self):
@@ -166,13 +166,13 @@ class TestUninstallNoPurge:
     def test_no_purge_exits_zero(self, capsys):
         self._run_no_purge(capsys)
 
-    def test_no_purge_mentions_pipx(self, capsys):
+    def test_no_purge_mentions_install_method(self, capsys):
         out = self._run_no_purge(capsys)
-        assert "pipx" in out
+        assert "Detected install method:" in out
 
-    def test_no_purge_mentions_brew(self, capsys):
+    def test_no_purge_mentions_remove_command(self, capsys):
         out = self._run_no_purge(capsys)
-        assert "brew" in out
+        assert "To remove chatwire, run:" in out
 
     def test_no_purge_mentions_chatwire_dir(self, capsys):
         out = self._run_no_purge(capsys)
@@ -211,9 +211,9 @@ class TestDryRun:
         out = self._run_dry_run(capsys)
         assert "Logs" in out or "log" in out.lower() or ".jsonl" in out
 
-    def test_dry_run_mentions_pipx(self, capsys):
+    def test_dry_run_mentions_remove_command(self, capsys):
         out = self._run_dry_run(capsys)
-        assert "pipx" in out
+        assert "remove the package" in out.lower()
 
     def test_dry_run_mentions_launchctl(self, capsys):
         out = self._run_dry_run(capsys)

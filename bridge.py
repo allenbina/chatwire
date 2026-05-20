@@ -72,6 +72,10 @@ SELF_HANDLES = {
 
 POLL_INTERVAL_S = float(os.environ.get("POLL_INTERVAL_S", "2"))
 
+# Heartbeat file — written each poll iteration so the web server can report
+# bridge liveness. Contains a single unix timestamp string.
+_HEARTBEAT_FILE = Path.home() / ".chatwire" / "bridge_heartbeat"
+
 # Optional observer/debug log: when set, every relayed inbound message and
 # successful outbound send is appended as one JSONL line. Not touched by
 # normal operation; safe to `tail -f` from a separate SSH session.
@@ -121,6 +125,7 @@ def acquire_pid_lock(lock_path: Path = _PID_LOCK_PATH) -> None:
 
     lock_path.write_text(str(pid))
     atexit.register(release_pid_lock, lock_path)
+    log.info("PID lock acquired pid=%d path=%s", pid, lock_path)
 
 
 def release_pid_lock(lock_path: Path = _PID_LOCK_PATH) -> None:
@@ -664,6 +669,8 @@ async def _fan_out(
     if cfg is None:
         cfg = {}
 
+    log.debug("inbound fan-out: rowid=%s handle=%s integrations=%d", msg.rowid, msg.handle, len(integrations))
+
     # Resolve display name once; used by both notify and official paths.
     handle_lc = msg.handle.lower()
     display_name = contacts.get(handle_lc) or msg.handle
@@ -822,6 +829,16 @@ async def poll_loop(reader: ChatDBReader, integrations: list, conv_map: Conversa
                 await _fan_out(integrations, msg, conv_map, _contacts_ref, CFG)
         except Exception:
             log.exception("poll iteration failed; sleeping and retrying")
+
+        # Write heartbeat so /api/heartbeat can report bridge liveness.
+        try:
+            _HEARTBEAT_FILE.parent.mkdir(parents=True, exist_ok=True)
+            tmp = _HEARTBEAT_FILE.with_suffix(".tmp")
+            tmp.write_text(str(time.time()))
+            tmp.replace(_HEARTBEAT_FILE)
+        except Exception:
+            pass  # best-effort; don't crash the poll loop
+
         await asyncio.sleep(POLL_INTERVAL_S)
 
 
@@ -904,8 +921,26 @@ async def amain() -> None:
             "~/.chatwire/config.json."
         )
 
-    log.info("starting; integrations=%s relay=%s",
-             [i.NAME for i in integrations], sorted(relay_handles()))
+    # -- startup banner (visible in docker logs) --
+    import _version  # noqa: PLC0415
+    _ssh_target = os.environ.get("CHATWIRE_OSASCRIPT_SSH")
+    _web_port = os.environ.get("WEB_PORT", "8723")
+    _plugin_names = ", ".join(i.NAME for i in integrations) or "none"
+    from chat_db import CHAT_DB as _banner_chat_db  # noqa: PLC0415
+    log.info(
+        "chatwire v%s starting\n"
+        "  mode:     %s\n"
+        "  web:      http://0.0.0.0:%s\n"
+        "  chat.db:  %s\n"
+        "  ssh:      %s\n"
+        "  plugins:  %s",
+        _version.__version__,
+        "docker (SSH)" if _ssh_target else "native",
+        _web_port,
+        _banner_chat_db,
+        _ssh_target or "n/a",
+        _plugin_names,
+    )
     _ls.info("bridge", f"bridge started — integrations: {[i.NAME for i in integrations]}")
 
     # Wire the contacts dict into the module-level reference so poll_loop's
@@ -928,6 +963,7 @@ async def amain() -> None:
                 start_ctx = SandboxedContext(ctx, tier, conv_map, plugin_name=name, logs_visible=logs_visible)
             await integ.start(start_ctx)
             started.append(integ)
+            log.info("integration started: %s (tier=%s)", name, tier)
         await poll_loop(reader, integrations, conv_map)
     finally:
         _ls.info("bridge", "bridge shutting down")

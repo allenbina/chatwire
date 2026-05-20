@@ -205,7 +205,7 @@ def test_existing_config_rerun(monkeypatch, tmp_path):
     # Pre-create config
     _cfg.CONFIG_PATH.write_text('{"version": 4}')
 
-    inputs = iter(["y", "+15559999999"])
+    inputs = iter(["y", "+15559999999", "n"])  # existing? yes; handles; update check? no
     monkeypatch.setattr("builtins.input", lambda prompt: next(inputs))
     monkeypatch.setattr("sys.platform", "linux")
 

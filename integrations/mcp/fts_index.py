@@ -61,7 +61,7 @@ def _sync(index_conn: sqlite3.Connection, chat_db: Path) -> int:
     last_rowid = row[0] if row else 0
 
     # Open chat.db read-only
-    src = sqlite3.connect(f"file:{chat_db}?mode=ro", uri=True)
+    src = sqlite3.connect(f"file:{chat_db}?mode=ro", uri=True)  # noqa: thread-safe
     try:
         rows = src.execute(
             "SELECT m.ROWID, COALESCE(h.id, ''), m.is_from_me, m.date, m.text "
@@ -94,12 +94,16 @@ def search(query: str, chat_db: Path, handle: str = "", limit: int = 100) -> lis
     """Search messages using FTS5 MATCH. Syncs index first if needed.
 
     Returns list of {rowid, date, from_me, text, handle} dicts.
+
+    The FTS5 table uses content='' (contentless) which stores UNINDEXED columns
+    (rowid_orig, handle, is_from_me, date_val) but does NOT store the indexed
+    text column.  We JOIN back to chat.db via ATTACH to retrieve the actual text.
     """
     with _lock:
         db_path = _index_db_path()
         db_path.parent.mkdir(parents=True, exist_ok=True)
 
-        conn = sqlite3.connect(str(db_path))
+        conn = sqlite3.connect(str(db_path), check_same_thread=False)
         try:
             _ensure_schema(conn)
             _sync(conn, chat_db)
@@ -109,21 +113,30 @@ def search(query: str, chat_db: Path, handle: str = "", limit: int = 100) -> lis
             safe_query = query.replace('"', '""')
             fts_query = f'"{safe_query}"'
 
-            if handle:
-                sql = (
-                    "SELECT rowid_orig, date_val, is_from_me, text, handle "
-                    "FROM fts_messages WHERE fts_messages MATCH ? "
-                    "AND lower(handle) = lower(?) "
-                    "ORDER BY rowid_orig DESC LIMIT ?"
-                )
-                rows = conn.execute(sql, (fts_query, handle, limit)).fetchall()
-            else:
-                sql = (
-                    "SELECT rowid_orig, date_val, is_from_me, text, handle "
-                    "FROM fts_messages WHERE fts_messages MATCH ? "
-                    "ORDER BY rowid_orig DESC LIMIT ?"
-                )
-                rows = conn.execute(sql, (fts_query, limit)).fetchall()
+            # Attach chat.db read-only so we can JOIN to retrieve the stored text
+            conn.execute(f"ATTACH DATABASE 'file:{chat_db}?mode=ro' AS chatdb")
+            try:
+                if handle:
+                    sql = (
+                        "SELECT f.rowid_orig, f.date_val, f.is_from_me, m.text, f.handle "
+                        "FROM fts_messages f "
+                        "JOIN chatdb.message m ON m.ROWID = f.rowid_orig "
+                        "WHERE fts_messages MATCH ? "
+                        "AND lower(f.handle) = lower(?) "
+                        "ORDER BY f.rowid_orig DESC LIMIT ?"
+                    )
+                    rows = conn.execute(sql, (fts_query, handle, limit)).fetchall()
+                else:
+                    sql = (
+                        "SELECT f.rowid_orig, f.date_val, f.is_from_me, m.text, f.handle "
+                        "FROM fts_messages f "
+                        "JOIN chatdb.message m ON m.ROWID = f.rowid_orig "
+                        "WHERE fts_messages MATCH ? "
+                        "ORDER BY f.rowid_orig DESC LIMIT ?"
+                    )
+                    rows = conn.execute(sql, (fts_query, limit)).fetchall()
+            finally:
+                conn.execute("DETACH DATABASE chatdb")
         finally:
             conn.close()
 

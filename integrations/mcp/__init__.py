@@ -404,7 +404,7 @@ def tool_search_messages(query: str, handle: str = "") -> dict:
     # Apply contact filter
     results = []
     for row in raw_results:
-        if allowed is not None and row["handle"].lower() not in allowed:
+        if allowed is not None and (row["handle"] or "").lower() not in allowed:
             continue
         results.append(row)
 
@@ -415,7 +415,7 @@ def _search_like_fallback(query: str, db: Path, handle: str = "") -> list[dict]:
     """Fallback LIKE search when FTS5 is unavailable."""
     results: list[dict] = []
     try:
-        conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+        conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True, check_same_thread=False)
         try:
             like = f"%{query}%"
             if handle:
@@ -515,12 +515,12 @@ def tool_get_status() -> dict:
         "confirmation_mode": mcp.get("confirmation_mode", "never"),
         "rate_limit": {
             "tokens_remaining": round(_rate_bucket._tokens, 1),
-            "capacity": _rate_bucket._capacity,
+            "capacity": _rate_bucket._rate,
         },
         "fuse": {
             "step": _fuse._step,
-            "is_active": _fuse.is_active(),
-            "cooldown_remaining_s": max(0, round(_fuse.remaining_s(), 1)),
+            "is_active": _fuse.status().get("locked", False),
+            "cooldown_remaining_s": max(0, round(_fuse.status().get("cooldown_remaining_s") or 0, 1)),
         },
         "pending_confirmations": len(_PENDING_SENDS),
         "granted_scopes": list(_granted_scopes()),
@@ -868,7 +868,55 @@ def run_stdio_server(read_only: bool = False) -> None:
 # ---------------------------------------------------------------------------
 
 class McpIntegration:
-    """Registers the MCP integration with the bridge."""
+    """Model Context Protocol (MCP) integration -- expose chatwire as tools for LLM agents.
+
+    Registers the MCP server endpoint with the bridge.  The actual tool server
+    is started separately via ``chatwire mcp`` (stdio transport) or via the
+    HTTP/SSE endpoint in ``web/mcp_sse.py``.  This class itself is passive:
+    ``start()`` logs readiness and ``on_inbound()`` is a no-op (the MCP tools
+    read chat.db directly rather than receiving pushed events).
+
+    Tools (10):
+        **mcp:read** scope:
+            ``read_messages`` -- recent messages for a 1:1 conversation.
+            ``list_conversations`` -- active conversations with last-message preview.
+            ``search_messages`` -- FTS5 full-text search across message history.
+            ``get_unread_summary`` -- conversations with unread messages.
+
+        **mcp:send** scope:
+            ``send_message`` -- send an iMessage to a handle (with anti-spam guards).
+            ``send_message_to_group`` -- send to a group chat via its GUID.
+            ``confirm_send`` -- approve a queued send (see confirmation flow below).
+
+        **mcp:contacts** scope:
+            ``resolve_contact`` -- fuzzy-match a display name to a handle.
+
+        **mcp:meta** scope:
+            ``get_status`` -- bridge health, rate-limit state, fuse state, settings.
+            ``draft_message`` -- dry-run preview of a send (no side effects).
+
+    Scopes (4):
+        ``mcp:read`` -- read messages and conversation lists.
+        ``mcp:send`` -- send iMessages (may require confirmation).
+        ``mcp:contacts`` -- look up contacts by name.
+        ``mcp:meta`` -- read bridge status and draft previews.
+
+        Default granted scopes: ``mcp:read``, ``mcp:contacts``, ``mcp:meta``.
+        Pass ``--read-only`` to ``chatwire mcp`` to revoke ``mcp:send``.
+
+    Confirmation flow:
+        When ``confirmation_mode`` is ``"always"`` (or ``"contacts_only"`` for
+        handles outside ``send_allowed_contacts``), ``send_message`` returns
+        ``status="pending_confirmation"`` with a ``confirmation_id`` instead of
+        sending immediately.  The caller must then invoke ``confirm_send`` with
+        that ID within 5 minutes.  Expired confirmations are silently discarded.
+
+    Settings:
+        enabled (bool): Enable the MCP integration (default: ``false``).
+
+    Tier:
+        core -- built-in component; bypasses sandboxing.
+    """
 
     NAME = "mcp"
     TIER = "core"

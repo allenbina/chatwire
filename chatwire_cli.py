@@ -42,6 +42,76 @@ TEMPLATE_DIR = Path(__file__).resolve().parent / "templates" / "launchd"
 PLIST_NAMES = ("bridge", "web")
 
 
+# ---------------------------------------------------------------------------
+# Install-method detection
+# ---------------------------------------------------------------------------
+
+def detect_install_method() -> str:
+    """Detect how chatwire was installed.
+
+    Returns one of: 'pipx', 'uv', 'brew', 'standalone', 'dev'.
+    """
+    exe = sys.executable
+    if "/pipx/venvs/" in exe or "\\pipx\\venvs\\" in exe:
+        return "pipx"
+    if "/uv/tools/" in exe or "/.local/share/uv/" in exe:
+        return "uv"
+    if "/Cellar/" in exe or "/homebrew/" in exe.lower():
+        return "brew"
+    if os.environ.get("PYAPP"):
+        return "standalone"
+    return "dev"
+
+
+def check_duplicate_installs() -> list:
+    """Return paths of other chatwire binaries on PATH (excluding current).
+
+    Also detects orphaned pipx/uv venvs whose symlinks have been overwritten
+    by another install method (e.g. uv --force over pipx).
+
+    An empty list means no duplicates found.
+    """
+    current = shutil.which("chatwire")
+    current_real = os.path.realpath(current) if current else None
+    dupes = []
+    # 1. Scan PATH for multiple chatwire binaries
+    for d in os.environ.get("PATH", "").split(os.pathsep):
+        candidate = os.path.join(d, "chatwire")
+        if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            real = os.path.realpath(candidate)
+            if real != current_real and candidate not in dupes:
+                dupes.append(candidate)
+    # 2. Check for orphaned venvs (installed but symlink overwritten)
+    home = Path.home()
+    orphan_paths = [
+        home / ".local" / "pipx" / "venvs" / "chatwire" / "bin" / "chatwire",
+        home / ".local" / "share" / "uv" / "tools" / "chatwire" / "bin" / "chatwire",
+    ]
+    for venv_bin in orphan_paths:
+        if venv_bin.is_file():
+            venv_real = str(venv_bin.resolve())
+            if venv_real != current_real and venv_real not in dupes:
+                dupes.append(f"{venv_bin} (orphaned — not on PATH)")
+    return dupes
+
+
+UNINSTALL_COMMANDS = {
+    "pipx": "pipx uninstall chatwire",
+    "uv": "uv tool uninstall chatwire",
+    "brew": "brew uninstall chatwire && brew untap allenbina/chatwire",
+    "standalone": "Drag Chatwire.app from /Applications to Trash",
+    "dev": "Remove the source directory and any PATH entries",
+}
+
+UPGRADE_COMMANDS = {
+    "pipx": "pipx upgrade chatwire",
+    "uv": "uv tool upgrade chatwire",
+    "brew": "brew upgrade chatwire",
+    "standalone": "Download the latest .dmg from the releases page",
+    "dev": "git pull",
+}
+
+
 def _require_macos() -> None:
     if sys.platform != "darwin":
         sys.exit("chatwire runs on macOS only (the bridge needs chat.db + AppleScript).")
@@ -240,13 +310,20 @@ def cmd_init(args: argparse.Namespace) -> int:
 
     # 1. Check for existing config
     if config.CONFIG_PATH.exists():
-        ans = input("Config already exists. Re-run setup? [y/N] ").strip().lower()
+        try:
+            ans = input("Config already exists. Re-run setup? [y/N] ").strip().lower()
+        except EOFError:
+            ans = "n"
         if ans != "y":
             print("Aborted.")
             return 0
 
     # 2. Prompt for self handles
-    raw = input("Enter your phone number(s) or Apple ID email(s), comma-separated: ").strip()
+    try:
+        raw = input("Enter your phone number(s) or Apple ID email(s), comma-separated: ").strip()
+    except EOFError:
+        print("Error: no input provided (stdin closed).", file=sys.stderr)
+        return 1
     if not raw:
         print("Error: at least one handle is required.", file=sys.stderr)
         return 1
@@ -263,12 +340,24 @@ def cmd_init(args: argparse.Namespace) -> int:
         vapid_private = ""
         vapid_public = ""
 
-    # 4. Build and write config
+    # 4. Ask about update checks (default No)
+    print()
+    print("Check for updates? chatwire will check PyPI once per day for new versions.")
+    try:
+        update_ans = input("Enable update check? [y/N] ").strip().lower()
+    except EOFError:
+        update_ans = "n"
+    update_check_enabled = update_ans in ("y", "yes")
+
+    # 5. Build and write config
+    method = detect_install_method()
     cfg = {
         "version": config.CURRENT_VERSION,
         "self_handles": self_handles,
+        "install_method": method,
         "web": {
             "port": 8723,
+            "update_check": update_check_enabled,
             "vapid": {
                 "private": vapid_private,
                 "public": vapid_public,
@@ -278,10 +367,18 @@ def cmd_init(args: argparse.Namespace) -> int:
     }
     config.save_config(cfg)
     print(f"Config written to {config.CONFIG_PATH}")
+    print(f"Install method detected: {method}")
+    if update_check_enabled:
+        print("Update checks: enabled (daily PyPI check)")
+    else:
+        print("Update checks: disabled (change in Settings > Advanced)")
 
-    # 5. Offer to install launchd agents (macOS only)
+    # 6. Offer to install launchd agents (macOS only)
     if sys.platform == "darwin":
-        agent_ans = input("Install launchd agents now? [Y/n] ").strip().lower()
+        try:
+            agent_ans = input("Install launchd agents now? [Y/n] ").strip().lower()
+        except EOFError:
+            agent_ans = "y"
         if agent_ans in ("", "y", "yes"):
             # Build a minimal namespace matching what cmd_install_agents expects
             agent_args = argparse.Namespace(
@@ -304,7 +401,16 @@ def cmd_init(args: argparse.Namespace) -> int:
         print("wire, or chatwire. We recommend Amphetamine (free, Mac App Store):")
         print("https://apps.apple.com/app/amphetamine/id937984704")
 
-    # 6. Final instructions
+    # 7. Duplicate-install warning
+    dupes = check_duplicate_installs()
+    if dupes:
+        print()
+        print("Warning: chatwire found at multiple locations:")
+        for d in dupes:
+            print(f"  {d}")
+        print("This may cause version conflicts.")
+
+    # 8. Final instructions
     print()
     print("Run `chatwire doctor` to verify your setup.")
     print("Web UI will be available at http://localhost:8723 once services start.")
@@ -447,7 +553,24 @@ def run_doctor_checks() -> dict:
             "detail": "not found — install with `pip install pipx` or `brew install pipx`",
         })
 
-    # 6. sips available (non-critical, macOS-only)
+    # 6. Install method
+    method = detect_install_method()
+    checks.append({
+        "label": "Install method",
+        "status": "ok",
+        "detail": f"{method} (upgrade: {UPGRADE_COMMANDS.get(method, 'unknown')})",
+    })
+
+    # 7. Duplicate installs
+    dupes = check_duplicate_installs()
+    if dupes:
+        checks.append({
+            "label": "Duplicate installs",
+            "status": "warn",
+            "detail": "chatwire also found at: " + ", ".join(dupes),
+        })
+
+    # 8. sips available (non-critical, macOS-only)
     sips_path = shutil.which("sips")
     if sips_path:
         checks.append({"label": "sips", "status": "ok", "detail": sips_path})
@@ -581,12 +704,14 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
 
     if not purge:
         # Non-destructive: just print removal instructions.
-        print("To remove chatwire, run:")
-        print("  pipx uninstall chatwire")
-        print("  — or —")
-        print("  brew uninstall chatwire")
+        method = detect_install_method()
+        remove_cmd = UNINSTALL_COMMANDS.get(method, "pipx uninstall chatwire")
+        print(f"Detected install method: {method}")
         print()
-        print(f"Config and data at ~/.chatwire/ is preserved.")
+        print("To remove chatwire, run:")
+        print(f"  {remove_cmd}")
+        print()
+        print("Config and data at ~/.chatwire/ is preserved.")
         print("To also remove config and data interactively, run:")
         print("  chatwire uninstall --purge")
         return 0
@@ -672,16 +797,16 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
         print("  Third-party plugin packages:")
         print("    None detected.")
     print()
-    print("  To remove the package itself:")
-    print("    pipx uninstall chatwire")
-    print("    — or —")
-    print("    brew uninstall chatwire")
+    method = detect_install_method()
+    remove_cmd = UNINSTALL_COMMANDS.get(method, "pipx uninstall chatwire")
+    print(f"  To remove the package itself ({method}):")
+    print(f"    {remove_cmd}")
     print()
     print("=" * 59)
     print()
 
     if not dry:
-        print("Done. Run `pipx uninstall chatwire` or `brew uninstall chatwire` to remove the package.")
+        print(f"Done. Run `{remove_cmd}` to remove the package.")
     return 0
 
 
@@ -694,6 +819,7 @@ def cmd_status(args: argparse.Namespace) -> int:
     label_prefix = getattr(args, "label_prefix", DEFAULT_LABEL_PREFIX)
 
     print(f"chatwire {_version.__version__}")
+    print(f"Install: {detect_install_method()}")
     print()
 
     # Config and port
@@ -730,6 +856,205 @@ def cmd_status(args: argparse.Namespace) -> int:
 
     print()
     return 0
+
+
+def cmd_plugin(args: argparse.Namespace) -> int:
+    """Manage plugins: install, remove, list, update."""
+    action = getattr(args, "plugin_action", None)
+    if not action:
+        print("Usage: chatwire plugin {install,remove,list,update}")
+        return 1
+
+    if action == "install":
+        return _plugin_install(args)
+    elif action == "remove":
+        return _plugin_remove(args)
+    elif action == "list":
+        return _plugin_list(args)
+    elif action == "update":
+        return _plugin_update(args)
+    return 1
+
+
+def _plugin_install(args: argparse.Namespace) -> int:
+    """Install a plugin from PyPI, zip, or git URL."""
+    import asyncio
+    from web.plugin_installer import PluginInstaller, detect_source_type
+
+    source = args.source
+    source_type = detect_source_type(source)
+    update_policy = getattr(args, "update_policy", "manual")
+
+    installer = PluginInstaller()
+
+    async def _run():
+        if source_type == "zip":
+            print(f"Installing from zip: {source}")
+            return await installer.install_from_zip(Path(source))
+        elif source_type == "git":
+            print(f"Installing from git: {source} (update_policy={update_policy})")
+            return await installer.install_from_git(source, update_policy)
+        else:
+            print(f"Installing from PyPI: {source}")
+            return await installer.install_from_pypi(source)
+
+    try:
+        info = asyncio.run(_run())
+        print(f"Installed: {info.name} {info.version or ''} (source={info.install_source})")
+        return 0
+    except (ValueError, RuntimeError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+
+
+def _plugin_remove(args: argparse.Namespace) -> int:
+    """Uninstall a plugin."""
+    import asyncio
+    from web.plugin_installer import PluginInstaller
+
+    name = args.name
+    purge = getattr(args, "purge", False)
+
+    installer = PluginInstaller()
+
+    try:
+        asyncio.run(installer.uninstall(name, purge=purge))
+        msg = f"Removed: {name}"
+        if purge:
+            msg += " (config and state purged)"
+        print(msg)
+        return 0
+    except RuntimeError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+
+
+def _plugin_list(args: argparse.Namespace) -> int:
+    """List installed plugins with source, version, tier, health."""
+    import importlib.metadata
+    from web.plugin_installer import PluginInstaller
+
+    installer = PluginInstaller()
+    plugins = []
+
+    # Discover via entry points.
+    try:
+        eps = importlib.metadata.entry_points(group="chatwire.integrations")
+    except Exception:
+        eps = []
+    for ep in eps:
+        try:
+            cls = ep.load()
+            dist = getattr(ep, "dist", None)
+            dist_name = dist.metadata["Name"] if dist else ep.name
+            version = dist.version if dist else None
+            name = getattr(cls, "NAME", ep.name)
+            tier = getattr(cls, "TIER", "core")
+            meta = installer.get_install_metadata(name)
+            source = meta.get("install_source", "pypi") if meta else "pypi"
+            plugins.append({
+                "name": name,
+                "version": version or "?",
+                "tier": tier,
+                "source": source,
+                "dist_name": dist_name,
+            })
+        except Exception:
+            pass
+
+    # Also check themes.
+    try:
+        eps_themes = importlib.metadata.entry_points(group="chatwire.themes")
+    except Exception:
+        eps_themes = []
+    for ep in eps_themes:
+        try:
+            dist = getattr(ep, "dist", None)
+            dist_name = dist.metadata["Name"] if dist else ep.name
+            version = dist.version if dist else None
+            plugins.append({
+                "name": ep.name,
+                "version": version or "?",
+                "tier": "theme",
+                "source": "pypi",
+                "dist_name": dist_name,
+            })
+        except Exception:
+            pass
+
+    if not plugins:
+        print("No plugins installed.")
+        return 0
+
+    # Print table.
+    print(f"{'Name':<30s} {'Version':<12s} {'Tier':<10s} {'Source':<8s}")
+    print("-" * 64)
+    for p in sorted(plugins, key=lambda x: x["name"]):
+        print(f"{p['name']:<30s} {p['version']:<12s} {p['tier']:<10s} {p['source']:<8s}")
+    return 0
+
+
+def _plugin_update(args: argparse.Namespace) -> int:
+    """Update a specific plugin or all updatable git plugins."""
+    import asyncio
+    from web.plugin_installer import PluginInstaller
+
+    name = getattr(args, "name", None)
+    installer = PluginInstaller()
+
+    if name:
+        # Update a specific plugin.
+        meta = installer.get_install_metadata(name)
+        if not meta:
+            print(f"No install metadata for {name}. Trying PyPI upgrade...")
+            try:
+                info = asyncio.run(installer.install_from_pypi(f"{name} --upgrade"))
+                print(f"Updated: {name}")
+                return 0
+            except Exception as exc:
+                print(f"Error: {exc}", file=sys.stderr)
+                return 1
+
+        source = meta.get("install_source", "pypi")
+        if source == "git":
+            url = meta.get("install_url")
+            if not url:
+                print(f"Error: no git URL stored for {name}", file=sys.stderr)
+                return 1
+            try:
+                info = asyncio.run(
+                    installer.install_from_git(url, meta.get("update_policy", "manual"))
+                )
+                print(f"Updated: {info.name} {info.version or ''}")
+                return 0
+            except Exception as exc:
+                print(f"Error: {exc}", file=sys.stderr)
+                return 1
+        else:
+            # PyPI upgrade.
+            pip = installer._get_venv_pip()
+            r = subprocess.run(
+                [pip, "install", "--upgrade", name],
+                capture_output=True, text=True, timeout=120,
+            )
+            if r.returncode != 0:
+                print(f"Error: {(r.stderr or r.stdout)[:500]}", file=sys.stderr)
+                return 1
+            print(f"Updated: {name}")
+            return 0
+    else:
+        # Update all git plugins with non-manual policy.
+        try:
+            updated = asyncio.run(installer.update_git_plugins())
+            if not updated:
+                print("No git plugins with auto-update policy found.")
+            else:
+                for info in updated:
+                    print(f"Updated: {info.name} {info.version or ''}")
+            return 0
+        except Exception as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 1
 
 
 def cmd_mcp(args: argparse.Namespace) -> int:
@@ -837,6 +1162,33 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("status", help="show installation summary (version, config, agents, plugins)")
     sp.add_argument("--label-prefix", default=DEFAULT_LABEL_PREFIX)
     sp.set_defaults(func=cmd_status)
+
+    # Plugin management subcommands
+    plugin_sp = sub.add_parser("plugin", help="manage plugins (install/remove/list/update)")
+    plugin_sp.set_defaults(func=cmd_plugin)
+    plugin_sub = plugin_sp.add_subparsers(dest="plugin_action")
+
+    pi = plugin_sub.add_parser("install", help="install a plugin from PyPI, zip, or git URL")
+    pi.add_argument("source", help="package name, .zip file path, or git URL")
+    pi.add_argument(
+        "--update-policy",
+        choices=("manual", "startup", "daily"),
+        default="manual",
+        help="update policy for git-installed plugins (default: manual)",
+    )
+
+    pr = plugin_sub.add_parser("remove", help="uninstall a plugin")
+    pr.add_argument("name", help="plugin/package name to remove")
+    pr.add_argument(
+        "--purge",
+        action="store_true",
+        help="also remove config and state files",
+    )
+
+    plugin_sub.add_parser("list", help="list installed plugins")
+
+    pu = plugin_sub.add_parser("update", help="update a plugin or all auto-update plugins")
+    pu.add_argument("name", nargs="?", default=None, help="plugin name (omit for all)")
 
     sp = sub.add_parser(
         "mcp",

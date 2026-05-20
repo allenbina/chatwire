@@ -3,6 +3,14 @@
 All notable changes to chatwire are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.15.0]
+
+### Fixed
+- **Reaction panel viewport overflow**: Popover now uses the message scroll
+  container as its collision boundary instead of the viewport, preventing the
+  panel from rendering outside the visible message area when near the top or
+  bottom of the list.
+
 ## [Unreleased]
 
 ### Added

@@ -1,0 +1,54 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  python-tests:
+    name: Python tests
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -e ".[dev]"
+
+      - name: Lint sqlite3.connect() thread safety
+        run: |
+          UNGUARDED=$(grep -rn 'sqlite3.connect(' --include='*.py' . \
+            | grep -v 'check_same_thread' \
+            | grep -v '# noqa: thread-safe' \
+            | grep -v node_modules \
+            | grep -v __pycache__ || true)
+          if [ -n "$UNGUARDED" ]; then
+            echo "ERROR: Unguarded sqlite3.connect() calls found:"
+            echo "$UNGUARDED"
+            exit 1
+          fi
+
+      - name: Run pytest
+        run: python -m pytest tests/ -x --tb=short
+
+  frontend-tests:
+    name: Frontend tests
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        working-directory: web/frontend
+        run: npm ci
+
+      - name: Run vitest
+        working-directory: web/frontend
+        run: npx vitest run

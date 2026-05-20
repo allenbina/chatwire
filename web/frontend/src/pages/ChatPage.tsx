@@ -10,6 +10,7 @@
  * MessageList and ComposeBox so they route API calls correctly.
  */
 import { useParams, Navigate, useNavigate, Link } from 'react-router-dom'
+import { toast } from 'sonner'
 import { ChevronLeft } from 'lucide-react'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { useQueryClient, useQuery } from '@tanstack/react-query'
@@ -63,7 +64,8 @@ function EmptyState() {
  * renders the full-screen conversations list at `/` instead.
  */
 function AutoRedirect() {
-  const isMobile = typeof window !== 'undefined' && window.innerWidth < 768
+  // Match Tailwind's md: breakpoint (768px) — used to skip auto-redirect on mobile
+  const isMobile = typeof window !== 'undefined' && !window.matchMedia('(min-width: 768px)').matches
 
   const { data: conversations, isLoading } = useQuery({
     queryKey: ['conversations'],
@@ -248,6 +250,16 @@ function ActiveConversation({ slugParam }: { slugParam: string }) {
         playReceivedSound()
       }
       qc.invalidateQueries({ queryKey: ['conversations'] })
+    },
+    onReconnect: (outageSeconds) => {
+      if (outageSeconds > 10) {
+        // Invalidate conversations to pick up anything missed
+        qc.invalidateQueries({ queryKey: ['conversations'] })
+        qc.invalidateQueries({ queryKey: ['messages', handle] })
+        const mins = Math.round(outageSeconds / 60)
+        const duration = mins >= 1 ? `${mins} minute${mins === 1 ? '' : 's'}` : `${Math.round(outageSeconds)} seconds`
+        toast.info(`Reconnected — checking for messages missed during ${duration} offline`)
+      }
     },
   })
 

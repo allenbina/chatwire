@@ -238,6 +238,7 @@ def save_config(cfg: dict) -> None:
     tmp.write_text(json.dumps(cfg, indent=2, sort_keys=True))
     os.chmod(tmp, stat.S_IRUSR | stat.S_IWUSR)
     tmp.replace(CONFIG_PATH)
+    log.info("config saved to %s", CONFIG_PATH)
 
 
 def migrate_state_dir() -> list[str]:

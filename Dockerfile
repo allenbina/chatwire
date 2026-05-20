@@ -13,32 +13,36 @@ RUN npm run build
 # ─────────────────────────────────────────────────────────────────────────────
 # Stage 2: Runtime image
 #
-# chatwire is an iMessage bridge designed for macOS. Inside Docker the
-# iMessage read/send features are unavailable (no chat.db, no AppleScript).
-# What DOES work in this image:
+# chatwire is an iMessage bridge designed for macOS. This image supports
+# two modes:
+#
+# 1. Full bridge (recommended): Set CHATWIRE_OSASCRIPT_SSH and bind-mount
+#    chat.db from the macOS host. iMessage reading AND sending work via
+#    SSH to the host for osascript calls.
+#
+# 2. Web-only: Without CHATWIRE_OSASCRIPT_SSH, the image serves the
+#    dashboard only (same as before).
+#
+# What works in full-bridge mode:
 #   ✓ Web dashboard + React SPA (served from /app)
 #   ✓ REST API (api/v1/*)
 #   ✓ SSE live-update stream (tails a mounted mirror.jsonl)
 #   ✓ Push-notification subscription endpoint
 #   ✓ Healthz probe (/healthz)
+#   ✓ Reading chat.db          (bind-mounted from macOS host)
+#   ✓ Sending iMessages        (via SSH osascript to macOS host)
 #
-# What DOES NOT work (macOS only):
-#   ✗ Reading chat.db          (requires Full Disk Access on macOS)
-#   ✗ Sending iMessages        (requires AppleScript + Messages.app)
+# What DOES NOT work in Docker:
 #   ✗ macOS menu-bar toolbar   (rumps, PyObjC)
 #
-# Typical Docker use-cases:
-#   - Dashboard-only view on a Linux host that mounts a shared ~/.chatwire/
-#     over NFS or sshfs from an mbair running the bridge natively.
-#   - CI smoke-tests and integration tests.
-#   - Self-hosted demo / dev environments.
-#
 # Runtime environment variables (all optional):
-#   WEB_PORT=8723           Override the listening port.
-#   SELF_HANDLES            Comma-separated iMessage handles to treat as self.
-#   TG_BOT_TOKEN            Telegram bot token (enables Telegram relay).
-#   TG_CHAT_ID              Telegram chat/group ID.
-#   WEB_SECRET_KEY          HMAC secret for session cookies.
+#   WEB_PORT=8723              Override the listening port.
+#   SELF_HANDLES               Comma-separated iMessage handles to treat as self.
+#   TG_BOT_TOKEN               Telegram bot token (enables Telegram relay).
+#   TG_CHAT_ID                 Telegram chat/group ID.
+#   WEB_SECRET_KEY             HMAC secret for session cookies.
+#   CHATWIRE_OSASCRIPT_SSH     SSH target for osascript (e.g. user@host.docker.internal)
+#   CHATWIRE_CHAT_DB           Path to chat.db inside container (e.g. /data/messages/chat.db)
 #
 # State / config is read from ~/.chatwire (i.e. /root/.chatwire when running
 # as root, the default). Mount a host directory there to persist state or to
@@ -52,6 +56,8 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends \
         gcc \
         libffi-dev \
+        openssh-client \
+        curl \
     && rm -rf /var/lib/apt/lists/*
 
 # Install Python runtime dependencies.
@@ -77,4 +83,11 @@ COPY --from=frontend-builder /build/dist/ web/frontend/dist/
 EXPOSE 8723
 ENV WEB_PORT=8723
 
-CMD ["python", "web/main.py"]
+COPY docker-entrypoint.sh /usr/local/bin/
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+ENTRYPOINT ["docker-entrypoint.sh"]
+
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
+  CMD curl -sf http://localhost:${WEB_PORT}/healthz || exit 1
+
+CMD ["python", "bridge.py"]

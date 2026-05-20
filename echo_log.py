@@ -27,7 +27,7 @@ def register(handle: str, kind: str, body: str | None = None) -> None:
         with LOG.open("a", encoding="utf-8") as f:
             f.write(json.dumps(entry, ensure_ascii=False) + "\n")
     except Exception:
-        pass  # never let the echo log break sending
+        pass  # intentional: echo log must never crash the send path
 
 
 def seen_recently(handle: str, kind: str, body: str | None = None,
@@ -40,7 +40,7 @@ def seen_recently(handle: str, kind: str, body: str | None = None,
     try:
         with LOG.open("r", encoding="utf-8") as f:
             lines = f.readlines()[-TAIL_LINES:]
-    except Exception:
+    except Exception:  # intentional: echo log must never crash the send path
         return False
     for line in lines:
         try:

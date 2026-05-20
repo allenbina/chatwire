@@ -26,10 +26,13 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import logging
 import secrets
 import time
 from collections import deque
 from typing import Optional
+
+log = logging.getLogger("chatwire.auth")
 
 PBKDF2_ROUNDS = 200_000
 SESSION_TTL_S = 30 * 86_400
@@ -58,6 +61,7 @@ _PUBLIC_PATHS = frozenset({
     "/login",                 # React login page (SPA route) — must load without a cookie
     "/manifest.webmanifest",  # PWA manifest
     "/api/ui/auth/login",     # React login JSON endpoint — must be reachable without a cookie
+    "/api/ui/auth/csrf-token", # CSRF token fetch — needed before first POST
 })
 _PUBLIC_PREFIXES = (
     "/static/",
@@ -270,13 +274,56 @@ class LoginRateLimiter:
         cur = time.time() if now is None else now
         attempts = self._fails.setdefault(key, deque())
         attempts.append(cur)
+        count = len(attempts)
+        if count >= self.max_attempts:
+            log.warning("login locked out key=%s attempts=%d window=%ds", key, count, self.window_s)
+        else:
+            log.info("login failed key=%s attempt=%d/%d", key, count, self.max_attempts)
         # Cap deque so an attacker hammering during a lockout can't grow
         # memory; we only ever care about the most recent max_attempts.
         while len(attempts) > self.max_attempts:
             attempts.popleft()
 
     def record_success(self, key: str) -> None:
+        had_fails = key in self._fails
         self._fails.pop(key, None)
+        if had_fails:
+            log.info("login succeeded key=%s (cleared failed attempts)", key)
+        else:
+            log.info("login succeeded key=%s", key)
+
+
+# ---------- API rate limiter ----------
+
+class ApiRateLimiter:
+    """Per-key sliding-window request counter.
+
+    Unlike LoginRateLimiter (which counts *failures*), this counts all
+    requests. After `max_requests` inside the trailing `window_s` from
+    one key, subsequent requests are rejected until the window slides.
+
+    In-memory only — same restart-clears tradeoff as LoginRateLimiter.
+    """
+
+    def __init__(self, max_requests: int = 60, window_s: int = 60):
+        self.max_requests = max_requests
+        self.window_s = window_s
+        self._hits: dict[str, deque[float]] = {}
+
+    def check(self, key: str, *, now: Optional[float] = None) -> int:
+        """Record a request and return seconds to wait, or 0 if allowed."""
+        cur = time.time() if now is None else now
+        hits = self._hits.setdefault(key, deque())
+        # Expire old entries
+        while hits and cur - hits[0] > self.window_s:
+            hits.popleft()
+        if len(hits) >= self.max_requests:
+            wait = int(self.window_s - (cur - hits[0])) + 1
+            log.warning("API rate limit hit key=%s requests=%d/%d wait=%ds",
+                        key, len(hits), self.max_requests, wait)
+            return wait
+        hits.append(cur)
+        return 0
 
 
 # ---------- internals ----------

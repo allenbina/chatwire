@@ -95,16 +95,19 @@ def _auth_middleware_class():
             req = StarletteRequest(scope, receive, send)
             auth_header = req.headers.get("authorization", "")
             if not auth_header.startswith("Bearer "):
+                log.warning("MCP auth rejected: missing Bearer token, path=%s", req.url.path)
                 resp = StarletteJSON({"detail": "MCP HTTP requires an API key."}, status_code=401)
                 await resp(scope, receive, send)
                 return
             from web.api_keys import authenticate_bearer
             entry = authenticate_bearer(auth_header[len("Bearer "):])
             if entry is None:
+                log.warning("MCP auth rejected: invalid API key, path=%s", req.url.path)
                 resp = StarletteJSON({"detail": "Invalid API key."}, status_code=401)
                 await resp(scope, receive, send)
                 return
             if "mcp" not in entry.scopes:
+                log.warning("MCP auth rejected: key lacks 'mcp' scope, path=%s key=%s", req.url.path, entry.label)
                 resp = StarletteJSON({"detail": "API key lacks 'mcp' scope."}, status_code=403)
                 await resp(scope, receive, send)
                 return

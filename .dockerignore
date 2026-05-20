@@ -32,6 +32,9 @@ dist/
 # CI / CD — not needed at runtime
 .github/
 
+# Compose file — not needed inside the image
+docker-compose.yml
+
 # Documentation
 docs/
 assets/

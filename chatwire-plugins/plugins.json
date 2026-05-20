@@ -30,16 +30,6 @@
     "tags": ["action"]
   },
   {
-    "name": "chatwire-stats",
-    "pypi": "chatwire-stats",
-    "description": "Message statistics dashboard — charts for message volume, response times, and top contacts.",
-    "author": "allenbina",
-    "signed": true,
-    "homepage": "https://github.com/allenbina/chatwire-stats",
-    "icon": "📊",
-    "tags": ["ui", "official"]
-  },
-  {
     "name": "chatwire-theme-rosepine",
     "pypi": "chatwire-theme-rosepine",
     "description": "Rosé Pine color family — three variants: base (dark), Moon (dark), and Dawn (light).",
@@ -60,6 +50,16 @@
     "tags": ["ui"]
   },
   {
+    "name": "chatwire-ntfy",
+    "pypi": "chatwire-ntfy",
+    "description": "Push notifications to your phone via ntfy.sh or a self-hosted ntfy server.",
+    "author": "allenbina",
+    "signed": true,
+    "homepage": "https://github.com/allenbina/chatwire-dev",
+    "icon": "🔔",
+    "tags": ["action"]
+  },
+  {
     "name": "chatwire-mqtt",
     "pypi": "chatwire-mqtt",
     "description": "Publish every inbound iMessage to an MQTT broker. Integrates with Home Assistant, Node-RED, OpenHAB, and any MQTT subscriber.",
@@ -67,16 +67,6 @@
     "signed": true,
     "homepage": "https://github.com/allenbina/chatwire-mqtt",
     "icon": "📡",
-    "tags": ["action"]
-  },
-  {
-    "name": "chatwire-ha",
-    "pypi": "chatwire-ha",
-    "description": "Control Home Assistant automations, scenes, and services by typing keywords into iMessage.",
-    "author": "allenbina",
-    "signed": true,
-    "homepage": "https://github.com/allenbina/chatwire-ha",
-    "icon": "🏠",
     "tags": ["action"]
   },
   {

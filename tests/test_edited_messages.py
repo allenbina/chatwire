@@ -52,7 +52,7 @@ def _make_conn(has_date_edited: bool = True) -> sqlite3.Connection:
     If ``has_date_edited`` is False the column is omitted, simulating a
     pre-macOS-13 chat.db where the column does not exist.
     """
-    conn = sqlite3.connect(":memory:")
+    conn = sqlite3.connect(":memory:")  # noqa: thread-safe
     conn.row_factory = sqlite3.Row
     if has_date_edited:
         conn.execute("""

@@ -1,0 +1,37 @@
+# docker-compose.yml — full iMessage bridge on macOS with Docker
+#
+# Prerequisites:
+#   1. Docker Desktop installed and running
+#   2. sshd enabled on macOS host (System Settings > Sharing > Remote Login)
+#   3. SSH key generated and authorized:
+#        ssh-keygen -t ed25519 -f ~/.ssh/chatwire-docker -N ""
+#        cat ~/.ssh/chatwire-docker.pub >> ~/.ssh/authorized_keys
+#   4. Messages.app Automation permission granted to Terminal/sshd
+#   5. Docker Desktop may need Full Disk Access for chat.db bind mount
+#
+# Usage:
+#   docker compose up -d
+#   docker compose logs -f
+#   docker compose down
+#
+# Update:
+#   docker compose pull && docker compose up -d
+#
+services:
+  chatwire:
+    image: ghcr.io/allenbina/chatwire:latest
+    ports:
+      - "${WEB_PORT:-8723}:${WEB_PORT:-8723}"
+    volumes:
+      - ${HOME}/.chatwire:/root/.chatwire
+      - ${HOME}/Library/Messages:/data/messages:ro
+      - ${CHATWIRE_SSH_KEY:-${HOME}/.ssh/chatwire-docker}:/root/.ssh/id_ed25519:ro
+    environment:
+      CHATWIRE_CHAT_DB: /data/messages/chat.db
+      CHATWIRE_OSASCRIPT_SSH: ${USER}@host.docker.internal
+      WEB_PORT: ${WEB_PORT:-8723}
+    # CHATWIRE_SSH_KEY: override to use an existing key instead of the default
+    #   e.g. CHATWIRE_SSH_KEY=~/.ssh/id_ed25519 docker compose up -d
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped

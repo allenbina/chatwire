@@ -29,7 +29,7 @@ concurrency:
 jobs:
   build-android:
     name: Android APK (preview)
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     env:
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
     steps:

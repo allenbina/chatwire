@@ -14,7 +14,7 @@ from pathlib import Path
 
 from web import log_stream as _ls
 
-log = logging.getLogger("contacts")
+log = logging.getLogger("chatwire.contacts")
 
 ADDRESSBOOK_GLOB = str(
     Path.home() / "Library" / "Application Support" / "AddressBook" / "Sources" / "*" / "AddressBook-v22.abcddb"
@@ -54,7 +54,7 @@ def load_lookup() -> dict[str, str]:
 
     for db in dbs:
         try:
-            conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+            conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)  # noqa: thread-safe
         except sqlite3.Error:
             log.warning("can't open AddressBook source %s", db)
             continue
@@ -97,7 +97,7 @@ def load_image_index() -> dict[str, tuple[str, int]]:
         return out
     for db in dbs:
         try:
-            conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+            conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)  # noqa: thread-safe
         except sqlite3.Error:
             continue
         try:
@@ -130,7 +130,7 @@ def load_image_index() -> dict[str, tuple[str, int]]:
 def fetch_image(db_path: str, pk: int, prefer_thumb: bool = True) -> bytes | None:
     """Return raw JPEG bytes (with the 1-byte AddressBook prefix stripped) or None."""
     try:
-        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)  # noqa: thread-safe
     except sqlite3.Error:
         return None
     try:

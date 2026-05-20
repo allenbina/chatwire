@@ -537,16 +537,6 @@ function ThemeSection() {
     }
   }
 
-  async function handleSaveAsNew(e: React.FormEvent) {
-    e.preventDefault()
-    if (!newName.trim()) return
-    const pkg = buildCurrentPackage(newName.trim(), newAuthor.trim())
-    await savePackage(pkg)
-    setNamePrompt(false)
-    setNewName('')
-    setNewAuthor('')
-  }
-
   return (
     <div className="space-y-4">
       {/* Main theme picker — all schemes */}
@@ -2069,6 +2059,7 @@ function NotificationsSection() {
     reminder_days: number
     reminder_contacts: string[]
     notification_depth: Record<string, string>
+    heartbeat_alert_seconds: number
   }>({
     queryKey: ['settings-notifications'],
     queryFn: () =>
@@ -2128,6 +2119,7 @@ function NotificationsSection() {
   const notifyPlugins = plugins.filter((p) => p.tier === 'notify')
 
   const { mutation: detailMut, saved: detailSaved } = useSettingsMutation('/api/settings/notification_detail')
+  const { mutation: heartbeatMut, saved: heartbeatSaved } = useSettingsMutation('/api/settings/heartbeat_alert')
   const { mutation: hiatusMut, saved: hiatusSaved } = useSettingsMutation('/api/settings/hiatus_settings')
   const { mutation: reminderMut, saved: reminderSaved } = useSettingsMutation('/api/settings/reminder_settings')
 
@@ -2212,6 +2204,32 @@ function NotificationsSection() {
         <div className="flex items-center gap-2 mt-2">
           <SaveButton pending={detailMut.isPending} />
           <SaveOk visible={detailSaved} />
+        </div>
+      </form>
+
+      {/* Server offline alert threshold */}
+      <form onSubmit={(e) => { e.preventDefault(); heartbeatMut.mutate(new FormData(e.currentTarget)) }}>
+        <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">
+          Server offline alert
+        </label>
+        <p className="text-xs text-muted-foreground mb-2">
+          Show alert after server is unreachable for this long
+        </p>
+        <select
+          name="heartbeat_alert_seconds"
+          defaultValue={String(data.heartbeat_alert_seconds)}
+          className="w-full py-2 px-3 text-sm text-foreground bg-muted
+                     border border-border rounded-lg focus:outline-none focus:border-primary"
+        >
+          <option value="30">30 seconds</option>
+          <option value="60">1 minute</option>
+          <option value="120">2 minutes</option>
+          <option value="300">5 minutes</option>
+          <option value="0">Disabled</option>
+        </select>
+        <div className="flex items-center gap-2 mt-2">
+          <SaveButton pending={heartbeatMut.isPending} />
+          <SaveOk visible={heartbeatSaved} />
         </div>
       </form>
 
@@ -2478,15 +2496,17 @@ function NotificationsSection() {
 // ---------------------------------------------------------------------------
 
 function AdvancedSection() {
-  const { data } = useQuery<{ web_port: number; web_bind: string; web_proxy_headers: boolean }>({
+  const { data } = useQuery<{ web_port: number; web_bind: string; web_proxy_headers: boolean; update_check: boolean }>({
     queryKey: ['settings-advanced'],
     queryFn: () =>
       fetch('/api/ui/settings/advanced', { credentials: 'same-origin' }).then((r) => r.json()),
     staleTime: 30_000,
   })
+  const queryClient = useQueryClient()
   const [portSaved, setPortSaved] = useState(false)
   const [bindSaved, setBindSaved] = useState(false)
   const [proxySaved, setProxySaved] = useState(false)
+  const [updateCheckSaved, setUpdateCheckSaved] = useState(false)
 
   if (!data) return <p className="text-xs text-muted-foreground">Loading…</p>
 
@@ -2506,6 +2526,20 @@ function AdvancedSection() {
     const fd = new FormData(); fd.append('proxy_headers', checked ? 'true' : 'false')
     const r = await fetch('/api/settings/proxy_headers', { method: 'POST', body: fd, credentials: 'same-origin' })
     if (r.ok) { setProxySaved(true); setTimeout(() => setProxySaved(false), 2000) }
+  }
+
+  async function saveUpdateCheck(checked: boolean) {
+    const r = await fetch('/api/ui/settings/update_check', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled: checked }),
+      credentials: 'same-origin',
+    })
+    if (r.ok) {
+      setUpdateCheckSaved(true)
+      setTimeout(() => setUpdateCheckSaved(false), 2000)
+      queryClient.invalidateQueries({ queryKey: ['settings-advanced'] })
+    }
   }
 
   return (
@@ -2569,6 +2603,26 @@ function AdvancedSection() {
           from an upstream proxy. Do not enable if exposed directly to the internet.
         </p>
         {proxySaved && <span className="text-xs text-success ml-7">Saved</span>}
+      </div>
+
+      {/* Update check */}
+      <div>
+        <label className="flex items-center gap-3 cursor-pointer">
+          <input
+            type="checkbox"
+            defaultChecked={data.update_check}
+            onChange={(e) => saveUpdateCheck(e.target.checked)}
+            className="w-4 h-4 rounded border-border"
+          />
+          <span className="text-sm font-medium text-foreground">
+            Check for updates
+          </span>
+        </label>
+        <p className="mt-1 text-xs text-muted-foreground ml-7">
+          When enabled, chatwire checks PyPI once per day for new versions and
+          shows a banner if an update is available. Disabled by default.
+        </p>
+        {updateCheckSaved && <span className="text-xs text-success ml-7">Saved</span>}
       </div>
     </div>
   )

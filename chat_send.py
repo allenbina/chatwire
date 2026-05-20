@@ -39,7 +39,7 @@ from pathlib import Path
 from chat_db import CHAT_DB
 from web import log_stream as _ls
 
-log = logging.getLogger("chat_send")
+log = logging.getLogger("chatwire.chat_send")
 
 # ---------------------------------------------------------------------------
 # Anti-spam constants
@@ -292,6 +292,10 @@ class _FuseState:
             if self._step >= 4:
                 _write_lockout(self._step)
 
+            if step_s is None:
+                log.warning("fuse triggered: step=%d PERMANENT LOCKOUT", self._step)
+            else:
+                log.warning("fuse triggered: step=%d cooldown=%ds rapid=%s", self._step, step_s, rapid)
             return step_s
 
     def status(self) -> dict:
@@ -685,9 +689,13 @@ class SendResult:
 
 
 def _run_osascript(script: str) -> None:
+    ssh_target = os.environ.get("CHATWIRE_OSASCRIPT_SSH")
+    if ssh_target:
+        cmd = ["ssh", "-o", "BatchMode=yes", ssh_target, "osascript", "-e", script]
+    else:
+        cmd = ["osascript", "-e", script]
     proc = subprocess.run(
-        ["osascript", "-e", script],
-        capture_output=True, text=True, timeout=OSASCRIPT_TIMEOUT_S,
+        cmd, capture_output=True, text=True, timeout=OSASCRIPT_TIMEOUT_S,
     )
     if proc.returncode != 0:
         raise RuntimeError(
@@ -793,10 +801,10 @@ def _confirm_snapshot() -> sqlite3.Connection:
     global _confirm_src
     with _confirm_lock:
         if _confirm_src is None:
-            _confirm_src = sqlite3.connect(
+            _confirm_src = sqlite3.connect(  # noqa: thread-safe
                 f"file:{CHAT_DB}?mode=ro", uri=True, check_same_thread=False,
             )
-        mem = sqlite3.connect(":memory:")
+        mem = sqlite3.connect(":memory:")  # noqa: thread-safe
         mem.row_factory = sqlite3.Row
         _confirm_src.backup(mem)
         return mem

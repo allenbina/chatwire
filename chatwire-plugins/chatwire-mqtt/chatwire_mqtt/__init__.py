@@ -167,14 +167,41 @@ def _sanitize_topic_segment(s: str) -> str:
 
 
 class MQTTIntegration:
-    """Publish every inbound iMessage to an MQTT broker.
+    """Publish inbound iMessages to an MQTT broker and optionally relay outbound sends.
 
-    Each message is serialised as JSON and published to:
-      <topic>/<handle>           (1:1 conversations)
-      <topic>/group/<chat_id>    (group chats)
+    Connects to the configured MQTT broker on ``start()`` and publishes a
+    versioned JSON payload (``v=1``) for each inbound message.  Optionally
+    subscribes to a send topic so external systems (Home Assistant, Node-RED,
+    OpenHAB) can trigger outbound iMessages via MQTT.
 
-    Handle and chat_id are sanitized to replace MQTT wildcard characters
-    (+, #, /) with underscores.
+    Topic layout:
+        ``<topic>/<sanitized_handle>`` -- 1:1 conversations.
+        ``<topic>/group/<sanitized_chat_id>`` -- group chats.
+
+        Handle and chat identifier segments are sanitized: MQTT wildcard
+        characters (``+``, ``#``, ``/``, NUL) are replaced with underscores.
+
+    Outbound relay:
+        When ``send_topic`` is set, the integration subscribes and accepts
+        JSON payloads to send iMessages::
+
+            {"handle": "+15551234567", "text": "Hello!"}
+            {"chat": "iMessage;+;chat629...", "text": "Hi group!", "label": "My Group"}
+
+    Settings:
+        host (str): MQTT broker hostname or IP (required).
+        port (int): Broker port (default: ``1883``).
+        topic (str): Base publish topic (default: ``chatwire/messages``).
+        username (str): Broker username (optional).
+        password (str): Broker password (optional).
+        qos (int): QoS level 0--2 (default: ``0``).
+        client_id (str): MQTT client ID (default: ``chatwire``).
+        use_tls (bool): Connect over TLS (default: ``false``).
+        ca_cert (str): Path to PEM CA certificate for self-signed brokers (optional).
+        send_topic (str): Topic to subscribe for outbound sends (default: ``""`` = disabled).
+
+    Tier:
+        official -- receives full message text for relay.
     """
 
     NAME = "chatwire_mqtt"

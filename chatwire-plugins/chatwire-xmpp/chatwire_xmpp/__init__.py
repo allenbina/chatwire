@@ -91,18 +91,37 @@ except ImportError:  # pragma: no cover
 
 
 class XMPPIntegration:
-    """Bridge iMessage ↔ XMPP for a whitelisted set of contacts.
+    """Two-way iMessage / XMPP (Jabber) relay for whitelisted contacts.
 
-    Config keys
-    -----------
-    jid : str
-        Full JID used by the bridge bot, e.g. ``bridge@example.com``.
-    password : str
-        Password for the XMPP account.
-    server_url : str, optional
-        XMPP server hostname.  Defaults to the domain part of *jid*.
-    contact_mappings : list[dict]
-        Each entry must have ``imessage_handle`` and ``xmpp_jid``.
+    Connects to an XMPP server via slixmpp on ``start()`` and maintains a
+    bidirectional bridge for explicitly mapped contacts.  Only 1:1 messages
+    are supported (group chat relay is not implemented in this MVP).
+
+    Message flow:
+        **iMessage -> XMPP**: ``on_inbound()`` looks up the sender handle in
+        ``contact_mappings``.  If a mapping exists, the message text is
+        forwarded to the corresponding XMPP JID.  Unmapped senders and
+        attachment-only messages are silently ignored.
+
+        **XMPP -> iMessage**: The slixmpp ``message`` event handler resolves
+        the sender's bare JID back to an iMessage handle via the reverse
+        mapping and calls ``ctx.send_text()`` on the bridge loop.
+
+    Contact mappings:
+        Each entry maps an iMessage handle (phone or email) to an XMPP bare
+        JID.  Only mapped contacts are relayed in either direction; all others
+        are silently dropped.
+
+    Settings:
+        jid (str): Full JID for the bridge bot, e.g. ``bridge@example.com`` (required).
+        password (str): Password for the XMPP account (required).
+        server_url (str): XMPP server hostname (optional; defaults to the
+            domain part of ``jid``).
+        contact_mappings (list[dict]): List of ``{imessage_handle, xmpp_jid}``
+            pairs defining the bidirectional relay whitelist (default: ``[]``).
+
+    Tier:
+        official -- receives full message text for relay.
     """
 
     NAME = "chatwire_xmpp"

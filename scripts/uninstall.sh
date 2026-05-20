@@ -17,7 +17,7 @@ set -euo pipefail
 # ---------------------------------------------------------------------------
 
 LABEL_PREFIX="dev.chatwire"
-SERVICES=(bridge web keepawake)
+SERVICES=(bridge web)
 
 CHATWIRE_DIR="${HOME}/.chatwire"
 LOG_DIR="${HOME}/Library/Logs/chatwire"
@@ -62,7 +62,7 @@ if [[ "$DRY_RUN" -eq 0 ]]; then
     echo -e "${RED}WARNING: This will permanently remove chatwire and all its data.${RST}"
     echo ""
     echo "The following will be deleted:"
-    echo "  • launchd agents (bridge, web, keepawake)"
+    echo "  • launchd agents (bridge, web)"
     echo "  • plist files in ${LAUNCH_AGENTS_DIR}/dev.chatwire.*"
     echo "  • the chatwire Python package (via pipx)"
     echo "  • ${CHATWIRE_DIR}/"

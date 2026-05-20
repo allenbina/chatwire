@@ -72,6 +72,22 @@ def save_version_cache(cache_path: Path, mem_cache: dict) -> None:
         log.warning("Failed to save version cache: %s", exc)
 
 
+def is_update_check_enabled(cfg: dict | None = None) -> bool:
+    """Return True only if web.update_check is explicitly set to true in config.
+
+    Default is False — no outbound requests without explicit opt-in.
+    Accepts an already-loaded config dict to avoid double-reads; if None,
+    loads config fresh.
+    """
+    if cfg is None:
+        try:
+            from config import load_config  # noqa: PLC0415
+            cfg = load_config()
+        except Exception:
+            return False
+    return bool((cfg.get("web") or {}).get("update_check", False))
+
+
 def check_updates(
     dist_map: dict[str, str],
     cache_path: Path,
@@ -82,6 +98,10 @@ def check_updates(
 
     Returns ``{dist_name: latest_pypi_version}`` for packages where a
     newer version is available (latest != installed, both non-None).
+
+    This function always performs the check when called. Callers that want
+    to respect the ``web.update_check`` config gate should call
+    ``is_update_check_enabled()`` first.
 
     Side-effect: updates the on-disk cache at *cache_path*.
     """
