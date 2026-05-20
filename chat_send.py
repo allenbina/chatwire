@@ -689,9 +689,13 @@ class SendResult:
 
 
 def _run_osascript(script: str) -> None:
+    ssh_target = os.environ.get("CHATWIRE_OSASCRIPT_SSH")
+    if ssh_target:
+        cmd = ["ssh", "-o", "BatchMode=yes", ssh_target, "osascript", "-e", script]
+    else:
+        cmd = ["osascript", "-e", script]
     proc = subprocess.run(
-        ["osascript", "-e", script],
-        capture_output=True, text=True, timeout=OSASCRIPT_TIMEOUT_S,
+        cmd, capture_output=True, text=True, timeout=OSASCRIPT_TIMEOUT_S,
     )
     if proc.returncode != 0:
         raise RuntimeError(

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import sqlite3
 import subprocess
 import time
@@ -17,7 +18,7 @@ APPLE_EPOCH_OFFSET = 978307200
 
 log = logging.getLogger("chatwire.chat_db")
 
-CHAT_DB = Path.home() / "Library" / "Messages" / "chat.db"
+CHAT_DB = Path(os.environ.get("CHATWIRE_CHAT_DB", str(Path.home() / "Library" / "Messages" / "chat.db")))
 
 # Attachments downloaded successfully have transfer_state = 5.
 ATTACHMENT_READY = 5
