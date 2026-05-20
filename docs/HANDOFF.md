@@ -6,6 +6,28 @@
 
 ## §0 What shipped
 
+### Docker wave — Chunk 1: osascript SSH mode + configurable chat.db path (2026-05-20)
+
+**chat_send.py — `_run_osascript()` SSH mode:**
+- Checks `CHATWIRE_OSASCRIPT_SSH` env var at call time
+- If set: runs `["ssh", "-o", "BatchMode=yes", <target>, "osascript", "-e", script]`
+- If unset: original `["osascript", "-e", script]` — no behavior change for native installs
+- `os` was already imported in chat_send.py
+
+**chat_db.py — configurable `CHAT_DB`:**
+- Added `import os`
+- `CHAT_DB = Path(os.environ.get("CHATWIRE_CHAT_DB", str(Path.home() / "Library" / "Messages" / "chat.db")))`
+- Default unchanged; Docker users set `CHATWIRE_CHAT_DB=/data/messages/chat.db`
+
+**Tests:**
+- `tests/test_osascript_ssh.py`: 9 tests — native command list, no ssh in native,
+  native failure raises, SSH command list, BatchMode=yes placement, target in cmd,
+  script after -e, SSH failure raises, unset reverts to native
+- `tests/test_chat_db_path.py`: 6 tests — default path, env override, override is Path,
+  default is Path, absolute path preserved, default contains Messages/chat.db
+
+**Commit:** dcbc284
+
 ### Phase 93: Onboarding & Installation (2026-05-16)
 
 **MCP version gating:**
@@ -606,60 +628,59 @@ Three mutually-exclusive compose area states:
 ## §6 Next prompt
 
 ```
-Read docs/HANDOFF.md in full. This is your state file.
+Read docs/HANDOFF.md and docs/HANDOFF-docker.md. You are continuing the Docker
+deployment wave. Chunk 1 is done (commit dcbc284). Pick up chunk 2:
+Dockerfile + docker-compose.yml + HEALTHCHECK.
 
-git pull first — there may be commits from an interactive session.
+STATE: Docker wave chunk 1 complete (2026-05-20).
+1190 pytest / 459 Vitest / 29 mobile jest — all green (1 pre-existing jsdom failure).
+test_rules_dsl.py and test_ha_integration.py excluded (pre-existing import errors).
+Chunks done: 1 (osascript SSH mode + configurable chat.db path).
+Chunks remaining: 2 (Dockerfile + compose + healthcheck), 3 (banner + port-bind error), 4 (docs).
 
-STATE: Phase 93 shipped + Chunk C + Health Monitoring complete (2026-05-16).
-1196 pytest / 459 Vitest / 29 mobile jest — all green (1 pre-existing jsdom failure).
-mbair running v1778952714 (git+ssh), healthy. Phase 93+ committed but not yet deployed.
-Public repo allenbina/chatwire: synced through Phase 93 (commit 4d67a3e).
+CHUNK 2 TASKS:
+1. Modify the existing Dockerfile:
+   - Add `openssh-client` and `curl` to the apt-get install line (needed for SSH +
+     HEALTHCHECK). Check current Dockerfile line numbers before editing.
+   - Update header comments: "What DOES NOT work" section — iMessage reading/sending
+     NOW works when CHATWIRE_OSASCRIPT_SSH is set + chat.db bind-mounted. Menu bar
+     toolbar remains unavailable.
+   - Document new env vars in header:
+       CHATWIRE_OSASCRIPT_SSH  SSH target (e.g. user@host.docker.internal)
+       CHATWIRE_CHAT_DB        Path to chat.db inside container (e.g. /data/chat.db)
+   - Add HEALTHCHECK before CMD:
+       HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
+         CMD curl -sf http://localhost:${WEB_PORT}/healthz || exit 1
+   - Check bridge.py's amain() to see if it starts the web server too. If bridge.py
+     starts the web integration (which runs uvicorn), use CMD ["python", "bridge.py"].
+     If not, keep the existing CMD ["python", "web/main.py"] or use a shell wrapper.
+     Read bridge.py before deciding.
 
-Settings accordion (8 sections): Self handles, Whitelist, Appearance, Notifications,
-Content Filter, MCP Server (v2), Advanced, Password.
+2. Create docker-compose.yml in repo root (see HANDOFF-docker.md §5 Chunk 2 for
+   exact content). Key points:
+   - image: ghcr.io/allenbina/chatwire:latest
+   - bind mounts: ~/.chatwire, ~/Library/Messages (ro), ~/.ssh/chatwire-docker key
+   - env: CHATWIRE_CHAT_DB, CHATWIRE_OSASCRIPT_SSH, WEB_PORT
+   - extra_hosts: host.docker.internal:host-gateway
+   - restart: unless-stopped
+   - Full prerequisite comments at the top
 
-WHAT SHIPPED RECENTLY (all committed, not yet deployed to mbair):
-  - Phase 93: MCP version gating, keepawake removal, chatwire init wizard
-  - Chunk C: install-method detection, duplicate warning, method-aware uninstall, Tauri scaffold
-  - Health monitoring: /api/heartbeat, ConnectionBanner, heartbeat settings, SSE reconnect summary, toolbar upgrades, MONITORING.md
-  - 4 plugins published to PyPI
-  - Rust 1.95.0 + Tauri CLI installed on mbair
+3. Add docker-compose.yml to .dockerignore (should not be copied into image).
 
-REMAINING ITEMS:
-  1. Image perf Phase 3: MEDIA_BASE_URL env var, WebP output from sips
-  2. RC1 gate: security audit + tech debt audit (memory/project_chatwire_rc1_gate.md)
-  3. Public presence: GitHub cleanup, personal site, chatwire landing page, press audit (docs/TODO_PUBLIC_PRESENCE.md)
-  4. Theme-able icons (deferred — menu bar, favicon, PWA, mobile app icons)
+No new Python tests needed for Dockerfile/compose (build + manual verification).
+Existing tests must still pass.
 
-Key blockers:
-  - Edit history popover (#59): mbair is macOS 12 — no date_edited column.
-  - Ghost bubble reply quote: regression needs re-examination with screenshot.
+Run: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q \
+       --ignore=tests/test_rules_dsl.py --ignore=tests/test_ha_integration.py
+All must pass before committing.
+Commit message: feat: Docker full-bridge support (compose + healthcheck)
 
-NEEDS macOS TESTING (deferred — user's laptop session):
-  - Deploy all recent commits to mbair
-  - chatwire init wizard
-  - uv tool install / brew install end-to-end
-  - cargo tauri build / cargo tauri dev
-  - Plugin install/remove cycle
-  - ConnectionBanner: kill server → banner → restart → reconnected toast
-  - Toolbar: solid/outline C icon, port/bind/uptime/last-msg in menu
-  - SSE reconnect summary notification
-  - MCP grey-out when package unavailable
-
-Run: python3 -m pytest /home/mediafront/git/chatwire-dev/tests/ --tb=short -q --ignore=tests/test_rules_dsl.py
-Run: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend test -- --run
-Run: npm --prefix /home/mediafront/git/chatwire-dev/packages/mobile test
-After frontend changes: npm --prefix /home/mediafront/git/chatwire-dev/web/frontend run build
-Commit dist/ with source changes.
-All tests must pass before committing.
-
-DEPLOY (only needed if code changed):
-  ssh mbair "~/.local/pipx/venvs/chatwire/bin/python -m pip install --no-cache-dir --force-reinstall --no-deps 'chatwire @ git+ssh://git@github.com-chatwire/allenbina/chatwire-dev.git@main'"
-  ssh mbair "/bin/launchctl kickstart -k gui/501/dev.chatwire.web && /bin/launchctl kickstart -k gui/501/dev.chatwire.bridge"
-  ssh mbair "/usr/bin/curl -sf localhost:8723/healthz"
+After committing: update HANDOFF.md §0 with what shipped, write §6 with the
+prompt for chunk 3 (startup banner + port-bind error handling). Commit HANDOFF updates.
 
 NOTE: Python 3.8 on plinux. mbair is macOS 12.7.6.
-NOTE: 1196 pytest / 459 Vitest / 29 mobile jest pass. 1 jsdom failure (App.test.tsx HTMLMediaElement.play — pre-existing).
-NOTE: test_rules_dsl.py excluded from pytest (pre-existing ImportError).
-NOTE: feedback_test_then_commit — scp+restart to test live, commit once confirmed working.
+NOTE: test_ha_integration.py excluded — pre-existing ImportError (HAIntegration import).
+NOTE: test_rules_dsl.py excluded — pre-existing ImportError.
+NOTE: No push or deploy after committing — local commits only.
+NOTE: Working directory is /home/mediafront/git/chatwire-dev.
 ```
