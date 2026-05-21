@@ -196,8 +196,15 @@ function VcfCard({ att }: { att: Attachment }) {
   )
 }
 
-function NonImageAttachment({ att }: { att: Attachment }) {
-  if (!att.ready) return <PendingAttachment name={att.name} />
+function NonImageAttachment({ att, failed }: { att: Attachment; failed?: boolean }) {
+  if (!att.ready && !failed) return <PendingAttachment name={att.name} />
+  if (!att.ready && failed) {
+    return (
+      <div className="px-3 py-2 bg-muted/30 text-xs text-muted-foreground italic">
+        {att.name || 'Attachment'} — failed to send
+      </div>
+    )
+  }
   if (att.kind === 'video') return <VideoAttachment att={att} />
   if (att.kind === 'audio') return <AudioAttachment att={att} />
   if (att.kind === 'file' && att.name.toLowerCase().endsWith('.vcf')) return <VcfCard att={att} />
@@ -530,7 +537,7 @@ export function MessageBubble({
               }}
             >
               {otherAtts.map((a: Attachment, i: number) => (
-                <NonImageAttachment key={i} att={a} />
+                <NonImageAttachment key={i} att={a} failed={msg.status === 'failed'} />
               ))}
             </div>
           )}
