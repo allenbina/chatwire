@@ -832,7 +832,7 @@ def _find_outgoing(handle: str, after_rowid: int) -> sqlite3.Row | None:
                    m.error AS error
             FROM message m LEFT JOIN handle h ON m.handle_id = h.ROWID
             WHERE m.is_from_me = 1
-              AND LOWER(h.id) = ?
+              AND (LOWER(h.id) = ? OR m.handle_id IS NULL)
               AND m.ROWID > ?
             ORDER BY m.ROWID ASC LIMIT 1
             """,

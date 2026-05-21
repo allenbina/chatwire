@@ -1919,6 +1919,15 @@ def _delivery_status(r) -> dict:
     if is_sent:
         return {"status": "sent", "label": "sent", "hint": "awaiting delivery receipt",
                 "service": service}
+    # If still pending after 2 minutes, treat as failed — Messages.app
+    # confirms sends within seconds; lingering pending = dead message.
+    date_ns = int(r["date"] or 0)
+    if date_ns:
+        age_s = time.time() - (date_ns / 1_000_000_000 + APPLE_EPOCH_OFFSET)
+        if age_s > 120:
+            return {"status": "failed", "label": "timed out",
+                    "hint": "Messages.app never confirmed this send",
+                    "service": service}
     return {"status": "pending", "label": "pending",
             "hint": "Messages.app hasn't confirmed this send yet",
             "service": service}

@@ -363,8 +363,8 @@ export function ReactionPanel({
                     </button>
                   )}
 
-                  {/* Reply — hidden for failed messages (no valid GUID to reply to) */}
-                  {msg.status !== 'failed' && (
+                  {/* Reply — hidden for failed/pending messages (no confirmed GUID to reply to) */}
+                  {msg.status !== 'failed' && msg.status !== 'pending' && (
                     <button
                       type="button"
                       onClick={handleReply}

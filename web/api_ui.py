@@ -11,6 +11,7 @@ import concurrent.futures
 import functools
 import logging
 import sys
+import time
 import uuid
 from pathlib import Path
 
@@ -39,6 +40,21 @@ router = APIRouter()
 
 # Temp dir for uploaded attachments; created on first use.
 _UPLOAD_DIR = Path.home() / ".chatwire" / "uploads"
+
+
+def _cleanup_old_uploads() -> None:
+    """Delete uploads older than 5 minutes (lazy cleanup, called per request).
+
+    Messages.app copies files to ~/Library/Messages/Attachments/ within
+    seconds of accepting the AppleScript send command.  Five minutes is
+    very generous.
+    """
+    if not _UPLOAD_DIR.is_dir():
+        return
+    cutoff = time.time() - 300  # 5 minutes
+    for f in _UPLOAD_DIR.iterdir():
+        if f.is_file() and f.stat().st_mtime < cutoff:
+            f.unlink(missing_ok=True)
 
 # Custom notification sounds directory.
 _SOUNDS_DIR = Path.home() / ".chatwire" / "sounds"
@@ -289,6 +305,7 @@ async def ui_upload(
         ) from exc
 
     _UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    _cleanup_old_uploads()
     # Preserve original extension for MIME detection by Messages.app
     suffix = Path(file.filename or "upload").suffix
     tmp = _UPLOAD_DIR / f"{uuid.uuid4().hex}{suffix}"
@@ -299,8 +316,11 @@ async def ui_upload(
             result = await asyncio.to_thread(send_file_to_chat_confirm, guid, tmp)
         else:
             result = await asyncio.to_thread(send_file_confirm, handle, tmp)
-    finally:
+    except Exception:
+        # Only delete on exception — Messages.app never got the command
         tmp.unlink(missing_ok=True)
+        raise
+    # On success: leave the file. _cleanup_old_uploads() handles it.
 
     return {"ok": True, "status": result.status, "hint": result.hint, "service": result.service}
 
