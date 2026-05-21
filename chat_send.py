@@ -694,13 +694,18 @@ def _run_osascript(script: str) -> None:
         cmd = ["ssh", "-o", "BatchMode=yes", ssh_target, "osascript", "-e", script]
     else:
         cmd = ["osascript", "-e", script]
+    log.debug("osascript cmd: %s", cmd)
     proc = subprocess.run(
         cmd, capture_output=True, text=True, timeout=OSASCRIPT_TIMEOUT_S,
     )
+    if proc.stdout.strip():
+        log.debug("osascript stdout: %s", proc.stdout.strip())
     if proc.returncode != 0:
         raise RuntimeError(
             f"osascript failed (exit {proc.returncode}): {proc.stderr.strip()}"
         )
+    if proc.stderr.strip():
+        log.warning("osascript rc=0 but stderr: %s", proc.stderr.strip())
 
 
 def _escape(s: str) -> str:
@@ -736,14 +741,24 @@ def send_text(handle: str, body: str, service: str = "iMessage") -> None:
 def send_file(handle: str, path: Path, service: str = "iMessage") -> None:
     # Defense-in-depth: fuse check before the osascript call.
     _fuse.check()
+    resolved = path.resolve()
+    exists = resolved.exists()
+    size = resolved.stat().st_size if exists else -1
+    log.info(
+        "send_file: handle=%s path=%s resolved=%s exists=%s size=%d service=%s",
+        handle, path, resolved, exists, size, service,
+    )
+    if not exists:
+        log.error("send_file: file does NOT exist at %s — Messages.app will fail silently", resolved)
     svc = _service_const(service)
     script = f'''
     tell application "Messages"
         set targetService to 1st service whose service type = {svc}
         set targetBuddy to buddy "{_escape(handle)}" of targetService
-        send (POSIX file "{_escape(str(path))}") to targetBuddy
+        send (POSIX file "{_escape(str(resolved))}") to targetBuddy
     end tell
     '''
+    log.debug("send_file script: %s", script.strip())
     _run_osascript(script)
     log.info("sent file -> %s path=%s service=%s", handle, path, service)
 
@@ -769,12 +784,22 @@ def send_text_to_chat(chat_guid: str, body: str) -> None:
 def send_file_to_chat(chat_guid: str, path: Path) -> None:
     # Defense-in-depth: fuse check before the osascript call.
     _fuse.check()
+    resolved = path.resolve()
+    exists = resolved.exists()
+    size = resolved.stat().st_size if exists else -1
+    log.info(
+        "send_file_to_chat: chat=%s path=%s resolved=%s exists=%s size=%d",
+        chat_guid, path, resolved, exists, size,
+    )
+    if not exists:
+        log.error("send_file_to_chat: file does NOT exist at %s — Messages.app will fail silently", resolved)
     script = f'''
     tell application "Messages"
         set targetChat to chat id "{_escape(chat_guid)}"
-        send (POSIX file "{_escape(str(path))}") to targetChat
+        send (POSIX file "{_escape(str(resolved))}") to targetChat
     end tell
     '''
+    log.debug("send_file_to_chat script: %s", script.strip())
     _run_osascript(script)
     log.info("sent file -> chat=%s path=%s", chat_guid, path)
 
