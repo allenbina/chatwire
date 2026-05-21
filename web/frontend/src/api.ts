@@ -270,6 +270,7 @@ export async function sendMessage(
   text: string,
   isGroup = false,
   replyToGuid = '',
+  signal?: AbortSignal,
 ): Promise<{ status: string; hint: string; service: string }> {
   const payload = isGroup
     ? { handle: '', guid: id, text, reply_to_guid: replyToGuid }
@@ -278,6 +279,7 @@ export async function sendMessage(
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
+    signal,
   })
 }
 
@@ -317,6 +319,7 @@ export async function sendFile(
   id: string,
   isGroup: boolean,
   file: File,
+  signal?: AbortSignal,
 ): Promise<{ status: string; hint: string; service: string }> {
   const fd = new FormData()
   if (isGroup) {
@@ -331,6 +334,7 @@ export async function sendFile(
     credentials: 'same-origin',
     headers: token ? { 'X-CSRF-Token': token } : {},
     body: fd,
+    signal,
   })
   if (res.status === 401) {
     window.location.href = `/login?next=${encodeURIComponent(window.location.pathname)}`
@@ -427,4 +431,36 @@ export async function postUnlock(code: string): Promise<void> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ code }),
   })
+}
+
+// ---------------------------------------------------------------------------
+// Self-update
+// ---------------------------------------------------------------------------
+
+export interface UpdateCheckResult {
+  current: string
+  latest: string | null
+  update_available: boolean
+  install_method: string
+  can_auto_update: boolean
+  release_url: string | null
+  release_notes: string | null
+}
+
+export interface UpdateResult {
+  ok: boolean
+  method: string
+  from_version?: string
+  to_version?: string
+  error?: string
+  manual?: boolean
+  url?: string
+}
+
+export async function checkForUpdate(): Promise<UpdateCheckResult> {
+  return fetchJson('/api/ui/update/check')
+}
+
+export async function triggerUpdate(): Promise<UpdateResult> {
+  return fetchJson('/api/ui/update', { method: 'POST' })
 }

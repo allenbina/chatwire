@@ -47,6 +47,7 @@ from chat_send import (
     register_trigger_notify_hook,
 )
 from whitelist import all_groups as wl_all_groups, all_handles as wl_all
+from handle_util import normalize_handle
 from integrations.base import BridgeContext, SendOutcome, SendTarget
 from integrations.sandbox import ConversationMap, OfficialMessage, SanitizedEvent, SandboxedContext
 from verify import PluginNotTrusted, verify_plugin
@@ -65,7 +66,7 @@ log = logging.getLogger("chatwire")
 # ---------- core configuration ----------
 
 SELF_HANDLES = {
-    h.strip().lower()
+    normalize_handle(h)
     for h in os.environ.get("SELF_HANDLES", "").split(",")
     if h.strip()
 }
@@ -180,18 +181,18 @@ _sent_photos_recently: deque[tuple[str, float]] = deque(maxlen=64)
 
 
 def _record_text_send(handle: str, body: str) -> None:
-    _sent_recently.append((handle.lower(), body.strip(), time.time()))
+    _sent_recently.append((normalize_handle(handle), body.strip(), time.time()))
     echo_register(handle, "text", body)
 
 
 def _record_photo_send(handle: str) -> None:
-    _sent_photos_recently.append((handle.lower(), time.time()))
+    _sent_photos_recently.append((normalize_handle(handle), time.time()))
     echo_register(handle, "photo")
 
 
 def _is_bridge_text_echo(handle: str, body: str) -> bool:
     now = time.time()
-    target = (handle.lower(), body.strip())
+    target = (normalize_handle(handle), body.strip())
     while _sent_recently and now - _sent_recently[0][2] > SENT_ECHO_WINDOW_S:
         _sent_recently.popleft()
     if any((h, b) == target for h, b, _ in _sent_recently):
@@ -202,7 +203,7 @@ def _is_bridge_text_echo(handle: str, body: str) -> bool:
 
 def _is_bridge_photo_echo(handle: str) -> bool:
     now = time.time()
-    target = handle.lower()
+    target = normalize_handle(handle)
     while _sent_photos_recently and now - _sent_photos_recently[0][1] > SENT_ECHO_WINDOW_S:
         _sent_photos_recently.popleft()
     if any(h == target for h, _ in _sent_photos_recently):
@@ -226,7 +227,7 @@ def _should_relay(msg: InboundMessage) -> bool:
             return False
         return True
 
-    h = msg.handle.lower()
+    h = normalize_handle(msg.handle)
     if h not in relay_handles():
         return False
     # Self-messages to your own Apple ID are recorded ONLY as is_from_me=1
@@ -400,7 +401,7 @@ class BridgeContextImpl:
         return _to_outcome(r)
 
     def name_for(self, handle: str) -> str | None:
-        return self.contacts.get(handle.lower())
+        return self.contacts.get(normalize_handle(handle))
 
     def mirror(self, event: str, **fields: object) -> None:
         mirror(event, **fields)
@@ -672,8 +673,8 @@ async def _fan_out(
     log.debug("inbound fan-out: rowid=%s handle=%s integrations=%d", msg.rowid, msg.handle, len(integrations))
 
     # Resolve display name once; used by both notify and official paths.
-    handle_lc = msg.handle.lower()
-    display_name = contacts.get(handle_lc) or msg.handle
+    handle_norm = normalize_handle(msg.handle)
+    display_name = contacts.get(handle_norm) or msg.handle
 
     # For the notify tier we need the conversation_id to check read state.
     # Use the same ID scheme as read_state: group chat GUID or handle.
@@ -801,7 +802,7 @@ async def poll_loop(reader: ChatDBReader, integrations: list, conv_map: Conversa
                         is_group=head.is_group,
                     )
                 # Structured log: inbound message (sender name only, no content).
-                _sender_name = _contacts_ref.get(msg.handle.lower()) or msg.handle
+                _sender_name = _contacts_ref.get(normalize_handle(msg.handle)) or msg.handle
                 if msg.is_group:
                     _ls.info("bridge", f"inbound message — group: {msg.chat_name or msg.chat_guid}")
                 else:

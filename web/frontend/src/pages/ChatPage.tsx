@@ -281,6 +281,9 @@ function ActiveConversation({ slugParam }: { slugParam: string }) {
   // Reply-to context — set from the hover action bar, cleared on send
   const [replyTo, setReplyTo] = useState<Message | null>(null)
 
+  // Retry text — set from the Retry button on a failed message
+  const [retryText, setRetryText] = useState<string | null>(null)
+
   // Check fuse status for full lockout (steps 4+)
   const { data: fuseStatus } = useQuery({
     queryKey: ['fuse-status'],
@@ -342,6 +345,7 @@ function ActiveConversation({ slugParam }: { slugParam: string }) {
         lastSeenRowid={lastSeenRowid}
         ventura={ventura}
         onReply={setReplyTo}
+        onRetry={setRetryText}
       />
       <ComposeBox
         handle={handle}
@@ -349,6 +353,8 @@ function ActiveConversation({ slugParam }: { slugParam: string }) {
         replyToGuid={replyTo?.guid ?? ''}
         replyToText={replyTo?.text ?? ''}
         onClearReply={() => setReplyTo(null)}
+        retryText={retryText}
+        onConsumeRetry={() => setRetryText(null)}
       />
       <ContactInfoSheet
         open={infoOpen}

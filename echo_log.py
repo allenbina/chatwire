@@ -14,6 +14,7 @@ import json
 import time
 
 from config import STATE_DIR
+from handle_util import normalize_handle
 
 LOG = STATE_DIR / "echo_log.jsonl"
 LOG.parent.mkdir(parents=True, exist_ok=True)
@@ -21,7 +22,7 @@ TAIL_LINES = 200
 
 
 def register(handle: str, kind: str, body: str | None = None) -> None:
-    entry = {"t": time.time(), "h": handle.lower(), "k": kind,
+    entry = {"t": time.time(), "h": normalize_handle(handle), "k": kind,
              "b": body.strip() if body else None}
     try:
         with LOG.open("a", encoding="utf-8") as f:
@@ -34,7 +35,7 @@ def seen_recently(handle: str, kind: str, body: str | None = None,
                   window_s: float = 30.0) -> bool:
     if not LOG.exists():
         return False
-    target_handle = handle.lower()
+    target_handle = normalize_handle(handle)
     target_body = body.strip() if body else None
     cutoff = time.time() - window_s
     try:

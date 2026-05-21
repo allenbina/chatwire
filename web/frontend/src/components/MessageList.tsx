@@ -25,6 +25,7 @@ interface MessageListProps {
   lastSeenRowid?: number
   ventura?: boolean
   onReply?: (msg: Message) => void
+  onRetry?: (text: string) => void
 }
 
 // Stable empty array — avoids returning a new [] on every render when there
@@ -65,9 +66,10 @@ function collapseSmsFallback(messages: Message[]): Message[] {
   return result
 }
 
-export function MessageList({ handle, isGroup = false, lastSeenRowid = 0, ventura = false, onReply }: MessageListProps) {
+export function MessageList({ handle, isGroup = false, lastSeenRowid = 0, ventura = false, onReply, onRetry }: MessageListProps) {
   const queryClient = useQueryClient()
   const optimistic = useChatStore((s) => s.optimistic[handle] ?? EMPTY_OPTIMISTIC)
+  const dismissedMessages = useChatStore((s) => s.dismissedMessages)
   const scrollRef = useRef<HTMLDivElement>(null)
   const [showScrollBtn, setShowScrollBtn] = useState(false)
   // Ref so handleScroll can read the latest messages without stale closure
@@ -102,6 +104,7 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0, ventur
 
   const recentMessages: Message[] = data?.messages ?? []
   const allMessages = collapseSmsFallback([...olderMsgs, ...recentMessages, ...optimistic])
+    .filter((m) => !dismissedMessages.has(m.rowid))
   // Keep ref in sync so scroll handler can access latest messages without stale closures
   allMsgsRef.current = allMessages
 
@@ -272,6 +275,7 @@ export function MessageList({ handle, isGroup = false, lastSeenRowid = 0, ventur
               }}
               ventura={ventura}
               onReply={onReply}
+              onRetry={onRetry}
             />
           </div>
         ))}

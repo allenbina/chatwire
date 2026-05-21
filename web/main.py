@@ -48,6 +48,7 @@ from whitelist import (  # noqa: E402
     all_handles as wl_all, all_groups as wl_all_groups,
     remove as wl_remove, remove_group as wl_remove_group,
 )
+from handle_util import normalize_handle, all_handle_variants  # noqa: E402
 
 # Load config from ~/.chatwire/config.json (or legacy fallbacks).
 import config as _bridge_config  # noqa: E402
@@ -55,7 +56,7 @@ _bridge_config.apply_to_environ()
 from config import STATE_DIR  # noqa: E402
 from verify import PluginNotTrusted, verify_plugin  # noqa: E402
 
-SELF_HANDLES = {h.strip().lower() for h in os.environ.get("SELF_HANDLES", "").split(",") if h.strip()}
+SELF_HANDLES = {normalize_handle(h) for h in os.environ.get("SELF_HANDLES", "").split(",") if h.strip()}
 
 # Plugin marketplace registry
 from web.registry import fetch_registry as _fetch_registry, PLUGIN_REGISTRY_URL  # noqa: E402
@@ -114,7 +115,7 @@ def _synthetic_group_name(conn, chat_rowid: int, chat_identifier: str = "") -> s
     ]
     names = []
     for h in participants:
-        cname = CONTACTS.get(h.lower()) or CONTACTS.get(h)
+        cname = CONTACTS.get(normalize_handle(h)) or CONTACTS.get(h)
         names.append(cname.split()[0] if cname else h)
     if names:
         return ", ".join(names)
@@ -546,7 +547,7 @@ FROM message m
 LEFT JOIN handle h ON m.handle_id = h.ROWID
 JOIN chat_message_join cmj ON cmj.message_id = m.ROWID
 JOIN chat c ON c.ROWID = cmj.chat_id
-WHERE h.id IN ({placeholders}) AND c.style = 45
+WHERE LOWER(h.id) IN ({placeholders}) AND c.style = 45
   {cursor_clause}
 GROUP BY m.ROWID
 ORDER BY m.date DESC, m.ROWID DESC
@@ -637,7 +638,7 @@ FROM message m
 LEFT JOIN handle h ON m.handle_id = h.ROWID
 JOIN chat_message_join cmj ON cmj.message_id = m.ROWID
 JOIN chat c ON c.ROWID = cmj.chat_id
-WHERE h.id IN ({placeholders}) AND c.style = 45
+WHERE LOWER(h.id) IN ({placeholders}) AND c.style = 45
   {since_clause}
 ORDER BY m.date ASC, m.ROWID ASC
 """
@@ -667,7 +668,7 @@ JOIN chat_message_join cmj ON cmj.message_id = m.ROWID
 JOIN chat c ON c.ROWID = cmj.chat_id
 JOIN message_attachment_join maj ON maj.message_id = m.ROWID
 JOIN attachment a ON a.ROWID = maj.attachment_id
-WHERE h.id IN ({placeholders}) AND c.style = 45
+WHERE LOWER(h.id) IN ({placeholders}) AND c.style = 45
   AND a.filename IS NOT NULL
   AND (a.mime_type LIKE 'image/%' OR a.mime_type LIKE 'video/%')
   {since_clause}
@@ -1189,21 +1190,29 @@ def _read_ts(apple_date: int) -> str:
 
 
 def _name(handle: str) -> str:
-    return CONTACTS.get(handle.lower()) or handle
+    return CONTACTS.get(normalize_handle(handle)) or handle
 
 
 def _handles_for_canonical(canonical: str) -> list[str]:
     """Return all chat.db handles that map to the same person as `canonical`.
 
     "Same person" = same Contacts display name. Handles without a name match
-    are person-of-one (return [canonical]).
+    are person-of-one (return all variants of canonical).
+    Uses all_handle_variants() to expand handle forms so short codes like
+    '89361' also match '+189361' and '+89361' rows in chat.db.
     """
-    name = CONTACTS.get(canonical.lower())
-    if not name:
-        return [canonical]
+    name = CONTACTS.get(normalize_handle(canonical))
     scope = relay_handles()
-    same = [h for h, n in CONTACTS.items() if n == name and h in scope]
-    return same or [canonical]
+    # Collect all handle variants for the canonical handle
+    variants = all_handle_variants(canonical)
+    if name:
+        # Also include all handles from contacts with the same display name
+        same = [h for h, n in CONTACTS.items() if n == name and h in scope]
+        if same:
+            # Expand each matching handle with its variants
+            for h in same:
+                variants.update(all_handle_variants(h))
+    return list(variants) or [canonical]
 
 
 def _favorites() -> list[str]:
@@ -1227,9 +1236,9 @@ def list_conversations() -> list[dict]:
     seen: dict[str, dict] = {}
     for r in rows:
         h = r["handle"] or ""
-        if h.lower() not in scope:
+        if normalize_handle(h) not in scope:
             continue
-        name = CONTACTS.get(h.lower())
+        name = CONTACTS.get(normalize_handle(h))
         key = name or h
         last_rowid = int(r["last_rowid"] or 0)
         if key in seen:
@@ -1678,7 +1687,7 @@ JOIN chat_message_join cmj ON cmj.message_id = m.ROWID
 JOIN chat c ON c.ROWID = cmj.chat_id
 JOIN message_attachment_join maj ON maj.message_id = m.ROWID
 JOIN attachment a ON a.ROWID = maj.attachment_id
-WHERE h.id IN ({placeholders}) AND c.style = 45
+WHERE LOWER(h.id) IN ({placeholders}) AND c.style = 45
   AND a.filename IS NOT NULL
   AND (a.mime_type LIKE 'image/%' OR a.mime_type LIKE 'video/%')
 ORDER BY m.date DESC
@@ -1990,7 +1999,7 @@ async def send(request: Request,
         if chat not in wl_all_groups():
             raise HTTPException(403, "group not in whitelist")
     elif handle:
-        if handle.lower() not in relay_handles():
+        if normalize_handle(handle) not in relay_handles():
             raise HTTPException(403, "handle not in relay scope")
     else:
         raise HTTPException(400, "missing handle or chat")
@@ -2185,7 +2194,7 @@ async def attachment(path: str, size: str = "", dl: str = ""):
 async def avatar(handle: str):
     """Return the contact's avatar JPEG. Looks up by the requested handle, or
     falls back to any handle of the same person if that one has no image."""
-    h = handle.lower()
+    h = normalize_handle(handle)
     candidates = [h]
     name = CONTACTS.get(h)
     if name:
@@ -2270,7 +2279,7 @@ async def _push_tailer():
 
             # Track outbound sends for hiatus mode suppression.
             if evt.get("event") == "outbound":
-                h = evt.get("handle", "").lower()
+                h = normalize_handle(evt.get("handle", ""))
                 if h:
                     _hiatus_outbound[h] = time.time()
 
@@ -2289,7 +2298,7 @@ async def _push_tailer():
             # Hiatus suppression: skip if we sent a message to this contact recently.
             hiatus = _hiatus_settings()
             if hiatus["enabled"]:
-                h = evt.get("handle", "").lower()
+                h = normalize_handle(evt.get("handle", ""))
                 last_out = _hiatus_outbound.get(h, 0)
                 if time.time() - last_out < hiatus["duration_minutes"] * 60:
                     continue
@@ -2341,7 +2350,7 @@ async def _fire_reminder_pushes(reminder: dict) -> None:
     from pywebpush import webpush, WebPushException
 
     days = reminder["days"]
-    contacts_filter = {h.lower() for h in reminder["contacts"]} if reminder["contacts"] else None
+    contacts_filter = {normalize_handle(h) for h in reminder["contacts"]} if reminder["contacts"] else None
     cutoff_apple = (time.time() - days * 86400 - APPLE_EPOCH_OFFSET) * 1_000_000_000
 
     db = _snapshot()
@@ -2364,11 +2373,11 @@ async def _fire_reminder_pushes(reminder: dict) -> None:
 
     for row in rows:
         handle = row["handle"]
-        if contacts_filter and handle.lower() not in contacts_filter:
+        if contacts_filter and normalize_handle(handle) not in contacts_filter:
             continue
         last_unix = (row["last_date"] / 1_000_000_000) + APPLE_EPOCH_OFFSET
         days_since = max(1, int((time.time() - last_unix) / 86400))
-        name = CONTACTS.get(handle.lower()) or CONTACTS.get(handle) or handle
+        name = CONTACTS.get(normalize_handle(handle)) or CONTACTS.get(handle) or handle
         payload = json.dumps({
             "title": "iMessage Reminder",
             "body": f"Haven't heard from {name} in {days_since} day{'s' if days_since != 1 else ''}",
@@ -3592,7 +3601,7 @@ async def api_export_messages(
         raise HTTPException(400, "format must be json, txt, or csv")
     if chat and chat not in wl_all_groups():
         raise HTTPException(403, "group not in whitelist")
-    if handle and handle.lower() not in relay_handles():
+    if handle and normalize_handle(handle) not in relay_handles():
         raise HTTPException(403, "handle not in relay scope")
 
     since_ns: int | None = None
@@ -3654,7 +3663,7 @@ async def api_export_photos(handle: str = "", chat: str = "", since: str = ""):
         raise HTTPException(400, "handle or chat required")
     if chat and chat not in wl_all_groups():
         raise HTTPException(403, "group not in whitelist")
-    if handle and handle.lower() not in relay_handles():
+    if handle and normalize_handle(handle) not in relay_handles():
         raise HTTPException(403, "handle not in relay scope")
 
     since_ns: int | None = None

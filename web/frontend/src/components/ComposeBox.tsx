@@ -33,6 +33,10 @@ interface ComposeBoxProps {
   replyToText?: string
   /** Called when the user dismisses the reply context. */
   onClearReply?: () => void
+  /** Text to pre-fill from a failed message retry. */
+  retryText?: string | null
+  /** Called after retry text is consumed (placed into the compose box). */
+  onConsumeRetry?: () => void
 }
 
 function formatCountdown(seconds: number): string {
@@ -71,7 +75,7 @@ function LockoutFooterNote({ step }: { step: number }) {
   )
 }
 
-export function ComposeBox({ handle, isGroup = false, replyToGuid = '', replyToText = '', onClearReply }: ComposeBoxProps) {
+export function ComposeBox({ handle, isGroup = false, replyToGuid = '', replyToText = '', onClearReply, retryText, onConsumeRetry }: ComposeBoxProps) {
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
   const [countdown, setCountdown] = useState<number | null>(null)
@@ -100,6 +104,15 @@ export function ComposeBox({ handle, isGroup = false, replyToGuid = '', replyToT
       if (stagedPreview) URL.revokeObjectURL(stagedPreview)
     }
   }, [stagedPreview])
+
+  // Consume retry text from a failed message
+  useEffect(() => {
+    if (retryText) {
+      setText(retryText)
+      onConsumeRetry?.()
+      textareaRef.current?.focus()
+    }
+  }, [retryText, onConsumeRetry])
 
   const { data: fuseStatus } = useQuery({
     queryKey: ['fuse-status'],
@@ -180,16 +193,24 @@ export function ComposeBox({ handle, isGroup = false, replyToGuid = '', replyToT
       textareaRef.current.style.height = 'auto'
     }
 
+    const ctrl = new AbortController()
+    abortRef.current = ctrl
+
     try {
-      await sendMessage(handle, trimmed, isGroup, replyToGuid)
+      await sendMessage(handle, trimmed, isGroup, replyToGuid, ctrl.signal)
       onClearReply?.()
       playSentSound()
       await qc.invalidateQueries({ queryKey: ['messages', handle] })
     } catch (err) {
+      if (ctrl.signal.aborted) {
+        clearOptimistic(handle, optId)
+        return
+      }
       toast.error(err instanceof Error ? err.message : 'Send failed')
       clearOptimistic(handle, optId)
       setText(trimmed)
     } finally {
+      abortRef.current = null
       setSending(false)
       clearOptimistic(handle, optId)
       qc.invalidateQueries({ queryKey: ['fuse-status'] })
@@ -222,13 +243,21 @@ export function ComposeBox({ handle, isGroup = false, replyToGuid = '', replyToT
       pending: true,
     } as never)
 
+    const ctrl = new AbortController()
+    abortRef.current = ctrl
+
     try {
-      await sendFile(handle, isGroup, file)
+      await sendFile(handle, isGroup, file, ctrl.signal)
       await qc.invalidateQueries({ queryKey: ['messages', handle] })
     } catch (err) {
+      if (ctrl.signal.aborted) {
+        clearOptimistic(handle, optId)
+        return
+      }
       toast.error(err instanceof Error ? err.message : 'Upload failed')
       clearOptimistic(handle, optId)
     } finally {
+      abortRef.current = null
       setSending(false)
       clearOptimistic(handle, optId)
       qc.invalidateQueries({ queryKey: ['fuse-status'] })
@@ -418,16 +447,28 @@ export function ComposeBox({ handle, isGroup = false, replyToGuid = '', replyToT
               style={{ maxHeight: '144px' }}
             />
 
-            {/* Send button */}
-            <Button
-              onClick={doSend}
-              disabled={(!text.trim() && !stagedFile) || sending}
-              aria-label="Send message"
-              size="icon"
-              className="flex-shrink-0 h-8 w-8 rounded-lg"
-            >
-              <Send className="h-4 w-4" style={{ width: 'var(--icon-size-md)', height: 'var(--icon-size-md)' }} />
-            </Button>
+            {/* Send / Cancel button */}
+            {sending ? (
+              <Button
+                onClick={() => abortRef.current?.abort()}
+                aria-label="Cancel send"
+                size="icon"
+                variant="destructive"
+                className="flex-shrink-0 h-8 w-8 rounded-lg"
+              >
+                <X className="h-4 w-4" style={{ width: 'var(--icon-size-md)', height: 'var(--icon-size-md)' }} />
+              </Button>
+            ) : (
+              <Button
+                onClick={doSend}
+                disabled={!text.trim() && !stagedFile}
+                aria-label="Send message"
+                size="icon"
+                className="flex-shrink-0 h-8 w-8 rounded-lg"
+              >
+                <Send className="h-4 w-4" style={{ width: 'var(--icon-size-md)', height: 'var(--icon-size-md)' }} />
+              </Button>
+            )}
           </div>
           <p className="mt-1 text-[10px] text-muted-foreground hidden md:block">
             Enter to send &nbsp;&#183;&nbsp; Shift+Enter for newline

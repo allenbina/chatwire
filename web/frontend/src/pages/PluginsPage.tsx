@@ -7,11 +7,12 @@
  *
  * Route: /plugins  (lazy-loaded from App.tsx)
  */
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useCallback, useRef } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { ChevronLeft, Upload, GitBranch, ShieldAlert, RefreshCw } from 'lucide-react'
+import { ChevronLeft, Upload, GitBranch, ShieldAlert, RefreshCw, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { useChatStore } from '../store'
 import { Layout } from '../components/Layout'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -815,6 +816,22 @@ function PluginRow({
             <p className="text-[11px] text-muted-foreground mt-0.5 truncate">{plugin.description}</p>
           </div>
 
+          {/* Remove button — visible on third-party (pip-installed) plugins */}
+          {plugin.dist_name && (
+            <button
+              type="button"
+              aria-label={`Remove ${plugin.display_name}`}
+              onClick={(e) => {
+                e.stopPropagation()
+                onRemove(plugin)
+              }}
+              className="flex-shrink-0 p-1 rounded text-destructive/60 hover:text-destructive hover:bg-destructive/10 transition-colors"
+              title="Remove plugin"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          )}
+
           {/* Enable/disable toggle */}
           {plugin.tier !== 'core' && (
             <button
@@ -931,86 +948,6 @@ function PluginRow({
 }
 
 // ---------------------------------------------------------------------------
-// Install progress overlay
-// ---------------------------------------------------------------------------
-
-function InstallOverlay({
-  packageName,
-  upgradeMode = false,
-  onClose,
-}: {
-  packageName: string
-  upgradeMode?: boolean
-  onClose: () => void
-}) {
-  const queryClient = useQueryClient()
-  type Step = { label: string; done: boolean; error?: string }
-  const [steps, setSteps] = useState<Step[]>([
-    { label: 'Downloading package…', done: false },
-    { label: 'Verifying signature…', done: false },
-    { label: 'Registering plugin…', done: false },
-  ])
-  const [error, setError] = useState<string | null>(null)
-  const [done, setDone] = useState(false)
-
-  // Run install on mount (or when packageName changes)
-  useEffect(() => {
-    fetch('/api/ui/plugins/install', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ package_name: packageName, upgrade: upgradeMode }),
-    })
-      .then(async (r) => {
-        const data = await r.json()
-        if (!r.ok) throw new Error(data.detail ?? `${r.status}`)
-        setSteps([
-          { label: 'Package downloaded', done: true },
-          { label: data.signed ? 'Signature verified ✓' : 'Unsigned (community plugin)', done: true },
-          { label: 'Plugin registered', done: true },
-        ])
-        setDone(true)
-        queryClient.invalidateQueries({ queryKey: ['plugins'] })
-        queryClient.invalidateQueries({ queryKey: ['plugin-updates'] })
-        // Theme plugins register CSS via a separate entry-point group — notify
-        // the theme hook to re-fetch plugin-themes so the picker updates immediately.
-        window.dispatchEvent(new CustomEvent('chatwire-plugin-themes-changed'))
-      })
-      .catch((e) => {
-        setError(e.message ?? 'Install failed')
-        setSteps((prev) => prev.map((s) => (s.done ? s : { ...s, error: 'failed' })))
-      })
-  }, [packageName]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  return (
-    <Dialog open onOpenChange={() => (done || error) && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{upgradeMode ? 'Updating' : 'Installing'} {packageName}</DialogTitle>
-          <DialogDescription>Please wait while the plugin is {upgradeMode ? 'updated' : 'installed'}.</DialogDescription>
-        </DialogHeader>
-        <div className="space-y-2 px-6 py-2">
-          {steps.map((step, i) => (
-            <div key={i} className="flex items-center gap-2 text-sm">
-              <span className={step.done ? 'text-green-500' : step.error ? 'text-destructive' : 'text-muted-foreground'}>
-                {step.done ? '✓' : step.error ? '✗' : '○'}
-              </span>
-              <span className={step.done ? 'text-foreground' : 'text-muted-foreground'}>{step.label}</span>
-            </div>
-          ))}
-          {error && <p className="text-xs text-destructive mt-2">{error}</p>}
-        </div>
-        <DialogFooter>
-          {(done || error) && (
-            <Button size="sm" onClick={onClose}>{done ? 'Done' : 'Close'}</Button>
-          )}
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-// ---------------------------------------------------------------------------
 // Remove confirm dialog
 // ---------------------------------------------------------------------------
 
@@ -1073,9 +1010,10 @@ function RemoveDialog({
 const ALL_TAGS = ['action', 'theme', 'color', 'ui', 'bridge', 'official']
 
 function MarketplaceSection({ installedNames }: { installedNames: Set<string> }) {
+  const queryClient = useQueryClient()
+  const setInstallProgress = useChatStore((s) => s.setInstallProgress)
   const [search, setSearch] = useState('')
   const [activeTag, setActiveTag] = useState<string | null>(null)
-  const [installing, setInstalling] = useState<string | null>(null)
 
   const { data, isLoading, isError } = useQuery<{ plugins: RegistryPlugin[] }>({
     queryKey: ['plugins-marketplace'],
@@ -1179,7 +1117,30 @@ function MarketplaceSection({ installedNames }: { installedNames: Set<string> })
                       size="sm"
                       variant="outline"
                       className="text-xs"
-                      onClick={() => setInstalling(pkg.pypi)}
+                      onClick={() => {
+                        setInstallProgress({ name: pkg.pypi, status: 'installing' })
+                        fetch('/api/ui/plugins/install', {
+                          method: 'POST',
+                          credentials: 'same-origin',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ package_name: pkg.pypi, upgrade: false }),
+                        })
+                          .then(async (r) => {
+                            const data = await r.json()
+                            if (!r.ok) throw new Error(data.detail ?? `${r.status}`)
+                            setInstallProgress({ name: pkg.pypi, status: 'success' })
+                            queryClient.invalidateQueries({ queryKey: ['plugins'] })
+                            queryClient.invalidateQueries({ queryKey: ['plugin-updates'] })
+                            window.dispatchEvent(new CustomEvent('chatwire-plugin-themes-changed'))
+                          })
+                          .catch((e) => {
+                            setInstallProgress({
+                              name: pkg.pypi,
+                              status: 'failed',
+                              error: e instanceof Error ? e.message : 'Install failed',
+                            })
+                          })
+                      }}
                     >
                       Install
                     </Button>
@@ -1191,12 +1152,6 @@ function MarketplaceSection({ installedNames }: { installedNames: Set<string> })
         </div>
       )}
 
-      {installing && (
-        <InstallOverlay
-          packageName={installing}
-          onClose={() => setInstalling(null)}
-        />
-      )}
     </div>
   )
 }
@@ -1210,7 +1165,7 @@ export function PluginsPage() {
   const [consentFor, setConsentFor] = useState<Plugin | null>(null)
   const [pendingToggle, setPendingToggle] = useState<boolean | null>(null)
   const [removeFor, setRemoveFor] = useState<Plugin | null>(null)
-  const [updateFor, setUpdateFor] = useState<{ plugin: Plugin; update: PluginUpdate } | null>(null)
+  const setInstallProgress = useChatStore((s) => s.setInstallProgress)
   const [installedFilter, setInstalledFilter] = useState<'all' | 'theme'>('all')
 
   const { data, isLoading, isError } = useQuery<{ plugins: Plugin[] }>({
@@ -1294,8 +1249,30 @@ export function PluginsPage() {
     setRemoveFor(plugin)
   }
 
-  function handleUpdate(plugin: Plugin, update: PluginUpdate) {
-    setUpdateFor({ plugin, update })
+  function handleUpdate(_plugin: Plugin, update: PluginUpdate) {
+    const pkgName = update.dist_name
+    setInstallProgress({ name: pkgName, status: 'installing' })
+    fetch('/api/ui/plugins/install', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ package_name: pkgName, upgrade: true }),
+    })
+      .then(async (r) => {
+        const data = await r.json()
+        if (!r.ok) throw new Error(data.detail ?? `${r.status}`)
+        setInstallProgress({ name: pkgName, status: 'success' })
+        queryClient.invalidateQueries({ queryKey: ['plugins'] })
+        queryClient.invalidateQueries({ queryKey: ['plugin-updates'] })
+        window.dispatchEvent(new CustomEvent('chatwire-plugin-themes-changed'))
+      })
+      .catch((e) => {
+        setInstallProgress({
+          name: pkgName,
+          status: 'failed',
+          error: e instanceof Error ? e.message : 'Update failed',
+        })
+      })
   }
 
   function handleCheckGitUpdate(plugin: Plugin) {
@@ -1454,14 +1431,6 @@ export function PluginsPage() {
         />
       )}
 
-      {/* Update overlay */}
-      {updateFor && (
-        <InstallOverlay
-          packageName={updateFor.update.dist_name}
-          upgradeMode
-          onClose={() => setUpdateFor(null)}
-        />
-      )}
     </Layout>
   )
 }

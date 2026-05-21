@@ -27,6 +27,7 @@ if not hasattr(asyncio, "to_thread"):
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from typing import Dict, List, Optional
+from handle_util import normalize_handle
 
 log = logging.getLogger("chatwire.api_ui")
 
@@ -225,7 +226,7 @@ async def ui_send(body: SendBody):
         _ls.info("core", f"outbound send to group {body.guid} ({result.status})")
         return {"ok": True, "status": result.status, "hint": result.hint, "service": result.service}
 
-    if body.handle.lower() not in _relay_handles():
+    if normalize_handle(body.handle) not in _relay_handles():
         raise HTTPException(403, "handle not in relay scope")
     try:
         await asyncio.to_thread(check_send_guard, body.handle, body.text, "ui")
@@ -271,7 +272,7 @@ async def ui_upload(
         raise HTTPException(400, "supply handle or guid")
     if guid and guid not in _wl_all_groups():
         raise HTTPException(403, "guid not in group whitelist")
-    if handle and handle.lower() not in _relay_handles():
+    if handle and normalize_handle(handle) not in _relay_handles():
         raise HTTPException(403, "handle not in relay scope")
 
     recipient = guid if guid else handle
@@ -1640,7 +1641,7 @@ async def ui_stats():
         top_contacts = [
             {
                 "handle": r["handle"],
-                "name": CONTACTS.get(r["handle"].lower(), r["handle"]),
+                "name": CONTACTS.get(normalize_handle(r["handle"]), r["handle"]),
                 "count": int(r["msg_count"]),
             }
             for r in top_contacts_rows
@@ -2239,6 +2240,226 @@ async def ui_plugin_uninstall(
         raise HTTPException(500, str(exc)) from exc
     except Exception as exc:
         raise HTTPException(500, str(exc)) from exc
+
+
+# ---------------------------------------------------------------------------
+# Self-update endpoints
+# ---------------------------------------------------------------------------
+
+# Simple in-memory flag to prevent concurrent update runs.
+_update_in_progress: bool = False
+
+RELEASES_URL = "https://github.com/allenbina/chatwire/releases/tag/v{version}"
+RELEASES_LATEST_URL = "https://api.github.com/repos/allenbina/chatwire/releases/latest"
+
+
+def _detect_install_method() -> str:
+    """Mirror of chatwire_cli.detect_install_method() — avoids circular import."""
+    import os as _os  # noqa: PLC0415
+    exe = sys.executable
+    if "/pipx/venvs/" in exe or "\\pipx\\venvs\\" in exe:
+        return "pipx"
+    if "/uv/tools/" in exe or "/.local/share/uv/" in exe:
+        return "uv"
+    if "/Cellar/" in exe or "/homebrew/" in exe.lower():
+        return "brew"
+    if _os.environ.get("PYAPP"):
+        return "standalone"
+    return "dev"
+
+
+_UPGRADE_CMDS: dict[str, list[str] | None] = {
+    "pipx": ["pipx", "upgrade", "chatwire"],
+    "uv": ["uv", "tool", "upgrade", "chatwire"],
+    "brew": ["brew", "upgrade", "chatwire"],
+    "standalone": None,  # manual download
+    "dev": ["git", "pull"],
+}
+
+
+@router.get("/update/check")
+async def ui_update_check():
+    """Return current version, latest release, install method, and auto-update capability.
+
+    Only performs the GitHub API fetch at call time — does not respect the
+    ``web.update_check`` schedule.  The toggle gates the *automatic* daily
+    background check, not this on-demand endpoint.
+
+    Response::
+
+        {
+          "current": "1.15.0",
+          "latest": "1.16.0",
+          "update_available": true,
+          "install_method": "pipx",
+          "can_auto_update": true,
+          "release_url": "https://github.com/...",
+          "release_notes": null
+        }
+    """
+    import urllib.request as _req  # noqa: PLC0415
+    import json as _json  # noqa: PLC0415
+    import _version  # noqa: PLC0415
+
+    current: str = _version.__version__
+    method = _detect_install_method()
+    can_auto_update = method not in ("standalone",)
+
+    latest: str | None = None
+    release_url: str | None = None
+    release_notes: str | None = None
+
+    def _fetch_latest():
+        nonlocal latest, release_url, release_notes
+        try:
+            request = _req.Request(
+                RELEASES_LATEST_URL,
+                headers={"User-Agent": "chatwire/1 update-check"},
+            )
+            with _req.urlopen(request, timeout=10) as resp:
+                data = _json.loads(resp.read())
+            tag: str = data.get("tag_name", "")
+            latest = tag.lstrip("v") if tag else None
+            if latest:
+                release_url = RELEASES_URL.format(version=latest)
+            release_notes = data.get("body") or None
+        except Exception as exc:
+            log.debug("GitHub release fetch failed: %s", exc)
+
+    await asyncio.to_thread(_fetch_latest)
+
+    update_available = bool(latest and latest != current)
+
+    return {
+        "current": current,
+        "latest": latest,
+        "update_available": update_available,
+        "install_method": method,
+        "can_auto_update": can_auto_update,
+        "release_url": release_url,
+        "release_notes": release_notes,
+    }
+
+
+@router.post("/update")
+async def ui_update():
+    """Trigger a self-upgrade via the detected install method, then restart services.
+
+    For ``standalone`` installs (PYAPP) the endpoint returns
+    ``{"ok": false, "manual": true, "url": "..."}`` because auto-upgrade is
+    not possible.
+
+    Returns::
+
+        {"ok": true, "method": "pipx", "from_version": "1.15.0",
+         "to_version": "1.16.0"}
+
+    or on failure::
+
+        {"ok": false, "error": "..."}
+    """
+    global _update_in_progress  # noqa: PLW0603
+
+    import subprocess as _sp  # noqa: PLC0415
+    import _version  # noqa: PLC0415
+
+    if _update_in_progress:
+        raise HTTPException(409, "Update already in progress — please wait.")
+
+    method = _detect_install_method()
+
+    # Standalone: can't auto-update — return a manual-download pointer.
+    if method == "standalone":
+        import urllib.request as _req  # noqa: PLC0415
+        import json as _json  # noqa: PLC0415
+        latest = None
+        try:
+            request = _req.Request(
+                RELEASES_LATEST_URL,
+                headers={"User-Agent": "chatwire/1 update-check"},
+            )
+            with _req.urlopen(request, timeout=10) as resp:
+                data = _json.loads(resp.read())
+            tag: str = data.get("tag_name", "")
+            latest = tag.lstrip("v") if tag else None
+        except Exception:
+            pass
+        url = RELEASES_URL.format(version=latest) if latest else \
+            "https://github.com/allenbina/chatwire/releases/latest"
+        return {"ok": False, "method": method, "manual": True, "url": url}
+
+    cmd = _UPGRADE_CMDS.get(method)
+    if cmd is None:
+        raise HTTPException(500, f"No upgrade command configured for install method: {method!r}")
+
+    # For dev installs, run git pull in the repo root (two levels up from web/)
+    cwd: str | None = None
+    if method == "dev":
+        repo_root = Path(__file__).resolve().parent.parent
+        cwd = str(repo_root)
+
+    from_version: str = _version.__version__
+
+    _update_in_progress = True
+    try:
+        def _run_upgrade() -> tuple[bool, str]:
+            try:
+                result = _sp.run(
+                    cmd,
+                    capture_output=True, text=True, timeout=300,
+                    cwd=cwd,
+                )
+                if result.returncode != 0:
+                    err = (result.stderr or result.stdout or "").strip()[:800]
+                    return False, err
+                return True, ""
+            except _sp.TimeoutExpired:
+                return False, "Upgrade command timed out after 300 s"
+            except FileNotFoundError:
+                return False, f"Command not found: {cmd[0]!r}"
+            except Exception as exc:
+                return False, str(exc)
+
+        ok, err = await asyncio.to_thread(_run_upgrade)
+    finally:
+        _update_in_progress = False
+
+    if not ok:
+        return {"ok": False, "method": method, "error": err}
+
+    # Re-import _version to pick up the new installed version string.
+    import importlib as _importlib  # noqa: PLC0415
+    try:
+        _importlib.reload(_version)
+        to_version: str = _version.__version__
+    except Exception:
+        to_version = "unknown"
+
+    # Restart both launchd services after a short delay so the HTTP response
+    # can be delivered first.  Run in a detached subprocess so it outlives us.
+    def _schedule_restart() -> None:
+        import os as _os  # noqa: PLC0415
+        script = (
+            "sleep 2 && "
+            "launchctl kickstart -k gui/$UID/com.chatwire.web 2>/dev/null; "
+            "launchctl kickstart -k gui/$UID/com.chatwire.bridge 2>/dev/null"
+        )
+        _sp.Popen(
+            ["bash", "-c", script],
+            stdout=_sp.DEVNULL,
+            stderr=_sp.DEVNULL,
+            start_new_session=True,
+            env={**_os.environ},
+        )
+
+    await asyncio.to_thread(_schedule_restart)
+
+    return {
+        "ok": True,
+        "method": method,
+        "from_version": from_version,
+        "to_version": to_version,
+    }
 
 
 # ---------------------------------------------------------------------------

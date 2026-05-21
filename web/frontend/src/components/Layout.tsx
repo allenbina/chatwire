@@ -21,6 +21,7 @@ import { ConversationList } from './ConversationList'
 import { SlotRenderer } from '../plugins/SlotRenderer'
 import { useOnline } from '../hooks/useOnline'
 import { UpdateBanner } from './UpdateBanner'
+import { PluginInstallBanner } from './PluginInstallBanner'
 import { ConnectionBanner } from './ConnectionBanner'
 import { fetchConversations, markAllSeen, getFuseStatus } from '../api'
 
@@ -395,6 +396,7 @@ export function Layout({ children }: LayoutProps) {
       {/* Persistent banners — visible from any page */}
       <LockoutTopBanner />
       <UpdateBanner />
+      <PluginInstallBanner />
       <ConnectionBanner />
 
       {/* ── App shell: sidebar + main (fills remaining height) ── */}

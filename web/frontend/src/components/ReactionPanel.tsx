@@ -363,20 +363,22 @@ export function ReactionPanel({
                     </button>
                   )}
 
-                  {/* Reply */}
-                  <button
-                    type="button"
-                    onClick={handleReply}
-                    className="flex items-center gap-2 px-3 py-1.5 hover:bg-accent transition-colors text-left"
-                  >
-                    <svg className="shrink-0" style={{ width: 'var(--icon-size-md)', height: 'var(--icon-size-md)' }} fill="none" stroke="currentColor" strokeWidth="var(--icon-stroke)" viewBox="0 0 24 24" strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="9 17 4 12 9 7" /><path d="M20 18v-2a4 4 0 0 0-4-4H4" />
-                    </svg>
-                    Reply
-                  </button>
+                  {/* Reply — hidden for failed messages (no valid GUID to reply to) */}
+                  {msg.status !== 'failed' && (
+                    <button
+                      type="button"
+                      onClick={handleReply}
+                      className="flex items-center gap-2 px-3 py-1.5 hover:bg-accent transition-colors text-left"
+                    >
+                      <svg className="shrink-0" style={{ width: 'var(--icon-size-md)', height: 'var(--icon-size-md)' }} fill="none" stroke="currentColor" strokeWidth="var(--icon-stroke)" viewBox="0 0 24 24" strokeLinecap="round" strokeLinejoin="round">
+                        <polyline points="9 17 4 12 9 7" /><path d="M20 18v-2a4 4 0 0 0-4-4H4" />
+                      </svg>
+                      Reply
+                    </button>
+                  )}
 
                   {/* Edit — fromMe + ventura only */}
-                  {fromMe && ventura && (
+                  {fromMe && ventura && msg.status !== 'failed' && (
                     <button
                       type="button"
                       onClick={handleEditClick}
@@ -389,8 +391,8 @@ export function ReactionPanel({
                     </button>
                   )}
 
-                  {/* Unsend — fromMe + ventura only */}
-                  {fromMe && ventura && (
+                  {/* Unsend — fromMe + ventura only, hidden for failed */}
+                  {fromMe && ventura && msg.status !== 'failed' && (
                     <button
                       type="button"
                       onClick={handleUnsend}

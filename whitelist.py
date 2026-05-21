@@ -22,6 +22,7 @@ import os
 import threading
 
 from config import STATE_DIR
+from handle_util import normalize_handle
 
 log = logging.getLogger("chatwire.whitelist")
 
@@ -36,7 +37,7 @@ _cached_mtime: float = -1.0
 def _seed_from_env_if_missing() -> None:
     if WHITELIST_FILE.exists():
         return
-    seed = {h.strip().lower() for h in os.environ.get("WHITELIST_HANDLES", "").split(",") if h.strip()}
+    seed = {normalize_handle(h) for h in os.environ.get("WHITELIST_HANDLES", "").split(",") if h.strip()}
     WHITELIST_FILE.parent.mkdir(parents=True, exist_ok=True)
     tmp = WHITELIST_FILE.with_suffix(".tmp")
     tmp.write_text(json.dumps({"handles": sorted(seed), "groups": []}, indent=2))
@@ -47,7 +48,7 @@ def _seed_from_env_if_missing() -> None:
 def _read_file() -> tuple[set[str], set[str]]:
     try:
         data = json.loads(WHITELIST_FILE.read_text())
-        handles = {h.lower() for h in data.get("handles", [])}
+        handles = {normalize_handle(h) for h in data.get("handles", [])}
         # Group GUIDs are case-sensitive (they carry a service prefix like
         # "iMessage;+;" and an opaque chat ID); don't lowercase them.
         groups = {g for g in data.get("groups", []) if g}
@@ -98,7 +99,7 @@ def _write(handles: set[str], groups: set[str]) -> None:
 
 def add(handle: str) -> bool:
     """Add one handle. True if newly added, False if already present."""
-    h = handle.strip().lower()
+    h = normalize_handle(handle)
     if not h:
         return False
     with _lock:
@@ -114,7 +115,7 @@ def add(handle: str) -> bool:
 
 def remove(handle: str) -> bool:
     """Remove one handle. True if it was present, False otherwise."""
-    h = handle.strip().lower()
+    h = normalize_handle(handle)
     with _lock:
         handles, groups = _read_file()
         if h not in handles:

@@ -8,10 +8,10 @@ from __future__ import annotations
 
 import glob
 import logging
-import re
 import sqlite3
 from pathlib import Path
 
+from handle_util import normalize_handle
 from web import log_stream as _ls
 
 log = logging.getLogger("chatwire.contacts")
@@ -19,19 +19,6 @@ log = logging.getLogger("chatwire.contacts")
 ADDRESSBOOK_GLOB = str(
     Path.home() / "Library" / "Application Support" / "AddressBook" / "Sources" / "*" / "AddressBook-v22.abcddb"
 )
-
-
-def _norm_phone(s: str | None) -> str | None:
-    if not s:
-        return None
-    digits = re.sub(r"[^\d]", "", s)
-    if not digits:
-        return None
-    if len(digits) == 11 and digits.startswith("1"):
-        return "+" + digits
-    if len(digits) == 10:
-        return "+1" + digits
-    return "+" + digits
 
 
 def _label(first: str | None, last: str | None, org: str | None) -> str:
@@ -70,7 +57,7 @@ def load_lookup() -> dict[str, str]:
                 "SELECT ZOWNER, ZFULLNUMBER FROM ZABCDPHONENUMBER"
             ):
                 nm = labels.get(owner)
-                n = _norm_phone(num)
+                n = normalize_handle(num)
                 if nm and n:
                     out.setdefault(n, nm)
             for owner, addr in conn.execute(
@@ -78,7 +65,7 @@ def load_lookup() -> dict[str, str]:
             ):
                 nm = labels.get(owner)
                 if nm and addr:
-                    out.setdefault(addr.lower(), nm)
+                    out.setdefault(normalize_handle(addr), nm)
         finally:
             conn.close()
 
@@ -113,7 +100,7 @@ def load_image_index() -> dict[str, tuple[str, int]]:
                 "SELECT ZOWNER, ZFULLNUMBER FROM ZABCDPHONENUMBER"
             ):
                 if owner in with_image:
-                    n = _norm_phone(num)
+                    n = normalize_handle(num)
                     if n:
                         out.setdefault(n, (db, owner))
             for owner, addr in conn.execute(

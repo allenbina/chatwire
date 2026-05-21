@@ -15,6 +15,8 @@ import sqlite3
 import threading
 from pathlib import Path
 
+from handle_util import normalize_handle
+
 DB_PATH = Path("~/.chatwire/read_state.db").expanduser()
 
 # Module-level connection + lock so concurrent callers (FastAPI ThreadPoolExecutor,
@@ -43,11 +45,13 @@ def _get_db() -> sqlite3.Connection:
 
 def mark_seen(conversation_id: str, interface: str, last_rowid: int) -> None:
     """Record that `interface` has seen up to `last_rowid` in this conversation."""
+    # Normalize handle-style conversation IDs; group GUIDs (containing ';') pass through unchanged.
+    norm_id = normalize_handle(conversation_id) if conversation_id else conversation_id
     with _lock:
         db = _get_db()
         db.execute(
             "INSERT OR REPLACE INTO read_state VALUES (?, ?, ?, datetime('now'))",
-            (conversation_id, interface, last_rowid),
+            (norm_id, interface, last_rowid),
         )
         db.commit()
 
@@ -57,11 +61,12 @@ def get_last_seen(conversation_id: str) -> int:
 
     Returns 0 if the conversation has never been marked seen.
     """
+    norm_id = normalize_handle(conversation_id) if conversation_id else conversation_id
     with _lock:
         db = _get_db()
         row = db.execute(
             "SELECT MAX(last_seen_rowid) FROM read_state WHERE conversation_id = ?",
-            (conversation_id,),
+            (norm_id,),
         ).fetchone()
         return int(row[0]) if row and row[0] is not None else 0
 

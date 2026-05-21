@@ -40,6 +40,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { checkForUpdate, type UpdateCheckResult } from '../api'
 
 // ---------------------------------------------------------------------------
 // Inline SVG icons for accordion headers
@@ -480,15 +481,13 @@ function CustomCssSection() {
       <Textarea
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => { if (draft !== customCss) handleSave() }}
         placeholder={`.my-widget {\n  color: hsl(var(--primary));\n}`}
         rows={6}
         className="font-mono text-xs resize-y"
         spellCheck={false}
       />
       <div className="flex items-center gap-2">
-        <Button type="button" size="sm" onClick={handleSave}>
-          Save
-        </Button>
         {draft !== '' && (
           <Button
             type="button"
@@ -2085,11 +2084,23 @@ function NotificationsSection() {
     ? Math.max(1, Math.ceil((hiatusEndsAt - hiatusNow) / 60_000))
     : 0
 
+  // Local state for hiatus/reminder controls — initialised from server data.
+  const [hiatusEnabled, setHiatusEnabled] = useState(false)
+  const [hiatusMins, setHiatusMins] = useState(30)
+  const [reminderEnabled, setReminderEnabled] = useState(false)
+  const [reminderDays, setReminderDays] = useState(7)
+
   // Local state for the reminder contacts picker.
   // Initialised from server data when it first loads; updated by checkbox toggles.
   const [reminderHandles, setReminderHandles] = useState<string[]>([])
   useEffect(() => {
-    if (data) setReminderHandles(data.reminder_contacts ?? [])
+    if (data) {
+      setReminderHandles(data.reminder_contacts ?? [])
+      setHiatusEnabled(data.hiatus_enabled)
+      setHiatusMins(data.hiatus_duration_minutes)
+      setReminderEnabled(data.reminder_enabled)
+      setReminderDays(data.reminder_days)
+    }
   }, [data])
 
   type WhitelistGrouped = {
@@ -2107,8 +2118,23 @@ function NotificationsSection() {
     setReminderHandles((prev) => {
       const s = new Set(prev)
       handles.forEach((h) => (checked ? s.add(h) : s.delete(h)))
-      return [...s]
+      const updated = [...s]
+      // Auto-save with the updated contacts
+      const fd = new FormData()
+      if (reminderEnabled) fd.append('reminder_enabled', 'true')
+      fd.append('reminder_days', String(reminderDays))
+      fd.append('reminder_contacts', JSON.stringify(updated))
+      reminderMut.mutate(fd)
+      return updated
     })
+  }
+
+  function saveReminder(enabled: boolean, days: number, contacts: string[]) {
+    const fd = new FormData()
+    if (enabled) fd.append('reminder_enabled', 'true')
+    fd.append('reminder_days', String(days))
+    fd.append('reminder_contacts', JSON.stringify(contacts))
+    reminderMut.mutate(fd)
   }
 
   const { data: plugins = [] } = useQuery<InstalledPlugin[]>({
@@ -2172,13 +2198,10 @@ function NotificationsSection() {
   }
 
   function handleDepthChange(pluginName: string, value: string) {
-    setDepthDraft((d) => ({ ...d, [pluginName]: value }))
-  }
-
-  function saveDepths() {
-    // Merge server map with local draft; remove entries that equal the default
-    // to keep the config compact, but always preserve an explicit "default" key.
-    const merged = { ...serverDepths, ...depthDraft }
+    const updated = { ...depthDraft, [pluginName]: value }
+    setDepthDraft(updated)
+    // Auto-save immediately on change
+    const merged = { ...serverDepths, ...updated }
     depthMutation.mutate(merged)
   }
 
@@ -2187,13 +2210,17 @@ function NotificationsSection() {
   return (
     <div className="space-y-5">
       {/* Detail level */}
-      <form onSubmit={(e) => { e.preventDefault(); detailMut.mutate(new FormData(e.currentTarget)) }}>
+      <div>
         <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">
           Notification detail
         </label>
         <select
-          name="notification_detail"
           defaultValue={data.notification_detail}
+          onChange={(e) => {
+            const fd = new FormData()
+            fd.append('notification_detail', e.target.value)
+            detailMut.mutate(fd)
+          }}
           className="w-full py-2 px-3 text-sm text-foreground bg-muted
                      border border-border rounded-lg focus:outline-none focus:border-primary"
         >
@@ -2201,14 +2228,11 @@ function NotificationsSection() {
           <option value="sender_only">Sender only — name, no message text</option>
           <option value="private">Private — no name, no text</option>
         </select>
-        <div className="flex items-center gap-2 mt-2">
-          <SaveButton pending={detailMut.isPending} />
-          <SaveOk visible={detailSaved} />
-        </div>
-      </form>
+        <SaveOk visible={detailSaved} />
+      </div>
 
       {/* Server offline alert threshold */}
-      <form onSubmit={(e) => { e.preventDefault(); heartbeatMut.mutate(new FormData(e.currentTarget)) }}>
+      <div>
         <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">
           Server offline alert
         </label>
@@ -2216,8 +2240,12 @@ function NotificationsSection() {
           Show alert after server is unreachable for this long
         </p>
         <select
-          name="heartbeat_alert_seconds"
           defaultValue={String(data.heartbeat_alert_seconds)}
+          onChange={(e) => {
+            const fd = new FormData()
+            fd.append('heartbeat_alert_seconds', e.target.value)
+            heartbeatMut.mutate(fd)
+          }}
           className="w-full py-2 px-3 text-sm text-foreground bg-muted
                      border border-border rounded-lg focus:outline-none focus:border-primary"
         >
@@ -2227,11 +2255,8 @@ function NotificationsSection() {
           <option value="300">5 minutes</option>
           <option value="0">Disabled</option>
         </select>
-        <div className="flex items-center gap-2 mt-2">
-          <SaveButton pending={heartbeatMut.isPending} />
-          <SaveOk visible={heartbeatSaved} />
-        </div>
-      </form>
+        <SaveOk visible={heartbeatSaved} />
+      </div>
 
       {/* notify-tier plugins with per-plugin depth */}
       {notifyPlugins.length > 0 && (
@@ -2323,22 +2348,14 @@ function NotificationsSection() {
               ))}
             </select>
           </div>
-          <div className="flex items-center gap-2 mt-2">
-            <Button
-              type="button"
-              size="sm"
-              onClick={saveDepths}
-              disabled={depthMutation.isPending}
-            >
-              {depthMutation.isPending ? 'Saving…' : 'Save depth settings'}
-            </Button>
+          <div className="mt-2">
             <SaveOk visible={depthSaved} />
           </div>
         </div>
       )}
 
       {/* Hiatus mode */}
-      <form onSubmit={(e) => { e.preventDefault(); hiatusMut.mutate(new FormData(e.currentTarget)) }}>
+      <div>
         <div className="flex items-center mb-1">
           <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
             Hiatus mode
@@ -2357,9 +2374,15 @@ function NotificationsSection() {
         <label className="flex items-center gap-2 cursor-pointer text-sm mb-2">
           <input
             type="checkbox"
-            name="hiatus_enabled"
-            value="true"
-            defaultChecked={data.hiatus_enabled}
+            checked={hiatusEnabled}
+            onChange={(e) => {
+              const v = e.target.checked
+              setHiatusEnabled(v)
+              const fd = new FormData()
+              if (v) fd.append('hiatus_enabled', 'true')
+              fd.append('hiatus_duration_minutes', String(hiatusMins))
+              hiatusMut.mutate(fd)
+            }}
             className="w-4 h-4 rounded border-border"
           />
           Enable hiatus mode
@@ -2371,26 +2394,24 @@ function NotificationsSection() {
           <Input
             type="number"
             id="hiatus-mins"
-            name="hiatus_duration_minutes"
-            defaultValue={data.hiatus_duration_minutes}
+            value={hiatusMins}
+            onChange={(e) => setHiatusMins(Number(e.target.value))}
             min={1}
             max={1440}
+            onBlur={() => {
+              const fd = new FormData()
+              if (hiatusEnabled) fd.append('hiatus_enabled', 'true')
+              fd.append('hiatus_duration_minutes', String(hiatusMins))
+              hiatusMut.mutate(fd)
+            }}
             className="w-20"
           />
         </div>
-        <div className="flex items-center gap-2 mt-2">
-          <SaveButton pending={hiatusMut.isPending} />
-          <SaveOk visible={hiatusSaved} />
-        </div>
-      </form>
+        <SaveOk visible={hiatusSaved} />
+      </div>
 
       {/* Reminder timers */}
-      <form onSubmit={(e) => {
-        e.preventDefault()
-        const fd = new FormData(e.currentTarget)
-        fd.append('reminder_contacts', JSON.stringify(reminderHandles))
-        reminderMut.mutate(fd)
-      }}>
+      <div>
         <div className="flex items-center mb-1">
           <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
             Reminder timers
@@ -2403,9 +2424,12 @@ function NotificationsSection() {
         <label className="flex items-center gap-2 cursor-pointer text-sm mb-2">
           <input
             type="checkbox"
-            name="reminder_enabled"
-            value="true"
-            defaultChecked={data.reminder_enabled}
+            checked={reminderEnabled}
+            onChange={(e) => {
+              const v = e.target.checked
+              setReminderEnabled(v)
+              saveReminder(v, reminderDays, reminderHandles)
+            }}
             className="w-4 h-4 rounded border-border"
           />
           Enable reminders
@@ -2417,8 +2441,9 @@ function NotificationsSection() {
           <Input
             type="number"
             id="reminder-days"
-            name="reminder_days"
-            defaultValue={data.reminder_days}
+            value={reminderDays}
+            onChange={(e) => setReminderDays(Number(e.target.value))}
+            onBlur={() => saveReminder(reminderEnabled, reminderDays, reminderHandles)}
             min={1}
             max={365}
             className="w-20"
@@ -2470,11 +2495,10 @@ function NotificationsSection() {
           )}
         </div>
 
-        <div className="flex items-center gap-2 mt-3">
-          <SaveButton pending={reminderMut.isPending} />
+        <div className="mt-3">
           <SaveOk visible={reminderSaved} />
         </div>
-      </form>
+      </div>
 
       {/* Consent dialog for notify plugins */}
       {consentFor && (
@@ -2931,6 +2955,7 @@ export function ContentFilterSection() {
 
   const config = raw?.config
   const [local, setLocal] = useState<ContentFilterConfig | null>(null)
+  const [filterSaved, setFilterSaved] = useState(false)
   const effective = local ?? config
 
   // Sync local state when server data arrives
@@ -2947,7 +2972,8 @@ export function ContentFilterSection() {
         body: JSON.stringify({ config: data }),
       }),
     onSuccess: () => {
-      toast.success('Content filter settings saved.')
+      setFilterSaved(true)
+      setTimeout(() => setFilterSaved(false), 2000)
       qc.invalidateQueries({ queryKey: ['content-filter-config'] })
     },
     onError: () => toast.error('Failed to save content filter settings.'),
@@ -2959,10 +2985,22 @@ export function ContentFilterSection() {
     setLocal((prev) => ({ ...effective, ...prev, [key]: value } as ContentFilterConfig))
   }
 
+  /** Update a field and auto-save immediately (for selects/toggles). */
+  function updateAndSave<K extends keyof ContentFilterConfig>(key: K, value: ContentFilterConfig[K]) {
+    const updated = { ...effective, ...local, [key]: value } as ContentFilterConfig
+    setLocal(updated)
+    saveMutation.mutate(updated)
+  }
+
   function toggleCategory(cat: string) {
     const cats = { ...((effective as ContentFilterConfig).categories ?? {}) }
     cats[cat] = !cats[cat]
-    updateField('categories', cats)
+    updateAndSave('categories', cats)
+  }
+
+  /** Save the current local state (used by text field onBlur). */
+  function saveCurrentState() {
+    if (local) saveMutation.mutate(local)
   }
 
   return (
@@ -3002,6 +3040,7 @@ export function ContentFilterSection() {
         <Textarea
           value={effective.custom_words ?? ''}
           onChange={(e) => updateField('custom_words', e.target.value)}
+          onBlur={() => saveCurrentState()}
           placeholder="one word or phrase per line"
           className="text-xs resize-y min-h-[80px]"
           rows={4}
@@ -3016,6 +3055,7 @@ export function ContentFilterSection() {
         <Input
           value={effective.emoji_pool ?? ''}
           onChange={(e) => updateField('emoji_pool', e.target.value)}
+          onBlur={() => saveCurrentState()}
           className="text-xs"
           placeholder="space-separated emoji"
         />
@@ -3032,7 +3072,7 @@ export function ContentFilterSection() {
           </label>
           <select
             value={effective.mode ?? 'exact'}
-            onChange={(e) => updateField('mode', e.target.value)}
+            onChange={(e) => updateAndSave('mode', e.target.value)}
             className="py-2 px-3 text-sm text-foreground bg-background
                        border border-border rounded-lg focus:outline-none focus:border-primary"
           >
@@ -3046,7 +3086,7 @@ export function ContentFilterSection() {
           </label>
           <select
             value={effective.scope ?? 'all'}
-            onChange={(e) => updateField('scope', e.target.value)}
+            onChange={(e) => updateAndSave('scope', e.target.value)}
             className="py-2 px-3 text-sm text-foreground bg-background
                        border border-border rounded-lg focus:outline-none focus:border-primary"
           >
@@ -3056,13 +3096,7 @@ export function ContentFilterSection() {
         </div>
       </div>
 
-      <Button
-        size="sm"
-        disabled={saveMutation.isPending || !local}
-        onClick={() => { if (local) saveMutation.mutate(local) }}
-      >
-        {saveMutation.isPending ? 'Saving…' : 'Save'}
-      </Button>
+      <SaveOk visible={filterSaved} />
     </div>
   )
 }
@@ -3073,25 +3107,32 @@ function AboutSection() {
     queryFn: () => fetch('/healthz').then((r) => r.json()),
     staleTime: 60_000,
   })
-  const { data: ghData } = useQuery<{ tag_name?: string } | null>({
-    queryKey: ['latest-release'],
-    queryFn: () =>
-      fetch('https://api.github.com/repos/allenbina/chatwire/releases/latest')
-        .then((r) => r.ok ? r.json() : null)
-        .catch(() => null),
-    staleTime: 10 * 60_000,
-  })
+
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null)
+  const [checking, setChecking] = useState(false)
 
   const version = data?.release ?? data?.version ?? ''
-  const latest = ghData?.tag_name?.replace(/^v/, '')
-  const hasUpdate = latest && version && latest !== version
+  const latest = updateInfo?.latest ?? null
+  const hasUpdate = updateInfo?.update_available ?? false
+
+  async function handleCheckForUpdates() {
+    setChecking(true)
+    try {
+      const result = await checkForUpdate()
+      setUpdateInfo(result)
+    } catch {
+      toast.error('Update check failed', { description: 'Could not reach GitHub.' })
+    } finally {
+      setChecking(false)
+    }
+  }
 
   return (
     <div className="space-y-3">
       <div>
         <p className="text-sm font-semibold text-foreground">
           chatwire <span className="font-normal text-muted-foreground">v{version}</span>
-          {hasUpdate && (
+          {hasUpdate && latest && (
             <span className="ml-2 text-xs text-warning">(v{latest} available)</span>
           )}
         </p>
@@ -3100,7 +3141,41 @@ function AboutSection() {
           <a href="https://github.com/allenbina" target="_blank" rel="noopener"
              className="text-primary hover:underline">Allen Bina</a>
         </p>
+        {updateInfo && (
+          <p className="text-xs text-muted-foreground mt-1">
+            Install method: <span className="font-medium">{updateInfo.install_method}</span>
+            {updateInfo.can_auto_update
+              ? ' · auto-update supported'
+              : ' · manual update required'}
+          </p>
+        )}
       </div>
+
+      <div>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={handleCheckForUpdates}
+          disabled={checking}
+          className="text-xs h-7 px-2"
+        >
+          {checking ? 'Checking…' : 'Check for updates'}
+        </Button>
+        {updateInfo && !hasUpdate && (
+          <span className="ml-2 text-xs text-muted-foreground">You're up to date.</span>
+        )}
+        {hasUpdate && updateInfo?.release_url && (
+          <a
+            href={updateInfo.release_url}
+            target="_blank"
+            rel="noopener"
+            className="ml-2 text-xs text-primary hover:underline"
+          >
+            View release notes
+          </a>
+        )}
+      </div>
+
       <p className="text-xs text-muted-foreground">
         Released under the{' '}
         <a href="https://github.com/allenbina/chatwire/blob/main/LICENSE" target="_blank" rel="noopener"

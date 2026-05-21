@@ -20,6 +20,7 @@ import { BlurImage } from './BlurImage'
 import { SlotRenderer } from '../plugins/SlotRenderer'
 import { Badge } from '@/components/ui/badge'
 import { ReactionPanel } from './ReactionPanel'
+import { useChatStore } from '../store'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -452,6 +453,8 @@ interface MessageBubbleProps {
   onScrollToRowid?: (rowid: number) => void
   /** Called when user triggers a reply from the hover action bar. */
   onReply?: (msg: Message) => void
+  /** Called when user retries a failed text message. */
+  onRetry?: (text: string) => void
   /** Whether the host is running macOS 13+ (enables Edit/Unsend). */
   ventura?: boolean
   /** Whether this conversation is a group chat (affects reply ghost bubble sender label). */
@@ -464,9 +467,11 @@ export function MessageBubble({
   selfChatAlt = false,
   onScrollToRowid,
   onReply,
+  onRetry,
   ventura = false,
   isGroup = false,
 }: MessageBubbleProps) {
+  const dismissMessage = useChatStore((s) => s.dismissMessage)
   // In a self-chat every message is from_me, but we alternate alignment by
   // rowid parity so odd-rowid bubbles appear on the left as if from another "you".
   const isMine = msg.from_me && !selfChatAlt
@@ -620,6 +625,24 @@ export function MessageBubble({
         )}
         {isMine && msg.status && (
           <DeliveryBadge status={msg.status} service={msg.service} hint={(msg as Message & { hint?: string }).hint} />
+        )}
+        {isMine && msg.status === 'failed' && (
+          <span className="flex gap-1">
+            <button
+              onClick={() => dismissMessage(msg.rowid)}
+              className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+            >
+              Dismiss
+            </button>
+            {msg.text && onRetry && (
+              <button
+                onClick={() => onRetry(msg.text)}
+                className="text-xs text-blue-500 hover:text-blue-600 transition-colors"
+              >
+                Retry
+              </button>
+            )}
+          </span>
         )}
         {pending && <span className="italic">sending&hellip;</span>}
         {/* Plugin slot: extra toolbar items per message */}

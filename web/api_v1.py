@@ -41,6 +41,7 @@ log = logging.getLogger("chatwire.api_v1")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import config as _bridge_config  # noqa: E402
+from handle_util import normalize_handle  # noqa: E402
 from chat_send import (  # noqa: E402
     BroadcastBlockedError,
     RateLimitError,
@@ -131,7 +132,7 @@ class SendRequest(BaseModel):
 @router.post("/send")
 async def api_send(body: SendRequest, _auth: None = _AUTH):
     """Send a message.  Goes through anti-spam guardrails before sending."""
-    if body.handle.lower() not in _relay_handles():
+    if normalize_handle(body.handle) not in _relay_handles():
         log.warning("send rejected: handle=%s not in relay scope", body.handle)
         raise HTTPException(403, "handle not in relay scope")
     try:
@@ -160,7 +161,7 @@ async def api_messages(
     `since` filters to rows with ROWID > since.
     `limit` caps the number of returned messages (newest-last, same as UI).
     """
-    if handle.lower() not in _relay_handles():
+    if normalize_handle(handle) not in _relay_handles():
         log.warning("history rejected: handle=%s not in relay scope", handle)
         raise HTTPException(403, "handle not in relay scope")
     msgs, has_more = await asyncio.to_thread(_history_for, handle)

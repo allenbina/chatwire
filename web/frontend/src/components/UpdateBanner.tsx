@@ -6,13 +6,23 @@
  *   2. PWA service-worker update — the Workbox `autoUpdate` SW installed a
  *      new version while the app was open; a page reload picks it up.
  *
- * Dismissal of the GitHub banner is persisted per version in localStorage.
+ * Dismissal behaviours:
+ *   - "✕" (Dismiss)        — hides until a *newer* version is released.
+ *                            Stores dismissed version in localStorage.
+ *   - "Remind Me Later"    — hides for 24 hours. Stores a timestamp.
  */
 import { useState, useEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
+import { triggerUpdate } from '../api'
 
-const DISMISSED_KEY = 'chatwire-dismissed-version'
+const DISMISSED_KEY = 'chatwire_update_dismissed_version'
+const REMIND_LATER_KEY = 'chatwire_update_remind_later'
+
+const RELEASES_LATEST_URL =
+  'https://api.github.com/repos/allenbina/chatwire/releases/latest'
+
+type BannerState = 'idle' | 'updating' | 'success' | 'failed'
 
 function parseSemver(v: string): [number, number, number] {
   const parts = v.replace(/^v/, '').split('.').map(Number)
@@ -28,10 +38,16 @@ function isNewer(latest: string, current: string): boolean {
 }
 
 export function UpdateBanner() {
-  const dismissed = localStorage.getItem(DISMISSED_KEY)
-  const [localDismiss, setLocalDismiss] = useState<string | null>(dismissed)
+  const [bannerState, setBannerState] = useState<BannerState>('idle')
   // True when Workbox auto-updated the SW and a reload will activate it.
   const [swUpdated, setSwUpdated] = useState(false)
+  // Track local dismissal state so re-renders happen immediately on button click.
+  const [dismissedVersion, setDismissedVersion] = useState<string | null>(
+    () => localStorage.getItem(DISMISSED_KEY),
+  )
+  const [remindLaterUntil, setRemindLaterUntil] = useState<number>(
+    () => Number(localStorage.getItem(REMIND_LATER_KEY) ?? '0'),
+  )
 
   // Listen for the Workbox controllerchange event that fires after autoUpdate
   // installs and activates a new service worker.
@@ -48,10 +64,10 @@ export function UpdateBanner() {
     staleTime: 60_000,
   })
 
-  const { data: release } = useQuery<{ tag_name?: string } | null>({
+  const { data: release } = useQuery<{ tag_name?: string; html_url?: string } | null>({
     queryKey: ['latest-release'],
     queryFn: () =>
-      fetch('https://api.github.com/repos/allenbina/chatwire/releases/latest')
+      fetch(RELEASES_LATEST_URL)
         .then((r) => r.ok ? r.json() : null)
         .catch(() => null),
     staleTime: 10 * 60_000,
@@ -77,47 +93,136 @@ export function UpdateBanner() {
   // --- GitHub release banner ---
   const currentVersion: string = health?.release ?? health?.version ?? ''
   const latestVersion: string = release?.tag_name?.replace(/^v/, '') ?? ''
+  const releaseUrl: string =
+    release?.html_url ??
+    (latestVersion
+      ? `https://github.com/allenbina/chatwire/releases/tag/v${latestVersion}`
+      : 'https://github.com/allenbina/chatwire/releases')
+
+  const remindLaterActive = remindLaterUntil > Date.now()
 
   if (
     !currentVersion ||
     !latestVersion ||
     !isNewer(latestVersion, currentVersion) ||
-    localDismiss === latestVersion
+    dismissedVersion === latestVersion ||
+    remindLaterActive
   ) {
     return null
   }
 
   function dismiss() {
     localStorage.setItem(DISMISSED_KEY, latestVersion)
-    setLocalDismiss(latestVersion)
+    setDismissedVersion(latestVersion)
   }
+
+  function remindLater() {
+    const until = Date.now() + 24 * 60 * 60 * 1000
+    localStorage.setItem(REMIND_LATER_KEY, String(until))
+    setRemindLaterUntil(until)
+  }
+
+  async function handleUpdate() {
+    setBannerState('updating')
+    try {
+      const result = await triggerUpdate()
+      if (!result.ok) {
+        // Standalone / manual download
+        if (result.manual && result.url) {
+          window.open(result.url, '_blank', 'noopener')
+          setBannerState('idle')
+          return
+        }
+        toast.error('Update failed', {
+          description: result.error ?? 'Unknown error — check logs.',
+        })
+        setBannerState('failed')
+        setTimeout(() => setBannerState('idle'), 3000)
+        return
+      }
+      setBannerState('success')
+      setTimeout(() => window.location.reload(), 3000)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      toast.error('Update failed', { description: msg })
+      setBannerState('failed')
+      setTimeout(() => setBannerState('idle'), 3000)
+    }
+  }
+
+  const busy = bannerState === 'updating' || bannerState === 'success'
 
   return (
     <div
       role="status"
       aria-live="polite"
-      className="flex items-center justify-between px-4 py-2 text-sm
-                 bg-[--warning] text-background"
+      className="flex flex-col sm:flex-row sm:items-center justify-between gap-2
+                 px-4 py-2 text-sm bg-[--warning] text-background"
     >
-      <span>
-        chatwire v{latestVersion} is available (you have v{currentVersion}).{' '}
+      {/* Version text */}
+      <span className="flex-shrink-0">
+        {bannerState === 'success'
+          ? 'Updated! Reloading…'
+          : `⬆ chatwire ${latestVersion} is available (you're on ${currentVersion})`}
+      </span>
+
+      {/* Action buttons */}
+      <div className="flex items-center gap-2 flex-shrink-0">
+        {/* Update Now / Download */}
+        <button
+          type="button"
+          onClick={handleUpdate}
+          disabled={busy}
+          className="px-2.5 py-1 rounded text-xs font-semibold
+                     bg-background text-foreground
+                     hover:bg-background/90 disabled:opacity-60
+                     transition-colors"
+        >
+          {bannerState === 'updating'
+            ? 'Updating…'
+            : bannerState === 'success'
+              ? 'Reloading…'
+              : 'Update Now'}
+        </button>
+
+        {/* Release Notes */}
         <a
-          href="https://github.com/allenbina/chatwire/releases"
+          href={releaseUrl}
           target="_blank"
           rel="noopener"
-          className="underline font-medium"
+          className="px-2.5 py-1 rounded text-xs font-medium
+                     bg-background/20 hover:bg-background/30
+                     transition-colors pointer-events-auto"
+          tabIndex={busy ? -1 : undefined}
+          aria-disabled={busy}
         >
-          See release notes
+          Release Notes
         </a>
-      </span>
-      <button
-        type="button"
-        onClick={dismiss}
-        aria-label="Dismiss update notification"
-        className="ml-4 flex-shrink-0 text-background opacity-80 hover:opacity-100"
-      >
-        ✕
-      </button>
+
+        {/* Remind Me Later */}
+        <button
+          type="button"
+          onClick={remindLater}
+          disabled={busy}
+          className="px-2.5 py-1 rounded text-xs font-medium
+                     bg-background/20 hover:bg-background/30
+                     disabled:opacity-60 transition-colors"
+        >
+          Remind Me Later
+        </button>
+
+        {/* Dismiss (this version permanently) */}
+        <button
+          type="button"
+          onClick={dismiss}
+          disabled={busy}
+          aria-label="Dismiss update notification"
+          className="ml-1 flex-shrink-0 opacity-80 hover:opacity-100
+                     disabled:opacity-40 transition-opacity"
+        >
+          ✕
+        </button>
+      </div>
     </div>
   )
 }
