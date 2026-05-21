@@ -100,7 +100,8 @@ function LockIcon() {
 // Shared primitives
 // ---------------------------------------------------------------------------
 
-function SaveButton({ pending }: { pending?: boolean }) {
+/** @internal — retained for theme-pack create form and potential future use. */
+export function SaveButton({ pending }: { pending?: boolean }) {
   return (
     <Button type="submit" disabled={pending} size="sm">
       {pending ? 'Saving…' : 'Save'}
