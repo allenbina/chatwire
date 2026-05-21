@@ -555,7 +555,7 @@ function SchemaForm({
 }) {
   const props = schema.properties ?? {}
   const required = schema.required ?? []
-  const entries = Object.entries(props)
+  const entries = Object.entries(props).filter(([key]) => key !== 'enabled')
 
   if (entries.length === 0) {
     return <p className="text-xs text-muted-foreground">No configurable settings.</p>
@@ -613,8 +613,8 @@ function SchemaForm({
                       ) : (
                         <Input
                           type="text"
-                          value={String(subValue ?? '')}
-                          onChange={(e) => {
+                          defaultValue={String(subValue ?? '')}
+                          onBlur={(e) => {
                             const parent = (value as Record<string, unknown> | undefined) ?? {}
                             onChange(key, { ...parent, [subKey]: e.target.value })
                           }}
@@ -660,8 +660,8 @@ function SchemaForm({
               </select>
             ) : uiType === 'textarea' ? (
               <Textarea
-                value={String(value ?? '')}
-                onChange={(e) => onChange(key, e.target.value)}
+                defaultValue={String(value ?? '')}
+                onBlur={(e) => onChange(key, e.target.value)}
                 placeholder={placeholder}
                 className="text-xs resize-y min-h-[80px]"
                 rows={4}
@@ -669,10 +669,10 @@ function SchemaForm({
             ) : def.type === 'number' || def.type === 'integer' ? (
               <Input
                 type="number"
-                value={String(value ?? def.default ?? '')}
+                defaultValue={String(value ?? def.default ?? '')}
                 min={def.minimum}
                 max={def.maximum}
-                onChange={(e) => onChange(key, e.target.valueAsNumber)}
+                onBlur={(e) => onChange(key, e.target.valueAsNumber)}
                 className="text-xs"
               />
             ) : (
@@ -682,8 +682,8 @@ function SchemaForm({
                     ? 'password'
                     : 'text'
                 }
-                value={String(value ?? '')}
-                onChange={(e) => onChange(key, e.target.value)}
+                defaultValue={String(value ?? '')}
+                onBlur={(e) => onChange(key, e.target.value)}
                 placeholder={placeholder}
                 className="text-xs"
               />
@@ -729,8 +729,12 @@ function PluginRow({
   const effectiveConfig = localConfig ?? configData?.config ?? {}
 
   const handleFieldChange = useCallback((key: string, value: unknown) => {
-    setLocalConfig((prev) => ({ ...(prev ?? configData?.config ?? {}), [key]: value }))
-  }, [configData?.config])
+    setLocalConfig((prev) => {
+      const next = { ...(prev ?? configData?.config ?? {}), [key]: value }
+      saveMutation.mutate(next)
+      return next
+    })
+  }, [configData?.config, saveMutation])
 
   const saveMutation = useMutation({
     mutationFn: (config: Record<string, unknown>) =>
@@ -904,20 +908,11 @@ function PluginRow({
               {configLoading ? (
                 <p className="text-xs text-muted-foreground animate-pulse">Loading…</p>
               ) : (
-                <>
-                  <SchemaForm
-                    schema={plugin.settings_schema as JsonSchema}
-                    config={effectiveConfig}
-                    onChange={handleFieldChange}
-                  />
-                  <Button
-                    size="sm"
-                    disabled={saveMutation.isPending || localConfig === null}
-                    onClick={() => saveMutation.mutate(effectiveConfig)}
-                  >
-                    {saveMutation.isPending ? 'Saving…' : 'Save'}
-                  </Button>
-                </>
+                <SchemaForm
+                  schema={plugin.settings_schema as JsonSchema}
+                  config={effectiveConfig}
+                  onChange={handleFieldChange}
+                />
               )}
             </div>
           )}
@@ -926,20 +921,6 @@ function PluginRow({
             <p className="text-xs text-muted-foreground italic">
               No configurable settings for this plugin.
             </p>
-          )}
-
-          {/* Remove button — only for pip-installed plugins */}
-          {plugin.dist_name && (
-            <div className="pt-2 border-t border-border">
-              <Button
-                size="sm"
-                variant="outline"
-                className="text-destructive border-destructive hover:bg-muted text-xs"
-                onClick={() => onRemove(plugin)}
-              >
-                Remove plugin
-              </Button>
-            </div>
           )}
         </div>
       </AccordionContent>

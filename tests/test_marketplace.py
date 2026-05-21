@@ -157,10 +157,10 @@ class TestFetchRegistry:
 
         assert result == self._SAMPLE
 
-    def test_registry_url_points_to_chatwire_plugins_repo(self):
+    def test_registry_url_points_to_chatwire_repo(self):
         """Verify the constant URL matches the expected repo."""
-        assert "allenbina/chatwire-plugins" in PLUGIN_REGISTRY_URL
-        assert "plugins.json" in PLUGIN_REGISTRY_URL
+        assert "allenbina/chatwire" in PLUGIN_REGISTRY_URL
+        assert "chatwire-plugins/plugins.json" in PLUGIN_REGISTRY_URL
 
 
 # ---------------------------------------------------------------------------

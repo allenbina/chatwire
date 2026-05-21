@@ -2011,6 +2011,8 @@ async def ui_plugin_config_set(name: str, body: PluginConfigBody):
 
     try:
         await asyncio.to_thread(_save)
+        log.info("plugin config saved: %s", name)
+        _ls.info("plugins", f"plugin config saved: {name}")
         return {"ok": True}
     except Exception as exc:
         raise HTTPException(500, str(exc)) from exc
@@ -2028,6 +2030,7 @@ async def ui_plugin_enable(name: str):
     try:
         await asyncio.to_thread(_enable)
         log.info("plugin enabled: %s", name)
+        _ls.info("plugins", f"plugin enabled: {name}")
         return {"ok": True, "enabled": True}
     except Exception as exc:
         log.error("plugin enable failed: %s — %s", name, exc)
@@ -2046,6 +2049,7 @@ async def ui_plugin_disable(name: str):
     try:
         await asyncio.to_thread(_disable)
         log.info("plugin disabled: %s", name)
+        _ls.info("plugins", f"plugin disabled: {name}")
         return {"ok": True, "enabled": False}
     except Exception as exc:
         log.error("plugin disable failed: %s — %s", name, exc)
@@ -2185,7 +2189,10 @@ async def ui_plugin_install(body: PluginInstallBody):
         return {"ok": True, "package": package_name, "dist_name": dist_name, "signed": signed}
 
     try:
-        return await asyncio.to_thread(_install)
+        result = await asyncio.to_thread(_install)
+        log.info("plugin installed: %s (signed=%s)", package_name, result.get("signed"))
+        _ls.info("plugins", f"plugin installed: {package_name} (signed={result.get('signed')})")
+        return result
     except RuntimeError as exc:
         raise HTTPException(500, str(exc)) from exc
     except Exception as exc:
@@ -2235,7 +2242,10 @@ async def ui_plugin_uninstall(
         return {"ok": True, "purged": purge}
 
     try:
-        return await asyncio.to_thread(_uninstall)
+        result = await asyncio.to_thread(_uninstall)
+        log.info("plugin uninstalled: %s (purge=%s)", name, purge)
+        _ls.info("plugins", f"plugin uninstalled: {name} (purge={purge})")
+        return result
     except RuntimeError as exc:
         raise HTTPException(500, str(exc)) from exc
     except Exception as exc:

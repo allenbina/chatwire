@@ -2723,6 +2723,31 @@ def _installed_plugins() -> list[dict]:
         except Exception:
             pass
 
+    # Theme plugins (entry point group: chatwire.theme)
+    try:
+        theme_eps = importlib.metadata.entry_points(group="chatwire.theme")
+    except Exception:
+        theme_eps = []
+    for ep in theme_eps:
+        try:
+            dist = getattr(ep, "dist", None)
+            dist_name = dist.metadata["Name"] if dist else ep.name
+            version = dist.version if dist else None
+            seen.setdefault(ep.name, {
+                "name": ep.name,
+                "display_name": ep.name.replace("chatwire-", "").replace("-", " ").title(),
+                "description": f"Theme plugin: {ep.name}",
+                "icon": "\U0001f3a8",
+                "schema": {},
+                "config": {},
+                "enabled": True,  # themes are always active once installed
+                "tier": "ui",
+                "dist_name": dist_name,
+                "installed_version": version,
+            })
+        except Exception:
+            pass
+
     return sorted(seen.values(), key=lambda p: p["display_name"].lower())
 
 

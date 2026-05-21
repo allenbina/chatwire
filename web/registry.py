@@ -17,7 +17,7 @@ from pathlib import Path
 log = logging.getLogger("chatwire.registry")
 
 PLUGIN_REGISTRY_URL = (
-    "https://raw.githubusercontent.com/allenbina/chatwire-plugins/main/plugins.json"
+    "https://raw.githubusercontent.com/allenbina/chatwire/main/chatwire-plugins/plugins.json"
 )
 _REGISTRY_CACHE_TTL = 86_400  # 24 hours
 
