@@ -200,6 +200,7 @@ export function ComposeBox({ handle, isGroup = false, replyToGuid = '', replyToT
       await sendMessage(handle, trimmed, isGroup, replyToGuid, ctrl.signal)
       onClearReply?.()
       playSentSound()
+      clearOptimistic(handle, optId)
       await qc.invalidateQueries({ queryKey: ['messages', handle] })
     } catch (err) {
       if (ctrl.signal.aborted) {
@@ -248,6 +249,7 @@ export function ComposeBox({ handle, isGroup = false, replyToGuid = '', replyToT
 
     try {
       await sendFile(handle, isGroup, file, ctrl.signal)
+      clearOptimistic(handle, optId)
       await qc.invalidateQueries({ queryKey: ['messages', handle] })
     } catch (err) {
       if (ctrl.signal.aborted) {
