@@ -3758,7 +3758,7 @@ _maybe_mount_mcp_sse()
 # --- React SPA (v2 frontend, Phase 1+) ---
 _react_dist = Path(__file__).parent / "frontend" / "dist"
 
-if _react_dist.is_dir():
+if _react_dist.is_dir() and (_react_dist / "assets").is_dir():
     from starlette.staticfiles import StaticFiles as _SPA_Static
 
     # Serve built assets (JS, CSS, images) at /assets/
