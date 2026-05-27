@@ -242,7 +242,10 @@ async def ui_send(body: SendBody):
                 429, {"message": str(exc), "cooldown_remaining": exc.retry_after, "step": exc.step}
             ) from exc
         result = await asyncio.to_thread(send_text_to_chat_confirm, body.guid, body.text)
-        _ls.info("core", f"outbound send to group {body.guid} ({result.status})")
+        if result.hint:
+            _ls.error("core", f"outbound send to group failed: {result.hint}")
+        else:
+            _ls.info("core", f"outbound send to group ({result.status})")
         return {"ok": True, "status": result.status, "hint": result.hint, "service": result.service}
 
     if normalize_handle(body.handle) not in _relay_handles():
@@ -258,7 +261,10 @@ async def ui_send(body: SendBody):
             429, {"message": str(exc), "cooldown_remaining": exc.retry_after, "step": exc.step}
         ) from exc
     result = await asyncio.to_thread(send_text_confirm, body.handle, body.text)
-    _ls.info("core", f"outbound send to {body.handle} ({result.status})")
+    if result.hint:
+        _ls.error("core", f"outbound send failed: {result.hint}")
+    else:
+        _ls.info("core", f"outbound send ({result.status})")
     return {"ok": True, "status": result.status, "hint": result.hint, "service": result.service}
 
 
@@ -314,6 +320,9 @@ async def ui_upload(
     tmp = _UPLOAD_DIR / f"{uuid.uuid4().hex}{suffix}"
     tmp.write_bytes(data)
 
+    content_type = file.content_type or "application/octet-stream"
+    size_kb = len(data) // 1024
+
     try:
         if guid:
             result = await asyncio.to_thread(send_file_to_chat_confirm, guid, tmp)
@@ -322,8 +331,14 @@ async def ui_upload(
     except Exception:
         # Only delete on exception — Messages.app never got the command
         tmp.unlink(missing_ok=True)
+        _ls.error("core", f"outbound file send failed ({content_type}, {size_kb}KB)")
         raise
     # On success: leave the file. _cleanup_old_uploads() handles it.
+
+    if result.hint:
+        _ls.error("core", f"outbound file send failed: {result.hint} ({content_type}, {size_kb}KB)")
+    else:
+        _ls.info("core", f"outbound file send ({result.status}) ({content_type}, {size_kb}KB)")
 
     return {"ok": True, "status": result.status, "hint": result.hint, "service": result.service}
 
@@ -371,7 +386,9 @@ end tell
     try:
         await asyncio.to_thread(_run_osascript, script)
     except Exception as exc:
+        _ls.error("core", f"tapback failed: {exc}")
         raise HTTPException(500, f"tapback failed: {exc}") from exc
+    _ls.info("core", "tapback sent")
     return {"ok": True}
 
 
@@ -412,7 +429,9 @@ end tell
     try:
         await asyncio.to_thread(_run_osascript, script)
     except Exception as exc:
+        _ls.error("core", f"unsend failed: {exc}")
         raise HTTPException(500, f"unsend failed: {exc}") from exc
+    _ls.info("core", "message unsent")
     return {"ok": True}
 
 
@@ -438,7 +457,9 @@ end tell
     try:
         await asyncio.to_thread(_run_osascript, script)
     except Exception as exc:
+        _ls.error("core", f"message edit failed: {exc}")
         raise HTTPException(500, f"edit failed: {exc}") from exc
+    _ls.info("core", "message edited")
     return {"ok": True}
 
 
