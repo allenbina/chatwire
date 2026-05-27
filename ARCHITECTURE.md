@@ -106,6 +106,50 @@ templates = ["launchd/*.template"]
 
 **Install methods**: pipx (recommended), uv, Homebrew tap, Docker, pip install -e (dev)
 
+## Packaging and Deployment
+
+The project is a Python package (setuptools, pyproject.toml) with an embedded
+React frontend under `web/frontend/`.
+
+### Frontend build pipeline
+
+The frontend is a React 18 + Vite + TypeScript SPA. Vite builds it into
+`web/frontend/dist/`:
+
+- **`dist/`** contains PWA shell files (index.html, manifest, service worker,
+  icons) that are committed to the repo.
+- **`dist/assets/`** contains the JS/CSS bundles produced by Vite. These are
+  build artifacts and are NOT committed — they must be built from source.
+
+The `pyproject.toml` package-data glob `frontend/dist/**/*` ensures that
+whatever is in `dist/` at wheel-build time gets included in the wheel. The
+PyPI wheel is built with pre-built assets; installing from git or a local
+clone requires Node/npm to build the frontend.
+
+If node/npm is not available at install time, the package installs without the
+SPA — the API still works but the web UI serves an incomplete page (missing
+JS/CSS bundles). This is "API-only mode."
+
+### Docker
+
+The Dockerfile handles the frontend build with a multi-stage approach:
+- Stage 1 (`node:22-slim`): runs `npm ci && npm run build` to produce
+  `dist/` with all assets.
+- Stage 2 (`python:3.13-slim`): copies the built `dist/` into the Python
+  app image. No Node needed on the host or at runtime.
+
+### macOS native (launchd)
+
+Two launchd agents — `dev.chatwire.bridge` (bridge.py) and
+`dev.chatwire.web` (web/main.py on port 8723) — are rendered from plist
+templates by `chatwire install-agents`.
+
+### Pipeline auto-deploy
+
+After each merged PR, the pipeline orchestrator deploys to the author's Mac
+(mbair) by cloning/pulling the repo, building the frontend, and running
+`pipx install` locally.
+
 ## State Files (~/.chatwire/)
 
 | File | Purpose |
@@ -127,9 +171,10 @@ templates = ["launchd/*.template"]
 3. **`read_state.py` ≠ chat_db**: Separate SQLite DB for cross-interface read tracking. Not part of Apple's Messages.
 4. **Chat.db is never written to**: All sends go through osascript → Messages.app. Bridge only reads.
 5. **Frontend dist/ is committed**: No npm build needed for wheel install. `web/frontend/dist/**/*` is package-data.
-6. **Plugin signatures are real crypto**: Ed25519, not checksums. Bypass only via CHATWIRE_TRUST_UNSIGNED=1.
-7. **prefix.py is a serialization format**: The "From Name (handle): text" pattern must survive a Telegram relay and parse back to extract the reply target.
-8. **Anti-spam has TWO independent guards**: Token bucket (global rate) AND broadcast detection (unique recipient count). Both must pass.
+6. **`web/frontend/dist/` looks committed but `dist/assets/` is not** — it is built during install by the frontend build step. If you see a crash about missing assets, the frontend was not built (node/npm not installed, or pip install was run in a way that skipped the build step). See "Packaging and Deployment" above.
+7. **Plugin signatures are real crypto**: Ed25519, not checksums. Bypass only via CHATWIRE_TRUST_UNSIGNED=1.
+8. **prefix.py is a serialization format**: The "From Name (handle): text" pattern must survive a Telegram relay and parse back to extract the reply target.
+9. **Anti-spam has TWO independent guards**: Token bucket (global rate) AND broadcast detection (unique recipient count). Both must pass.
 
 ## Deployment
 
