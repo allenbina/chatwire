@@ -279,14 +279,14 @@ function PreviewCard({ preview }: { preview: LinkPreview }) {
 // Delivery status
 // ---------------------------------------------------------------------------
 
-function DeliveryBadge({ status, service, hint }: { status: string; service?: string; hint?: string }) {
+function DeliveryBadge({ status, service, hint, label }: { status: string; service?: string; hint?: string; label?: string }) {
   if (!status || status === 'delivered') return null
   // SMS "sent" is the normal terminal state — not worth showing a badge for
   if (status === 'sent' && service === 'SMS') return null
   if (status === 'failed') {
     return (
       <Badge variant="destructive" className="text-[10px] px-1.5 py-0.5" title={hint}>
-        failed
+        {label || 'failed'}
       </Badge>
     )
   }
@@ -631,7 +631,7 @@ export function MessageBubble({
           <span className="italic opacity-70">edited</span>
         )}
         {isMine && msg.status && (
-          <DeliveryBadge status={msg.status} service={msg.service} hint={(msg as Message & { hint?: string }).hint} />
+          <DeliveryBadge status={msg.status} service={msg.service} hint={(msg as Message & { hint?: string }).hint} label={(msg as Message & { label?: string }).label} />
         )}
         {isMine && msg.status === 'failed' && (
           <span className="flex gap-1">
