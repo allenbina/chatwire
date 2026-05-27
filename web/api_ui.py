@@ -39,7 +39,10 @@ from web import log_stream as _ls
 router = APIRouter()
 
 # Temp dir for uploaded attachments; created on first use.
-_UPLOAD_DIR = Path.home() / ".chatwire" / "uploads"
+# Uses ~/Pictures/ instead of a hidden dot-dir because Messages.app on
+# macOS 12+ cannot read files from app-sandbox-restricted paths like
+# ~/.chatwire/uploads/ (osascript succeeds but the attachment silently fails).
+_UPLOAD_DIR = Path.home() / "Pictures" / "Chatwire-media"
 
 
 def _cleanup_old_uploads() -> None:
@@ -268,7 +271,7 @@ async def ui_upload(
     """Upload a file and send it as an attachment.
 
     Supply exactly one of `handle` (1:1) or `guid` (group).
-    The file is written to ~/.chatwire/uploads/, sent via Messages.app,
+    The file is written to ~/Pictures/Chatwire-media/, sent via Messages.app,
     then deleted.  Max 50 MB.
     """
     from chat_send import (  # noqa: PLC0415

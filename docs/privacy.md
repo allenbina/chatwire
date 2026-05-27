@@ -15,6 +15,7 @@ your data ever touches.
 | iMessage database | `~/Library/Messages/chat.db` | Read-only.  Never modified. |
 | Configuration | `~/.chatwire/config.json` | Read/write.  Stored with `600` permissions. |
 | Attachment files | `~/Library/Messages/Attachments/` | Read-only.  Only fetched when relaying a specific attachment you received. |
+| Temporary uploads | `~/Pictures/Chatwire-media/` | Write.  Temporary upload files for outbound attachments; auto-cleaned after 5 minutes. |
 
 Chatwire does not read your Contacts database, your Photos library, your
 Mail, your Calendar, or any other system data store.
