@@ -39,7 +39,10 @@ from web import log_stream as _ls
 router = APIRouter()
 
 # Temp dir for uploaded attachments; created on first use.
-_UPLOAD_DIR = Path.home() / ".chatwire" / "uploads"
+# Uses ~/Pictures/ instead of a hidden dot-dir because Messages.app on
+# macOS 12+ cannot read files from app-sandbox-restricted paths like
+# ~/.chatwire/uploads/ (osascript succeeds but the attachment silently fails).
+_UPLOAD_DIR = Path.home() / "Pictures" / "Chatwire-media"
 
 
 def _cleanup_old_uploads() -> None:
@@ -127,6 +130,12 @@ class UnlockBody(BaseModel):
     code: str
 
 
+class DismissBody(BaseModel):
+    rowid: int
+    conversation_id: str
+
+
+
 # ---------------------------------------------------------------------------
 # Endpoints
 # ---------------------------------------------------------------------------
@@ -176,6 +185,26 @@ async def ui_mark_all_seen():
     return {"ok": True}
 
 
+# ---------------------------------------------------------------------------
+# Dismiss endpoints
+# ---------------------------------------------------------------------------
+
+@router.post("/dismiss")
+async def ui_dismiss(body: DismissBody):
+    """Persist a message dismissal server-side."""
+    import dismissed  # noqa: PLC0415
+    await asyncio.to_thread(dismissed.dismiss, body.rowid, body.conversation_id)
+    return {"ok": True}
+
+
+@router.get("/dismissed")
+async def ui_get_dismissed(conversation_id: str = Query(...)):
+    """Return list of dismissed rowids for a conversation."""
+    import dismissed  # noqa: PLC0415
+    rows = await asyncio.to_thread(dismissed.get_dismissed, conversation_id)
+    return {"dismissed": rows}
+
+
 @router.get("/messages")
 async def ui_messages(
     handle: str = Query(""),
@@ -208,6 +237,13 @@ async def ui_messages(
     if since:
         msgs = [m for m in msgs if m["rowid"] > since]
     msgs = msgs[-limit:]
+
+    # Filter out dismissed messages
+    import dismissed  # noqa: PLC0415
+    dismissed_set = set(await asyncio.to_thread(dismissed.get_dismissed, key))
+    if dismissed_set:
+        msgs = [m for m in msgs if m["rowid"] not in dismissed_set]
+
     return {"handle": key, "messages": msgs, "has_more": has_more}
 
 
@@ -239,7 +275,10 @@ async def ui_send(body: SendBody):
                 429, {"message": str(exc), "cooldown_remaining": exc.retry_after, "step": exc.step}
             ) from exc
         result = await asyncio.to_thread(send_text_to_chat_confirm, body.guid, body.text)
-        _ls.info("core", f"outbound send to group {body.guid} ({result.status})")
+        if result.hint:
+            _ls.error("core", f"outbound send to group failed: {result.hint}")
+        else:
+            _ls.info("core", f"outbound send to group ({result.status})")
         return {"ok": True, "status": result.status, "hint": result.hint, "service": result.service}
 
     if normalize_handle(body.handle) not in _relay_handles():
@@ -255,7 +294,10 @@ async def ui_send(body: SendBody):
             429, {"message": str(exc), "cooldown_remaining": exc.retry_after, "step": exc.step}
         ) from exc
     result = await asyncio.to_thread(send_text_confirm, body.handle, body.text)
-    _ls.info("core", f"outbound send to {body.handle} ({result.status})")
+    if result.hint:
+        _ls.error("core", f"outbound send failed: {result.hint}")
+    else:
+        _ls.info("core", f"outbound send ({result.status})")
     return {"ok": True, "status": result.status, "hint": result.hint, "service": result.service}
 
 
@@ -268,7 +310,7 @@ async def ui_upload(
     """Upload a file and send it as an attachment.
 
     Supply exactly one of `handle` (1:1) or `guid` (group).
-    The file is written to ~/.chatwire/uploads/, sent via Messages.app,
+    The file is written to ~/Pictures/Chatwire-media/, sent via Messages.app,
     then deleted.  Max 50 MB.
     """
     from chat_send import (  # noqa: PLC0415
@@ -311,6 +353,9 @@ async def ui_upload(
     tmp = _UPLOAD_DIR / f"{uuid.uuid4().hex}{suffix}"
     tmp.write_bytes(data)
 
+    content_type = file.content_type or "application/octet-stream"
+    size_kb = len(data) // 1024
+
     try:
         if guid:
             result = await asyncio.to_thread(send_file_to_chat_confirm, guid, tmp)
@@ -319,8 +364,14 @@ async def ui_upload(
     except Exception:
         # Only delete on exception — Messages.app never got the command
         tmp.unlink(missing_ok=True)
+        _ls.error("core", f"outbound file send failed ({content_type}, {size_kb}KB)")
         raise
     # On success: leave the file. _cleanup_old_uploads() handles it.
+
+    if result.hint:
+        _ls.error("core", f"outbound file send failed: {result.hint} ({content_type}, {size_kb}KB)")
+    else:
+        _ls.info("core", f"outbound file send ({result.status}) ({content_type}, {size_kb}KB)")
 
     return {"ok": True, "status": result.status, "hint": result.hint, "service": result.service}
 
@@ -368,7 +419,9 @@ end tell
     try:
         await asyncio.to_thread(_run_osascript, script)
     except Exception as exc:
+        _ls.error("core", f"tapback failed: {exc}")
         raise HTTPException(500, f"tapback failed: {exc}") from exc
+    _ls.info("core", "tapback sent")
     return {"ok": True}
 
 
@@ -409,7 +462,9 @@ end tell
     try:
         await asyncio.to_thread(_run_osascript, script)
     except Exception as exc:
+        _ls.error("core", f"unsend failed: {exc}")
         raise HTTPException(500, f"unsend failed: {exc}") from exc
+    _ls.info("core", "message unsent")
     return {"ok": True}
 
 
@@ -435,7 +490,9 @@ end tell
     try:
         await asyncio.to_thread(_run_osascript, script)
     except Exception as exc:
+        _ls.error("core", f"message edit failed: {exc}")
         raise HTTPException(500, f"edit failed: {exc}") from exc
+    _ls.info("core", "message edited")
     return {"ok": True}
 
 
