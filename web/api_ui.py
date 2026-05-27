@@ -127,6 +127,12 @@ class UnlockBody(BaseModel):
     code: str
 
 
+class DismissBody(BaseModel):
+    rowid: int
+    conversation_id: str
+
+
+
 # ---------------------------------------------------------------------------
 # Endpoints
 # ---------------------------------------------------------------------------
@@ -176,6 +182,26 @@ async def ui_mark_all_seen():
     return {"ok": True}
 
 
+# ---------------------------------------------------------------------------
+# Dismiss endpoints
+# ---------------------------------------------------------------------------
+
+@router.post("/dismiss")
+async def ui_dismiss(body: DismissBody):
+    """Persist a message dismissal server-side."""
+    import dismissed  # noqa: PLC0415
+    await asyncio.to_thread(dismissed.dismiss, body.rowid, body.conversation_id)
+    return {"ok": True}
+
+
+@router.get("/dismissed")
+async def ui_get_dismissed(conversation_id: str = Query(...)):
+    """Return list of dismissed rowids for a conversation."""
+    import dismissed  # noqa: PLC0415
+    rows = await asyncio.to_thread(dismissed.get_dismissed, conversation_id)
+    return {"dismissed": rows}
+
+
 @router.get("/messages")
 async def ui_messages(
     handle: str = Query(""),
@@ -208,6 +234,13 @@ async def ui_messages(
     if since:
         msgs = [m for m in msgs if m["rowid"] > since]
     msgs = msgs[-limit:]
+
+    # Filter out dismissed messages
+    import dismissed  # noqa: PLC0415
+    dismissed_set = set(await asyncio.to_thread(dismissed.get_dismissed, key))
+    if dismissed_set:
+        msgs = [m for m in msgs if m["rowid"] not in dismissed_set]
+
     return {"handle": key, "messages": msgs, "has_more": has_more}
 
 
