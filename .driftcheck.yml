@@ -1,0 +1,20 @@
+duplication:
+  threshold: 5
+  min_lines: 6
+  ignore:
+    - tests/
+    - web/frontend/dist/
+
+dead_code:
+  allow_list:
+    - chatwire_cli:main
+    - chatwire_toolbar:main
+    - integrations.base:IntegrationProtocol
+    - migrations.0001_initial:migrate
+    - migrations.0002_integration_split:migrate
+    - migrations.0003_state_dir_paths:migrate
+    - migrations.0004_web_theme:migrate
+
+architecture:
+  reference: ARCHITECTURE.md
+  decisions: docs/decisions/
