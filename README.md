@@ -57,7 +57,19 @@ to verify your system is ready.
 
 ## Install
 
-Recommended path: **pipx**, against python.org's Python.
+chatwire is a Python package with an embedded React frontend. Different
+install paths have different requirements — the table below summarises which
+need Node/npm and which don't.
+
+| Path | Node/npm required? | Web UI included? |
+|------|--------------------|------------------|
+| PyPI (`pipx install chatwire`) | No | Yes (pre-built in wheel) |
+| Git (`pipx install git+…`) | Yes | Only if node is available |
+| Dev (`pip install -e .`) | Yes | Only if node is available |
+| Docker | No (built inside image) | Yes |
+| Homebrew tap | No | Yes (pre-built in bottle) |
+
+### 1. Recommended install (end user on macOS)
 
 ```bash
 # Install python.org Python first if you don't have it:
@@ -79,33 +91,20 @@ chatwire install-agents
 chatwire setup
 ```
 
-The setup wizard walks you through the macOS permission grants (Full Disk
-Access + Automation→Messages), identity, contact whitelist, and optional
-web UI password. It writes `~/.chatwire/config.json`.
+The wheel on PyPI includes pre-built frontend assets — no Node/npm needed.
 
-### Alternate install methods
-
-**Homebrew tap.** Convenient if you already use brew.
+### 2. Install from git (latest, requires Node/npm)
 
 ```bash
-brew install allenbina/tap/chatwire
-chatwire install-agents
-chatwire setup
+pipx install git+https://github.com/allenbina/chatwire.git
 ```
 
-Tap source: <https://github.com/allenbina/homebrew-tap>.
+Installing from git builds the frontend from source during `pip install`.
+This requires Node.js and npm to be available on the system. If node is
+not installed, the package still installs and the bridge works, but the
+web UI will be unavailable (API-only mode).
 
-**curl-pipe-bash.** No PyPI access, no Homebrew, just a shell.
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/allenbina/chatwire/main/scripts/install.sh | bash
-```
-
-Pin to a specific version with `CHATWIRE_REF=v1.1.0`. The script refuses
-Xcode CLT's Python stub and warns on Homebrew Python (TCC identity
-protection). Same post-install steps (`chatwire install-agents` etc.).
-
-**Developer / git-clone path.** For hacking on the bridge itself:
+### 3. Development install
 
 ```bash
 git clone https://github.com/allenbina/chatwire.git ~/projects/chatwire
@@ -120,7 +119,54 @@ python3 -m venv .venv
 .venv/bin/chatwire doctor
 ```
 
-The setup wizard writes `~/.chatwire/config.json` (chmod 600) for you.
+Same as the git install: the frontend is built automatically if Node/npm
+is available. Without it, the bridge runs but the web UI won't have the
+SPA assets (you'll still get the API).
+
+### 4. Docker
+
+```bash
+docker build -t chatwire .
+docker run -p 8723:8723 chatwire
+```
+
+The Dockerfile uses a multi-stage build: stage 1 builds the React frontend
+with Node 22, stage 2 runs the Python app. No Node needed on the host.
+See the Dockerfile header comments for runtime environment variables and
+volume mounts.
+
+### 5. Homebrew tap
+
+```bash
+brew install allenbina/tap/chatwire
+chatwire install-agents
+chatwire setup
+```
+
+Tap source: <https://github.com/allenbina/homebrew-tap>.
+
+### 6. curl-pipe-bash
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/allenbina/chatwire/main/scripts/install.sh | bash
+```
+
+Pin to a specific version with `CHATWIRE_REF=v1.1.0`. The script refuses
+Xcode CLT's Python stub and warns on Homebrew Python (TCC identity
+protection). Same post-install steps (`chatwire install-agents` etc.).
+
+### 7. Pipeline auto-deploy (mbair)
+
+Deployment to the author's Mac is handled by the pipeline orchestrator
+after each merged PR. The pipeline clones/pulls the repo, builds the
+frontend, and installs locally via pipx. This is not a user-facing install
+path — it's documented here for contributor context.
+
+### Post-install
+
+The setup wizard walks you through the macOS permission grants (Full Disk
+Access + Automation→Messages), identity, contact whitelist, and optional
+web UI password. It writes `~/.chatwire/config.json` (chmod 600).
 For manual edits or headless installs, see
 [`docs/REFERENCE_INSTALL.md`](docs/REFERENCE_INSTALL.md).
 
