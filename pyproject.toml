@@ -103,6 +103,7 @@ py-modules = [
     "config",
     "contacts",
     "echo_log",
+    "handle_util",
     "plugin_state",
     "prefix",
     "read_state",
