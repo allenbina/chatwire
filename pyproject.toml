@@ -102,6 +102,7 @@ py-modules = [
     "chat_send",
     "config",
     "contacts",
+    "dismissed",
     "echo_log",
     "handle_util",
     "plugin_state",

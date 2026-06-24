@@ -147,7 +147,11 @@ async def ui_conversations():
     Returns the full list including group chats, favorites, and previews.
     No pagination — same as the Jinja2 sidebar.
     """
-    convos = await asyncio.to_thread(_list_conversations)
+    try:
+        convos = await asyncio.to_thread(_list_conversations)
+    except Exception as exc:
+        _ls.error("core", f"conversations endpoint failed: {exc}")
+        raise HTTPException(500, f"failed to load conversations: {exc}") from exc
     return {"conversations": convos}
 
 
