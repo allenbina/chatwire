@@ -13,7 +13,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Fixed
+- **Message box focus**: The message box keeps focus after sending. If a send
+  fails, its text is put back ahead of anything typed in the meantime.
+- **Frontend build**: `npm run build` works again. The PluginsPage save handler
+  no longer uses a value before it is defined, and leftover tests for the
+  removed automations UI are gone.
+
 ### Added
+- **Contact scope setting**: Settings → Whitelist can switch between "Approved
+  contacts only" (default) and "Everyone". The approved list is kept, MCP tools
+  set to "Whitelist only" still use it, and anti-spam limits are unchanged.
 
 **Automation rules engine**
 - **Built-in automation rules** (#20): Rule engine that evaluates condition/action

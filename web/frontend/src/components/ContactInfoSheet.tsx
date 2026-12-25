@@ -124,7 +124,8 @@ function RemoveButton({ isGroup, onConfirm, isPending }: RemoveButtonProps) {
     return (
       <div className="space-y-2">
         <p className="text-sm text-destructive">
-          Remove this {noun} from the whitelist? Messages will no longer be relayed.
+          Remove this {noun} from the whitelist? Messages will no longer be relayed,
+          unless Chatwire is set to allow everyone.
         </p>
         <div className="flex gap-2">
           <button

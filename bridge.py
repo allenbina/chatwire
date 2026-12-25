@@ -46,7 +46,10 @@ from chat_send import (
     send_text_confirm, send_text_to_chat_confirm,
     register_trigger_notify_hook,
 )
-from whitelist import all_groups as wl_all_groups, all_handles as wl_all
+from whitelist import (
+    all_groups as wl_all_groups, all_handles as wl_all,
+    allows_everyone as wl_allows_everyone,
+)
 from handle_util import normalize_handle
 from integrations.base import BridgeContext, SendOutcome, SendTarget
 from integrations.sandbox import ConversationMap, OfficialMessage, SanitizedEvent, SandboxedContext
@@ -218,7 +221,7 @@ def _should_relay(msg: InboundMessage) -> bool:
     # of a whitelisted group get relayed regardless of whether their own
     # handle is on the 1:1 whitelist — that's the whole point.
     if msg.is_group:
-        if msg.chat_guid not in relay_groups():
+        if msg.chat_guid not in relay_groups() and not wl_allows_everyone():
             return False
         # Our own outgoing to group chats arrive with handle='' (handle_id is
         # NULL on outgoing group rows); don't relay those as incoming. Bridge
@@ -228,7 +231,7 @@ def _should_relay(msg: InboundMessage) -> bool:
         return True
 
     h = normalize_handle(msg.handle)
-    if h not in relay_handles():
+    if h not in relay_handles() and not (h and wl_allows_everyone()):
         return False
     # Self-messages to your own Apple ID are recorded ONLY as is_from_me=1
     # in chat.db (there's no separate "received" row on the same account).
@@ -356,7 +359,8 @@ class BridgeContextImpl:
         reload_contacts; integrations read from it directly for bulk lookup).
       - `chatdb`: the live ChatDBReader, for capability/group queries.
       - `reload_contacts()`: re-read Contacts.app and update the shared dict.
-      - `relay_scope()`: SELF + whitelist + group GUIDs.
+      - `relay_scope()`: SELF + whitelist + group GUIDs. Always the approved
+        list, even when the contact scope is "everyone".
 
     Third-party integrations should type their `ctx` as the Protocol and
     only use the four declared methods. The extras are an in-repo
@@ -897,7 +901,7 @@ def _register_anti_spam_notifier(
 async def amain() -> None:
     acquire_pid_lock()
 
-    if not (SELF_HANDLES or wl_all()):
+    if not (SELF_HANDLES or wl_all() or wl_allows_everyone()):
         raise SystemExit(
             "SELF_HANDLES or WHITELIST_HANDLES must contain at least one handle"
         )

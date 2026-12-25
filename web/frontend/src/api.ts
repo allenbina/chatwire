@@ -409,6 +409,21 @@ export async function removeFromWhitelist(id: string, isGroup: boolean): Promise
   await fetchJson(`/api/ui/whitelist?${params}`, { method: 'DELETE' })
 }
 
+/** "approved" = whitelist only (default); "everyone" = every conversation. */
+export type ContactScope = 'approved' | 'everyone'
+
+export async function getContactScope(): Promise<{ scope: ContactScope }> {
+  return fetchJson('/api/ui/whitelist/scope')
+}
+
+export async function setContactScope(scope: ContactScope): Promise<void> {
+  await fetchJson('/api/ui/whitelist/scope', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ scope }),
+  })
+}
+
 // ---------------------------------------------------------------------------
 // Anti-spam fuse status
 // ---------------------------------------------------------------------------

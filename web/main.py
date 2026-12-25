@@ -46,6 +46,7 @@ from echo_log import register as echo_register  # noqa: E402
 from whitelist import (  # noqa: E402
     add as wl_add, add_group as wl_add_group,
     all_handles as wl_all, all_groups as wl_all_groups,
+    allows_everyone as wl_allows_everyone,
     remove as wl_remove, remove_group as wl_remove_group,
 )
 from handle_util import normalize_handle, all_handle_variants  # noqa: E402
@@ -85,6 +86,17 @@ def _fetch_registry_blocking() -> list[dict]:
 
 def relay_handles() -> set[str]:
     return SELF_HANDLES | wl_all()
+
+
+def handle_in_scope(handle: str) -> bool:
+    """True if this 1:1 handle may be read or messaged under the contact scope."""
+    h = normalize_handle(handle)
+    return h in relay_handles() or bool(h and wl_allows_everyone())
+
+
+def group_in_scope(guid: str) -> bool:
+    """True if this group GUID may be read or messaged under the contact scope."""
+    return guid in wl_all_groups() or bool(guid and wl_allows_everyone())
 
 
 MIRROR_FILE = Path(os.environ.get("DEBUG_MIRROR_FILE", str(STATE_DIR / "mirror.jsonl")))
@@ -1193,21 +1205,23 @@ def _name(handle: str) -> str:
     return CONTACTS.get(normalize_handle(handle)) or handle
 
 
-def _handles_for_canonical(canonical: str) -> list[str]:
+def _handles_for_canonical(canonical: str, approved_only: bool = False) -> list[str]:
     """Return all chat.db handles that map to the same person as `canonical`.
 
     "Same person" = same Contacts display name. Handles without a name match
     are person-of-one (return all variants of canonical).
     Uses all_handle_variants() to expand handle forms so short codes like
     '89361' also match '+189361' and '+89361' rows in chat.db.
+    `approved_only` ignores an "everyone" contact scope.
     """
     name = CONTACTS.get(normalize_handle(canonical))
     scope = relay_handles()
+    everyone = not approved_only and wl_allows_everyone()
     # Collect all handle variants for the canonical handle
     variants = all_handle_variants(canonical)
     if name:
         # Also include all handles from contacts with the same display name
-        same = [h for h, n in CONTACTS.items() if n == name and h in scope]
+        same = [h for h, n in CONTACTS.items() if n == name and (everyone or h in scope)]
         if same:
             # Expand each matching handle with its variants
             for h in same:
@@ -1227,16 +1241,22 @@ def _save_favorites(handles: list[str]) -> None:
     _bridge_config.save_config(cfg)
 
 
-def list_conversations() -> list[dict]:
+def list_conversations(approved_only: bool = False) -> list[dict]:
+    """Sidebar conversations, limited to the contact scope.
+
+    `approved_only` limits the result to the approved list even when the
+    contact scope is "everyone".
+    """
     from read_state import get_all_last_seen  # noqa: PLC0415
     conn = _snapshot()
     rows = conn.execute(CONVOS_SQL).fetchall()
     last_seen_map = get_all_last_seen()
     scope = relay_handles()
+    everyone = not approved_only and wl_allows_everyone()
     seen: dict[str, dict] = {}
     for r in rows:
         h = r["handle"] or ""
-        if normalize_handle(h) not in scope:
+        if normalize_handle(h) not in scope and not (h and everyone):
             continue
         name = CONTACTS.get(normalize_handle(h))
         key = name or h
@@ -1265,7 +1285,7 @@ def list_conversations() -> list[dict]:
             "unseen": last_rowid > last_seen,
         }
 
-    merged = list(seen.values()) + _list_group_convos()
+    merged = list(seen.values()) + _list_group_convos(everyone)
 
     # Mark favorites and sort: favorites first (recency within each group).
     # Favorites can be stored as contact names or raw handles, so check both.
@@ -1282,17 +1302,19 @@ def list_conversations() -> list[dict]:
     return merged
 
 
-def _list_group_convos() -> list[dict]:
-    """Sidebar entry per whitelisted group chat, with latest-message preview.
+def _list_group_convos(everyone: bool = False) -> list[dict]:
+    """Sidebar entry per in-scope group chat, with latest-message preview.
+
+    In scope means whitelisted, or every group when `everyone` is True.
 
     Runs in-process (not via ChatDBReader) because the web process has its
     own backup-snapshot source connection; crossing processes would re-open
     chat.db and risk tripping the TCC cliff.
     """
-    guids = sorted(wl_all_groups())
-    if not guids:
+    guids: list[str] = [] if everyone else sorted(wl_all_groups())
+    if not guids and not everyone:
         return []
-    placeholders = ",".join("?" * len(guids))
+    guid_clause = "" if everyone else f"AND c.guid IN ({','.join('?' * len(guids))})"
     sql = f"""
         SELECT
             c.guid AS guid,
@@ -1309,7 +1331,7 @@ def _list_group_convos() -> list[dict]:
         FROM chat c
         JOIN chat_message_join cmj ON cmj.chat_id = c.ROWID
         JOIN message m ON m.ROWID = cmj.message_id
-        WHERE c.style = 43 AND c.guid IN ({placeholders})
+        WHERE c.style = 43 {guid_clause}
         GROUP BY c.ROWID
     """
     conn = _snapshot()
@@ -1453,7 +1475,7 @@ def _bundle_galleries(msgs: list[dict]) -> list[dict]:
 
 
 def history_for(
-    handle: str, before: tuple[int, int] | None = None
+    handle: str, before: tuple[int, int] | None = None, approved_only: bool = False
 ) -> tuple[list[dict], bool]:
     """Most-recent history_limit messages for a 1:1, oldest-first for render.
 
@@ -1465,7 +1487,7 @@ def history_for(
     `(msgs, has_more)`.
     """
     limit = _selected_history_limit()
-    handles = _handles_for_canonical(handle)
+    handles = _handles_for_canonical(handle, approved_only=approved_only)
     placeholders = ",".join("?" * len(handles))
     if before is None:
         sql = HISTORY_SQL_TEMPLATE.format(
@@ -2005,10 +2027,10 @@ async def send(request: Request,
     (group GUID) must be provided; group sends skip the SMS fallback path
     because the chat's service is fixed by its GUID."""
     if chat:
-        if chat not in wl_all_groups():
+        if not group_in_scope(chat):
             raise HTTPException(403, "group not in whitelist")
     elif handle:
-        if normalize_handle(handle) not in relay_handles():
+        if not handle_in_scope(handle):
             raise HTTPException(403, "handle not in relay scope")
     else:
         raise HTTPException(400, "missing handle or chat")
@@ -3633,9 +3655,9 @@ async def api_export_messages(
         raise HTTPException(400, "handle or chat required")
     if format not in ("json", "txt", "csv"):
         raise HTTPException(400, "format must be json, txt, or csv")
-    if chat and chat not in wl_all_groups():
+    if chat and not group_in_scope(chat):
         raise HTTPException(403, "group not in whitelist")
-    if handle and normalize_handle(handle) not in relay_handles():
+    if handle and not handle_in_scope(handle):
         raise HTTPException(403, "handle not in relay scope")
 
     since_ns: int | None = None
@@ -3695,9 +3717,9 @@ async def api_export_photos(handle: str = "", chat: str = "", since: str = ""):
     """
     if not handle and not chat:
         raise HTTPException(400, "handle or chat required")
-    if chat and chat not in wl_all_groups():
+    if chat and not group_in_scope(chat):
         raise HTTPException(403, "group not in whitelist")
-    if handle and normalize_handle(handle) not in relay_handles():
+    if handle and not handle_in_scope(handle):
         raise HTTPException(403, "handle not in relay scope")
 
     since_ns: int | None = None
