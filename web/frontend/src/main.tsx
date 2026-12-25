@@ -3,8 +3,11 @@ import { createRoot } from 'react-dom/client'
 import ReactDOM from 'react-dom'
 import './index.css'
 import App from './App.tsx'
+import { installCsrfFetch } from './lib/csrfFetch.ts'
 import { registerSlot } from './plugins/registry.ts'
 import { applyDecorations, loadStoredDecorations, restoreThemePack, restorePluginThemes } from './hooks/useTheme.ts'
+
+installCsrfFetch()
 
 // Apply persisted color scheme + structural style before first render to avoid FOUC.
 document.documentElement.setAttribute(

@@ -153,7 +153,11 @@ export function resolveConvoHandle(
 
 let _csrfToken: string | null = null
 
-async function getCsrfToken(): Promise<string> {
+export function clearCsrfToken(): void {
+  _csrfToken = null
+}
+
+export async function getCsrfToken(): Promise<string> {
   if (_csrfToken) return _csrfToken
   const res = await fetch('/api/ui/auth/csrf-token', { credentials: 'same-origin' })
   if (res.ok) {
