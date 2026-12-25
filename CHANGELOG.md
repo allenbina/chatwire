@@ -14,6 +14,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased]
 
 ### Fixed
+- **Web alerts were never sent**: the task that sends them stopped with an error
+  on the first message after every start. It now runs, survives a bad event, and
+  lets the alert service retry for a day when a device can't be reached.
 - **Message box focus**: The message box keeps focus after sending. If a send
   fails, its text is put back ahead of anything typed in the meantime.
 - **Frontend build**: `npm run build` works again. The PluginsPage save handler
@@ -21,6 +24,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   removed automations UI are gone.
 
 ### Added
+- **Alerts on this device**: Settings → Notifications can turn web alerts on or
+  off for the current device and send a test. On iPhone and iPad, Chatwire must
+  be opened over HTTPS and added to the Home Screen first.
 - **Contact scope setting**: Settings → Whitelist can switch between "Approved
   contacts only" (default) and "Everyone". The approved list is kept, MCP tools
   set to "Whitelist only" still use it, and anti-spam limits are unchanged.

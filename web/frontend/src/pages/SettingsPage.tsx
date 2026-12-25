@@ -44,6 +44,7 @@ import {
   checkForUpdate, getContactScope, setContactScope,
   type ContactScope, type UpdateCheckResult,
 } from '../api'
+import { PushAlertsControl } from '../components/PushAlertsControl'
 
 // ---------------------------------------------------------------------------
 // Inline SVG icons for accordion headers
@@ -2252,6 +2253,8 @@ function NotificationsSection() {
 
   return (
     <div className="space-y-5">
+      <PushAlertsControl />
+
       {/* Detail level */}
       <div>
         <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">
