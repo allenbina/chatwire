@@ -14,6 +14,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased]
 
 ### Fixed
+- **Pop-up messages were off screen**: the Content Security Policy blocked their
+  styling, so they rendered below the visible page. On phones they now appear at
+  the top, under the header.
 - **"App updated" pop-up**: no longer appears on a first visit, no longer relies on
   a single browser event, and also looks for updates when the app is reopened.
 - **Web alerts were never sent**: the task that sends them stopped with an error
