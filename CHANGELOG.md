@@ -14,6 +14,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased]
 
 ### Fixed
+- **"App updated" pop-up**: no longer appears on a first visit, no longer relies on
+  a single browser event, and also looks for updates when the app is reopened.
 - **Web alerts were never sent**: the task that sends them stopped with an error
   on the first message after every start. It now runs, survives a bad event, and
   lets the alert service retry for a day when a device can't be reached.

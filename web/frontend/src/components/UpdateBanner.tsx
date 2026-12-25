@@ -15,6 +15,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { triggerUpdate } from '../api'
+import { useAppUpdated } from '../hooks/useAppUpdated'
 
 const DISMISSED_KEY = 'chatwire_update_dismissed_version'
 const REMIND_LATER_KEY = 'chatwire_update_remind_later'
@@ -40,7 +41,7 @@ function isNewer(latest: string, current: string): boolean {
 export function UpdateBanner() {
   const [bannerState, setBannerState] = useState<BannerState>('idle')
   // True when Workbox auto-updated the SW and a reload will activate it.
-  const [swUpdated, setSwUpdated] = useState(false)
+  const swUpdated = useAppUpdated()
   // Track local dismissal state so re-renders happen immediately on button click.
   const [dismissedVersion, setDismissedVersion] = useState<string | null>(
     () => localStorage.getItem(DISMISSED_KEY),
@@ -48,15 +49,6 @@ export function UpdateBanner() {
   const [remindLaterUntil, setRemindLaterUntil] = useState<number>(
     () => Number(localStorage.getItem(REMIND_LATER_KEY) ?? '0'),
   )
-
-  // Listen for the Workbox controllerchange event that fires after autoUpdate
-  // installs and activates a new service worker.
-  useEffect(() => {
-    if (!('serviceWorker' in navigator)) return
-    const handler = () => setSwUpdated(true)
-    navigator.serviceWorker.addEventListener('controllerchange', handler)
-    return () => navigator.serviceWorker.removeEventListener('controllerchange', handler)
-  }, [])
 
   const { data: health } = useQuery({
     queryKey: ['health'],
