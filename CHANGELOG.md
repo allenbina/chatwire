@@ -13,6 +13,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Update checks are now off by default. Turn them on in Settings if you want
   Chatwire to tell you about new versions.
 - The `chatwire-ha` plugin has been removed.
+- On an Intel Mac, a new install may try to compile the `cryptography` library and
+  fail. If so, use `pipx install --pip-args=--prefer-binary chatwire`.
 
 ### Added
 - **Alerts on this device**: Settings → Notifications can turn web alerts on or
@@ -36,6 +38,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   a single browser event, and also looks for updates when the app is reopened.
 - **Message box focus**: the message box keeps focus after sending. If a send
   fails, its text is put back ahead of anything typed in the meantime.
+- **Notification detail**: Settings shows the level you saved, not always "Rich".
 - **Sending images**: files are no longer deleted before Messages reads them, and
   uploads go through `~/Pictures/Chatwire-media/` to avoid a macOS sandbox limit.
 - **Failed messages and attachments** now say so, instead of loading forever.
