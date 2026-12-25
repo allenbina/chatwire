@@ -160,6 +160,9 @@ export function ComposeBox({ handle, isGroup = false, replyToGuid = '', replyToT
   const isLockedOut = !!(fuseStatus?.locked && fuseStatus.step >= 4)
 
   async function doSend() {
+    // The box stays editable while a send is in flight, so Enter can land here.
+    if (sending) return
+
     // If there's a staged file, send it instead of text
     if (stagedFile) {
       const file = stagedFile
@@ -169,7 +172,7 @@ export function ComposeBox({ handle, isGroup = false, replyToGuid = '', replyToT
     }
 
     const trimmed = text.trim()
-    if (!trimmed || sending) return
+    if (!trimmed) return
 
     const optId = nextOptimisticId()
     const now = new Date()
@@ -191,6 +194,8 @@ export function ComposeBox({ handle, isGroup = false, replyToGuid = '', replyToT
 
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto'
+      // Keep typing focus, including after a click on the Send button.
+      textareaRef.current.focus()
     }
 
     const ctrl = new AbortController()
@@ -209,7 +214,8 @@ export function ComposeBox({ handle, isGroup = false, replyToGuid = '', replyToT
       }
       toast.error(err instanceof Error ? err.message : 'Send failed')
       clearOptimistic(handle, optId)
-      setText(trimmed)
+      // Put the failed text back ahead of anything typed while it was sending.
+      setText((current) => (current.trim() ? `${trimmed}\n${current}` : trimmed))
     } finally {
       abortRef.current = null
       setSending(false)
@@ -439,7 +445,6 @@ export function ComposeBox({ handle, isGroup = false, replyToGuid = '', replyToT
               onInput={handleInput}
               rows={1}
               placeholder="Message…"
-              disabled={sending}
               aria-label="Type a message"
               className="flex-1 min-h-0 resize-none border-0 bg-transparent shadow-none
                          text-sm text-foreground placeholder:text-muted-foreground

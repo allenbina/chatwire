@@ -8,7 +8,9 @@
  *   - pressing Enter calls sendMessage with correct args and clears textarea
  *   - clicking the Send button calls sendMessage and clears textarea
  *   - Shift+Enter inserts a newline and does NOT send
- *   - textarea and Send button are disabled while a send is in-flight
+ *   - textarea stays focused and editable while a send is in-flight, but a
+ *     second send is not started
+ *   - a failed send is restored ahead of anything typed meanwhile
  *   - API error fires toast.error and restores original text
  *   - optimistic message is added to the zustand store on send
  *   - optimistic message is cleared from the store after send completes
@@ -125,7 +127,7 @@ describe('ComposeBox', () => {
     await user.type(screen.getByRole('textbox', { name: /type a message/i }), 'hello{Enter}')
 
     expect(mockedSendMessage).toHaveBeenCalledOnce()
-    expect(mockedSendMessage).toHaveBeenCalledWith(HANDLE, 'hello', false, '')
+    expect(mockedSendMessage).toHaveBeenCalledWith(HANDLE, 'hello', false, '', expect.any(AbortSignal))
   })
 
   it('pressing Enter clears the textarea after send', async () => {
@@ -151,7 +153,7 @@ describe('ComposeBox', () => {
     await user.click(screen.getByRole('button', { name: /send message/i }))
 
     expect(mockedSendMessage).toHaveBeenCalledOnce()
-    expect(mockedSendMessage).toHaveBeenCalledWith(HANDLE, 'world', false, '')
+    expect(mockedSendMessage).toHaveBeenCalledWith(HANDLE, 'world', false, '', expect.any(AbortSignal))
     await waitFor(() => {
       expect(textarea).toHaveValue('')
     })
@@ -172,7 +174,7 @@ describe('ComposeBox', () => {
     expect(textarea).toHaveValue('line1\nline2')
   })
 
-  it('textarea and Send button are disabled while send is in-flight', async () => {
+  it('textarea stays focused and editable while send is in-flight', async () => {
     const user = userEvent.setup()
 
     // Never-resolving promise keeps the component in the sending state.
@@ -187,14 +189,50 @@ describe('ComposeBox', () => {
     const textarea = screen.getByRole('textbox', { name: /type a message/i })
     await user.type(textarea, 'hello{Enter}')
 
-    // While the promise is pending the UI should be locked.
-    expect(textarea).toBeDisabled()
-    expect(screen.getByRole('button', { name: /send message/i })).toBeDisabled()
+    // Typing carries on in the same box; only a second send is held back.
+    expect(textarea).toHaveFocus()
+    await user.keyboard('next{Enter}')
+    expect(textarea).toHaveValue('next')
+    expect(mockedSendMessage).toHaveBeenCalledOnce()
+    expect(screen.getByRole('button', { name: /cancel send/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /attach file/i })).toBeDisabled()
 
     // Resolve the send so the component can clean up.
     resolveSend()
-    await waitFor(() => expect(textarea).not.toBeDisabled())
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /send message/i })).toBeInTheDocument(),
+    )
+    expect(textarea).toHaveValue('next')
+  })
+
+  it('returns focus to the textarea after clicking Send', async () => {
+    const user = userEvent.setup()
+    mockedSendMessage.mockReturnValue(sendOk())
+    renderComposeBox()
+
+    const textarea = screen.getByRole('textbox', { name: /type a message/i })
+    await user.type(textarea, 'hello')
+    await user.click(screen.getByRole('button', { name: /send message/i }))
+
+    await waitFor(() => expect(textarea).toHaveFocus())
+  })
+
+  it('restores failed text ahead of anything typed meanwhile', async () => {
+    const user = userEvent.setup()
+    let rejectSend!: (e: Error) => void
+    mockedSendMessage.mockReturnValue(
+      new Promise((_, reject) => {
+        rejectSend = reject
+      }),
+    )
+    renderComposeBox()
+
+    const textarea = screen.getByRole('textbox', { name: /type a message/i })
+    await user.type(textarea, 'first{Enter}')
+    await user.keyboard('second')
+    rejectSend(new Error('Network error'))
+
+    await waitFor(() => expect(textarea).toHaveValue('first\nsecond'))
   })
 
   it('calls toast.error when sendMessage rejects', async () => {
@@ -264,7 +302,7 @@ describe('ComposeBox', () => {
       'group message{Enter}',
     )
 
-    expect(mockedSendMessage).toHaveBeenCalledWith('group-guid-abc', 'group message', true, '')
+    expect(mockedSendMessage).toHaveBeenCalledWith('group-guid-abc', 'group message', true, '', expect.any(AbortSignal))
   })
 })
 
