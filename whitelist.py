@@ -13,6 +13,14 @@ persist there and env is only consulted when the file doesn't exist.
 Groups are never seeded from env; they're added at runtime via inline search.
 
 SELF_HANDLES stays env-only (your own Apple IDs don't change at runtime).
+
+The file also holds the contact scope:
+  - "approved" (default): only the handles/groups above are in scope.
+  - "everyone": every conversation is in scope. The approved list is kept, so
+    switching back restores it, and consumers that specifically want the
+    approved list (e.g. the MCP "whitelist" contact filter) still get it from
+    all_handles() / all_groups().
+A missing or unrecognised scope always means "approved".
 """
 from __future__ import annotations
 
@@ -28,9 +36,14 @@ log = logging.getLogger("chatwire.whitelist")
 
 WHITELIST_FILE = STATE_DIR / "whitelist.json"
 
+SCOPE_APPROVED = "approved"
+SCOPE_EVERYONE = "everyone"
+SCOPES = (SCOPE_APPROVED, SCOPE_EVERYONE)
+
 _lock = threading.Lock()
 _cached_handles: set[str] = set()
 _cached_groups: set[str] = set()
+_cached_scope: str = "approved"
 _cached_mtime: float = -1.0
 
 
@@ -57,17 +70,29 @@ def _read_file() -> tuple[set[str], set[str]]:
         return set(), set()
 
 
-def _refresh() -> None:
+def _read_scope() -> str:
+    try:
+        data = json.loads(WHITELIST_FILE.read_text())
+    except (json.JSONDecodeError, FileNotFoundError):
+        return SCOPE_APPROVED
+    scope = data.get("scope") if isinstance(data, dict) else None
+    return scope if scope in SCOPES else SCOPE_APPROVED
+
+
+def _refresh(seed: bool = True) -> None:
     """Reload cache if the file has changed. Caller holds _lock."""
-    global _cached_handles, _cached_groups, _cached_mtime
-    _seed_from_env_if_missing()
+    global _cached_handles, _cached_groups, _cached_mtime, _cached_scope
+    if seed:
+        _seed_from_env_if_missing()
     try:
         mtime = WHITELIST_FILE.stat().st_mtime
     except FileNotFoundError:
         _cached_handles, _cached_groups, _cached_mtime = set(), set(), -1.0
+        _cached_scope = SCOPE_APPROVED
         return
     if mtime != _cached_mtime:
         _cached_handles, _cached_groups = _read_file()
+        _cached_scope = _read_scope()
         _cached_mtime = mtime
 
 
@@ -85,15 +110,42 @@ def all_groups() -> set[str]:
         return set(_cached_groups)
 
 
-def _write(handles: set[str], groups: set[str]) -> None:
-    global _cached_handles, _cached_groups, _cached_mtime
+def contact_scope() -> str:
+    """Return the live contact scope: "approved" or "everyone"."""
+    with _lock:
+        _refresh(seed=False)
+        return _cached_scope
+
+
+def allows_everyone() -> bool:
+    """True when every conversation is in scope, not just the approved list."""
+    return contact_scope() == SCOPE_EVERYONE
+
+
+def set_contact_scope(scope: str) -> None:
+    """Persist the contact scope. Raises ValueError for unknown values."""
+    if scope not in SCOPES:
+        raise ValueError(f"scope must be one of {SCOPES}, got {scope!r}")
+    with _lock:
+        _seed_from_env_if_missing()
+        handles, groups = _read_file()
+        _write(handles, groups, scope)
+        log.info("contact scope set to %s", scope)
+
+
+def _write(handles: set[str], groups: set[str], scope: str | None = None) -> None:
+    """Write the file. `scope=None` keeps whatever scope is already stored."""
+    global _cached_handles, _cached_groups, _cached_mtime, _cached_scope
+    if scope is None:
+        scope = _read_scope()
     tmp = WHITELIST_FILE.with_suffix(".tmp")
     tmp.write_text(json.dumps(
-        {"handles": sorted(handles), "groups": sorted(groups)}, indent=2,
+        {"scope": scope, "handles": sorted(handles), "groups": sorted(groups)}, indent=2,
     ))
     tmp.replace(WHITELIST_FILE)
     _cached_handles = set(handles)
     _cached_groups = set(groups)
+    _cached_scope = scope
     _cached_mtime = WHITELIST_FILE.stat().st_mtime
 
 

@@ -222,14 +222,14 @@ def _send_text_to_chat_confirm(chat_guid: str, body: str):
     return send_text_to_chat_confirm(chat_guid, body)
 
 
-def _history_for(handle: str):
+def _history_for(handle: str, approved_only: bool = True):
     from web.main import history_for  # noqa: PLC0415
-    return history_for(handle)
+    return history_for(handle, approved_only=approved_only)
 
 
-def _list_conversations_fn() -> list:
+def _list_conversations_fn(approved_only: bool = True) -> list:
     from web.main import list_conversations  # noqa: PLC0415
-    return list_conversations()
+    return list_conversations(approved_only=approved_only)
 
 
 def _chat_db_path() -> Path:
@@ -355,7 +355,7 @@ def tool_read_messages(handle: str, since: int = 0, limit: int = 50) -> dict:
     if allowed is not None and handle.strip().lower() not in allowed:
         return {"error": "contact_not_allowed", "detail": f"Handle '{handle}' is not accessible."}
 
-    msgs, has_more = _history_for(handle)
+    msgs, has_more = _history_for(handle, approved_only=allowed is not None)
     if since:
         msgs = [m for m in msgs if m["rowid"] > since]
     msgs = msgs[-limit:]
@@ -364,10 +364,10 @@ def tool_read_messages(handle: str, since: int = 0, limit: int = 50) -> dict:
 
 def tool_list_conversations(limit: int = 20) -> dict:
     """List active conversations with last-message preview."""
-    convos = _list_conversations_fn()[:limit]
-    # list_conversations already respects whitelist internally via relay_handles()
-    # For "all" mode, we'd need a different query — but the existing function
-    # is whitelist-filtered. This is acceptable for v1.
+    # Unless this tool's contact filter is "all", stay on the approved list even
+    # when the app-wide contact scope is "everyone".
+    approved_only = _effective_contact_filter("list_conversations") != "all"
+    convos = _list_conversations_fn(approved_only=approved_only)[:limit]
     return {
         "conversations": [
             {
@@ -487,7 +487,8 @@ def tool_resolve_contact(name: str) -> dict:
 
 def tool_get_unread_summary() -> dict:
     """Return conversations with unread messages, sorted by recency."""
-    convos = _list_conversations_fn()
+    approved_only = _effective_contact_filter("get_unread_summary") != "all"
+    convos = _list_conversations_fn(approved_only=approved_only)
     unread = [
         {
             "handle": c.get("handle") or c.get("guid", ""),

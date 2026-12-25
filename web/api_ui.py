@@ -95,6 +95,20 @@ def _wl_all_groups() -> set:
     return all_groups()
 
 
+def _allows_everyone() -> bool:
+    from whitelist import allows_everyone  # noqa: PLC0415
+    return allows_everyone()
+
+
+def _handle_in_scope(handle: str) -> bool:
+    h = normalize_handle(handle)
+    return h in _relay_handles() or bool(h and _allows_everyone())
+
+
+def _group_in_scope(guid: str) -> bool:
+    return guid in _wl_all_groups() or bool(guid and _allows_everyone())
+
+
 # ---------------------------------------------------------------------------
 # Request models
 # ---------------------------------------------------------------------------
@@ -128,6 +142,10 @@ class LoginBody(BaseModel):
 
 class UnlockBody(BaseModel):
     code: str
+
+
+class ContactScopeBody(BaseModel):
+    scope: str
 
 
 class DismissBody(BaseModel):
@@ -266,7 +284,7 @@ async def ui_send(body: SendBody):
     )
 
     if body.guid:
-        if body.guid not in _wl_all_groups():
+        if not _group_in_scope(body.guid):
             raise HTTPException(403, "guid not in group whitelist")
         try:
             await asyncio.to_thread(check_send_guard, body.guid, body.text, "ui-group")
@@ -285,7 +303,7 @@ async def ui_send(body: SendBody):
             _ls.info("core", f"outbound send to group ({result.status})")
         return {"ok": True, "status": result.status, "hint": result.hint, "service": result.service}
 
-    if normalize_handle(body.handle) not in _relay_handles():
+    if not _handle_in_scope(body.handle):
         raise HTTPException(403, "handle not in relay scope")
     try:
         await asyncio.to_thread(check_send_guard, body.handle, body.text, "ui")
@@ -332,9 +350,9 @@ async def ui_upload(
 
     if not guid and not handle:
         raise HTTPException(400, "supply handle or guid")
-    if guid and guid not in _wl_all_groups():
+    if guid and not _group_in_scope(guid):
         raise HTTPException(403, "guid not in group whitelist")
-    if handle and normalize_handle(handle) not in _relay_handles():
+    if handle and not _handle_in_scope(handle):
         raise HTTPException(403, "handle not in relay scope")
 
     recipient = guid if guid else handle
@@ -1813,6 +1831,24 @@ async def ui_contact_info(
         return await asyncio.to_thread(_get)
     except Exception as exc:
         raise HTTPException(500, str(exc)) from exc
+
+
+@router.get("/whitelist/scope")
+async def ui_contact_scope():
+    """Return the contact scope: "approved" (whitelist only) or "everyone"."""
+    import whitelist as wl  # noqa: PLC0415
+    return {"scope": await asyncio.to_thread(wl.contact_scope)}
+
+
+@router.post("/whitelist/scope")
+async def ui_contact_scope_set(body: ContactScopeBody):
+    """Set the contact scope. The approved list itself is left untouched."""
+    import whitelist as wl  # noqa: PLC0415
+    try:
+        await asyncio.to_thread(wl.set_contact_scope, body.scope)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"ok": True, "scope": body.scope}
 
 
 @router.post("/whitelist")

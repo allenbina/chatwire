@@ -40,7 +40,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { checkForUpdate, type UpdateCheckResult } from '../api'
+import {
+  checkForUpdate, getContactScope, setContactScope,
+  type ContactScope, type UpdateCheckResult,
+} from '../api'
 
 // ---------------------------------------------------------------------------
 // Inline SVG icons for accordion headers
@@ -1513,6 +1516,43 @@ function ContactCard({ contact, onAddHandle, onRemoveHandle }: {
   )
 }
 
+export function ContactScopeControl() {
+  const qc = useQueryClient()
+  const { data } = useQuery({ queryKey: ['contact-scope'], queryFn: getContactScope })
+  const save = useMutation({
+    mutationFn: setContactScope,
+    onError: () => toast.error('Failed to change who Chatwire works with.'),
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ['contact-scope'] })
+      qc.invalidateQueries({ queryKey: ['conversations'] })
+    },
+  })
+  const scope = save.isPending ? save.variables : data?.scope
+
+  return (
+    <div className="space-y-1">
+      <label htmlFor="contact-scope" className="text-sm font-medium">
+        Who Chatwire works with
+      </label>
+      <select
+        id="contact-scope"
+        value={scope ?? 'approved'}
+        disabled={!data || save.isPending}
+        onChange={(e) => save.mutate(e.target.value as ContactScope)}
+        className="block w-full rounded border border-border bg-background px-2 py-1 text-sm"
+      >
+        <option value="approved">Approved contacts only</option>
+        <option value="everyone">Everyone</option>
+      </select>
+      <p className="text-xs text-muted-foreground">
+        {scope === 'everyone'
+          ? 'All conversations are available in the web app, alerts, integrations and API keys. The list below is kept, and AI tools set to “Whitelist only” still use it. Anti-spam limits still apply.'
+          : 'Only the contacts and groups below are available. Anti-spam limits always apply.'}
+      </p>
+    </div>
+  )
+}
+
 function WhitelistSection() {
   const qc = useQueryClient()
 
@@ -1593,6 +1633,8 @@ function WhitelistSection() {
 
   return (
     <div className="space-y-3">
+      <ContactScopeControl />
+
       {/* Add input */}
       <form onSubmit={handleAdd} className="flex gap-2">
         <Input

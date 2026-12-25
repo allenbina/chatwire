@@ -73,6 +73,16 @@ def _relay_handles() -> set:
     return relay_handles()
 
 
+def _allows_everyone() -> bool:
+    from whitelist import allows_everyone  # noqa: PLC0415
+    return allows_everyone()
+
+
+def _handle_in_scope(handle: str) -> bool:
+    h = normalize_handle(handle)
+    return h in _relay_handles() or bool(h and _allows_everyone())
+
+
 def _history_for(handle: str):
     from web.main import history_for  # noqa: PLC0415
     return history_for(handle)
@@ -132,7 +142,7 @@ class SendRequest(BaseModel):
 @router.post("/send")
 async def api_send(body: SendRequest, _auth: None = _AUTH):
     """Send a message.  Goes through anti-spam guardrails before sending."""
-    if normalize_handle(body.handle) not in _relay_handles():
+    if not _handle_in_scope(body.handle):
         log.warning("send rejected: handle=%s not in relay scope", body.handle)
         raise HTTPException(403, "handle not in relay scope")
     try:
@@ -161,7 +171,7 @@ async def api_messages(
     `since` filters to rows with ROWID > since.
     `limit` caps the number of returned messages (newest-last, same as UI).
     """
-    if normalize_handle(handle) not in _relay_handles():
+    if not _handle_in_scope(handle):
         log.warning("history rejected: handle=%s not in relay scope", handle)
         raise HTTPException(403, "handle not in relay scope")
     msgs, has_more = await asyncio.to_thread(_history_for, handle)
