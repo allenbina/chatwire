@@ -728,14 +728,6 @@ function PluginRow({
   const [localConfig, setLocalConfig] = useState<Record<string, unknown> | null>(null)
   const effectiveConfig = localConfig ?? configData?.config ?? {}
 
-  const handleFieldChange = useCallback((key: string, value: unknown) => {
-    setLocalConfig((prev) => {
-      const next = { ...(prev ?? configData?.config ?? {}), [key]: value }
-      saveMutation.mutate(next)
-      return next
-    })
-  }, [configData?.config, saveMutation])
-
   const saveMutation = useMutation({
     mutationFn: (config: Record<string, unknown>) =>
       fetch(`/api/ui/plugins/${plugin.name}/config`, {
@@ -755,6 +747,14 @@ function PluginRow({
     },
     onError: () => toast.error('Failed to save plugin settings.'),
   })
+
+  const handleFieldChange = useCallback((key: string, value: unknown) => {
+    setLocalConfig((prev) => {
+      const next = { ...(prev ?? configData?.config ?? {}), [key]: value }
+      saveMutation.mutate(next)
+      return next
+    })
+  }, [configData?.config, saveMutation])
 
   const hasSchema =
     typeof plugin.settings_schema === 'object' &&
