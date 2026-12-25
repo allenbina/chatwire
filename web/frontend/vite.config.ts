@@ -19,6 +19,9 @@ export default defineConfig({
       scope: '/',
       base: '/',
       filename: 'sw.js',
+      // Send cookies with the manifest request, so it still loads behind a
+      // login proxy such as Cloudflare Access.
+      useCredentials: true,
       manifest: {
         name: 'chatwire',
         short_name: 'chatwire',
@@ -56,6 +59,9 @@ export default defineConfig({
       workbox: {
         // Precache all built assets
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        // Shows alerts and opens the chat when one is tapped.
+        importScripts: ['push-sw.js'],
+        globIgnores: ['**/node_modules/**/*', 'push-sw.js'],
         runtimeCaching: [
           // Message send — NetworkOnly + BackgroundSync so offline sends
           // are queued in IndexedDB and retried when connectivity returns.

@@ -22,6 +22,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { DataWarningModal } from './components/DataWarningModal'
 import { CommandPalette } from './components/CommandPalette'
+import { AlertNavigator } from './components/AlertNavigator'
 
 // Lazy chunks — split out of the main bundle
 const SettingsPage = lazy(() =>
@@ -111,6 +112,7 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         <CommandPalette />
+        <AlertNavigator />
       </BrowserRouter>
       <DataWarningModal />
       <Toaster />

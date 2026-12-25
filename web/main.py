@@ -2245,6 +2245,8 @@ async def avatar(handle: str):
 # ------- web push notifications (desktop) -------
 
 _push_lock = __import__("threading").Lock()
+PUSH_TTL_S = 24 * 60 * 60  # how long the push service keeps trying
+PUSH_TIMEOUT_S = 10
 
 
 def _load_subs() -> list[dict]:
@@ -2270,12 +2272,34 @@ async def push_vapid_key():
     return {"key": VAPID_PUBLIC_KEY}
 
 
+def _valid_subscription(sub) -> bool:
+    """True if ``sub`` has the shape a browser's PushSubscription.toJSON() gives."""
+    if not isinstance(sub, dict):
+        return False
+    endpoint, keys = sub.get("endpoint"), sub.get("keys")
+    return (
+        isinstance(endpoint, str)
+        and endpoint.startswith("https://")
+        and isinstance(keys, dict)
+        and all(isinstance(keys.get(k), str) and keys[k] for k in ("p256dh", "auth"))
+    )
+
+
+async def _push_body(request: Request) -> dict:
+    try:
+        body = await request.json()
+    except ValueError:
+        body = None
+    if not isinstance(body, dict):
+        raise HTTPException(400, "expected a JSON object")
+    return body
+
+
 @app.post("/push/subscribe")
 async def push_subscribe(request: Request):
-    body = await request.json()
-    sub = body.get("subscription")
-    if not sub or not sub.get("endpoint"):
-        raise HTTPException(400, "missing subscription.endpoint")
+    sub = (await _push_body(request)).get("subscription")
+    if not _valid_subscription(sub):
+        raise HTTPException(400, "invalid subscription")
     with _push_lock:
         subs = _load_subs()
         subs = [s for s in subs if s.get("endpoint") != sub["endpoint"]]
@@ -2285,12 +2309,117 @@ async def push_subscribe(request: Request):
     return {"ok": True, "count": len(subs)}
 
 
+@app.post("/push/unsubscribe")
+async def push_unsubscribe(request: Request):
+    endpoint = (await _push_body(request)).get("endpoint")
+    if not isinstance(endpoint, str) or not endpoint:
+        raise HTTPException(400, "missing endpoint")
+    _drop_subs({endpoint})
+    return {"ok": True}
+
+
+@app.post("/push/test")
+async def push_test(request: Request):
+    """Send a test alert to one device that has already subscribed."""
+    endpoint = (await _push_body(request)).get("endpoint")
+    with _push_lock:
+        subs = [s for s in _load_subs() if s.get("endpoint") == endpoint]
+    if not subs:
+        raise HTTPException(404, "this device is not signed up for alerts")
+    if not (VAPID_PRIVATE_KEY and VAPID_PUBLIC_KEY):
+        raise HTTPException(503, "push not configured")
+    payload = json.dumps({
+        "title": "Chatwire",
+        "body": "Test alert. Alerts are working on this device.",
+        "tag": "chatwire-test",
+    })
+    if not await _send_push(subs, payload):
+        raise HTTPException(502, "the alert service did not accept the message")
+    return {"ok": True}
+
+
+def _drop_subs(endpoints: set) -> None:
+    with _push_lock:
+        subs = _load_subs()
+        kept = [s for s in subs if s.get("endpoint") not in endpoints]
+        if len(kept) != len(subs):
+            _save_subs(kept)
+
+
+async def _send_push(subs: list[dict], payload: str) -> int:
+    """Send ``payload`` to each subscription and return how many accepted it.
+
+    Subscriptions the push service reports as gone are removed.
+    """
+    from pywebpush import webpush, WebPushException
+
+    sent = 0
+    dead: set = set()
+    for sub in subs:
+        try:
+            await asyncio.to_thread(
+                webpush,
+                subscription_info=sub,
+                data=payload,
+                vapid_private_key=VAPID_PRIVATE_KEY,
+                vapid_claims={"sub": VAPID_CONTACT},
+                # With the default TTL of 0 the alert is dropped when the
+                # device can't be reached at that moment (asleep, no signal).
+                ttl=PUSH_TTL_S,
+                headers={"Urgency": "high"},
+                timeout=PUSH_TIMEOUT_S,
+            )
+            sent += 1
+        except WebPushException as e:
+            code = getattr(e.response, "status_code", None)
+            if code in (404, 410):
+                dead.add(sub.get("endpoint", ""))
+            else:
+                log.warning("push error (%s): %s", code, e)
+        except Exception as e:
+            log.warning("push unexpected: %s", type(e).__name__)
+    if dead:
+        _drop_subs(dead)
+        log.info("pruned %d dead push subs", len(dead))
+    return sent
+
+
+async def _push_event(evt: dict) -> None:
+    """Send alerts for one mirror event, if the notification settings allow it."""
+    # Track outbound sends for hiatus mode suppression.
+    if evt.get("event") == "outbound":
+        h = normalize_handle(evt.get("handle", ""))
+        if h:
+            _hiatus_outbound[h] = time.time()
+
+    payload = _build_push_payload(
+        evt,
+        _notification_detail(),
+        _notification_muted_contacts(),
+        notify_mode=_notify_mode(),
+        selected_contacts=_notification_selected_contacts(),
+    )
+    if payload is None:
+        return
+
+    # Hiatus suppression: skip if we sent a message to this contact recently.
+    hiatus = _hiatus_settings()
+    if hiatus["enabled"]:
+        h = normalize_handle(evt.get("handle", ""))
+        last_out = _hiatus_outbound.get(h, 0)
+        if time.time() - last_out < hiatus["duration_minutes"] * 60:
+            return
+
+    with _push_lock:
+        subs = list(_load_subs())
+    await _send_push(subs, payload)
+
+
 async def _push_tailer():
     """Tail mirror.jsonl and fan inbound events out as web-push."""
     if not (VAPID_PRIVATE_KEY and VAPID_PUBLIC_KEY):
         log.info("push disabled (no VAPID keys)")
         return
-    from pywebpush import webpush, WebPushException
 
     while not MIRROR_FILE.exists():
         await asyncio.sleep(2)
@@ -2303,62 +2432,12 @@ async def _push_tailer():
             if not line:
                 await asyncio.sleep(0.5)
                 continue
+            # One bad event must not end this task: that would silently stop
+            # every later alert until the next restart.
             try:
-                evt = json.loads(line)
-            except Exception:
-                continue
-
-            # Track outbound sends for hiatus mode suppression.
-            if evt.get("event") == "outbound":
-                h = normalize_handle(evt.get("handle", ""))
-                if h:
-                    _hiatus_outbound[h] = time.time()
-
-            detail = _notification_detail()
-            muted = _notification_muted_contacts()
-            mode = _notify_mode()
-            selected = _notification_selected_contacts()
-            payload = _build_push_payload(
-                evt, detail, muted,
-                notify_mode=mode,
-                selected_contacts=selected,
-            )
-            if payload is None:
-                continue
-
-            # Hiatus suppression: skip if we sent a message to this contact recently.
-            hiatus = _hiatus_settings()
-            if hiatus["enabled"]:
-                h = normalize_handle(evt.get("handle", ""))
-                last_out = _hiatus_outbound.get(h, 0)
-                if time.time() - last_out < hiatus["duration_minutes"] * 60:
-                    continue
-
-            with _push_lock:
-                subs = list(_load_subs())
-            dead: list[str] = []
-            for sub in subs:
-                try:
-                    await asyncio.to_thread(
-                        webpush,
-                        subscription_info=sub,
-                        data=payload,
-                        vapid_private_key=VAPID_PRIVATE_KEY,
-                        vapid_claims={"sub": VAPID_CONTACT},
-                    )
-                except WebPushException as e:
-                    code = getattr(e.response, "status_code", None)
-                    if code in (404, 410):
-                        dead.append(sub.get("endpoint", ""))
-                    else:
-                        log.warning("push error (%s): %s", code, e)
-                except Exception as e:
-                    log.warning("push unexpected: %s", e)
-            if dead:
-                with _push_lock:
-                    subs = [s for s in _load_subs() if s.get("endpoint") not in dead]
-                    _save_subs(subs)
-                log.info("pruned %d dead push subs", len(dead))
+                await _push_event(json.loads(line))
+            except Exception as e:
+                log.warning("push event skipped: %s", type(e).__name__)
     finally:
         f.close()
 
@@ -2378,8 +2457,6 @@ async def _reminder_checker():
 
 async def _fire_reminder_pushes(reminder: dict) -> None:
     """Query chat.db for overdue contacts and push reminder notifications."""
-    from pywebpush import webpush, WebPushException
-
     days = reminder["days"]
     contacts_filter = {normalize_handle(h) for h in reminder["contacts"]} if reminder["contacts"] else None
     cutoff_apple = (time.time() - days * 86400 - APPLE_EPOCH_OFFSET) * 1_000_000_000
@@ -2415,21 +2492,7 @@ async def _fire_reminder_pushes(reminder: dict) -> None:
             "handle": handle,
             "tag": f"reminder-{handle}",
         })
-        for sub in subs:
-            try:
-                await asyncio.to_thread(
-                    webpush,
-                    subscription_info=sub,
-                    data=payload,
-                    vapid_private_key=VAPID_PRIVATE_KEY,
-                    vapid_claims={"sub": VAPID_CONTACT},
-                )
-            except WebPushException as e:
-                code = getattr(e.response, "status_code", None)
-                if code not in (404, 410):
-                    log.warning("reminder push error (%s): %s", code, e)
-            except Exception as e:
-                log.warning("reminder push unexpected: %s", e)
+        await _send_push(subs, payload)
 
 
 @app.on_event("startup")
@@ -2837,9 +2900,9 @@ _hiatus_outbound: dict[str, float] = {}
 from web.push import build_push_payload as _push_build_payload_raw  # noqa: E402
 
 
-def _build_push_payload(evt: dict, detail: str, muted: list) -> "str | None":
+def _build_push_payload(evt: dict, detail: str, muted: list, **kwargs) -> "str | None":
     """Build push payload using the current module's _name() resolver."""
-    return _push_build_payload_raw(evt, detail, muted, name_fn=_name)
+    return _push_build_payload_raw(evt, detail, muted, name_fn=_name, **kwargs)
 
 
 def _api_key_hint() -> str:
@@ -3805,6 +3868,7 @@ if _react_dist.is_dir() and (_react_dist / "assets").is_dir():
         "manifest.webmanifest",
         "sw.js",
         "registerSW.js",
+        "push-sw.js",
     ]
 
     @app.get("/workbox-{_suffix}.js")

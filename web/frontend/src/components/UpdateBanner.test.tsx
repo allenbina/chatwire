@@ -202,6 +202,8 @@ describe('UpdateBanner — service-worker update banner', () => {
     removeEventListenerSpy = vi.fn()
     Object.defineProperty(navigator, 'serviceWorker', {
       value: {
+        controller: {}, // already installed, so a new worker is an update
+        ready: new Promise(() => {}),
         addEventListener: addEventListenerSpy,
         removeEventListener: removeEventListenerSpy,
       },

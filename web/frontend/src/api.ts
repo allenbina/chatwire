@@ -416,6 +416,26 @@ export async function getContactScope(): Promise<{ scope: ContactScope }> {
   return fetchJson('/api/ui/whitelist/scope')
 }
 
+const postJson = (path: string, body: unknown) =>
+  fetchJson(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+
+export async function getPushKey(): Promise<string> {
+  return (await fetchJson<{ key: string }>('/push/vapid-public-key')).key
+}
+export async function savePushSubscription(subscription: PushSubscriptionJSON): Promise<void> {
+  await postJson('/push/subscribe', { subscription })
+}
+export async function removePushSubscription(endpoint: string): Promise<void> {
+  await postJson('/push/unsubscribe', { endpoint })
+}
+export async function sendTestPush(endpoint: string): Promise<void> {
+  await postJson('/push/test', { endpoint })
+}
+
 export async function setContactScope(scope: ContactScope): Promise<void> {
   await fetchJson('/api/ui/whitelist/scope', {
     method: 'POST',
