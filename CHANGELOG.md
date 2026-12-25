@@ -40,6 +40,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   uploads go through `~/Pictures/Chatwire-media/` to avoid a macOS sandbox limit.
 - **Failed messages and attachments** now say so, instead of loading forever.
 - **Duplicate message bubble** after sending.
+- **Release builds**: `python -m build` now includes the compiled web app and stops
+  if it can't be built.
 - **MCP**: five bugs found when testing 1.15.0, and thread safety in search.
 
 ### Security

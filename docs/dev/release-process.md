@@ -43,6 +43,10 @@ cd web/frontend && npm run test -- --run && npm run typecheck
 
 ### 4. Build the wheel and sdist
 
+Node.js must be installed: the build compiles the web app and stops if it can't.
+Start from a clean checkout, because existing files in `web/frontend/dist/assets`
+are reused instead of rebuilt.
+
 ```bash
 python3 -m build
 # Creates dist/chatwire-1.15.0-py3-none-any.whl and dist/chatwire-1.15.0.tar.gz
