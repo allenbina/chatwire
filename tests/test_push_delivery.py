@@ -116,3 +116,11 @@ def test_tailer_keeps_running_after_a_bad_event(sent, tmp_path, monkeypatch):
 
     assert asyncio.run(run())
     assert len(sent.items) == 1
+
+
+def test_settings_page_shows_the_saved_detail_level(client, monkeypatch):
+    import config
+
+    monkeypatch.setattr(config, "load_config", lambda *a, **k: {"web": {"notification_detail": "private"}})
+    assert client.get("/api/ui/settings/notifications").json()["notification_detail"] == "private"
+    assert main._notification_detail() == "private"

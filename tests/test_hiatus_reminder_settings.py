@@ -11,8 +11,8 @@ Strategy
 --------
 - Replicate the endpoint logic in isolation (no FastAPI server) and verify
   that the correct config section is consulted.
-- Verify that notification_detail and notification_depth still read from the
-  "notifications" section (those were always correct).
+- Verify that notification_depth reads from the "notifications" section and
+  notification_detail from "web", where it is saved.
 - Verify that the hiatus/reminder defaults match what web/main.py uses.
 - Verify _hiatus_settings() and _reminder_settings() in web.main read
   from the "web" section (these were always correct — regression guard).
@@ -34,7 +34,7 @@ def _build_response(cfg: dict) -> dict:
     raw_contacts = web.get("reminder_contacts")
     reminder_contacts: list = raw_contacts if isinstance(raw_contacts, list) else []
     return {
-        "notification_detail": notif.get("detail", "rich"),
+        "notification_detail": web.get("notification_detail", "rich"),
         "hiatus_enabled": bool(web.get("hiatus_enabled", False)),
         "hiatus_duration_minutes": int(web.get("hiatus_duration_minutes", 30)),
         "reminder_enabled": bool(web.get("reminder_enabled", False)),
@@ -160,10 +160,10 @@ class TestReminderConfigSection:
 # ---------------------------------------------------------------------------
 
 class TestNotificationDetailSection:
-    """notification_detail and notification_depth must still come from notifications."""
+    """The detail level is saved under web; per-plugin depth under notifications."""
 
-    def test_notification_detail_reads_from_notifications(self):
-        cfg = {"notifications": {"detail": "private"}, "web": {"detail": "rich"}}
+    def test_notification_detail_reads_from_web(self):
+        cfg = {"notifications": {"detail": "rich"}, "web": {"notification_detail": "private"}}
         result = _build_response(cfg)
         assert result["notification_detail"] == "private"
 
@@ -195,13 +195,13 @@ class TestEndToEndScenario:
         # Simulate the config after the user POSTs to /api/settings/hiatus_settings:
         #   web["hiatus_enabled"] = True, web["hiatus_duration_minutes"] = 60
         cfg = {
-            "web": {"hiatus_enabled": True, "hiatus_duration_minutes": 60},
-            "notifications": {"detail": "sender"},
+            "web": {"hiatus_enabled": True, "hiatus_duration_minutes": 60, "notification_detail": "sender_only"},
+            "notifications": {},
         }
         result = _build_response(cfg)
         assert result["hiatus_enabled"] is True
         assert result["hiatus_duration_minutes"] == 60
-        assert result["notification_detail"] == "sender"
+        assert result["notification_detail"] == "sender_only"
 
     def test_user_saved_reminder_is_reflected_on_reload(self):
         cfg = {
@@ -228,7 +228,6 @@ class TestEndToEndScenario:
     def test_all_sections_populated_independently(self):
         cfg = {
             "notifications": {
-                "detail": "preview",
                 "notification_depth": {"chatwire-ntfy": "minimal"},
                 # These shouldn't bleed through after the fix:
                 "hiatus_enabled": True,
@@ -239,10 +238,11 @@ class TestEndToEndScenario:
                 "hiatus_duration_minutes": 20,
                 "reminder_enabled": False,
                 "reminder_days": 3,
+                "notification_detail": "private",
             },
         }
         result = _build_response(cfg)
-        assert result["notification_detail"] == "preview"
+        assert result["notification_detail"] == "private"
         assert result["notification_depth"] == {"chatwire-ntfy": "minimal"}
         assert result["hiatus_enabled"] is False   # from web, not notifications
         assert result["hiatus_duration_minutes"] == 20

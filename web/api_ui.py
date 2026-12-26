@@ -1396,7 +1396,8 @@ async def ui_settings_notifications():
 
     Note: hiatus and reminder settings live in cfg["web"] (saved by
     /api/settings/hiatus_settings and /api/settings/reminder_settings).
-    Push-notification settings (detail, depth) live in cfg["notifications"].
+    The notification detail level does too; per-plugin depth lives in
+    cfg["notifications"].
     """
     import config as _cfg  # noqa: PLC0415
     cfg = _cfg.load_config()
@@ -1405,7 +1406,7 @@ async def ui_settings_notifications():
     raw_contacts = web.get("reminder_contacts")
     reminder_contacts: list = raw_contacts if isinstance(raw_contacts, list) else []
     return {
-        "notification_detail": notif.get("detail", "rich"),
+        "notification_detail": web.get("notification_detail", "rich"),
         "hiatus_enabled": bool(web.get("hiatus_enabled", False)),
         "hiatus_duration_minutes": int(web.get("hiatus_duration_minutes", 30)),
         "hiatus_started_at": float(web.get("hiatus_started_at", 0)),

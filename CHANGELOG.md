@@ -3,30 +3,18 @@
 All notable changes to chatwire are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
-## [1.15.0]
-
-### Fixed
-- **Reaction panel viewport overflow**: Popover now uses the message scroll
-  container as its collision boundary instead of the viewport, preventing the
-  panel from rendering outside the visible message area when near the top or
-  bottom of the list.
-
 ## [Unreleased]
 
-### Fixed
-- **Pop-up messages were off screen**: the Content Security Policy blocked their
-  styling, so they rendered below the visible page. On phones they now appear at
-  the top, under the header.
-- **"App updated" pop-up**: no longer appears on a first visit, no longer relies on
-  a single browser event, and also looks for updates when the app is reopened.
-- **Web alerts were never sent**: the task that sends them stopped with an error
-  on the first message after every start. It now runs, survives a bad event, and
-  lets the alert service retry for a day when a device can't be reached.
-- **Message box focus**: The message box keeps focus after sending. If a send
-  fails, its text is put back ahead of anything typed in the meantime.
-- **Frontend build**: `npm run build` works again. The PluginsPage save handler
-  no longer uses a value before it is defined, and leftover tests for the
-  removed automations UI are gone.
+## [1.16.0] - 2026-12-25
+
+### Upgrading
+- Your settings, contacts and approved list are kept. Chatwire still works with
+  approved contacts only unless you change the new setting.
+- Update checks are now off by default. Turn them on in Settings if you want
+  Chatwire to tell you about new versions.
+- The `chatwire-ha` plugin has been removed.
+- On an Intel Mac, a new install may try to compile the `cryptography` library and
+  fail. If so, use `pipx install --pip-args=--prefer-binary chatwire`.
 
 ### Added
 - **Alerts on this device**: Settings → Notifications can turn web alerts on or
@@ -35,25 +23,43 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Contact scope setting**: Settings → Whitelist can switch between "Approved
   contacts only" (default) and "Everyone". The approved list is kept, MCP tools
   set to "Whitelist only" still use it, and anti-spam limits are unchanged.
+- **Plugin installs** from a zip file, a git address or the command line.
+- **In-app update**, and a button to cancel a message while it is sending.
+- **Docker full-bridge support**, with a health check and SSH mode.
 
-**Automation rules engine**
-- **Built-in automation rules** (#20): Rule engine that evaluates condition/action
-  pairs on every inbound message. Rules persist to `~/.chatwire/rules.json`.
-  Supports `send_reply`, `send_to_chat`, `webhook`, `suppress`, and `log` actions.
-- **Automation rules REST API + Settings UI** (#62): Full CRUD at
-  `GET/POST/PUT/DELETE /api/ui/rules`. Settings page has a rule-builder dialog
-  with condition and action dropdowns, ordered rule list with enable/disable toggles.
-- **Automation rules reordering** (#63): ↑/↓ buttons reorder rules in the UI;
-  order is preserved in JSON and applied during evaluation.
-- **Automation rules DSL** (#28): Human-readable condition grammar
-  (e.g. `from:Alice AND contains:urgent OR group:Family`).
-  Parse errors shown inline; DSL round-trips back to structured form.
-- **DSL mode toggle** (#28 follow-up): AutomationsSection in Settings has a
-  "DSL" toggle switching between the structured editor and the raw grammar text field.
-- **`on_send` trigger** (#66): Rules can fire on outbound iMessages in addition to
-  inbound — useful for logging, Telegram mirrors, and webhook alerts.
-- **Schedule (cron) trigger** (#68): Rules can fire on a cron schedule
-  (e.g. `0 9 * * 1-5`) with no message required. Syntax hint shown in the editor.
+### Fixed
+- **Web alerts were never sent**: the task that sends them stopped with an error
+  on the first message after every start. It now runs, survives a bad event, and
+  lets the alert service retry for a day when a device can't be reached.
+- **Pop-up messages were off screen**: the Content Security Policy blocked their
+  styling, so they rendered below the visible page. On phones they now appear at
+  the top, under the header.
+- **"App updated" pop-up**: no longer appears on a first visit, no longer relies on
+  a single browser event, and also looks for updates when the app is reopened.
+- **Message box focus**: the message box keeps focus after sending. If a send
+  fails, its text is put back ahead of anything typed in the meantime.
+- **Notification detail**: Settings shows the level you saved, not always "Rich".
+- **Sending images**: files are no longer deleted before Messages reads them, and
+  uploads go through `~/Pictures/Chatwire-media/` to avoid a macOS sandbox limit.
+- **Failed messages and attachments** now say so, instead of loading forever.
+- **Duplicate message bubble** after sending.
+- **Release builds**: `python -m build` now includes the compiled web app and stops
+  if it can't be built.
+- **MCP**: five bugs found when testing 1.15.0, and thread safety in search.
+
+### Security
+- Changes made from a signed-in browser now need a CSRF token.
+- Requests that change something are limited to 60 a minute per client.
+
+## [1.15.0]
+
+### Fixed
+- **Reaction panel viewport overflow**: Popover now uses the message scroll
+  container as its collision boundary instead of the viewport, preventing the
+  panel from rendering outside the visible message area when near the top or
+  bottom of the list.
+
+### Added
 
 **Anti-spam / message fuse**
 - **Anti-spam lockout hardening** (#70): Six-step message fuse — counting (steps 1-3),
